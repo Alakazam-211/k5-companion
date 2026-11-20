@@ -26,6 +26,7 @@
 		8388615A6C635BA233E64A06 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEE6F25A741F7415EAEF73CE /* UIKit.framework */; };
 		87869CD86E45CF3DF8E9BFF7 /* K2BadgeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D61B127E0B1F7BC66EB0FD /* K2BadgeStore.swift */; };
 		938FA044F25B2BD405A07042 /* K2PushInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E5AB52C2C68B1DDB9154F7F /* K2PushInbox.swift */; };
+		B2C3D4E5F60718293A4B5C6D /* K2VoipRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* K2VoipRing.swift */; };
 		A70F3CA0A84318BC0485C30E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 121CC767EA48E78C62817F5B /* Assets.xcassets */; };
 		A7C7EEF83088ED1B6AFE39AD /* K2BroadcastFrames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47CC572B4A6B4D4B06D8B190 /* K2BroadcastFrames.swift */; };
 		ADBDE3A0F017CE024825EC04 /* k2-ring.caf in Resources */ = {isa = PBXBuildFile; fileRef = 9F63C820B7BD78A3F57A269B /* k2-ring.caf */; };
@@ -79,6 +80,7 @@
 		0C98A0036C619D67A6D5842A /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		0E44B37797470C60700E7AED /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		0E5AB52C2C68B1DDB9154F7F /* K2PushInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2PushInbox.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* K2VoipRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2VoipRing.swift; sourceTree = "<group>"; };
 		121CC767EA48E78C62817F5B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		20E35372FA5F822927CE7532 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
 		25D31BD525E8DA20E7ED3AD9 /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
@@ -312,6 +314,7 @@
 				E2C5B8D9FB8CC4023C4903C9 /* K2PushKeys.swift */,
 				3ED9911D981925C6E9100ABE /* K2PushReplay.swift */,
 				04BDCE45DB68ED3B2DEF0FC8 /* K2PushSealed.swift */,
+				A1B2C3D4E5F60718293A4B5C /* K2VoipRing.swift */,
 			);
 			name = Sources;
 			path = "../../tauri-plugin-k2-push/ios/Sources";
@@ -521,6 +524,7 @@
 				EE470A0522571709F4705614 /* K2PushKeys.swift in Sources */,
 				31D642292119BA1B3EF1142B /* K2PushReplay.swift in Sources */,
 				66AE529A3FD19B8FA3FE2393 /* K2PushSealed.swift in Sources */,
+				B2C3D4E5F60718293A4B5C6D /* K2VoipRing.swift in Sources */,
 				D53A6471725A00995F65C638 /* NotificationService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

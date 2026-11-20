@@ -77,6 +77,20 @@
 // unsealed userInfo). One ring, then exactly one silent replacement.
 // KEEP THE CATEGORY IDS IN SYNC with K2CallPush.swift.
 //
+// The native ring (PushKit VoIP push + CallKit, K2VoipPush.swift in the app):
+// a server may send the ring both ways. The app records each call it
+// reported to CallKit in the App Group (K2VoipRing, a shared source added by
+// project.yml); a `ringing` push for a recorded call is shown quietly here
+// (no sound, the passive level, no Accept / Decline: CallKit's screen has
+// them), and the app removes it. A ring not recorded rings as before: when
+// this push is opened before the VoIP push reached the app, both ring for a
+// moment, then the app removes this one (better a double ring than none;
+// K2VoipRing.nseRing has the race). An unopened ring (the VoIP push carried
+// the same sealed blob and the app opened it first: a replay here) is quiet
+// when a call was reported in the last minute. A done push is recorded for
+// the app with a Darwin notification (K2VoipRing.noteDone), so a CallKit
+// ring still up ends with the right reason.
+//
 // Home chat (K2 0.46.16 push kind `home_chat`, sealed only): the title (the
 // sender for a DM, "#channel · sender" for a channel) and body come from
 // the plaintext; `data` carries conversationId, convKind (dm|channel),
@@ -135,7 +149,15 @@ final class NotificationService: UNNotificationServiceExtension {
         lock.lock()
         self.contentHandler = contentHandler
         lock.unlock()
-        deliver(Self.unopenedCall(incoming) ?? incoming)
+        var unopened = Self.unopenedCall(incoming) ?? incoming
+        if incoming.categoryIdentifier == Self.callRingCategory,
+          K2VoipRing.nseUnopenedRing(reported: K2VoipRing.reported(), now: Date().timeIntervalSince1970) == .quiet,
+          let m = unopened.mutableCopy() as? UNMutableNotificationContent
+        {
+          Self.quietRing(m)
+          unopened = m
+        }
+        deliver(unopened)
         return
       }
       m.title = u.title
@@ -162,6 +184,11 @@ final class NotificationService: UNNotificationServiceExtension {
 
     // A DM call: its own shape, no Communication intent (no `addr`).
     if let call = Self.callContent(incoming) {
+      // A done push: the app ends a CallKit ring for the same call.
+      let callId = Self.string(call.userInfo, "callId")
+      if call.categoryIdentifier == Self.callDoneCategory, !callId.isEmpty {
+        K2VoipRing.noteDone(callId: callId, callState: Self.string(call.userInfo, "callState"))
+      }
       lock.lock()
       self.contentHandler = contentHandler
       self.original = call
@@ -273,8 +300,15 @@ final class NotificationService: UNNotificationServiceExtension {
     if !callId.isEmpty { m.threadIdentifier = "call:" + callId }
     if m.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m.title = "K2" }
     if state.isEmpty || state == "ringing" {
-      m.categoryIdentifier = callRingCategory
       if m.body.isEmpty { m.body = "Incoming call" }
+      if !callId.isEmpty,
+        K2VoipRing.nseRing(callId: callId, reported: K2VoipRing.reported(), now: Date().timeIntervalSince1970) == .quiet
+      {
+        // CallKit rings this call already (the app reported its VoIP push).
+        quietRing(m)
+        return m
+      }
+      m.categoryIdentifier = callRingCategory
       applyRingSound(m)
       m.relevanceScore = 1
     } else {
@@ -290,6 +324,16 @@ final class NotificationService: UNNotificationServiceExtension {
       m.interruptionLevel = .passive
     }
     return m
+  }
+
+  /// A ring CallKit shows already: no sound, no buttons, the passive level.
+  /// It stays a call notification (`kind`, `callId`), so the app's sweep
+  /// and the done push both remove it.
+  static func quietRing(_ m: UNMutableNotificationContent) {
+    m.categoryIdentifier = ""
+    m.sound = nil
+    m.interruptionLevel = .passive
+    m.relevanceScore = 0
   }
 
   /// A sealed push we couldn't open, by its clear `call-aps` category (nil:

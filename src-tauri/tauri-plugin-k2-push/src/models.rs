@@ -298,7 +298,12 @@ pub struct ScanQrResponse {
 ///   that sheet (the share started or stopped; it has no close button).
 ///   `copyText {text}` → `{ok}` puts `text` on the pasteboard as plain text
 ///   only (WebKit's writeText also stores URL-like text as a URL).
-///   Events come back as `call`.
+///   A DM call's VoIP ring (K2VoipPush.swift): `voipToken` → `{ok, token}`
+///   PushKit's token (`null`: none yet); `voipTake` → `{ok, answer}` a ring
+///   answered in CallKit for the webview to adopt, once; `answerFailed` the
+///   answered call's join failed (Rust); `voipEnd {callId, reason?}` CallKit's
+///   ring for that call goes (report only).
+///   Events come back as `call` (`answer_requested` also as `voipAnswer`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CallOpRequest {
@@ -319,6 +324,9 @@ pub struct CallOpRequest {
     pub video: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// `voipEnd`: Sew's call id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

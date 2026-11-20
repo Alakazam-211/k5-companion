@@ -44,6 +44,14 @@ import {
   rotationDue,
   writeBook,
 } from "./pushE2e";
+import {
+  VOIP_TOKEN_FIELD,
+  isFieldRefusal,
+  noteVoipFieldRefused,
+  readVoipToken,
+  resetVoipState,
+  voipFieldAllowed,
+} from "./voipPush";
 
 // Push glue — Companion C6 (prd-companion-v2 §4). Talks to the local
 // `tauri-plugin-k2-push` plugin and the daemon's `/cli/push/*` routes.
@@ -69,6 +77,11 @@ import {
 //     reply's `previews` / `previewsAllowed` are recorded there.
 //   - `environment` (`push-environment-v1`): the APNs environment this
 //     build's token belongs to, from the app's `aps_environment` command.
+//
+// One more is sent to every server, without a feature key: `voipToken`
+// (./voipPush `VOIP_TOKEN_FIELD`), PushKit's token on an iOS build that has
+// one, for the DM call ring by VoIP push. A daemon that ignores it is fine;
+// one that answers 400 / 422 gets the registration again without it.
 //
 // The register reply and `GET /cli/push/device` (K2 0.46.1) also carry
 // this login's `badgeKey` (stable per person per server); it is learned
@@ -336,7 +349,25 @@ export async function registrationBody(
     const env = await apsEnvironment();
     if (env) body.environment = env;
   }
+  if (reg.platform === "apns" && voipFieldAllowed(scope.id)) {
+    const voip = await readVoipToken();
+    if (voip) body[VOIP_TOKEN_FIELD] = voip;
+  }
   return body;
+}
+
+/** register-device; a refusal of a body carrying `voipToken` (an older
+ *  daemon that rejects fields it doesn't know) is sent again without it,
+ *  and that server isn't sent the field again this session. */
+async function postRegistration(scope: ServerScope, body: Record<string, unknown>): Promise<string> {
+  try {
+    return await postPush(scope, "/cli/push/register-device", body);
+  } catch (e) {
+    if (!(VOIP_TOKEN_FIELD in body) || !isFieldRefusal(e)) throw e;
+    noteVoipFieldRefused(scope.id);
+    delete body[VOIP_TOKEN_FIELD];
+    return postPush(scope, "/cli/push/register-device", body);
+  }
 }
 
 /** Remember a reply's `badgeKey` for a server that is still saved. */
@@ -380,7 +411,7 @@ async function registerOn(scope: ServerScope, reg: DeviceReg): Promise<string | 
     }
     const body = await registrationBody(scope, sealed ? { ...reg, deviceId: sealed.deviceId } : plain);
     if (sealed) body.e2e = sealed.field;
-    const text = await postPush(scope, "/cli/push/register-device", body);
+    const text = await postRegistration(scope, body);
     if (sealed) await noteSealedReply(scope, reg, sealed, text);
     learnFromReply(scope.id, text);
     const sent = typeof body.previews === "boolean" ? body.previews : undefined;
@@ -596,6 +627,7 @@ export function registerOnForeground(now = Date.now()): Promise<void> | null {
 
 /** Test hook: forget the throttle state. */
 export function resetPushRegisterState(): void {
+  resetVoipState();
   allRun = null;
   apsEnv = null;
   previewGens.clear();
@@ -1085,6 +1117,10 @@ export async function attachPushNavigation(
     }),
     addPluginListener(PLUGIN, "tokenRefresh", () => {
       // Vendor rotated the token — re-upsert (same deviceId) everywhere.
+      void registerAllSignedIn();
+    }),
+    addPluginListener(PLUGIN, "voipToken", () => {
+      // PushKit's token came (first launch) or changed: send it everywhere.
       void registerAllSignedIn();
     }),
   ]).catch(() => []);

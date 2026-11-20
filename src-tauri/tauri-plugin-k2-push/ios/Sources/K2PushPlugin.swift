@@ -106,6 +106,11 @@ class K2PushPlugin: Plugin {
   }
 
   private var apnsToken: String?
+  /// `wireCallShim` ran (main queue).
+  private var callShimWired = false
+  /// A VoIP ring answered in CallKit, for the webview to adopt (`callOp
+  /// voipTake`, main queue): `{server, conv, callId, title, video, at}`.
+  private var pendingAnswer: [String: Any]?
   private var waiters: [(TokenResult) -> Void] = []
   private var launchTap: [String: Any]?
   /// The runtime class the callbacks are currently spliced onto, plus a
@@ -124,22 +129,62 @@ class K2PushPlugin: Plugin {
     // as soon as the main run loop turns; harmless if `load` repeats it.
     DispatchQueue.main.async {
       _ = self.ensureDelegateHooks()
+      // A DM call's VoIP ring (K2VoipPush): the call shim's events wired
+      // first (an answer may come before the webview loads), then PushKit,
+      // as early in the launch as this plugin runs, so a VoIP push that
+      // launched the app is handed over.
+      self.wireCallShim()
+      if #available(iOS 14.0, *) {
+        K2VoipPush.shared.onToken = { [weak self] token in
+          if let data = JSTypes.coerceDictionaryToJSObject(["token": token]) { self?.trigger("voipToken", data: data) }
+        }
+        K2VoipPush.shared.start()
+      }
+    }
+  }
+
+  /// The call shim's events: to Rust (`voiceWatch`'s channel), which acts
+  /// on them through the voice engine, and to the UI as `call`. A VoIP
+  /// ring's answer is also kept for the webview (`callOp voipTake`) and
+  /// sent as `voipAnswer`; a CallKit Decline that couldn't be sent here goes
+  /// to the webview as a notification's would (`tap`, action `decline`).
+  private func wireCallShim() {
+    guard #available(iOS 14.0, *), !callShimWired else { return }
+    callShimWired = true
+    K2CallShim.shared.onEvent = { [weak self] event in
+      guard let self = self else { return }
+      self.sendToRust(event)
+      let name = event["event"] as? String
+      DispatchQueue.main.async {
+        switch name {
+        case "answer_requested":
+          var answer = event
+          answer["event"] = nil
+          answer["base"] = nil
+          answer["call"] = nil
+          answer["at"] = Date().timeIntervalSince1970
+          self.pendingAnswer = answer
+          if let data = JSTypes.coerceDictionaryToJSObject(answer) { self.trigger("voipAnswer", data: data) }
+        case "answer_failed":
+          self.pendingAnswer = nil
+        case "voip_declined":
+          if (event["outcome"] as? String) == K2CallPush.DeclineOutcome.unsendable.rawValue,
+            let data = event["data"] as? [String: Any]
+          {
+            self.handleTap(data, action: "decline", title: data["title"] as? String)
+          }
+        default:
+          break
+        }
+        if let data = JSTypes.coerceDictionaryToJSObject(event) { self.trigger("call", data: data) }
+      }
     }
   }
 
   @objc public override func load(webview: WKWebView) {
     tapDelegate.plugin = self
     if #available(iOS 15.0, *) { K2PiP.shared.webView = webview }
-    // The call shim's events: to Rust (`voiceWatch`'s channel), which acts
-    // on them through the voice engine, and to the UI as `call`.
-    if #available(iOS 14.0, *) {
-      K2CallShim.shared.onEvent = { [weak self] event in
-        self?.sendToRust(event)
-        DispatchQueue.main.async {
-          if let data = JSTypes.coerceDictionaryToJSObject(event) { self?.trigger("call", data: data) }
-        }
-      }
-    }
+    DispatchQueue.main.async { self.wireCallShim() }
     // Picture in Picture's events (K2PiP) go to the UI as `pip`, and to Rust
     // (the sink's keyframe and size).
     if #available(iOS 15.0, *) {
@@ -584,6 +629,33 @@ class K2PushPlugin: Plugin {
         }
         invoke.resolve(["ok": true])
       }
+    case "voipToken":
+      // PushKit's token for the device registration (src/lib/voipPush.ts).
+      DispatchQueue.main.async {
+        let token: Any = K2VoipPush.shared.token ?? NSNull()
+        invoke.resolve(["ok": true, "token": token])
+      }
+    case "voipTake":
+      // The webview, at start and on `voipAnswer`: a VoIP ring answered in
+      // CallKit in the last two minutes, once.
+      DispatchQueue.main.async {
+        let a = self.pendingAnswer
+        self.pendingAnswer = nil
+        let fresh = a.flatMap { $0["at"] as? Double }.map { Date().timeIntervalSince1970 - $0 < 120 } ?? false
+        let answer: Any = fresh ? (a ?? [:]) : NSNull()
+        invoke.resolve(["ok": true, "answer": answer])
+      }
+    case "answerFailed":
+      // Rust's join of the answered call failed (voice.rs).
+      shim.answerFailed()
+      invoke.resolve(["ok": true])
+    case "voipEnd":
+      // The webview's ring card went (declined there, answered, the call
+      // over): CallKit's ring for it goes too. Report only, no POST.
+      if let callId = args.callId {
+        shim.endRing(callId: callId, reason: K2VoipRing.endReason(callState: args.reason ?? "ended") ?? .remoteEnded)
+      }
+      invoke.resolve(["ok": true])
     case "ring":
       // Settings → Calls → Ring for incoming calls: `{on}` stores it for the
       // Notification Service Extension (K2CallPush.ringKey); without `on`
@@ -657,7 +729,13 @@ class K2PushPlugin: Plugin {
   @objc public func voiceWatch(_ invoke: Invoke) {
     do {
       let args = try invoke.parseArgs(VoiceWatchArgs.self)
-      rustEvents.async { self.rustChannel = args.channel }
+      rustEvents.async {
+        self.rustChannel = args.channel
+        if let answer = self.rustAnswer, let data = JSTypes.coerceDictionaryToJSObject(answer) {
+          self.rustAnswer = nil
+          try? args.channel.send(data)
+        }
+      }
       invoke.resolve(["ok": true])
     } catch {
       invoke.reject("voiceWatch: invalid args (\(error.localizedDescription))")
@@ -666,10 +744,19 @@ class K2PushPlugin: Plugin {
 
   private func sendToRust(_ event: [String: Any]) {
     rustEvents.async {
-      guard let channel = self.rustChannel, let data = JSTypes.coerceDictionaryToJSObject(event) else { return }
+      guard let channel = self.rustChannel else {
+        // A VoIP ring answered before Rust's channel was there (a cold
+        // launch): it gets it as soon as it registers (`voiceWatch`).
+        if (event["event"] as? String) == "answer_requested" { self.rustAnswer = event }
+        return
+      }
+      guard let data = JSTypes.coerceDictionaryToJSObject(event) else { return }
       try? channel.send(data)
     }
   }
+
+  /// On `rustEvents`: an answer Rust hasn't had yet.
+  private var rustAnswer: [String: Any]?
 
   /// The E2EE device key (K2DeviceKey): `{op: "public"|"generate"|"sign"|
   /// "delete", id, message?}` (base64 in and out). `public` answers
@@ -1071,6 +1158,10 @@ class K2PushPlugin: Plugin {
           task = .invalid
         }
       }
+      // A CallKit ring for the same call (a VoIP push too): it goes.
+      if #available(iOS 14.0, *), let callId = K2VoipRing.callIdDigits(userInfo["callId"]) {
+        K2CallShim.shared.endRing(callId: callId, reason: .declinedElsewhere)
+      }
       K2CallPush.decline(userInfo) { outcome in
         pushLog("call decline: \(outcome.rawValue)")
         if outcome == .unsendable { self.handleTap(userInfo, action: "decline", title: title) }
@@ -1263,6 +1354,13 @@ private class K2PushTapDelegate: NSObject, UNUserNotificationCenterDelegate {
     }
     // A DM call's ring or its end: the in-app ring card says it.
     if K2CallPush.isCall(notification.request.content.userInfo) {
+      let info = notification.request.content.userInfo
+      // Missed / ended / answered elsewhere: a CallKit ring for it ends.
+      if #available(iOS 14.0, *), let callId = K2VoipRing.callIdDigits(info["callId"]),
+        let reason = K2VoipRing.endReason(callState: (info["callState"] as? String) ?? "")
+      {
+        K2CallShim.shared.endRing(callId: callId, reason: reason)
+      }
       plugin?.handleCallPush(notification.request.content.userInfo, title: notification.request.content.title)
       completionHandler([])
       return
@@ -1336,6 +1434,8 @@ private struct CallOpArgs: Decodable {
   let video: Bool?
   // `copyText`
   let text: String?
+  /// `voipEnd`: Sew's call id.
+  let callId: String?
   // `pipFrame`
   let x: Double?
   let y: Double?

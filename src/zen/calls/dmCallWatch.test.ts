@@ -1,6 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), addPluginListener: vi.fn(async () => ({ unregister() {} })) }));
+const plugin = vi.hoisted(() => ({
+  listeners: new Map<string, (data: unknown) => void>(),
+  waiting: null as unknown,
+  takes: 0,
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (cmd: string, args?: { op?: string }) => {
+    if (cmd === "plugin:k2-push|call_op" && args?.op === "voipTake") {
+      plugin.takes++;
+      const answer = plugin.waiting;
+      plugin.waiting = null;
+      return { ok: true, answer };
+    }
+    return { ok: true };
+  }),
+  addPluginListener: vi.fn(async (_p: string, event: string, cb: (data: unknown) => void) => {
+    plugin.listeners.set(event, cb);
+    return { unregister() {} };
+  }),
+}));
+const ios = vi.hoisted(() => ({ on: false }));
+vi.mock("../../lib/nativePicker", () => ({ isIosWebView: () => ios.on }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("../../api/scope", async (orig) => ({
   ...(await orig<typeof import("../../api/scope")>()),
@@ -41,6 +62,10 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 let stop: (() => void) | null = null;
 
 beforeEach(() => {
+  ios.on = false;
+  plugin.listeners.clear();
+  plugin.waiting = null;
+  plugin.takes = 0;
   gate.offered.clear();
   gate.listeners.clear();
   sock.open.clear();
@@ -83,5 +108,38 @@ describe("startDmCallWatch", () => {
     stop();
     stop = null;
     expect(sock.open.size).toBe(0);
+  });
+});
+
+describe("a VoIP ring answered in CallKit", () => {
+  const answer = { server: "a", conv: "900", callId: "4455", title: "Alex", video: false, at: 1 };
+
+  it("one answered before the webview ran (a cold launch) is adopted at start", async () => {
+    ios.on = true;
+    plugin.waiting = answer;
+    stop = startDmCallWatch();
+    await flush();
+    expect(plugin.takes).toBe(1);
+    expect(useDmCalls.getState().active).toMatchObject({ serverId: "a", conv: "900", role: "answerer", name: "Alex" });
+  });
+
+  it("one answered while the webview runs is adopted from the event, and taken natively", async () => {
+    ios.on = true;
+    stop = startDmCallWatch();
+    await flush();
+    expect(useDmCalls.getState().active).toBeNull();
+    plugin.waiting = answer;
+    plugin.listeners.get("voipAnswer")!(answer);
+    await flush();
+    expect(useDmCalls.getState().active).toMatchObject({ conv: "900", sewCallId: "4455" });
+    // Taken, so a reload doesn't adopt it again.
+    expect(plugin.waiting).toBeNull();
+  });
+
+  it("nothing is asked for off iOS", async () => {
+    stop = startDmCallWatch();
+    await flush();
+    expect(plugin.takes).toBe(0);
+    expect(plugin.listeners.has("voipAnswer")).toBe(false);
   });
 });
