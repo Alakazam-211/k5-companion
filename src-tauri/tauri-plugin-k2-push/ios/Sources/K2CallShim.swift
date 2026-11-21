@@ -77,16 +77,27 @@ public final class K2CallShim: NSObject {
   /// A DM call's ring from a VoIP push, as CallKit shows it.
   struct Ring {
     let uuid: UUID
-    let ring: K2VoipRing.Ring
+    var ring: K2VoipRing.Ring
+    /// A generic ring's clues for the webview's lookup: `subdomain`,
+    /// `badgeKey`, `instanceId` (the push's own keys).
+    let hints: [String: String]
     /// What K2CallPush.decline reads (the push's keys).
     var info: [String: Any] {
-      ["kind": "call", "callId": ring.callId, "conversationId": ring.conv, "k2ServerId": ring.server]
+      var i: [String: Any] = ["kind": "call"]
+      if let v = ring.callId { i["callId"] = v }
+      if let v = ring.conv { i["conversationId"] = v }
+      if let v = ring.server { i["k2ServerId"] = v }
+      return i
     }
   }
   /// Reported rings nobody answered or ended yet.
   private var rings: [UUID: Ring] = [:]
+  /// Call ids being reported (CallKit hasn't answered yet).
+  private var reporting: Set<String> = []
   /// Answered, waiting for the engine's `start` to take it up.
   private var answered: Ring?
+  /// The engine's call's Sew call id, when it is an answered VoIP ring.
+  private var callCallId: String?
   /// `call` is an answered incoming call (no outgoing reports for it).
   private var incoming = false
   /// CallKit activated the audio session and hasn't taken it back.
@@ -206,6 +217,7 @@ public final class K2CallShim: NSObject {
         self.rename("\(self.room) · Reconnecting…")
       case "ended":
         self.call = nil
+        self.callCallId = nil
         self.incoming = false
         self.labels = nil
         self.video = false
@@ -262,12 +274,13 @@ public final class K2CallShim: NSObject {
 
   /// A VoIP push's CallKit step (K2VoipPush). `completion` runs once
   /// CallKit has the call (or refused it): PushKit's completion handler
-  /// goes there, so iOS sees a call reported for EVERY VoIP push.
-  public func reportVoip(_ action: K2VoipRing.Action, completion: @escaping () -> Void) {
+  /// goes there, so iOS sees a call reported for EVERY VoIP push. `hints`:
+  /// the push's `subdomain`, `badgeKey`, `instanceId`, for a generic ring.
+  public func reportVoip(_ action: K2VoipRing.Action, hints: [String: String] = [:], completion: @escaping () -> Void) {
     queue.async {
       switch action {
       case .ring(let r):
-        self.reportRing(r, completion: completion)
+        self.reportRing(r, hints: hints, completion: completion)
       case .end(let callId, let reason):
         self.reportEnded(callId: callId, reason: reason, completion: completion)
       case .fail(let why):
@@ -288,34 +301,80 @@ public final class K2CallShim: NSObject {
     return update
   }
 
+  /// On `queue`: the UUID CallKit knows this call by (a generic ring got a
+  /// random one before its ids were found), nil when it isn't up here.
+  private func findUUID(callId: String) -> UUID? {
+    if let r = rings.values.first(where: { $0.ring.callId == callId }) { return r.uuid }
+    if let a = answered, a.ring.callId == callId { return a.uuid }
+    if let c = call, callCallId == callId { return c }
+    return nil
+  }
+
+  private static func handle(_ r: K2VoipRing.Ring) -> String {
+    guard let server = r.server, let conv = r.conv else { return "k2-call" }
+    return "k2-dm:\(server):\(conv)"
+  }
+
   /// On `queue`.
-  private func reportRing(_ r: K2VoipRing.Ring, completion: @escaping () -> Void) {
-    guard let id = K2VoipRing.uuid(callId: r.callId) else {
-      return reportFailed(why: "bad call id", completion: completion)
+  private func reportRing(_ r: K2VoipRing.Ring, hints: [String: String], completion: @escaping () -> Void) {
+    let id: UUID
+    if let callId = r.callId, let made = K2VoipRing.uuid(callId: callId) {
+      let up = findUUID(callId: callId)
+      let step = K2VoipRing.ringStep(
+        callId: callId, live: up != nil || reporting.contains(callId), reported: K2VoipRing.reported(),
+        now: Date().timeIntervalSince1970)
+      switch step {
+      case .collapse:
+        // Ringing or answered here already: the same UUID, which CallKit
+        // answers with `callUUIDAlreadyExists`; the call up stays.
+        emit(["event": "voip_duplicate", "why": "live"])
+        provider.reportNewIncomingCall(with: up ?? made, update: incomingUpdate(name: r.caller, handle: Self.handle(r), video: r.video)) { _ in
+          completion()
+        }
+        return
+      case .reportAndEnd:
+        emit(["event": "voip_duplicate", "why": "over"])
+        return reportEnded(callId: callId, reason: .remoteEnded, completion: completion)
+      case .report:
+        id = made
+      }
+    } else {
+      id = UUID()
     }
-    // Ringing, answered or up already (a second push for it): CallKit
-    // answers `callUUIDAlreadyExists`, which still counts as reported.
-    let known = rings[id] != nil || answered?.uuid == id || call == id
     // Before CallKit shows it, so an alert push for the same call that the
-    // NSE opens from now on rings quietly (K2VoipRing.nseRing).
-    if !known { K2VoipRing.markReported(r.callId) }
+    // NSE opens from now on rings quietly (K2VoipRing.nseRing; a generic
+    // ring counts for the NSE's unopened rule).
+    let mark = r.callId ?? "generic-\(id.uuidString)"
+    K2VoipRing.markReported(mark)
+    if let callId = r.callId { reporting.insert(callId) }
     // Apple's order: the session's category before the call can start.
     try? Self.configureSession()
-    let update = incomingUpdate(name: r.caller, handle: "k2-dm:\(r.server):\(r.conv)", video: r.video)
+    let update = incomingUpdate(name: r.caller, handle: Self.handle(r), video: r.video)
     provider.reportNewIncomingCall(with: id, update: update) { error in
       self.queue.async {
         defer { completion() }
+        if let callId = r.callId { self.reporting.remove(callId) }
         if let error = error {
           let ns = error as NSError
           self.emit(["event": "voip_ring_refused", "error": "callkit: \(ns.code)"])
           // Do Not Disturb, blocked, or another call up: the alert ring may show.
-          if !known { K2VoipRing.unmarkReported(r.callId) }
+          K2VoipRing.unmarkReported(mark)
           return
         }
-        let ring = Ring(uuid: id, ring: r)
+        let ring = Ring(uuid: id, ring: r, hints: hints)
         self.rings[id] = ring
-        self.emit(["event": "voip_ring", "callId": r.callId, "conv": r.conv, "server": r.server])
-        Self.clearRingNotifications(callId: r.callId)
+        if let callId = r.callId { Self.clearRingNotifications(callId: callId) }
+        if r.generic {
+          // Rings at once; the webview finds the call (dmCall.ts
+          // `resolveGenericRing`), Answer waits for it. Not found in time:
+          // the call ends as failed.
+          self.emit(Self.genericEvent(ring))
+          self.queue.asyncAfter(deadline: .now() + K2VoipRing.genericResolveSecs) {
+            self.giveUpGeneric(id)
+          }
+        } else {
+          self.emit(["event": "voip_ring"])
+        }
         self.queue.asyncAfter(deadline: .now() + K2VoipRing.ringTimeoutSecs) {
           // Nobody answered and no done push came: missed.
           guard self.rings[id] != nil else { return }
@@ -325,20 +384,81 @@ public final class K2CallShim: NSObject {
     }
   }
 
+  static func genericEvent(_ r: Ring) -> [String: Any] {
+    var e: [String: Any] = ["event": "voip_generic", "uuid": r.uuid.uuidString, "title": r.ring.caller]
+    for (k, v) in r.hints { e[k] = v }
+    if let v = r.ring.callId { e["callId"] = v }
+    if let v = r.ring.conv { e["conv"] = v }
+    if let v = r.ring.server { e["server"] = v }
+    return e
+  }
+
+  /// The generic rings still waiting for their ids (the webview asks at
+  /// start: `callOp voipTake`).
+  public func genericRings() -> [[String: Any]] {
+    queue.sync {
+      (Array(rings.values) + (answered.map { [$0] } ?? [])).filter { $0.ring.generic }.map(Self.genericEvent)
+    }
+  }
+
+  /// On `queue`: a generic ring whose ids never came ends as failed.
+  private func giveUpGeneric(_ id: UUID) {
+    if let r = rings[id], r.ring.generic {
+      endRingNow(id, reason: .failed)
+      emit(["event": "voip_generic_failed", "why": "timeout"])
+    } else if let a = answered, a.uuid == id, a.ring.generic {
+      answered = nil
+      provider.reportCall(with: id, endedAt: nil, reason: .failed)
+      emit(["event": "answer_failed", "why": "generic_timeout"])
+    }
+  }
+
+  /// The webview found a generic ring's call: its ids and caller. An
+  /// answered one joins now. Nil ids: not found, the call ends as failed.
+  public func resolveGeneric(uuid: String, callId: String?, conv: String?, server: String?, caller: String?) {
+    guard let id = UUID(uuidString: uuid) else { return }
+    queue.async {
+      let target = self.rings[id] ?? (self.answered?.uuid == id ? self.answered : nil)
+      guard var r = target, r.ring.generic else { return }
+      guard let callId = callId.flatMap(K2VoipRing.callIdDigits), let conv = conv.flatMap(K2VoipRing.callIdDigits),
+        let server = server, !server.isEmpty
+      else { return self.giveUpGeneric(id) }
+      if let other = self.findUUID(callId: callId), other != id {
+        // The same call rang under its own UUID too (a VoIP push with the
+        // ids): that one stays, this one goes.
+        return self.giveUpGeneric(id)
+      }
+      let name = caller.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+      r.ring = K2VoipRing.Ring(callId: callId, conv: conv, server: server, caller: name ?? r.ring.caller, video: r.ring.video)
+      K2VoipRing.markReported(callId)
+      Self.clearRingNotifications(callId: callId)
+      self.provider.reportCall(with: id, updated: self.incomingUpdate(name: r.ring.caller, handle: Self.handle(r.ring), video: r.ring.video))
+      self.emit(["event": "voip_resolved"])
+      if self.rings[id] != nil {
+        self.rings[id] = r
+      } else {
+        self.answered = r
+        self.shown = r.ring.caller
+        self.requestJoin(r)
+      }
+    }
+  }
+
   /// A VoIP push for a call that ended: report it (a ring already up
   /// collapses into it), then end it. On `queue`.
   private func reportEnded(callId: String, reason: K2VoipRing.EndReason, completion: @escaping () -> Void) {
-    guard let id = K2VoipRing.uuid(callId: callId) else {
+    guard let made = K2VoipRing.uuid(callId: callId) else {
       return reportFailed(why: "bad call id", completion: completion)
     }
+    let id = findUUID(callId: callId) ?? made
     if answered?.uuid == id || call == id {
       // Answered here: the engine says when it ends. Reported (it exists).
-      provider.reportNewIncomingCall(with: id, update: incomingUpdate(name: shown, handle: "k2", video: false)) { _ in
+      provider.reportNewIncomingCall(with: id, update: incomingUpdate(name: shown, handle: "k2-call", video: false)) { _ in
         completion()
       }
       return
     }
-    let update = incomingUpdate(name: "K2", handle: "k2", video: false)
+    let update = incomingUpdate(name: "K2", handle: "k2-call", video: false)
     provider.reportNewIncomingCall(with: id, update: update) { _ in
       self.queue.async {
         self.endRingNow(id, reason: reason)
@@ -347,15 +467,15 @@ public final class K2CallShim: NSObject {
     }
   }
 
-  /// A VoIP push the app couldn't open, or that wasn't a ring. iOS ends
-  /// VoIP delivery for an app that doesn't report a call for every VoIP
-  /// push, and kills it, so one is reported and ended at once (a moment of
-  /// incoming-call screen at worst). The ring, if real, still comes as the
-  /// alert push the NSE shows. On `queue`.
+  /// A VoIP push that isn't a ring (another kind, or a replay of a blob the
+  /// NSE opened first: it rings there). iOS ends VoIP delivery for an app
+  /// that doesn't report a call for every VoIP push, and kills it, so one
+  /// is reported and ended at once (a moment of incoming-call screen at
+  /// worst). On `queue`.
   private func reportFailed(why: String, completion: @escaping () -> Void) {
     let id = UUID()
     emit(["event": "voip_push_failed", "why": why])
-    provider.reportNewIncomingCall(with: id, update: incomingUpdate(name: "K2", handle: "k2", video: false)) { error in
+    provider.reportNewIncomingCall(with: id, update: incomingUpdate(name: "K2", handle: "k2-call", video: false)) { error in
       if error == nil {
         self.provider.reportCall(with: id, endedAt: nil, reason: .failed)
       }
@@ -372,10 +492,9 @@ public final class K2CallShim: NSObject {
   /// A ring ended elsewhere (a done push, the webview's ring card gone): off
   /// CallKit. Answered or up calls are the engine's to end.
   public func endRing(callId: String, reason: K2VoipRing.EndReason) {
-    guard let id = K2VoipRing.uuid(callId: callId) else { return }
     queue.async {
-      guard self.rings[id] != nil else { return }
-      self.endRingNow(id, reason: reason)
+      guard let r = self.rings.values.first(where: { $0.ring.callId == callId }) else { return }
+      self.endRingNow(r.uuid, reason: reason)
     }
   }
 
@@ -392,8 +511,22 @@ public final class K2CallShim: NSObject {
       guard let a = self.answered else { return }
       self.answered = nil
       self.provider.reportCall(with: a.uuid, endedAt: nil, reason: .failed)
-      self.emit(["event": "answer_failed", "callId": a.ring.callId])
+      self.emit(["event": "answer_failed"])
     }
+  }
+
+  /// On `queue`: Rust joins `{dm}` (voice.rs `answer_dm_call`); the
+  /// webview adopts the call (`voipAnswer`).
+  private func requestJoin(_ r: Ring) {
+    guard let server = r.ring.server, let conv = r.ring.conv, let callId = r.ring.callId else { return }
+    var e: [String: Any] = [
+      "event": "answer_requested", "server": server, "conv": conv, "callId": callId,
+      "title": r.ring.caller, "video": r.ring.video,
+    ]
+    // The server's address, for a Rust that hasn't heard the webview's yet
+    // (a cold launch by the push).
+    if let base = K2CallPush.hosts()[server] { e["base"] = base }
+    emit(e)
   }
 
   /// On `queue`. The engine's first `connecting` after an answer: the
@@ -401,12 +534,12 @@ public final class K2CallShim: NSObject {
   /// ring still up for the same DM (Accept from the notification while
   /// CallKit rings too) goes: this join answers it.
   private func adoptAnswered(room: String, completion: @escaping (String?) -> Void) -> Bool {
-    for (id, r) in rings where Self.dmRoom(r.ring.conv) == room {
+    for (id, r) in rings where r.ring.conv.map(Self.dmRoom) == room {
       endRingNow(id, reason: .answeredElsewhere)
     }
-    guard let a = answered else { return false }
+    guard let a = answered, let conv = a.ring.conv else { return false }
     answered = nil
-    guard Self.dmRoom(a.ring.conv) == room else {
+    guard Self.dmRoom(conv) == room else {
       // Another call started meanwhile: the answered one can't be joined.
       provider.reportCall(with: a.uuid, endedAt: nil, reason: .failed)
       return false
@@ -417,6 +550,7 @@ public final class K2CallShim: NSObject {
       stopObserving()
     }
     call = a.uuid
+    callCallId = a.ring.callId
     incoming = true
     labels = nil
     self.room = a.ring.caller
@@ -440,7 +574,7 @@ public final class K2CallShim: NSObject {
   /// The decline of a ring nobody answered (CallKit's Decline). `info` is
   /// the ring's keys; what can't be sent here goes to the webview.
   private func decline(_ r: Ring) {
-    Self.clearRingNotifications(callId: r.ring.callId)
+    if let callId = r.ring.callId { Self.clearRingNotifications(callId: callId) }
     var task: UIBackgroundTaskIdentifier = .invalid
     DispatchQueue.main.async {
       task = UIApplication.shared.beginBackgroundTask(withName: "k2.call.decline") {
@@ -663,6 +797,8 @@ extension K2CallShim: CXProviderDelegate {
   public func providerDidReset(_ provider: CXProvider) {
     // CallKit dropped every call (rare: the call daemon restarted).
     rings.removeAll()
+    reporting.removeAll()
+    callCallId = nil
     sessionActive = false
     let wasAnswered = answered != nil
     answered = nil
@@ -681,7 +817,8 @@ extension K2CallShim: CXProviderDelegate {
   }
 
   /// Answer on a VoIP ring: Rust joins `{dm}` (`answer_requested`), and the
-  /// engine's `start` adopts this call (`adoptAnswered`).
+  /// engine's `start` adopts this call (`adoptAnswered`). A generic ring
+  /// waits for the webview to find its ids (`resolveGeneric`) first.
   public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
     guard let r = rings.removeValue(forKey: action.callUUID) else {
       action.fail()
@@ -696,29 +833,28 @@ extension K2CallShim: CXProviderDelegate {
     answered = r
     shown = r.ring.caller
     action.fulfill()
-    Self.clearRingNotifications(callId: r.ring.callId)
-    var e: [String: Any] = [
-      "event": "answer_requested", "server": r.ring.server, "conv": r.ring.conv, "callId": r.ring.callId,
-      "title": r.ring.caller, "video": r.ring.video,
-    ]
-    // The server's address, for a Rust that hasn't heard the webview's yet
-    // (a cold launch by the push).
-    if let base = K2CallPush.hosts()[r.ring.server] { e["base"] = base }
-    emit(e)
+    if let callId = r.ring.callId { Self.clearRingNotifications(callId: callId) }
+    if r.ring.generic {
+      emit(["event": "answer_waiting", "uuid": r.uuid.uuidString])
+    } else {
+      requestJoin(r)
+    }
     queue.asyncAfter(deadline: .now() + K2VoipRing.answerTimeoutSecs) {
       // The engine never took the call up (its join failed, or never ran).
       guard self.answered?.uuid == r.uuid else { return }
       self.answered = nil
       provider.reportCall(with: r.uuid, endedAt: nil, reason: .failed)
-      self.emit(["event": "answer_failed", "callId": r.ring.callId, "why": "timeout"])
+      self.emit(["event": "answer_failed", "why": "timeout"])
     }
   }
 
   public func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
     if let r = rings.removeValue(forKey: action.callUUID) {
-      // Decline, before any answer: as the notification's Decline.
+      // Decline, before any answer: as the notification's Decline. A
+      // generic ring whose ids weren't found has nothing to decline: the
+      // caller's ring runs out on its own.
       action.fulfill()
-      decline(r)
+      if !r.ring.generic { decline(r) }
       return
     }
     if answered?.uuid == action.callUUID {

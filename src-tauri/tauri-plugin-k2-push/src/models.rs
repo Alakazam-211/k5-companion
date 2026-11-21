@@ -300,7 +300,10 @@ pub struct ScanQrResponse {
 ///   only (WebKit's writeText also stores URL-like text as a URL).
 ///   A DM call's VoIP ring (K2VoipPush.swift): `voipToken` → `{ok, token}`
 ///   PushKit's token (`null`: none yet); `voipTake` → `{ok, answer}` a ring
-///   answered in CallKit for the webview to adopt, once; `answerFailed` the
+///   answered in CallKit for the webview to adopt, once, and `generic` the
+///   rings with no ids; `voipResolve {uuid, callId?, conv?, server?, title?}`
+///   a generic ring's ids as the webview found them (none: the call ends);
+///   `answerFailed` the
 ///   answered call's join failed (Rust); `voipEnd {callId, reason?}` CallKit's
 ///   ring for that call goes (report only).
 ///   Events come back as `call` (`answer_requested` also as `voipAnswer`).
@@ -324,9 +327,15 @@ pub struct CallOpRequest {
     pub video: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// `voipEnd`: Sew's call id.
+    /// `voipEnd`, `voipResolve`: Sew's call id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call_id: Option<String>,
+    /// `voipResolve`: the generic ring's CallKit UUID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
+    /// `voipResolve`: the DM's conversation id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conv: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

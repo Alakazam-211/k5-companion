@@ -77,8 +77,11 @@
 // unsealed userInfo). One ring, then exactly one silent replacement.
 // KEEP THE CATEGORY IDS IN SYNC with K2CallPush.swift.
 //
-// The native ring (PushKit VoIP push + CallKit, K2VoipPush.swift in the app):
-// a server may send the ring both ways. The app records each call it
+// The native ring (PushKit VoIP push + CallKit, K2VoipPush.swift in the app,
+// K2 0.46.17): the relay sends a ring by VoIP to a phone that registered a
+// VoIP token, and falls back to this alert when Apple refuses the VoIP push
+// or it times out; after a timeout that came once Apple had delivered it,
+// both arrive. The app records each call it
 // reported to CallKit in the App Group (K2VoipRing, a shared source added by
 // project.yml); a `ringing` push for a recorded call is shown quietly here
 // (no sound, the passive level, no Accept / Decline: CallKit's screen has
@@ -301,9 +304,15 @@ final class NotificationService: UNNotificationServiceExtension {
     if m.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m.title = "K2" }
     if state.isEmpty || state == "ringing" {
       if m.body.isEmpty { m.body = "Incoming call" }
-      if !callId.isEmpty,
-        K2VoipRing.nseRing(callId: callId, reported: K2VoipRing.reported(), now: Date().timeIntervalSince1970) == .quiet
-      {
+      let reported = K2VoipRing.reported()
+      let now = Date().timeIntervalSince1970
+      // The generic ring ("K2" / "Incoming call") has no call id: any call
+      // CallKit rang in the last minute counts.
+      let quiet =
+        callId.isEmpty
+        ? K2VoipRing.nseUnopenedRing(reported: reported, now: now)
+        : K2VoipRing.nseRing(callId: callId, reported: reported, now: now)
+      if quiet == .quiet {
         // CallKit rings this call already (the app reported its VoIP push).
         quietRing(m)
         return m

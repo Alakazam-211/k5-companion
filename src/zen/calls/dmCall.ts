@@ -25,7 +25,7 @@ import { useVoiceCall, type CallRoom, type JoinOutcome } from "../voice/voiceCal
 import { listenDmCallIds, readDmCallIds, type NativeDmCallIds } from "../voice/sewVoice";
 import { cancelFellBackText, dmCallRetryable, dmJoinErrorText, endReasonState, type CallingState } from "./dmCallText";
 import { requestOpenHomeChat } from "./homeChatOpen";
-import { endNativeRing, type VoipAnswer } from "../../lib/voipPush";
+import { endNativeRing, resolveVoipGeneric, type VoipAnswer, type VoipGeneric } from "../../lib/voipPush";
 
 // DM calls on the phone (K2 0.46.13, brief §3; desktop
 // `HomeChatCallControls.tsx`): one person calling another from Home or a DM.
@@ -72,6 +72,10 @@ export const ADOPT_GIVE_UP_MS = 60_000;
 /** When the adopted call's media is looked for again (Rust's join may not
  *  have started when the webview hears the answer). */
 export const ADOPT_RESYNC_MS = [0, 600, 1_500, 3_000, 6_000, 12_000, 24_000];
+/** How long a generic VoIP ring's call is looked for among the rings the
+ *  Home chat sockets report (the native side gives up at 15 s:
+ *  K2VoipRing.genericResolveSecs). */
+export const GENERIC_RESOLVE_MS = 10_000;
 /** The people list (callers' names) is read again after this. */
 const PEOPLE_FRESH_MS = 5 * 60_000;
 
@@ -715,6 +719,60 @@ export function adoptAnsweredDmCall(a: VoipAnswer, known: (id: string) => boolea
     },
   });
   followAdopted(serverId, conv, name, serverLabel);
+  return true;
+}
+
+/** A ring CallKit shows with no ids (K2's no-content "K2 / Incoming call",
+ *  or a clear ring from a server the native side couldn't name): find its
+ *  call among the rings this phone's Home chat sockets report (`hello`
+ *  brings back the ones already going), on the push's server, and hand the
+ *  ids back so Answer can join and CallKit can name the caller. Exactly one
+ *  match, or nothing: two rings at once on that server can't be told apart.
+ *  Not found in GENERIC_RESOLVE_MS: the native side ends the call as failed.
+ *  `resolveServer` finds the saved server from the push's clues (push.ts
+ *  `resolveTapServer`). */
+export async function resolveGenericRing(
+  g: VoipGeneric,
+  known: (id: string) => boolean,
+  resolveServer: (g: VoipGeneric) => Promise<string | null>
+): Promise<boolean> {
+  const serverId = savedServer(g.server ?? undefined, known) ?? (await resolveServer(g).catch(() => null));
+  const caller = (r: IncomingRing | null) =>
+    r && r.callerName && r.callerName !== "Someone" ? r.callerName : g.title || r?.callerName || "";
+  if (serverId && g.callId && g.conv) {
+    const card = get().rings.find((r) => r.serverId === serverId && r.callId === g.callId) ?? null;
+    resolveVoipGeneric(g.uuid, { callId: g.callId, conv: g.conv, server: serverId, caller: caller(card) });
+    return true;
+  }
+  const match = (): IncomingRing | null => {
+    const hits = get().rings.filter(
+      (r) =>
+        (!serverId || r.serverId === serverId) &&
+        (!g.callId || r.callId === g.callId) &&
+        (!g.conv || r.conv === g.conv) &&
+        r.busy === null
+    );
+    return hits.length === 1 ? hits[0] : null;
+  };
+  const found =
+    match() ??
+    (await new Promise<IncomingRing | null>((resolve) => {
+      const done = (r: IncomingRing | null) => {
+        clearTimeout(timer);
+        off();
+        resolve(r);
+      };
+      const off = useDmCalls.subscribe(() => {
+        const r = match();
+        if (r) done(r);
+      });
+      const timer = setTimeout(() => done(null), GENERIC_RESOLVE_MS);
+    }));
+  if (!found) {
+    resolveVoipGeneric(g.uuid, null);
+    return false;
+  }
+  resolveVoipGeneric(g.uuid, { callId: found.callId, conv: found.conv, server: found.serverId, caller: caller(found) });
   return true;
 }
 

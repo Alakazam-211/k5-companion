@@ -21,38 +21,56 @@ check(R.callId(of: UUID()) == nil, "a random UUID is not ours")
 check(R.uuid(callId: "0").flatMap(R.callId(of:)) == "0", "call id 0 round-trips")
 
 // ── push → action ──
+func full(_ caller: String, video: Bool = false) -> R.Action {
+  .ring(.init(callId: "77", conv: "901", server: "s1", caller: caller, video: video))
+}
 let ring: [String: Any] = ["kind": "call", "callId": "77", "conversationId": "901", "callState": "ringing", "k2ServerId": "s1"]
-check(R.action(info: ring, title: "Ada") == .ring(.init(callId: "77", conv: "901", server: "s1", caller: "Ada", video: false)), "a ring")
+check(R.action(info: ring, title: "Ada") == full("Ada"), "a sealed or clear ring")
+if case .ring(let r) = R.action(info: ring, title: "Ada") { check(!r.generic, "with every id it isn't generic") }
 var noState = ring
 noState["callState"] = nil
-check(R.action(info: noState, title: "Ada") == .ring(.init(callId: "77", conv: "901", server: "s1", caller: "Ada", video: false)), "no callState is a ring (as the NSE reads it)")
+check(R.action(info: noState, title: "Ada") == full("Ada"), "no callState is a ring (as the NSE reads it)")
 var vid = ring
 vid["video"] = "1"
-if case .ring(let r) = R.action(info: vid, title: "Ada") { check(r.video, "video \"1\" rings as video") } else { check(false, "video ring") }
-check(R.action(info: ring, title: "K2") == .ring(.init(callId: "77", conv: "901", server: "s1", caller: "K2 call", video: false)), "a generic title falls back")
+check(R.action(info: vid, title: "Ada") == full("Ada", video: true), "video \"1\" rings as video")
+check(R.action(info: ring, title: "K2") == full("Incoming call"), "a generic title falls back to Incoming call")
 var named = ring
 named["callerName"] = "Bea"
-if case .ring(let r) = R.action(info: named, title: "") { check(r.caller == "Bea", "callerName when there is no title") } else { check(false, "named ring") }
+check(R.action(info: named, title: "") == full("Bea"), "callerName when there is no title")
 func state(_ s: String) -> [String: Any] { var i = ring; i["callState"] = s; return i }
 check(R.action(info: state("missed"), title: "Ada") == .end(callId: "77", reason: .unanswered), "missed → unanswered")
 check(R.action(info: state("answered"), title: "Ada") == .end(callId: "77", reason: .answeredElsewhere), "answered → answeredElsewhere")
 check(R.action(info: state("ended"), title: "Ada") == .end(callId: "77", reason: .remoteEnded), "ended → remoteEnded")
 check(R.action(info: state("declined"), title: "Ada") == .end(callId: "77", reason: .declinedElsewhere), "declined → declinedElsewhere")
 check(R.action(info: state("cancelled"), title: "Ada") == .end(callId: "77", reason: .remoteEnded), "an unknown end → remoteEnded")
-check(R.action(info: nil, title: nil, failure: "replay") == .fail("replay"), "unopened → fail")
-check(R.action(info: ["kind": "home_chat"], title: "x") == .fail("not a call"), "not a call → fail")
-var noId = ring
-noId["callId"] = "abc"
-check(R.action(info: noId, title: "Ada") == .fail("no call id"), "a bad call id → fail")
-var noConv = ring
-noConv["conversationId"] = nil
-check(R.action(info: noConv, title: "Ada") == .fail("no conversation"), "no conversation → fail")
+// The no-content ring ("K2" / "Incoming call", no ids): generic.
+let genericRing = R.Action.ring(.init(callId: nil, conv: nil, server: nil, caller: "Incoming call", video: false))
+check(R.action(info: ["kind": "call", "subdomain": "riley", "badgeKey": "bk"], title: "K2") == genericRing, "the no-content ring rings generic")
+if case .ring(let r) = R.action(info: ["kind": "call"], title: "K2") { check(r.generic, "and is generic") }
+check(R.action(info: [:], title: nil) == genericRing, "no kind at all: generic")
+check(R.action(info: nil, title: nil, failure: "locked") == genericRing, "a sealed ring that can't be opened (locked, no key) rings generic")
+check(R.action(info: nil, title: nil, failure: "no-key") == genericRing, "no key: generic")
+check(R.action(info: nil, title: nil, failure: "replay") == .fail("replay"), "a replay (the NSE opened it first): fail")
+check(R.action(info: ["kind": "home_chat"], title: "x") == .fail("not a call: home_chat"), "another kind: fail")
 var noServer = ring
 noServer["k2ServerId"] = nil
-check(R.action(info: noServer, title: "Ada") == .fail("no server"), "no saved server → fail")
+if case .ring(let r) = R.action(info: noServer, title: "Ada") {
+  check(r.generic && r.callId == "77" && r.conv == "901" && r.caller == "Ada", "a clear ring from a server not found here: generic, ids kept")
+} else { check(false, "noServer ring") }
+var badId = ring
+badId["callId"] = "abc"
+if case .ring(let r) = R.action(info: badId, title: "Ada") { check(r.generic && r.callId == nil, "a bad call id: generic") }
 var endNoConv = state("missed")
 endNoConv["conversationId"] = nil
 check(R.action(info: endNoConv, title: "") == .end(callId: "77", reason: .unanswered), "an end needs only the call id")
+
+// ── a second VoIP push for the same call ──
+let t0 = 50_000.0
+check(R.ringStep(callId: "77", live: false, reported: [:], now: t0) == .report, "new: report")
+check(R.ringStep(callId: "77", live: true, reported: ["77": t0 - 2], now: t0) == .collapse, "ringing here: collapse into it")
+check(R.ringStep(callId: "77", live: false, reported: ["77": t0 - 20], now: t0) == .reportAndEnd, "reported and over: report and end")
+check(R.ringStep(callId: "77", live: false, reported: ["77": t0 - 500], now: t0) == .report, "long ago: a new ring")
+check(R.ringStep(callId: nil, live: false, reported: ["77": t0], now: t0) == .report, "generic: report")
 
 // ── the NSE's double-ring rule ──
 let now = 10_000.0

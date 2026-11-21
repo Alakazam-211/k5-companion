@@ -9,19 +9,18 @@ import {
   VOIP_TOKEN_FIELD,
   endNativeRing,
   isFieldRefusal,
-  noteVoipFieldRefused,
   parseVoipAnswer,
+  parseVoipGeneric,
   readVoipToken,
-  resetVoipState,
+  resolveVoipGeneric,
   takeVoipAnswer,
-  voipFieldAllowed,
+  takeVoipState,
 } from "./voipPush";
 
 const HEX = "ab".repeat(32);
 
 beforeEach(() => {
   invoke.mockReset();
-  resetVoipState();
 });
 
 describe("readVoipToken", () => {
@@ -31,14 +30,21 @@ describe("readVoipToken", () => {
     expect(invoke).toHaveBeenCalledWith("plugin:k2-push|call_op", { op: "voipToken" });
   });
 
-  it("is null without one, on a build without it, or for junk", async () => {
+  it("is \"\" while PushKit has none (sent: it clears the server's), and for junk", async () => {
     invoke.mockResolvedValue({ ok: true, token: null });
-    expect(await readVoipToken()).toBeNull();
+    expect(await readVoipToken()).toBe("");
+    invoke.mockResolvedValue({ ok: true, token: "not hex at all" });
+    expect(await readVoipToken()).toBe("");
+    invoke.mockResolvedValue({ ok: true, token: "abcd" });
+    expect(await readVoipToken()).toBe("");
+  });
+
+  it("is null on a build without the native ring (the field is left out)", async () => {
     invoke.mockRejectedValue(new Error("callOp: unknown op voipToken"));
     expect(await readVoipToken()).toBeNull();
-    invoke.mockResolvedValue({ token: "not hex at all" });
+    invoke.mockResolvedValue(null);
     expect(await readVoipToken()).toBeNull();
-    invoke.mockResolvedValue({ token: "abcd" });
+    invoke.mockResolvedValue({ ok: false, error: "ios_too_old" });
     expect(await readVoipToken()).toBeNull();
   });
 });
@@ -46,15 +52,6 @@ describe("readVoipToken", () => {
 describe("the field", () => {
   it("is named voipToken (K2 to confirm)", () => {
     expect(VOIP_TOKEN_FIELD).toBe("voipToken");
-  });
-
-  it("is dropped for a server that refused it, this session", () => {
-    expect(voipFieldAllowed("s1")).toBe(true);
-    noteVoipFieldRefused("s1");
-    expect(voipFieldAllowed("s1")).toBe(false);
-    expect(voipFieldAllowed("s2")).toBe(true);
-    resetVoipState();
-    expect(voipFieldAllowed("s1")).toBe(true);
   });
 
   it("counts only a 400 or 422 as a refusal of the field", () => {
@@ -99,5 +96,59 @@ describe("an answer from CallKit", () => {
     invoke.mockClear();
     endNativeRing("vc_abc");
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("a ring with no ids", () => {
+  const raw = {
+    uuid: "6B320CA1-1000-0000-0000-000000004455",
+    title: "Incoming call",
+    subdomain: "riley",
+    badgeKey: "bk1",
+    instanceId: "iid",
+  };
+
+  it("parses the native side's generic ring", () => {
+    expect(parseVoipGeneric(raw)).toEqual({
+      uuid: raw.uuid,
+      title: "",
+      callId: null,
+      conv: null,
+      server: null,
+      subdomain: "riley",
+      badgeKey: "bk1",
+      instanceId: "iid",
+    });
+    expect(parseVoipGeneric({ ...raw, callId: "4455", conv: "900", server: "s1", title: "Alex" })).toMatchObject({
+      callId: "4455",
+      conv: "900",
+      server: "s1",
+      title: "Alex",
+    });
+    expect(parseVoipGeneric({ ...raw, uuid: "nope" })).toBeNull();
+  });
+
+  it("hands the ids found back, or nothing (the call ends)", () => {
+    invoke.mockResolvedValue({ ok: true });
+    resolveVoipGeneric(raw.uuid, { callId: "4455", conv: "900", server: "s1", caller: "Alex" });
+    expect(invoke).toHaveBeenLastCalledWith("plugin:k2-push|call_op", {
+      op: "voipResolve",
+      uuid: raw.uuid,
+      callId: "4455",
+      conv: "900",
+      server: "s1",
+      title: "Alex",
+    });
+    resolveVoipGeneric(raw.uuid, null);
+    expect(invoke).toHaveBeenLastCalledWith("plugin:k2-push|call_op", { op: "voipResolve", uuid: raw.uuid });
+  });
+
+  it("at start: the waiting answer and the generic rings", async () => {
+    invoke.mockResolvedValueOnce({ ok: true, answer: null, generic: [raw, { uuid: "bad" }] });
+    const st = await takeVoipState();
+    expect(st.answer).toBeNull();
+    expect(st.generic.map((g) => g.uuid)).toEqual([raw.uuid]);
+    invoke.mockRejectedValueOnce(new Error("no plugin"));
+    expect(await takeVoipState()).toEqual({ answer: null, generic: [] });
   });
 });

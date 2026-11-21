@@ -53,6 +53,8 @@ import {
   __setDmIdsSourceForTests,
   acceptRing,
   adoptAnsweredDmCall,
+  GENERIC_RESOLVE_MS,
+  resolveGenericRing,
   callAgainDmCall,
   callPersonFromRow,
   canRingAgain,
@@ -570,5 +572,73 @@ describe("a ring card that goes", () => {
     await declineRing("s1|4455");
     expect(api.declineDmCall).toHaveBeenCalled();
     expect(invoke).toHaveBeenCalledWith("plugin:k2-push|call_op", { op: "voipEnd", callId: "4455", reason: "ended" });
+  });
+});
+
+describe("resolveGenericRing", () => {
+  const knownIds = (id: string) => id === "s1" || id === "s2";
+  const g = {
+    uuid: "6B320CA1-1000-0000-0000-000000000001",
+    title: "",
+    callId: null,
+    conv: null,
+    server: null,
+    subdomain: "box",
+    badgeKey: "bk",
+    instanceId: "",
+  };
+  const resolves = () =>
+    vi.mocked(invoke).mock.calls.filter(([, a]) => (a as { op?: string } | undefined)?.op === "voipResolve").map(([, a]) => a);
+
+  beforeEach(() => {
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockResolvedValue({ ok: true });
+  });
+
+  it("finds the one ringing call on the push's server and hands its ids back", async () => {
+    onHomeChatCallFrame("s1", { type: "call_ring", conv: "900", ring: ring() });
+    expect(await resolveGenericRing(g, knownIds, async () => "s1")).toBe(true);
+    expect(resolves()).toHaveLength(1);
+    expect(resolves()[0]).toMatchObject({ op: "voipResolve", uuid: g.uuid, callId: "4455", conv: "900", server: "s1" });
+  });
+
+  it("waits for the socket's ring when it isn't there yet", async () => {
+    vi.useFakeTimers();
+    const out = resolveGenericRing(g, knownIds, async () => "s1");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(resolves()).toEqual([]);
+    onHomeChatCallFrame("s1", { type: "call_ring", conv: "900", ring: ring() });
+    expect(await out).toBe(true);
+    expect(resolves()[0]).toMatchObject({ callId: "4455", conv: "900", server: "s1" });
+  });
+
+  it("nothing found in time: nothing is handed back (the call ends)", async () => {
+    vi.useFakeTimers();
+    const out = resolveGenericRing(g, knownIds, async () => "s1");
+    await vi.advanceTimersByTimeAsync(GENERIC_RESOLVE_MS + 10);
+    expect(await out).toBe(false);
+    expect(resolves()).toEqual([{ op: "voipResolve", uuid: g.uuid }]);
+  });
+
+  it("two rings at once on that server can't be told apart", async () => {
+    vi.useFakeTimers();
+    onHomeChatCallFrame("s1", { type: "call_ring", conv: "900", ring: ring() });
+    onHomeChatCallFrame("s1", { type: "call_ring", conv: "901", ring: ring({ call_id: "4456", channel_id: "901" }) });
+    const out = resolveGenericRing(g, knownIds, async () => "s1");
+    await vi.advanceTimersByTimeAsync(GENERIC_RESOLVE_MS + 10);
+    expect(await out).toBe(false);
+  });
+
+  it("a ring on another server isn't it", async () => {
+    vi.useFakeTimers();
+    onHomeChatCallFrame("s2", { type: "call_ring", conv: "900", ring: ring() });
+    const out = resolveGenericRing(g, knownIds, async () => "s1");
+    await vi.advanceTimersByTimeAsync(GENERIC_RESOLVE_MS + 10);
+    expect(await out).toBe(false);
+  });
+
+  it("a clear ring whose ids came but not its server: the server is all it needs", async () => {
+    expect(await resolveGenericRing({ ...g, callId: "4455", conv: "900", title: "Alex" }, knownIds, async () => "s1")).toBe(true);
+    expect(resolves()).toEqual([{ op: "voipResolve", uuid: g.uuid, callId: "4455", conv: "900", server: "s1", title: "Alex" }]);
   });
 });

@@ -167,6 +167,11 @@ class K2PushPlugin: Plugin {
           if let data = JSTypes.coerceDictionaryToJSObject(answer) { self.trigger("voipAnswer", data: data) }
         case "answer_failed":
           self.pendingAnswer = nil
+        case "voip_generic":
+          // A ring with no ids: the webview finds the call (`voipResolve`).
+          var ring = event
+          ring["event"] = nil
+          if let data = JSTypes.coerceDictionaryToJSObject(ring) { self.trigger("voipGeneric", data: data) }
         case "voip_declined":
           if (event["outcome"] as? String) == K2CallPush.DeclineOutcome.unsendable.rawValue,
             let data = event["data"] as? [String: Any]
@@ -643,8 +648,13 @@ class K2PushPlugin: Plugin {
         self.pendingAnswer = nil
         let fresh = a.flatMap { $0["at"] as? Double }.map { Date().timeIntervalSince1970 - $0 < 120 } ?? false
         let answer: Any = fresh ? (a ?? [:]) : NSNull()
-        invoke.resolve(["ok": true, "answer": answer])
+        // Generic rings (no ids) still waiting for the webview's lookup.
+        invoke.resolve(["ok": true, "answer": answer, "generic": shim.genericRings()])
       }
+    case "voipResolve":
+      // The webview's lookup of a generic ring: its ids (none: not found).
+      shim.resolveGeneric(uuid: args.uuid ?? "", callId: args.callId, conv: args.conv, server: args.server, caller: args.title)
+      invoke.resolve(["ok": true])
     case "answerFailed":
       // Rust's join of the answered call failed (voice.rs).
       shim.answerFailed()
@@ -1434,8 +1444,11 @@ private struct CallOpArgs: Decodable {
   let video: Bool?
   // `copyText`
   let text: String?
-  /// `voipEnd`: Sew's call id.
+  /// `voipEnd`, `voipResolve`: Sew's call id.
   let callId: String?
+  /// `voipResolve`: the generic ring's CallKit UUID and the DM.
+  let uuid: String?
+  let conv: String?
   // `pipFrame`
   let x: Double?
   let y: Double?

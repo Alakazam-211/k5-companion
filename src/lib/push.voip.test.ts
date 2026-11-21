@@ -78,12 +78,13 @@ describe("register-device voipToken", () => {
     }
   });
 
-  it("is left out without a PushKit token, or on a build without the native ring", async () => {
+  it("is sent as \"\" while PushKit has none, which clears the server's", async () => {
     voip = { ok: true, token: null };
     await registerAllSignedIn();
-    expect(registers("riley")[0].body).not.toHaveProperty("voipToken");
-    tauriFetch.mockClear();
-    resetPushRegisterState();
+    expect(registers("riley")[0].body).toEqual({ deviceId: "dev-1", platform: "apns", token: "tok", voipToken: "" });
+  });
+
+  it("is left out on a build without the native ring", async () => {
     voip = new Error("callOp: unknown op voipToken");
     await registerAllSignedIn();
     expect(registers("riley")[0].body).toEqual({ deviceId: "dev-1", platform: "apns", token: "tok" });
@@ -95,7 +96,7 @@ describe("register-device voipToken", () => {
     expect(registers("riley")[0].body).not.toHaveProperty("voipToken");
   });
 
-  it("a daemon that rejects it gets the registration again without it, and not the field again", async () => {
+  it("a daemon that rejects it gets the registration again without it; every register tries it again", async () => {
     tauriFetch.mockImplementation(async (url: string, o: { body: string }) =>
       url.includes("riley") && "voipToken" in JSON.parse(o.body) ? reply(400) : reply()
     );
@@ -107,11 +108,10 @@ describe("register-device voipToken", () => {
     // The other server took it.
     expect(registers("work")).toHaveLength(1);
     expect(registers("work")[0].body).toHaveProperty("voipToken");
-    // The next registration doesn't try the field there again.
+    // K2: the field on every register (an updated daemon takes it then).
     tauriFetch.mockClear();
     await registerAllSignedIn();
-    expect(registers("riley")).toHaveLength(1);
-    expect(registers("riley")[0].body).not.toHaveProperty("voipToken");
+    expect(registers("riley")[0].body).toHaveProperty("voipToken");
   });
 
   it("any other failure is not retried without it", async () => {

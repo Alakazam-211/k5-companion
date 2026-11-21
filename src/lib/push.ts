@@ -44,14 +44,7 @@ import {
   rotationDue,
   writeBook,
 } from "./pushE2e";
-import {
-  VOIP_TOKEN_FIELD,
-  isFieldRefusal,
-  noteVoipFieldRefused,
-  readVoipToken,
-  resetVoipState,
-  voipFieldAllowed,
-} from "./voipPush";
+import { VOIP_TOKEN_FIELD, isFieldRefusal, readVoipToken } from "./voipPush";
 
 // Push glue — Companion C6 (prd-companion-v2 §4). Talks to the local
 // `tauri-plugin-k2-push` plugin and the daemon's `/cli/push/*` routes.
@@ -78,10 +71,12 @@ import {
 //   - `environment` (`push-environment-v1`): the APNs environment this
 //     build's token belongs to, from the app's `aps_environment` command.
 //
-// One more is sent to every server, without a feature key: `voipToken`
-// (./voipPush `VOIP_TOKEN_FIELD`), PushKit's token on an iOS build that has
-// one, for the DM call ring by VoIP push. A daemon that ignores it is fine;
-// one that answers 400 / 422 gets the registration again without it.
+// One more goes to every server on EVERY APNs registration, without a
+// feature key: `voipToken` (./voipPush `VOIP_TOKEN_FIELD`, K2 0.46.17), the
+// DM call ring by VoIP push. PushKit's token, or `""` while there is none
+// (that clears the server's: leaving the field out would too, so it is
+// never left out on a build that has the native ring). Never on FCM. A
+// daemon that answers 400 / 422 to it gets the registration again without.
 //
 // The register reply and `GET /cli/push/device` (K2 0.46.1) also carry
 // this login's `badgeKey` (stable per person per server); it is learned
@@ -349,22 +344,21 @@ export async function registrationBody(
     const env = await apsEnvironment();
     if (env) body.environment = env;
   }
-  if (reg.platform === "apns" && voipFieldAllowed(scope.id)) {
+  if (reg.platform === "apns") {
     const voip = await readVoipToken();
-    if (voip) body[VOIP_TOKEN_FIELD] = voip;
+    if (voip !== null) body[VOIP_TOKEN_FIELD] = voip;
   }
   return body;
 }
 
 /** register-device; a refusal of a body carrying `voipToken` (an older
- *  daemon that rejects fields it doesn't know) is sent again without it,
- *  and that server isn't sent the field again this session. */
+ *  daemon that rejects fields it doesn't know) is sent again without it.
+ *  The next registration tries the field again (K2: on every register). */
 async function postRegistration(scope: ServerScope, body: Record<string, unknown>): Promise<string> {
   try {
     return await postPush(scope, "/cli/push/register-device", body);
   } catch (e) {
     if (!(VOIP_TOKEN_FIELD in body) || !isFieldRefusal(e)) throw e;
-    noteVoipFieldRefused(scope.id);
     delete body[VOIP_TOKEN_FIELD];
     return postPush(scope, "/cli/push/register-device", body);
   }
@@ -627,7 +621,6 @@ export function registerOnForeground(now = Date.now()): Promise<void> | null {
 
 /** Test hook: forget the throttle state. */
 export function resetPushRegisterState(): void {
-  resetVoipState();
   allRun = null;
   apsEnv = null;
   previewGens.clear();

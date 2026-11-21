@@ -42,6 +42,9 @@ public enum K2VoipRing {
   /// The app ends a ring nobody answered or ended after this (Sew's ring is
   /// 45 s; the webview's own fallback is 60 s, dmCall.ts RING_FALLBACK_MS).
   public static let ringTimeoutSecs: Double = 60
+  /// A generic ring (no ids) whose call the webview didn't find in this
+  /// long ends as failed (Answer waits on that lookup; ringing doesn't).
+  public static let genericResolveSecs: Double = 15
   /// An answered call the engine never took up (its join failed, or never
   /// ran) is ended after this.
   public static let answerTimeoutSecs: Double = 60
@@ -93,17 +96,36 @@ public enum K2VoipRing {
     case failed
   }
 
+  /// A ring. K2 sends VoIP pushes for real rings only (0.46.17): sealed,
+  /// clear, or the generic "K2 / Incoming call" with no content. A ring
+  /// missing any of the ids is `generic`: CallKit still rings it, and the
+  /// answer is the webview's to find (dmCall.ts `adoptAnsweredDmCall`).
   public struct Ring: Equatable {
-    /// Sew's call id (digits).
-    public let callId: String
+    /// Sew's call id (digits); nil on the generic push.
+    public let callId: String?
     /// The DM's conversation id (digits): the join is `{dm: conv}`.
-    public let conv: String
-    /// The saved server whose key opened the push (`k2ServerId`).
-    public let server: String
-    /// The caller's name as the push titled it.
+    public let conv: String?
+    /// The saved server the push came from (`k2ServerId`, or the clear
+    /// push's `subdomain` matched to a saved server).
+    public let server: String?
+    /// The caller's name as the push titled it, else `genericCaller`.
     public let caller: String
     public let video: Bool
+
+    public init(callId: String?, conv: String?, server: String?, caller: String, video: Bool) {
+      self.callId = callId
+      self.conv = conv
+      self.server = server
+      self.caller = caller
+      self.video = video
+    }
+
+    /// Not enough to join from native: the webview looks the call up.
+    public var generic: Bool { callId == nil || conv == nil || server == nil }
   }
+
+  /// What CallKit shows for a ring that doesn't name its caller.
+  public static let genericCaller = "Incoming call"
 
   public enum Action: Equatable {
     /// `reportNewIncomingCall`.
@@ -135,27 +157,56 @@ public enum K2VoipRing {
     ["1", "true", "yes", "video"].contains(v.lowercased())
   }
 
-  /// A VoIP push after the app tried to open it: `info` is the unsealed
-  /// push's userInfo (K2PushSealed: the sealed `data` as strings, plus
-  /// `k2ServerId`), nil when it couldn't be opened (`failure` says why).
-  /// `title` is the sealed title: the caller.
+  /// A VoIP push after the app tried to read it: `info` holds the push's
+  /// keys as strings (the unsealed userInfo, or the clear push's own, with
+  /// `k2ServerId` when a saved server was found), nil when a sealed push
+  /// couldn't be opened (`failure` says why). `title` is the push's title.
+  ///
+  /// Every VoIP push from K2 is a ring, so a push we can't read rings as
+  /// the generic caller, except a `replay`: the NSE already opened this very
+  /// blob (the relay's alert fallback, byte for byte) and rings it there.
   public static func action(info: [String: Any]?, title: String?, failure: String? = nil) -> Action {
-    guard let info = info else { return .fail(failure ?? "unopened") }
-    guard string(info, "kind") == "call" else { return .fail("not a call") }
-    guard let callId = callIdDigits(info["callId"]) else { return .fail("no call id") }
-    if let reason = endReason(callState: string(info, "callState")) {
-      return .end(callId: callId, reason: reason)
+    guard let info = info else {
+      if failure == "replay" { return .fail("replay") }
+      return .ring(Ring(callId: nil, conv: nil, server: nil, caller: genericCaller, video: false))
     }
-    guard let conv = callIdDigits(info["conversationId"]) else { return .fail("no conversation") }
+    let kind = string(info, "kind")
+    guard kind.isEmpty || kind == "call" else { return .fail("not a call: \(kind)") }
+    let callId = callIdDigits(info["callId"])
+    if let id = callId, let reason = endReason(callState: string(info, "callState")) {
+      return .end(callId: id, reason: reason)
+    }
+    let conv = callIdDigits(info["conversationId"])
     let server = string(info, "k2ServerId")
-    guard !server.isEmpty else { return .fail("no server") }
     var caller = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     if caller.isEmpty || caller == "K2" {
       let named = string(info, "callerName")
-      caller = named.isEmpty ? "K2 call" : named
+      caller = named.isEmpty ? genericCaller : named
     }
     let video = truthy(string(info, "video")) || string(info, "media").lowercased() == "video"
-    return .ring(Ring(callId: callId, conv: conv, server: server, caller: caller, video: video))
+    return .ring(Ring(callId: callId, conv: conv, server: server.isEmpty ? nil : server, caller: caller, video: video))
+  }
+
+  /// What the app does with a ring for `callId`.
+  public enum RingStep: Equatable {
+    /// A new ring: report it.
+    case report
+    /// Ringing or answered here already (a second VoIP push, or the relay's
+    /// retry): report it under the same UUID. CallKit answers
+    /// `callUUIDAlreadyExists` and the call that is up stays as it is; iOS's
+    /// rule (a call reported for every VoIP push) holds, as a CallKit call
+    /// for this push is in progress.
+    case collapse
+    /// Reported here a moment ago and already over (declined, missed): a
+    /// late duplicate. Reported and ended at once, so it never rings again.
+    case reportAndEnd
+  }
+
+  public static func ringStep(callId: String?, live: Bool, reported: [String: Double], now: Double) -> RingStep {
+    guard let id = callId else { return .report }
+    if live { return .collapse }
+    if let at = reported[id], now - at <= reportedTTL, at - now <= 5 { return .reportAndEnd }
+    return .report
   }
 
   // ── The double ring (NSE) ────────────────────────────────────────────
@@ -168,7 +219,9 @@ public enum K2VoipRing {
   }
 
   /// A `ringing` call push in the NSE. Quiet only when the app already
-  /// reported this call to CallKit; otherwise shown.
+  /// reported this call to CallKit; otherwise shown. The relay sends the
+  /// alert only when the VoIP push was refused or timed out, so this is the
+  /// rare case of a VoIP push that was delivered late.
   ///
   /// The race: the VoIP push and the alert push travel separately. When the
   /// alert push is opened first the call isn't recorded yet, so it rings as
@@ -182,10 +235,11 @@ public enum K2VoipRing {
     return .quiet
   }
 
-  /// A ring push the NSE couldn't open (a `replay`: the VoIP push carried
-  /// the same sealed blob and the app opened it first; or no key). With a
-  /// call reported in the last `unopenedWindow` it is that call: quiet.
-  /// Else shown, as before.
+  /// A ring push with no call id here: one the NSE couldn't open (a
+  /// `replay`: the VoIP push carried the same sealed blob and the app opened
+  /// it first; or no key), or the generic "K2 / Incoming call". With a call
+  /// reported in the last `unopenedWindow` it is that call: quiet. Else
+  /// shown, as before.
   public static func nseUnopenedRing(reported: [String: Double], now: Double) -> NseRing {
     reported.values.contains { now - $0 <= unopenedWindow && $0 - now <= 5 } ? .quiet : .show
   }
