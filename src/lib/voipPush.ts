@@ -57,7 +57,6 @@ export interface VoipAnswer {
   callId: string;
   /** The caller's name as the push titled it ("" when it had none). */
   title: string;
-  video: boolean;
 }
 
 const DIGITS = /^\d{1,20}$/;
@@ -75,7 +74,8 @@ export function parseVoipAnswer(v: unknown): VoipAnswer | null {
   const callId = text(o.callId);
   if (!server || !DIGITS.test(conv) || !DIGITS.test(callId)) return null;
   const title = text(o.title);
-  return { server, conv, callId, title: title === "K2" || title === "K2 call" ? "" : title, video: o.video === true };
+  // No video flag: K2's call pushes carry none (a ring is audio first).
+  return { server, conv, callId, title: title === "K2" || title === "Incoming call" ? "" : title };
 }
 
 /** A ring answered in CallKit before the webview could hear it (a cold

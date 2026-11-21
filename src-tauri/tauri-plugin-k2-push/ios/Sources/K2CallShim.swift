@@ -13,7 +13,7 @@
 // Sew's call id (K2VoipRing), so a second push for it collapses. Answer
 // (`CXAnswerCallAction`): the audio session is configured, the action
 // fulfilled (CallKit then activates the session: `didActivate`), and
-// `answer_requested {server, conv, callId, title, video, base}` goes out:
+// `answer_requested {server, conv, callId, title, base}` goes out:
 // Rust joins `{dm}` natively (voice.rs, works with the webview asleep) and
 // the webview adopts the call. The engine's first `connecting` then calls
 // `start`, which ADOPTS the answered call instead of starting an outgoing
@@ -78,9 +78,11 @@ public final class K2CallShim: NSObject {
   struct Ring {
     let uuid: UUID
     var ring: K2VoipRing.Ring
-    /// A generic ring's clues for the webview's lookup: `subdomain`,
-    /// `badgeKey`, `instanceId` (the push's own keys).
+    /// A generic ring's clues for its lookup: `subdomain`, `badgeKey`,
+    /// `instanceId` (the push's own keys), `server` when one matched.
     let hints: [String: String]
+    /// The webview looks this generic ring up (the native lookup can't).
+    var webLookup = false
     /// What K2CallPush.decline reads (the push's keys).
     var info: [String: Any] {
       var i: [String: Any] = ["kind": "call"]
@@ -328,7 +330,7 @@ public final class K2CallShim: NSObject {
         // Ringing or answered here already: the same UUID, which CallKit
         // answers with `callUUIDAlreadyExists`; the call up stays.
         emit(["event": "voip_duplicate", "why": "live"])
-        provider.reportNewIncomingCall(with: up ?? made, update: incomingUpdate(name: r.caller, handle: Self.handle(r), video: r.video)) { _ in
+        provider.reportNewIncomingCall(with: up ?? made, update: incomingUpdate(name: r.caller, handle: Self.handle(r), video: false)) { _ in
           completion()
         }
         return
@@ -349,7 +351,7 @@ public final class K2CallShim: NSObject {
     if let callId = r.callId { reporting.insert(callId) }
     // Apple's order: the session's category before the call can start.
     try? Self.configureSession()
-    let update = incomingUpdate(name: r.caller, handle: Self.handle(r), video: r.video)
+    let update = incomingUpdate(name: r.caller, handle: Self.handle(r), video: false)
     provider.reportNewIncomingCall(with: id, update: update) { error in
       self.queue.async {
         defer { completion() }
@@ -365,10 +367,10 @@ public final class K2CallShim: NSObject {
         self.rings[id] = ring
         if let callId = r.callId { Self.clearRingNotifications(callId: callId) }
         if r.generic {
-          // Rings at once; the webview finds the call (dmCall.ts
-          // `resolveGenericRing`), Answer waits for it. Not found in time:
-          // the call ends as failed.
-          self.emit(Self.genericEvent(ring))
+          // Rings at once; its call is looked up (natively, else by the
+          // webview), and Answer waits for it. Not found in time: the call
+          // ends as failed.
+          self.startLookup(ring)
           self.queue.asyncAfter(deadline: .now() + K2VoipRing.genericResolveSecs) {
             self.giveUpGeneric(id)
           }
@@ -393,12 +395,77 @@ public final class K2CallShim: NSObject {
     return e
   }
 
-  /// The generic rings still waiting for their ids (the webview asks at
-  /// start: `callOp voipTake`).
+  /// The generic rings waiting for the webview's lookup (it asks at start:
+  /// `callOp voipTake`).
   public func genericRings() -> [[String: Any]] {
     queue.sync {
-      (Array(rings.values) + (answered.map { [$0] } ?? [])).filter { $0.ring.generic }.map(Self.genericEvent)
+      (Array(rings.values) + (answered.map { [$0] } ?? [])).filter { $0.ring.generic && $0.webLookup }
+        .map(Self.genericEvent)
     }
+  }
+
+  /// On `queue`: still a generic ring here (ringing or answered).
+  private func waitingGeneric(_ id: UUID) -> Ring? {
+    if let r = rings[id], r.ring.generic { return r }
+    if let a = answered, a.uuid == id, a.ring.generic { return a }
+    return nil
+  }
+
+  /// On `queue`. A generic ring's call: its ids are all there but the
+  /// server (a clear ring), K2's calls route on the server, else the
+  /// webview (a server without the route, no login here, no server named).
+  private func startLookup(_ r: Ring) {
+    guard let server = r.ring.server ?? r.hints["server"] else { return lookOnWeb(r.uuid) }
+    if let callId = r.ring.callId, let conv = r.ring.conv {
+      return resolveGenericNow(r.uuid, callId: callId, conv: conv, server: server, caller: nil)
+    }
+    lookUp(r.uuid, server: server, attempt: 0, nones: 0)
+  }
+
+  /// On `queue`: one ask of K2's calls route, at K2VoipRing.lookupDelays.
+  private func lookUp(_ id: UUID, server: String, attempt: Int, nones: Int) {
+    let delays = K2VoipRing.lookupDelays
+    guard attempt < delays.count else { return giveUpGeneric(id) }
+    let wait = attempt == 0 ? 0 : delays[attempt] - delays[attempt - 1]
+    queue.asyncAfter(deadline: .now() + wait) {
+      guard self.waitingGeneric(id) != nil else { return }
+      K2CallLookup.fetch(server: server) { result in
+        self.queue.async {
+          guard self.waitingGeneric(id) != nil else { return }
+          switch result {
+          case .found(let callId, let conv):
+            self.emit(["event": "voip_lookup", "why": "found"])
+            self.resolveGenericNow(id, callId: callId, conv: conv, server: server, caller: nil)
+          case .none:
+            if nones + 1 >= K2VoipRing.lookupNoneTries {
+              self.emit(["event": "voip_lookup", "why": "none"])
+              self.giveUpGeneric(id)
+            } else {
+              self.lookUp(id, server: server, attempt: attempt + 1, nones: nones + 1)
+            }
+          case .retry:
+            self.lookUp(id, server: server, attempt: attempt + 1, nones: nones)
+          case .unsupported:
+            self.emit(["event": "voip_lookup", "why": "unsupported"])
+            self.lookOnWeb(id)
+          case .failed:
+            self.emit(["event": "voip_lookup", "why": "failed"])
+            self.giveUpGeneric(id)
+          }
+        }
+      }
+    }
+  }
+
+  /// On `queue`: the webview looks the call up (dmCall.ts `resolveGenericRing`).
+  private func lookOnWeb(_ id: UUID) {
+    if rings[id] != nil {
+      rings[id]?.webLookup = true
+    } else if answered?.uuid == id {
+      answered?.webLookup = true
+    }
+    guard let r = waitingGeneric(id) else { return }
+    emit(Self.genericEvent(r))
   }
 
   /// On `queue`: a generic ring whose ids never came ends as failed.
@@ -418,29 +485,34 @@ public final class K2CallShim: NSObject {
   public func resolveGeneric(uuid: String, callId: String?, conv: String?, server: String?, caller: String?) {
     guard let id = UUID(uuidString: uuid) else { return }
     queue.async {
-      let target = self.rings[id] ?? (self.answered?.uuid == id ? self.answered : nil)
-      guard var r = target, r.ring.generic else { return }
+      guard self.waitingGeneric(id) != nil else { return }
       guard let callId = callId.flatMap(K2VoipRing.callIdDigits), let conv = conv.flatMap(K2VoipRing.callIdDigits),
         let server = server, !server.isEmpty
       else { return self.giveUpGeneric(id) }
-      if let other = self.findUUID(callId: callId), other != id {
-        // The same call rang under its own UUID too (a VoIP push with the
-        // ids): that one stays, this one goes.
-        return self.giveUpGeneric(id)
-      }
-      let name = caller.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
-      r.ring = K2VoipRing.Ring(callId: callId, conv: conv, server: server, caller: name ?? r.ring.caller, video: r.ring.video)
-      K2VoipRing.markReported(callId)
-      Self.clearRingNotifications(callId: callId)
-      self.provider.reportCall(with: id, updated: self.incomingUpdate(name: r.ring.caller, handle: Self.handle(r.ring), video: r.ring.video))
-      self.emit(["event": "voip_resolved"])
-      if self.rings[id] != nil {
-        self.rings[id] = r
-      } else {
-        self.answered = r
-        self.shown = r.ring.caller
-        self.requestJoin(r)
-      }
+      self.resolveGenericNow(id, callId: callId, conv: conv, server: server, caller: caller)
+    }
+  }
+
+  /// On `queue`: a generic ring's ids are known.
+  private func resolveGenericNow(_ id: UUID, callId: String, conv: String, server: String, caller: String?) {
+    guard var r = waitingGeneric(id) else { return }
+    if let other = findUUID(callId: callId), other != id {
+      // The same call rang under its own UUID too (a VoIP push with the
+      // ids): that one stays, this one goes.
+      return giveUpGeneric(id)
+    }
+    let name = caller.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+    r.ring = K2VoipRing.Ring(callId: callId, conv: conv, server: server, caller: name ?? r.ring.caller)
+    K2VoipRing.markReported(callId)
+    Self.clearRingNotifications(callId: callId)
+    provider.reportCall(with: id, updated: incomingUpdate(name: r.ring.caller, handle: Self.handle(r.ring), video: false))
+    emit(["event": "voip_resolved"])
+    if rings[id] != nil {
+      rings[id] = r
+    } else {
+      answered = r
+      shown = r.ring.caller
+      requestJoin(r)
     }
   }
 
@@ -521,7 +593,7 @@ public final class K2CallShim: NSObject {
     guard let server = r.ring.server, let conv = r.ring.conv, let callId = r.ring.callId else { return }
     var e: [String: Any] = [
       "event": "answer_requested", "server": server, "conv": conv, "callId": callId,
-      "title": r.ring.caller, "video": r.ring.video,
+      "title": r.ring.caller,
     ]
     // The server's address, for a Rust that hasn't heard the webview's yet
     // (a cold launch by the push).
@@ -556,7 +628,8 @@ public final class K2CallShim: NSObject {
     self.room = a.ring.caller
     shown = a.ring.caller
     muted = false
-    video = Self.videoCalls && a.ring.video
+    // Audio first: video starts in the call, as the engine says.
+    video = false
     autoSpeakerOn = false
     observe()
     emit(["event": "started", "incoming": true])

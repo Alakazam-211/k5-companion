@@ -494,7 +494,7 @@ describe("push and rows", () => {
 
 describe("adoptAnsweredDmCall", () => {
   const knownIds = (id: string) => id === "s1";
-  const answer = { server: "s1", conv: "900", callId: "4455", title: "Alex", video: false };
+  const answer = { server: "s1", conv: "900", callId: "4455", title: "Alex" };
 
   afterEach(() => {
     delete (engine as Partial<PhoneVoiceEngine>).resync;

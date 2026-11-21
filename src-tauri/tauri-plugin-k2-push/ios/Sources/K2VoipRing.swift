@@ -45,6 +45,8 @@ public enum K2VoipRing {
   /// A generic ring (no ids) whose call the webview didn't find in this
   /// long ends as failed (Answer waits on that lookup; ringing doesn't).
   public static let genericResolveSecs: Double = 15
+  /// How many `none` answers in a row end the lookup (see `lookupDelays`).
+  public static let lookupNoneTries = 2
   /// An answered call the engine never took up (its join failed, or never
   /// ran) is ended after this.
   public static let answerTimeoutSecs: Double = 60
@@ -109,15 +111,15 @@ public enum K2VoipRing {
     /// push's `subdomain` matched to a saved server).
     public let server: String?
     /// The caller's name as the push titled it, else `genericCaller`.
+    /// No video flag: K2's call pushes carry none, so a ring is reported as
+    /// audio (video starts in the call, as the engine says).
     public let caller: String
-    public let video: Bool
 
-    public init(callId: String?, conv: String?, server: String?, caller: String, video: Bool) {
+    public init(callId: String?, conv: String?, server: String?, caller: String) {
       self.callId = callId
       self.conv = conv
       self.server = server
       self.caller = caller
-      self.video = video
     }
 
     /// Not enough to join from native: the webview looks the call up.
@@ -153,10 +155,6 @@ public enum K2VoipRing {
     return ""
   }
 
-  static func truthy(_ v: String) -> Bool {
-    ["1", "true", "yes", "video"].contains(v.lowercased())
-  }
-
   /// A VoIP push after the app tried to read it: `info` holds the push's
   /// keys as strings (the unsealed userInfo, or the clear push's own, with
   /// `k2ServerId` when a saved server was found), nil when a sealed push
@@ -168,7 +166,7 @@ public enum K2VoipRing {
   public static func action(info: [String: Any]?, title: String?, failure: String? = nil) -> Action {
     guard let info = info else {
       if failure == "replay" { return .fail("replay") }
-      return .ring(Ring(callId: nil, conv: nil, server: nil, caller: genericCaller, video: false))
+      return .ring(Ring(callId: nil, conv: nil, server: nil, caller: genericCaller))
     }
     let kind = string(info, "kind")
     guard kind.isEmpty || kind == "call" else { return .fail("not a call: \(kind)") }
@@ -183,8 +181,7 @@ public enum K2VoipRing {
       let named = string(info, "callerName")
       caller = named.isEmpty ? genericCaller : named
     }
-    let video = truthy(string(info, "video")) || string(info, "media").lowercased() == "video"
-    return .ring(Ring(callId: callId, conv: conv, server: server.isEmpty ? nil : server, caller: caller, video: video))
+    return .ring(Ring(callId: callId, conv: conv, server: server.isEmpty ? nil : server, caller: caller))
   }
 
   /// What the app does with a ring for `callId`.
@@ -208,6 +205,78 @@ public enum K2VoipRing {
     if let at = reported[id], now - at <= reportedTTL, at - now <= 5 { return .reportAndEnd }
     return .report
   }
+
+  // ── The generic ring's lookup (K2 `GET /cli/home-chat/calls`) ───────
+
+  /// K2's route for the rings for this login, and its fields: in ONE place
+  /// (K2 confirms the final shape once its head is green).
+  public enum CallsRoute {
+    public static let path = "/cli/home-chat/calls"
+    static let chat = "chat"
+    static let live = "live"
+    static let connecting = "connecting"
+    static let calls = "calls"
+    static let callId = "callId"
+    static let conv = "conv"
+    /// The 404 that means Home chat is off on that server (no call can ring).
+    static let homeChatOff = "home_chat_off"
+  }
+
+  public enum Lookup: Equatable {
+    /// Exactly one ringing call.
+    case found(callId: String, conv: String)
+    /// Nothing ringing, or more than one (they can't be told apart).
+    case none
+    /// Not yet (`chat: connecting` right after a daemon restart, a 503, a
+    /// network error): ask again in a moment.
+    case retry
+    /// A server without the route (a plain 404, 405): the webview looks.
+    case unsupported
+    /// It can't ring (Home chat off, `chat: unavailable`, refused).
+    case failed
+  }
+
+  /// The error code of a K2 refusal: `{error: "x"}`, `{code: "x"}` or
+  /// `{error: {code: "x"}}`.
+  static func errorCode(_ json: [String: Any]?) -> String {
+    guard let j = json else { return "" }
+    if let e = j["error"] as? String { return e }
+    if let e = j["error"] as? [String: Any], let c = e["code"] as? String { return c }
+    return (j["code"] as? String) ?? ""
+  }
+
+  /// One answer of the calls route (`status` 0: no answer at all).
+  public static func lookup(status: Int, body: Data?) -> Lookup {
+    let json = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+    switch status {
+    case 200:
+      guard let j = json else { return .retry }
+      let chat = string(j, CallsRoute.chat)
+      if chat == CallsRoute.connecting { return .retry }
+      // Trusted only when the chat is live.
+      guard chat == CallsRoute.live else { return .failed }
+      let calls = (j[CallsRoute.calls] as? [[String: Any]]) ?? []
+      let ringing = calls.compactMap { c -> (String, String)? in
+        guard let id = callIdDigits(c[CallsRoute.callId]), let conv = callIdDigits(c[CallsRoute.conv]) else { return nil }
+        return (id, conv)
+      }
+      guard ringing.count == 1, let one = ringing.first else { return .none }
+      return .found(callId: one.0, conv: one.1)
+    case 404:
+      return errorCode(json) == CallsRoute.homeChatOff ? .failed : .unsupported
+    case 405, 501:
+      return .unsupported
+    case 0, 408, 429, 500, 502, 503, 504:
+      return .retry
+    default:
+      return .failed
+    }
+  }
+
+  /// When the app asks again, in seconds from the ring (inside
+  /// `genericResolveSecs`). A `none` is asked once more too: the ring may be
+  /// a moment behind its push.
+  public static let lookupDelays: [Double] = [0, 1, 2.5, 5, 9]
 
   // ── The double ring (NSE) ────────────────────────────────────────────
 

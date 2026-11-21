@@ -65,11 +65,16 @@ describe("the field", () => {
 });
 
 describe("an answer from CallKit", () => {
-  const answer = { server: "s1", conv: "900", callId: "4455", title: "Alex", video: false, at: 1 };
+  const answer = { server: "s1", conv: "900", callId: "4455", title: "Alex", at: 1 };
 
   it("parses the native side's answer", () => {
-    expect(parseVoipAnswer(answer)).toEqual({ server: "s1", conv: "900", callId: "4455", title: "Alex", video: false });
-    expect(parseVoipAnswer({ ...answer, video: true, title: "K2 call" })).toMatchObject({ video: true, title: "" });
+    expect(parseVoipAnswer(answer)).toEqual({ server: "s1", conv: "900", callId: "4455", title: "Alex" });
+    expect(parseVoipAnswer({ ...answer, video: true, title: "Incoming call" })).toEqual({
+      server: "s1",
+      conv: "900",
+      callId: "4455",
+      title: "",
+    });
   });
 
   it("refuses an answer without a server or with ids that aren't Sew's", () => {

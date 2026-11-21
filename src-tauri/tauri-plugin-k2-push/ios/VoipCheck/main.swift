@@ -21,8 +21,8 @@ check(R.callId(of: UUID()) == nil, "a random UUID is not ours")
 check(R.uuid(callId: "0").flatMap(R.callId(of:)) == "0", "call id 0 round-trips")
 
 // ── push → action ──
-func full(_ caller: String, video: Bool = false) -> R.Action {
-  .ring(.init(callId: "77", conv: "901", server: "s1", caller: caller, video: video))
+func full(_ caller: String) -> R.Action {
+  .ring(.init(callId: "77", conv: "901", server: "s1", caller: caller))
 }
 let ring: [String: Any] = ["kind": "call", "callId": "77", "conversationId": "901", "callState": "ringing", "k2ServerId": "s1"]
 check(R.action(info: ring, title: "Ada") == full("Ada"), "a sealed or clear ring")
@@ -32,7 +32,7 @@ noState["callState"] = nil
 check(R.action(info: noState, title: "Ada") == full("Ada"), "no callState is a ring (as the NSE reads it)")
 var vid = ring
 vid["video"] = "1"
-check(R.action(info: vid, title: "Ada") == full("Ada", video: true), "video \"1\" rings as video")
+check(R.action(info: vid, title: "Ada") == full("Ada"), "no video key in K2's pushes: one sent anyway changes nothing")
 check(R.action(info: ring, title: "K2") == full("Incoming call"), "a generic title falls back to Incoming call")
 var named = ring
 named["callerName"] = "Bea"
@@ -44,7 +44,7 @@ check(R.action(info: state("ended"), title: "Ada") == .end(callId: "77", reason:
 check(R.action(info: state("declined"), title: "Ada") == .end(callId: "77", reason: .declinedElsewhere), "declined → declinedElsewhere")
 check(R.action(info: state("cancelled"), title: "Ada") == .end(callId: "77", reason: .remoteEnded), "an unknown end → remoteEnded")
 // The no-content ring ("K2" / "Incoming call", no ids): generic.
-let genericRing = R.Action.ring(.init(callId: nil, conv: nil, server: nil, caller: "Incoming call", video: false))
+let genericRing = R.Action.ring(.init(callId: nil, conv: nil, server: nil, caller: "Incoming call"))
 check(R.action(info: ["kind": "call", "subdomain": "riley", "badgeKey": "bk"], title: "K2") == genericRing, "the no-content ring rings generic")
 if case .ring(let r) = R.action(info: ["kind": "call"], title: "K2") { check(r.generic, "and is generic") }
 check(R.action(info: [:], title: nil) == genericRing, "no kind at all: generic")
@@ -83,6 +83,28 @@ check(R.nseUnopenedRing(reported: ["5": now - 10], now: now) == .quiet, "unopene
 check(R.nseUnopenedRing(reported: ["5": now - 90], now: now) == .show, "unopened, nothing recent: show")
 check(R.nseUnopenedRing(reported: [:], now: now) == .show, "unopened, nothing reported: show")
 check(R.pruned(["a": now - 1, "b": now - 500, "c": now + 900], now: now) == ["a": now - 1], "prune keeps the recent ones")
+
+// ── the generic ring's lookup (GET /cli/home-chat/calls) ──
+func body(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
+let one = body(["ok": true, "chat": "live", "calls": [["callId": "4455", "conv": "900", "startedBy": "200", "silent": false, "expiresAt": 1]]])
+check(R.lookup(status: 200, body: one) == .found(callId: "4455", conv: "900"), "one ringing call: found")
+check(R.lookup(status: 200, body: body(["ok": true, "chat": "live", "calls": []])) == .none, "nothing ringing: none")
+let two = body(["ok": true, "chat": "live", "calls": [["callId": "1", "conv": "9"], ["callId": "2", "conv": "8"]]])
+check(R.lookup(status: 200, body: two) == .none, "two ringing: can't tell, none")
+check(R.lookup(status: 200, body: body(["ok": true, "chat": "live", "calls": [["callId": 4455, "conv": 900]]])) == .found(callId: "4455", conv: "900"), "numbers as ids")
+check(R.lookup(status: 200, body: body(["ok": true, "chat": "live", "calls": [["callId": "x", "conv": "900"]]])) == .none, "a bad id isn't a call")
+check(R.lookup(status: 200, body: body(["ok": true, "chat": "connecting", "calls": []])) == .retry, "connecting (a daemon restart): retry")
+check(R.lookup(status: 200, body: body(["ok": true, "chat": "unavailable", "calls": []])) == .failed, "unavailable: failed")
+check(R.lookup(status: 200, body: body(["ok": true, "calls": [["callId": "1", "conv": "9"]]])) == .failed, "no chat field: not trusted")
+check(R.lookup(status: 200, body: Data("nope".utf8)) == .retry, "unreadable: retry")
+check(R.lookup(status: 404, body: body(["ok": false, "error": "home_chat_off"])) == .failed, "404 home_chat_off: failed")
+check(R.lookup(status: 404, body: body(["ok": false, "error": ["code": "home_chat_off"]])) == .failed, "404 home_chat_off (nested): failed")
+check(R.lookup(status: 404, body: Data("Not Found".utf8)) == .unsupported, "a plain 404 (no route): the webview")
+check(R.lookup(status: 405, body: nil) == .unsupported, "405: the webview")
+check(R.lookup(status: 503, body: body(["ok": false, "error": "chat_unavailable"])) == .retry, "503 chat_unavailable: retry")
+check(R.lookup(status: 0, body: nil) == .retry, "no answer (network): retry")
+check(R.lookup(status: 401, body: nil) == .failed, "401: failed")
+check(R.lookupDelays.last! < R.genericResolveSecs, "the lookups fit inside the generic ring's wait")
 
 print(fails == 0 ? "ALL OK" : "\(fails) FAILED")
 exit(fails == 0 ? 0 : 1)

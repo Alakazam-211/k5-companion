@@ -14,7 +14,8 @@
 //       (a) sealed `{aps, kind: "e2e", v, e2e}` (HPKE PSK), opened here in
 //           the app with the NSE's own code (K2PushSealed, the same replay
 //           check) to `{kind: "call", callId, conversationId, callState}`,
-//           the title the caller;
+//           the title the caller (no video key in any call push: a ring
+//           is reported as audio);
 //       (b) clear: `{aps: {alert: {title: caller}}, kind: "call", callId,
 //           conversationId, callState, badgeKey, subdomain, instanceId}`,
 //           its server the saved one at `<subdomain>.k2.dev`
@@ -22,10 +23,14 @@
 //       (c) no content: "K2" / "Incoming call", kind, badgeKey, subdomain,
 //           instanceId and no ids (sealed-only owners, a key table that
 //           couldn't be read, a sealed send the relay refused). It rings at
-//           once as "Incoming call"; the webview finds the ringing call on
-//           that server (dmCall.ts `resolveGenericRing`, from the Home chat
-//           socket's rings) and hands its ids back (`callOp voipResolve`),
-//           which names the caller. Answer waits on that; not found within
+//           once as "Incoming call"; its call is looked up natively, in this
+//           process, on K2's `GET /cli/home-chat/calls` with the server's
+//           login from the Keychain (K2CallLookup; works with the webview
+//           asleep; taken only when exactly one call rings). A server
+//           without the route, or no login or server here: the webview
+//           finds it among its Home chat sockets' rings (dmCall.ts
+//           `resolveGenericRing`) and hands the ids back (`callOp
+//           voipResolve`). Answer waits on the lookup; not found within
 //           K2VoipRing.genericResolveSecs, the call ends as failed. A sealed
 //           ring that can't be opened (before the first unlock, no key)
 //           rings the same way; a replay (the NSE opened that very blob

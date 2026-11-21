@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const plugin = vi.hoisted(() => ({
   listeners: new Map<string, (data: unknown) => void>(),
   waiting: null as unknown,
+  generic: [] as unknown[],
   takes: 0,
+  resolved: [] as unknown[],
 }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (cmd: string, args?: { op?: string }) => {
@@ -11,8 +13,9 @@ vi.mock("@tauri-apps/api/core", () => ({
       plugin.takes++;
       const answer = plugin.waiting;
       plugin.waiting = null;
-      return { ok: true, answer };
+      return { ok: true, answer, generic: plugin.generic };
     }
+    if (cmd === "plugin:k2-push|call_op" && args?.op === "voipResolve") plugin.resolved.push(args);
     return { ok: true };
   }),
   addPluginListener: vi.fn(async (_p: string, event: string, cb: (data: unknown) => void) => {
@@ -65,6 +68,8 @@ beforeEach(() => {
   ios.on = false;
   plugin.listeners.clear();
   plugin.waiting = null;
+  plugin.generic = [];
+  plugin.resolved = [];
   plugin.takes = 0;
   gate.offered.clear();
   gate.listeners.clear();
@@ -112,7 +117,7 @@ describe("startDmCallWatch", () => {
 });
 
 describe("a VoIP ring answered in CallKit", () => {
-  const answer = { server: "a", conv: "900", callId: "4455", title: "Alex", video: false, at: 1 };
+  const answer = { server: "a", conv: "900", callId: "4455", title: "Alex", at: 1 };
 
   it("one answered before the webview ran (a cold launch) is adopted at start", async () => {
     ios.on = true;
@@ -134,6 +139,25 @@ describe("a VoIP ring answered in CallKit", () => {
     expect(useDmCalls.getState().active).toMatchObject({ conv: "900", sewCallId: "4455" });
     // Taken, so a reload doesn't adopt it again.
     expect(plugin.waiting).toBeNull();
+  });
+
+  it("a generic ring the native lookup couldn't do is looked up here at start (the webview fallback)", async () => {
+    ios.on = true;
+    gate.offered.add("a");
+    plugin.generic = [{ uuid: "6B320CA1-1000-0000-0000-000000000001", title: "Incoming call", server: "a" }];
+    stop = startDmCallWatch();
+    await flush();
+    expect(plugin.resolved).toEqual([]);
+    // The server's socket reports the ring: that's the call.
+    sock.open.get("a")!({
+      type: "call_ring",
+      conv: "900",
+      ring: parseRing({ call_id: "4455", channel_id: "900", started_by: null, ringing: true, silent: false }),
+    });
+    await flush();
+    expect(plugin.resolved).toEqual([
+      expect.objectContaining({ op: "voipResolve", uuid: "6B320CA1-1000-0000-0000-000000000001", callId: "4455", conv: "900", server: "a" }),
+    ]);
   });
 
   it("nothing is asked for off iOS", async () => {
