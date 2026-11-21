@@ -105,7 +105,8 @@ describe("register-device voipToken", () => {
     release();
     await first;
     await again;
-    const last = registers("riley").at(-1)!;
+    const riley = registers("riley");
+    const last = riley[riley.length - 1];
     expect(last.body.voipToken).toBe("");
   });
 
