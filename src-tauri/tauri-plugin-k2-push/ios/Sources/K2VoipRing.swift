@@ -218,6 +218,9 @@ public enum K2VoipRing {
     static let calls = "calls"
     static let callId = "callId"
     static let conv = "conv"
+    /// false for an entry that is no longer ringing (K2 0.46.17 lists each
+    /// call as `hello` shows it); absent counts as ringing.
+    static let ringing = "ringing"
     /// The 404 that means Home chat is off on that server (no call can ring).
     static let homeChatOff = "home_chat_off"
   }
@@ -257,6 +260,7 @@ public enum K2VoipRing {
       guard chat == CallsRoute.live else { return .failed }
       let calls = (j[CallsRoute.calls] as? [[String: Any]]) ?? []
       let ringing = calls.compactMap { c -> (String, String)? in
+        if let r = c[CallsRoute.ringing] as? Bool, !r { return nil }
         guard let id = callIdDigits(c[CallsRoute.callId]), let conv = callIdDigits(c[CallsRoute.conv]) else { return nil }
         return (id, conv)
       }

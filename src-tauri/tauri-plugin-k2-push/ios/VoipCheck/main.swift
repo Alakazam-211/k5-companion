@@ -91,6 +91,8 @@ check(R.lookup(status: 200, body: one) == .found(callId: "4455", conv: "900"), "
 check(R.lookup(status: 200, body: body(["ok": true, "chat": "live", "calls": []])) == .none, "nothing ringing: none")
 let two = body(["ok": true, "chat": "live", "calls": [["callId": "1", "conv": "9"], ["callId": "2", "conv": "8"]]])
 check(R.lookup(status: 200, body: two) == .none, "two ringing: can't tell, none")
+let oneLeft = body(["ok": true, "chat": "live", "calls": [["callId": "1", "conv": "9", "ringing": false], ["callId": "2", "conv": "8", "ringing": true]]])
+check(R.lookup(status: 200, body: oneLeft) == .found(callId: "2", conv: "8"), "an entry no longer ringing is skipped")
 check(R.lookup(status: 200, body: body(["ok": true, "chat": "live", "calls": [["callId": 4455, "conv": 900]]])) == .found(callId: "4455", conv: "900"), "numbers as ids")
 check(R.lookup(status: 200, body: body(["ok": true, "chat": "live", "calls": [["callId": "x", "conv": "900"]]])) == .none, "a bad id isn't a call")
 check(R.lookup(status: 200, body: body(["ok": true, "chat": "connecting", "calls": []])) == .retry, "connecting (a daemon restart): retry")
