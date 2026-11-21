@@ -45,6 +45,7 @@ import {
   writeBook,
 } from "./pushE2e";
 import { VOIP_TOKEN_FIELD, isFieldRefusal, readVoipToken } from "./voipPush";
+import { loadCallRing } from "../zen/calls/callRing";
 
 // Push glue — Companion C6 (prd-companion-v2 §4). Talks to the local
 // `tauri-plugin-k2-push` plugin and the daemon's `/cli/push/*` routes.
@@ -77,6 +78,11 @@ import { VOIP_TOKEN_FIELD, isFieldRefusal, readVoipToken } from "./voipPush";
 // (that clears the server's: leaving the field out would too, so it is
 // never left out on a build that has the native ring). Never on FCM. A
 // daemon that answers 400 / 422 to it gets the registration again without.
+// Settings → Calls → "Ring for incoming calls" Off sends `""` too: the
+// server then holds no VoIP token, so no ring reaches CallKit, and the call
+// comes as the alert push alone (which the NSE delivers quietly, still with
+// Accept / Decline). Turning it back on sends the token again; each change
+// re-registers at once (callRing.ts → `reregisterAllSignedIn`).
 //
 // The register reply and `GET /cli/push/device` (K2 0.46.1) also carry
 // this login's `badgeKey` (stable per person per server); it is learned
@@ -346,7 +352,7 @@ export async function registrationBody(
   }
   if (reg.platform === "apns") {
     const voip = await readVoipToken();
-    if (voip !== null) body[VOIP_TOKEN_FIELD] = voip;
+    if (voip !== null) body[VOIP_TOKEN_FIELD] = loadCallRing() ? voip : "";
   }
   return body;
 }
@@ -610,6 +616,14 @@ export function registerAllSignedIn(): Promise<void> {
     }
   })();
   return allRun;
+}
+
+/** Register everywhere again now, after any run already going (one that
+ *  started before a change would send the old body). Never throws. */
+export async function reregisterAllSignedIn(): Promise<void> {
+  const running = allRun;
+  if (running) await running;
+  await registerAllSignedIn();
 }
 
 /** Foreground re-register: a registration missed at launch (a server

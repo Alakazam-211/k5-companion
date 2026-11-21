@@ -39,7 +39,8 @@ vi.mock("../api/client", () => ({
 }));
 
 import { useServersStore, type ServerEntry } from "../stores/servers";
-import { registerAllSignedIn, resetPushRegisterState } from "./push";
+import { registerAllSignedIn, reregisterAllSignedIn, resetPushRegisterState } from "./push";
+import { CALL_RING_KEY } from "../zen/calls/callRing";
 
 const srv = (id: string, url: string): ServerEntry => ({ id, nickname: id, url, username: "u", rememberPassword: false });
 const HOME = srv("s1", "https://riley.k2.dev");
@@ -82,6 +83,30 @@ describe("register-device voipToken", () => {
     voip = { ok: true, token: null };
     await registerAllSignedIn();
     expect(registers("riley")[0].body).toEqual({ deviceId: "dev-1", platform: "apns", token: "tok", voipToken: "" });
+  });
+
+  it("is \"\" while Ring for incoming calls is off (no VoIP ring, so CallKit never rings), the token again once on", async () => {
+    localStorage.setItem(CALL_RING_KEY, "off");
+    await registerAllSignedIn();
+    for (const host of ["riley", "work"]) expect(registers(host)[0].body.voipToken).toBe("");
+    tauriFetch.mockClear();
+    localStorage.setItem(CALL_RING_KEY, "on");
+    await reregisterAllSignedIn();
+    for (const host of ["riley", "work"]) expect(registers(host)[0].body.voipToken).toBe("cd".repeat(32));
+  });
+
+  it("a change made while a registration runs is sent by the next one", async () => {
+    let release: () => void = () => {};
+    tauriFetch.mockImplementationOnce(() => new Promise((r) => (release = () => r(reply()))));
+    const first = registerAllSignedIn();
+    await vi.waitFor(() => expect(tauriFetch).toHaveBeenCalled());
+    localStorage.setItem(CALL_RING_KEY, "off");
+    const again = reregisterAllSignedIn();
+    release();
+    await first;
+    await again;
+    const last = registers("riley").at(-1)!;
+    expect(last.body.voipToken).toBe("");
   });
 
   it("is left out on a build without the native ring", async () => {

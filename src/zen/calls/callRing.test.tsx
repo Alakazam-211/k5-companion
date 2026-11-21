@@ -19,11 +19,13 @@ vi.mock("../../lib/push", () => ({
   getPushEnabled: vi.fn(async () => false),
   setPushEnabled: vi.fn(async () => undefined),
   registerAllSignedIn: vi.fn(async () => undefined),
+  reregisterAllSignedIn: vi.fn(async () => undefined),
   unregisterAll: vi.fn(async () => undefined),
 }));
 
 import { CALL_RING_KEY, loadCallRing, saveCallRing, shareCallRing, syncCallRing, useCallRingStore } from "./callRing";
 import { ZenSettings } from "../ZenSettings";
+import { reregisterAllSignedIn } from "../../lib/push";
 
 const OP = "plugin:k2-push|call_op";
 
@@ -111,5 +113,15 @@ describe("Settings → Calls → Ring for incoming calls", () => {
     useCallRingStore.setState({ on: loadCallRing() });
     render(<ZenSettings onClose={() => {}} />);
     expect(sw().getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("the native ring follows it", () => {
+  it("each change registers again at once, so the server's VoIP token goes or comes back", async () => {
+    vi.mocked(reregisterAllSignedIn).mockClear();
+    useCallRingStore.getState().setOn(false);
+    await waitFor(() => expect(reregisterAllSignedIn).toHaveBeenCalledTimes(1));
+    useCallRingStore.getState().setOn(true);
+    await waitFor(() => expect(reregisterAllSignedIn).toHaveBeenCalledTimes(2));
   });
 });
