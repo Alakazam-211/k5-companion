@@ -40,7 +40,7 @@ vi.mock("../api/scope", async (orig) => ({
   ensureBootStatus: vi.fn(async () => null),
 }));
 
-import { getAgentList, getAllSessions, getAppSettings, getCliProjectsList, postThread } from "../api/client";
+import { getAgentList, getAllSessions, getAppSettings, getCliProjectsList, getThread, postThread } from "../api/client";
 import { fetchProjectGroups } from "../api/projectGroups";
 import { fetchSharedList } from "../api/shared";
 import { __resetServerRolesForTests, noteServerRole } from "../api/serverRole";
@@ -149,6 +149,40 @@ describe("the Agents list for a Voice & Chat only login", () => {
     await useZenStore.getState().hydrateAgents();
     expect(listReads()).toEqual([1, 1, 1, 1]);
     expect(useZenStore.getState().agentSource).toBe("live");
+  });
+});
+
+describe("an agent no longer shared (not_shared)", () => {
+  it("the conversation says so and the list drops the agent on its next read", async () => {
+    noteServerRole("s1", "voice_chat", "alice");
+    await useZenStore.getState().hydrateAgents();
+    expect(useZenStore.getState().agents.map((a) => a.addr)).toEqual(["demo"]);
+    vi.mocked(getThread).mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      error: "'demo' isn't shared with you on this server",
+      code: "not_shared",
+    } as never);
+    // The next /cli/shared read no longer lists it.
+    vi.mocked(fetchSharedList).mockResolvedValue({ ok: true, data: { role: "voice_chat", agents: [], gardens: [] } } as never);
+    await useZenStore.getState().hydrateThread("demo");
+    const s = useZenStore.getState();
+    expect(s.threadSource).toBe("error");
+    expect(s.threadError).toBe("Demo is no longer shared with you.");
+    expect(s.thread).toEqual([]);
+    await vi.waitFor(() => expect(useZenStore.getState().agents).toEqual([]));
+    expect(fetchSharedList).toHaveBeenCalledTimes(2);
+  });
+
+  it("a post refused not_shared keeps the words and says the same", async () => {
+    noteServerRole("s1", "voice_chat", "alice");
+    await useZenStore.getState().hydrateAgents();
+    useZenStore.setState({ screen: "thread", agentId: "demo", threadAddr: "demo", threadGroupId: null, threadSource: "live", thread: [], outbox: [] });
+    vi.mocked(postThread).mockResolvedValueOnce({ ok: false, status: 403, error: "x", code: "not_shared" } as never);
+    const id = useZenStore.getState().queueOutgoing({ text: "still there?" });
+    expect(await useZenStore.getState().sendThread("still there?", { localId: id })).toBe(false);
+    expect(useZenStore.getState().sendError).toBe("Demo is no longer shared with you.");
+    expect(useZenStore.getState().outbox.find((x) => x.localId === id)?.sharedCode).toBe("not_shared");
   });
 });
 

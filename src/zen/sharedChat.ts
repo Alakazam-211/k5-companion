@@ -296,7 +296,7 @@ export function sharedPostNotice(code: string | undefined, retryAfterMs: number 
     case "too_large":
       return `Messages here can be at most ${SHARED_TEXT_MAX} characters. Shorten this one to send it.`;
     case "not_shared":
-      return `${who} isn't shared with you any more.`;
+      return sharedGoneCopy(who);
     case "agent_not_demo":
       return `${who} can't take messages right now. Ask the server's owner.`;
     case "reply_not_found":
@@ -306,9 +306,16 @@ export function sharedPostNotice(code: string | undefined, retryAfterMs: number 
   }
 }
 
+/** The conversation's state once K2 says the agent is not (or no longer)
+ *  shared with this login (`not_shared`). */
+export function sharedGoneCopy(agent: string): string {
+  return `${agent.trim() || "This agent"} is no longer shared with you.`;
+}
+
 /** Refusals that keep the words in the composer (nothing was posted). */
 export function keepsDraft(code: string | undefined): boolean {
   return (
+    code === "not_shared" ||
     code === "agent_busy" ||
     code === "rate_limited" ||
     code === "daily_limit" ||

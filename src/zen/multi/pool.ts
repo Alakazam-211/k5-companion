@@ -35,7 +35,7 @@ import {
 import { scopedFetch, type RawResponse } from "../../api/scopedFetch";
 import { isPossibleAuthFailure, noteServerAccepted } from "../../lib/revive";
 import { onServerSignal } from "../../api/serverSignals";
-import { noteServerRole, VOICE_CHAT_ROLE } from "../../api/serverRole";
+import { noteServerRole, roleFromWhoami, VOICE_CHAT_ROLE } from "../../api/serverRole";
 import { FEATURE_VOICE_CHAT_ROLE } from "../../api/shared";
 import { isPairedServer, onServerForget, useServersStore } from "../../stores/servers";
 import type { ActivityDisplay } from "../agentActivity";
@@ -292,7 +292,8 @@ export function reducePool(prev: PoolEntry, ev: PoolEvent): PoolEntry {
       if (r.kind === "migrating") return { ...prev, reach: "starting" };
       if (r.kind !== "ok") return prev;
       const b = (r.body && typeof r.body === "object" ? r.body : {}) as Record<string, unknown>;
-      const role = str(b.role);
+      // `voiceChatOnly: true` (K2 0.46.10) says Voice & Chat only too.
+      const role = roleFromWhoami(b).role;
       const username = str(b.username);
       if (b.mustChangePassword === true) {
         return {

@@ -22,6 +22,7 @@ import {
   parseSharedList,
   parseSharedThread,
   postSharedThread,
+  sharedAgentGone,
   sharedItem,
   sharedLastReadOk,
   sharedPostAt,
@@ -259,6 +260,25 @@ describe("the routes", () => {
     expect(scoped).toHaveBeenCalledTimes(2);
     // Reads are not held by the post budget.
     expect(sharedReadAt(s.id)).toBe(0);
+  });
+
+  it("not_shared marks the agent gone until a read works again", async () => {
+    const s = fakeScope();
+    scoped.mockResolvedValueOnce(refuse(403, "not_shared"));
+    const r = await fetchSharedThread(s, "demo", { after_seq: 3 });
+    expect(r).toMatchObject({ ok: false, status: 403, code: "not_shared" });
+    expect(sharedAgentGone(s.id, "demo")).toBe(true);
+    expect(sharedAgentGone(s.id, "other")).toBe(false);
+    // An empty conversation is a 200 with no items: shared (again).
+    scoped.mockResolvedValueOnce(ok({ items: [], conversationId: "vc:p-1:alice", conversationAddress: "vc:demo:alice" }));
+    const empty = await fetchSharedThread(s, "demo");
+    expect(empty.ok && empty.data?.items).toEqual([]);
+    expect(empty.ok && empty.data?.conversationId).toBe("vc:p-1:alice");
+    expect(sharedAgentGone(s.id, "demo")).toBe(false);
+    // A post refused the same way marks it too (a 404 body reads the same).
+    scoped.mockResolvedValueOnce(refuse(404, "not_shared"));
+    expect((await postSharedThread(s, { agent: "demo", text: "hi" })).code).toBe("not_shared");
+    expect(sharedAgentGone(s.id, "demo")).toBe(true);
   });
 
   it("a network failure reads as unreachable", async () => {

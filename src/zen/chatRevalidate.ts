@@ -68,7 +68,7 @@ export type ChatRead =
       counts: ReadCounts;
       bytes: number | null;
     }
-  | { ok: false; error: string; status?: number; gone: boolean };
+  | { ok: false; error: string; status?: number; gone: boolean; code?: string };
 
 export type OkRead = Extract<ChatRead, { ok: true }>;
 
@@ -98,9 +98,15 @@ function approx(data: unknown): number | null {
   }
 }
 
-function fail(error: string | undefined, status: number | undefined): ChatRead {
+function fail(error: string | undefined, status: number | undefined, code?: string): ChatRead {
   const e = error || "read failed";
-  return { ok: false, error: e, status, gone: goneStatus(status) };
+  return { ok: false, error: e, status, gone: goneStatus(status), ...(code ? { code } : {}) };
+}
+
+/** A refusal's code, where the read carries one (a shared conversation's, api/shared). */
+function codeOf(r: unknown): string | undefined {
+  const c = (r as { code?: unknown } | null)?.code;
+  return typeof c === "string" && c ? c : undefined;
 }
 
 /** Thread cursor: the highest seq held, only with a conversation id. */
@@ -145,7 +151,7 @@ async function pageDeltas<T>(
   for (let i = 0; i < DELTA_MAX_PAGES; i++) {
     const d = await fetchPage(after);
     if (!d.ok || !d.data) {
-      if (goneStatus(d.status) || looksUnreachable(d.error)) return { kind: "fail", read: fail(d.error, d.status) };
+      if (goneStatus(d.status) || looksUnreachable(d.error)) return { kind: "fail", read: fail(d.error, d.status, codeOf(d)) };
       return { kind: "fallback" };
     }
     const items = toMessages(d.data.items ?? []);
@@ -188,7 +194,7 @@ export async function fetchThreadRead(
     if (!r.ok || !r.data || !Array.isArray(r.data.items)) {
       const msg =
         typeof r.error === "string" && r.error ? r.error : r.error ? JSON.stringify(r.error) : "thread failed";
-      return fail(msg, r.status);
+      return fail(msg, r.status, codeOf(r));
     }
     const page = norm(r.data.items);
     return {

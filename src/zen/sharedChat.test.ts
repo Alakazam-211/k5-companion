@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeScope } from "../test/fakeScope";
 import type { SharedAgent } from "../api/shared";
 import { activityForRow } from "./agentActivity";
+import { isMine } from "./threadModel";
 import {
   NOTHING_SHARED,
   SHARED_POLL_MAX_MS,
@@ -249,6 +250,9 @@ describe("the composer's limits", () => {
     expect(sharedPostNotice("daily_limit", 3_600_000, "x")).toMatch(/most messages this login can send today \(200\)/);
     expect(sharedPostNotice("too_large", null, "x")).toMatch(/at most 2000 characters/);
     expect(sharedPostNotice("something_else", null, "x")).toBe("");
+    expect(sharedPostNotice("not_shared", null, "Demo")).toBe("Demo is no longer shared with you.");
+    expect(isMine("alice", "Alice")).toBe(true);
+    expect(isMine("bob", "alice")).toBe(false);
   });
 
   it("keeps the words for every limit", () => {

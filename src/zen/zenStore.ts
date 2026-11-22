@@ -55,6 +55,7 @@ import {
   keepsDraft,
   loadSharedRows,
   mergeSharedRows,
+  sharedGoneCopy,
   sharedPostNotice,
   sharedPreSendNotice,
   withSharedActivity,
@@ -1069,6 +1070,17 @@ async function refreshSharedRows(scope: ServerScope, now = Date.now()): Promise<
   if (!r.ok || zenId() !== scope.id || s.agentSource !== "live") return;
   const agents = mergeSharedRows(s.agents, r.agents);
   if (agents !== s.agents) useZenStore.setState({ agents });
+}
+
+/** A failed Thread read's words. K2's `not_shared` (the agent is not, or
+ *  no longer, shared with this login): "<agent> is no longer shared with
+ *  you", and the list is read again now, so it drops the agent. */
+function sharedReadError(scope: ServerScope, addr: string, read: { error: string; code?: string }): string {
+  if (read.code !== "not_shared") return read.error;
+  const name = useZenStore.getState().agents.find((a) => a.addr === addr)?.name || addr;
+  sharedListAt.delete(scope.id);
+  void refreshSharedRows(scope);
+  return sharedGoneCopy(name);
 }
 
 /** `hydrateAgents` for a Voice & Chat only login: its shared agents from
@@ -2216,7 +2228,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       if (get().threadGen !== gen) return;
       noteRead(timing, read);
       if (!read.ok) {
-        failed(read.error, read.gone);
+        failed(sharedReadError(scope, addr, read), read.gone);
         return;
       }
       if (read.mode === "reset") chatCache().forget(key); // the conversation moved
@@ -2512,6 +2524,11 @@ export const useZenStore = create<ZenState>((set, get) => ({
     const agentName = () => get().agents.find((a) => a.addr === addr)?.name || (addr as string);
     const sharedFail = (code: string | undefined, retryAfterMs: number | null | undefined, error: string): boolean => {
       const notice = sharedPostNotice(code, retryAfterMs, agentName()) || error;
+      if (code === "not_shared") {
+        // No longer shared: the list drops it on a read now.
+        sharedListAt.delete(scope.id);
+        void refreshSharedRows(scope);
+      }
       if (keepsDraft(code)) get().patchOutgoing(id, { sharedCode: code });
       return fail(id, notice);
     };
@@ -2836,7 +2853,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
         }).finally(live.stop);
         if (!still()) return;
         if (!read.ok) {
-          if (read.gone) gone(read.error);
+          if (read.gone) gone(sharedReadError(scope, a, read));
           return; // keep what is on screen
         }
         if (read.mode === "reset") chatCache().forget(key);

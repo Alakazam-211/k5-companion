@@ -13,6 +13,7 @@ import {
   isVoiceChatScope,
   noteServerRole,
   onServerRoleChange,
+  roleFromWhoami,
   serverRole,
   socketRefused,
   voiceChatRefuses,
@@ -72,6 +73,13 @@ describe("the role memory", () => {
     expect(socketRefused(fakeScope({ id: "s1", username: "u" }))).toBe(true);
     // A scope with no login name never throws.
     expect(isVoiceChatScope({ id: "s1", username: () => { throw new Error("gone"); } })).toBe(false);
+  });
+
+  it("reads whoami: voiceChatOnly is a second signal; the login lowercased", () => {
+    expect(roleFromWhoami({ role: "voice_chat", voiceChatOnly: true, username: "Alice" })).toEqual({ role: "voice_chat", username: "alice" });
+    expect(roleFromWhoami({ voiceChatOnly: true })).toEqual({ role: "voice_chat", username: null });
+    expect(roleFromWhoami({ role: "member", voiceChatOnly: false, username: "bob" })).toEqual({ role: "member", username: "bob" });
+    expect(roleFromWhoami(null)).toEqual({ role: null, username: null });
   });
 
   it("reads K2's Voice & Chat only refusal", () => {

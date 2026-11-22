@@ -9,6 +9,8 @@ import {
 } from "../lib/loginUrl";
 import { loginErrorFromStatus } from "../lib/loginError";
 import { tryHostKey } from "../lib/hostKey";
+import { cliAuthHeaders } from "../api/cliAuth";
+import { noteServerRole, roleFromWhoami } from "../api/serverRole";
 import { syncSecureTokens, syncVoiceHosts } from "../lib/secureTokens";
 
 // Multi-server model — the companion mirror of the desktop's
@@ -619,7 +621,7 @@ export async function loginAndSaveServer(input: {
     const editingSharedKey =
       id !== undefined &&
       before.servers.some((s) => s.id === id && serverHostKey(s) === serverHostKey(dup));
-    if (!id && dup.username === username) id = dup.id;
+    if (!id && dup.username.toLowerCase() === username.toLowerCase()) id = dup.id;
     else if (!editingSharedKey) return { ok: false, error: duplicateServerMessage(dup) };
   }
 
@@ -642,6 +644,40 @@ export async function loginAndSaveServer(input: {
     token: result.token,
     activate: input.activate,
   });
+}
+
+/** How long the sign-in waits for its whoami. */
+export const SIGN_IN_WHOAMI_TIMEOUT_MS = 5_000;
+
+/**
+ * `GET /cli/auth/whoami` once, with a token just minted (a sign-in, a
+ * pairing), BEFORE it is stored: `/cli/auth/login` carries no role, and a
+ * Voice & Chat only login (K2 0.46.10) must be known before the first list
+ * read, or the lists K2 refuses it would go out. The role is remembered
+ * for this server (api/serverRole); `voiceChatOnly: true` counts too.
+ * Never throws and never blocks a sign-in for long: on any failure the
+ * role stays unknown (the first refusal then teaches it).
+ */
+export async function readSignInRole(
+  serverId: string,
+  url: string,
+  token: string
+): Promise<{ role: string | null; username: string | null }> {
+  const none = { role: null, username: null };
+  const base = url.replace(/\/+$/, "");
+  if (!base || !token) return none;
+  try {
+    const res = await Promise.race([
+      tauriFetch(`${base}/cli/auth/whoami`, { method: "GET", headers: cliAuthHeaders(token) }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Request timed out")), SIGN_IN_WHOAMI_TIMEOUT_MS)),
+    ]);
+    if (!res || !res.ok) return none;
+    const who = roleFromWhoami(JSON.parse(await res.text()) as unknown);
+    if (who.role) noteServerRole(serverId, who.role, who.username);
+    return who;
+  } catch {
+    return none;
+  }
 }
 
 /** A sign-in that worked with a temporary password: the restricted session
@@ -671,13 +707,17 @@ export async function commitPasswordSession(input: {
   activate?: boolean;
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const url = normalizeServerUrl(input.url);
-  const store = useServersStore.getState();
   const id = input.id || newId();
+  // The login's role before anything reads a list with the new token (a
+  // Voice & Chat only login must never ask the lists K2 refuses it), and
+  // its canonical name (K2 stamps posts with it, lowercased).
+  const who = await readSignInRole(id, url, input.token);
+  const store = useServersStore.getState();
   const saved = store.upsertServer({
     id,
     nickname: input.nickname.trim() || hostLabel(url),
     url,
-    username: input.username,
+    username: who.username || input.username.trim().toLowerCase(),
     rememberPassword: false,
   });
   if (!saved) {
@@ -742,12 +782,14 @@ export async function commitPairedSession(input: {
   }
 
   input.onStep?.("save");
+  // The role first (as a password sign-in): see `readSignInRole`.
+  const who = await readSignInRole(id, url, input.token);
   const store = useServersStore.getState();
   const saved = store.upsertServer({
     id,
     nickname: input.nickname.trim() || old?.nickname || hostLabel(url),
     url,
-    username: input.username,
+    username: who.username || input.username,
     rememberPassword: false,
     auth: "paired",
   });

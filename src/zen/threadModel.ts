@@ -344,7 +344,9 @@ export function mountainListWhen(at: number | null): string {
 export function isMine(from: string, username: string): boolean {
   if (!from) return false;
   if (from === "owner") return true;
-  return !!username && from === username;
+  // K2 stamps a login's posts with its canonical (lowercase) name; a login
+  // saved before that was stored as typed.
+  return !!username && (from === username || from.toLowerCase() === username.toLowerCase());
 }
 
 /** Send authorship: owner or the signed-in username, never this

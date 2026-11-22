@@ -89,7 +89,7 @@ import {
 } from "./threadScroll";
 import { connectOverlayEvents, type OverlayLiveHandle } from "./overlayEvents";
 import { connectHubViewing, FEATURE_HUB_VIEWING } from "./hubViewing";
-import { onSharedActivity, sharedLastReadOk, sharedPostAt, sharedPostWaitCode, sharedReadAt } from "../api/shared";
+import { onSharedActivity, sharedAgentGone, sharedLastReadOk, sharedPostAt, sharedPostWaitCode, sharedReadAt } from "../api/shared";
 import { sharedCounter, sharedPreSendNotice, sharedTurn, startSharedPoller, useVoiceChatScope } from "./sharedChat";
 import { useNotifyPrefsStore } from "../stores/notifyPrefs";
 import {
@@ -1947,6 +1947,9 @@ export function ThreadPane({
       });
       const poller = startSharedPoller({
         tick: async () => {
+          // No longer shared (K2's `not_shared`): the screen says so and
+          // nothing more is read until the conversation is opened again.
+          if (sharedAgentGone(scope.id, addrRef.current || "")) return true;
           await useZenStore.getState().refreshOpenThread();
           return sharedLastReadOk(scope.id);
         },

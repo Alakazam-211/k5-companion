@@ -344,8 +344,25 @@ async function call(
   }
 }
 
-function refused(scope: ServerScope, raw: Raw, kind: WaitKind | null): SharedResponse<never> {
+// ─── Agents no longer shared (`not_shared`) ───
+
+const goneAgents = new Set<string>();
+const goneKey = (serverId: string, agent: string) => `${serverId}|${agent.trim().toLowerCase()}`;
+
+/** Did K2 last say `agent` is not shared with this login? (A read that
+ *  works again clears it: shared once more.) */
+export function sharedAgentGone(serverId: string, agent: string): boolean {
+  return goneAgents.has(goneKey(serverId, agent));
+}
+
+function noteGone(serverId: string, agent: string, gone: boolean): void {
+  if (gone) goneAgents.add(goneKey(serverId, agent));
+  else goneAgents.delete(goneKey(serverId, agent));
+}
+
+function refused(scope: ServerScope, raw: Raw, kind: WaitKind | null, agent?: string): SharedResponse<never> {
   const e = parseSharedError(raw.status, raw.text);
+  if (agent && e.code === "not_shared") noteGone(scope.id, agent, true);
   if (raw.status === 429 && kind) {
     // agent_busy is about this person's last message, not the budget.
     if (e.code !== "agent_busy") noteWait(scope.id, kind, e.retryAfterMs, Date.now(), e.code);
@@ -405,11 +422,14 @@ export async function fetchSharedThread(
   }
   if (!got.raw.ok) {
     lastReads.set(scope.id, false);
-    return refused(scope, got.raw, "read");
+    return refused(scope, got.raw, "read", agent);
   }
   const out = parsed(got.raw, parseSharedThread);
   lastReads.set(scope.id, out.ok);
-  if (out.ok && out.data) emitActivity(scope.id, agent, out.data.activity);
+  if (out.ok && out.data) {
+    noteGone(scope.id, agent, false);
+    emitActivity(scope.id, agent, out.data.activity);
+  }
   return out;
 }
 
@@ -443,7 +463,7 @@ export async function postSharedThread(scope: ServerScope, p: SharedPost): Promi
   if (replyTo) body.replyTo = replyTo;
   const got = await call(scope, SHARED_POST_PATH, { method: "POST", body });
   if ("failed" in got) return got.failed;
-  if (!got.raw.ok) return refused(scope, got.raw, "post");
+  if (!got.raw.ok) return refused(scope, got.raw, "post", p.agent);
   noteSharedPost(scope.id);
   return parsed(got.raw, (v) => (v && typeof v === "object" ? sharedItem(v) : null));
 }
@@ -452,5 +472,6 @@ export async function postSharedThread(scope: ServerScope, p: SharedPost): Promi
 export function __resetSharedForTests(): void {
   waits.clear();
   lastReads.clear();
+  goneAgents.clear();
   activityListeners.clear();
 }

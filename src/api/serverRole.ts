@@ -132,6 +132,17 @@ export function onServerRoleChange(fn: (change: RoleChange) => void): () => void
   };
 }
 
+/** What one whoami body says: the role (`voiceChatOnly: true` is the same
+ *  as `role: "voice_chat"`, a second signal) and the canonical login
+ *  name (K2 always lowercases it). Nulls when it doesn't say. */
+export function roleFromWhoami(body: unknown): { role: string | null; username: string | null } {
+  const b = (body && typeof body === "object" ? body : {}) as { role?: unknown; voiceChatOnly?: unknown; username?: unknown };
+  const named = typeof b.role === "string" && b.role.trim() ? b.role.trim() : null;
+  const role = b.voiceChatOnly === true ? VOICE_CHAT_ROLE : named;
+  const username = typeof b.username === "string" && b.username.trim() ? b.username.trim().toLowerCase() : null;
+  return { role, username };
+}
+
 /** A 403 body that says this login is Voice & Chat only: K2's
  *  `{"error":"role_required","role":"voice_chat",…}`. */
 export function isVoiceChatRefusal(status: number, text: string): boolean {
