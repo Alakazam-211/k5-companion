@@ -62,7 +62,9 @@ type Deps = {
 /** Largest downloaded icon accepted. */
 export const AVATAR_DOWNLOAD_MAX = 2 * 1024 * 1024;
 
-async function downloadIcon(url: string): Promise<string | null> {
+/** An http(s) icon → a raster data URL (Tauri HTTP, no auth, at most
+ *  AVATAR_DOWNLOAD_MAX), or null. Also the agent picture store's download. */
+export async function downloadIcon(url: string): Promise<string | null> {
   const r = await tauriFetch(url, { method: "GET" });
   if (!r.ok) return null;
   const type = (r.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();

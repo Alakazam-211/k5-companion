@@ -48,6 +48,7 @@ import {
 } from "../serverPins";
 import { buildServerRows } from "../serverRows";
 import { queueServerAvatars } from "../../lib/avatarCache";
+import { listPictures } from "../agentPictures";
 import { readRememberedSidecars, writeRememberedSidecars } from "../sidecarRows";
 import type { StubAgent } from "../stubData";
 
@@ -182,12 +183,14 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
     const release = await loadSlot();
     try {
       if ((gens.get(serverId) ?? 0) !== gen) return;
-      const [rAgents, rProjects, rGroups, rSessions] = await Promise.all([
+      const [rAgents, rProjectsRead, rGroups, rSessions] = await Promise.all([
         getAgentList(scope),
         getCliProjectsList(scope),
         fetchProjectGroups(scope),
         getAllSessions(scope),
       ]);
+      // Workspace pictures to the device store (see agentPictures).
+      const rProjects = listPictures(serverId, rProjectsRead);
       // Notification avatars for this server's workspaces (see avatarCache).
       if (rProjects.ok) queueServerAvatars(serverId, rProjects.data);
       if ((gens.get(serverId) ?? 0) !== gen) return;

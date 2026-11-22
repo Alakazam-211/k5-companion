@@ -8,12 +8,15 @@
 // Wire shapes mirror the desktop's `Projects/projects-api.ts` (verified
 // against `crates/k2-daemon/src/project_group_routes.rs`):
 //   GET  /cli/project-group/list                       → {ok, groups}
+//        (`?icons=rev` on a server with `project-icons-rev-v1`: rows
+//        carry `iconRev`; never sent without the key)
 //   GET  /cli/project-group/show?group=                → group + members + dashboards (flat)
 //   GET  /cli/project-group/messages?group=&after=&limit= → {ok, messages, truncated}
 //   GET  /cli/project-group/messages?group=&before_seq=&limit=
 //        → {ok, groupId, before_seq, messages, has_more, truncated}
 //        (K2 0.46.2 `project-chat-paging-v1`; never sent without the key)
 //   GET  /cli/project-group/icon?group=                → {ok, found, dataUrl}
+//        (`project-icons-rev-v1`: ETag = rev, If-None-Match → 304)
 //   GET  /cli/project-group/html-docs?group=           → {ok, docs}
 //   POST /cli/project-group/msg {group, body}          → stored row + delivery outcome
 //   GET  /cli/fs/read-file?path=                       → {content, path, name}
@@ -26,7 +29,8 @@
 
 import type { ApiResponse } from "./client";
 import { NOT_CONNECTED, scopedFetch } from "./scopedFetch";
-import type { ServerScope } from "./scope";
+import { projectIconsByRev, type ServerScope } from "./scope";
+import { pictureRequest } from "./pictureRequest";
 
 // ── Wire types (desktop projects-api.ts parity) ────────────────────────
 
@@ -43,6 +47,9 @@ export interface ProjectGroup {
   createdAt: number;
   updatedAt: number;
   memberCount: number;
+  /** The group picture's rev (`project-icons-rev-v1` with `?icons=rev`);
+   *  absent on older servers; null/absent there = no picture. */
+  iconRev?: string | null;
 }
 
 /** A member row as `show` enriches it. name/path are null when the
@@ -177,7 +184,10 @@ async function pgRequest<T>(
 /** GET /cli/project-group/list — all groups, daemon-ordered
  *  (pinned-first, then sort_order, then name). */
 export async function fetchProjectGroups(scope: ServerScope): Promise<ApiResponse<ProjectGroup[]>> {
-  const r = await pgRequest<{ ok: boolean; groups: ProjectGroup[] }>(scope, "/cli/project-group/list"
+  const r = await pgRequest<{ ok: boolean; groups: ProjectGroup[] }>(
+    scope,
+    "/cli/project-group/list",
+    projectIconsByRev(scope) ? { params: { icons: "rev" } } : {}
   );
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, data: r.data?.groups ?? [] };
@@ -278,16 +288,17 @@ export async function postProjectGroupMessage(
  *  outside list/show payloads. `found:false`/null = unset (initials). */
 export async function fetchProjectGroupIcon(
   scope: ServerScope,
-  group: string
-): Promise<ApiResponse<GroupIconResult>> {
-  const r = await pgRequest<{ ok: boolean; found: boolean; dataUrl: string | null }>(scope, "/cli/project-group/icon",
-    { params: { group } }
-  );
-  if (!r.ok) return { ok: false, error: r.error };
-  return {
-    ok: true,
-    data: { found: r.data?.found ?? false, dataUrl: r.data?.dataUrl ?? null },
-  };
+  group: string,
+  /** The rev held now, on a server with `project-icons-rev-v1`: 304 when
+   *  it is still current. */
+  ifNoneMatch?: string | null
+): Promise<ApiResponse<GroupIconResult> & { notModified?: boolean; etag?: string | null }> {
+  const r = await pictureRequest(scope, "/cli/project-group/icon", { group }, ifNoneMatch);
+  if (!r.ok) return { ok: false, error: r.error, status: r.status };
+  if (r.notModified) return { ok: true, notModified: true, etag: r.etag ?? null };
+  const found = r.data?.found === true;
+  const dataUrl = typeof r.data?.dataUrl === "string" ? r.data.dataUrl : null;
+  return { ok: true, data: { found, dataUrl }, etag: r.etag ?? null };
 }
 
 /** GET /cli/project-group/html-docs?group= — pinned-HTML rows out of

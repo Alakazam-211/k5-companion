@@ -56,6 +56,7 @@ import { buildServerRows, groupAgentRow, overlaySidecarAgent } from "./serverRow
 import { queueServerAvatars } from "../lib/avatarCache";
 import { noteServerEvent } from "../lib/netStats";
 import { dropListCache, readListCache, writeListCache } from "./listCache";
+import { listPictures } from "./agentPictures";
 import { STUB_AGENTS, STUB_FILES, STUB_THREAD, STUB_THREAD_FALLBACK, type StubAgent, type StubFile } from "./stubData";
 import {
   beginLastAt,
@@ -1595,12 +1596,15 @@ export const useZenStore = create<ZenState>((set, get) => ({
     // not take the screen back to the list.
     const moved = () => !resumeId && (get().screen !== "list" || get().agentId !== "");
     try {
-      const [rAgents, rProjects, rGroups, rSessions] = await Promise.all([
+      const [rAgents, rProjectsRead, rGroups, rSessions] = await Promise.all([
         getAgentList(scope),
         getCliProjectsList(scope),
         fetchProjectGroups(scope),
         getAllSessions(scope),
       ]);
+      // Workspace pictures to the device store (fetching what changed);
+      // by-rev rows point at their stored pictures.
+      const rProjects = listPictures(scope.id, rProjectsRead);
       // Notification avatars (iOS Communication Notifications): this
       // server's workspace icons go to the App Group cache. Coalesced,
       // no-op off iOS / without push, never throws.

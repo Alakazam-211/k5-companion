@@ -17,6 +17,7 @@ import { resyncVoiceCall } from "./zen/voice/VoiceRooms";
 import { HIDDEN, placeTile } from "./zen/voice/videoTile";
 import { onForegroundLater } from "./lib/foreground";
 import { installAndroidSystemBars } from "./lib/androidSystemBars";
+import { loadAgentPictures } from "./zen/agentPictures";
 
 // Android's WebView reports env(safe-area-inset-bottom) as 0 while the
 // app draws edge-to-edge behind the system nav — bottom bars need an
@@ -45,6 +46,10 @@ if (/android/i.test(navigator.userAgent)) {
   // Status bar / nav icons dark on a light palette (src/lib/androidSystemBars.ts).
   installAndroidSystemBars();
 }
+
+// Agent and group pictures saved on this device: read back now, so the
+// first lists paint them before any server answers.
+void loadAgentPictures();
 
 // Zen UI font + text size prefs (Settings → Appearance): stamp them on
 // <html> before the first render so Meslo users never see a system-font

@@ -1,11 +1,13 @@
 import { apiErrorText } from "../lib/apiError";
 import { NOT_CONNECTED, scopedFetch } from "./scopedFetch";
+import { pictureRequest, type PictureAnswer } from "./pictureRequest";
 import {
   bootInfoFor,
   ensureBootStatus,
   isPartialBootView,
   noteBootStatus,
   permissionCardsOn,
+  projectIconsByRev,
   readBootStatus,
   serverMemory,
   versionAtLeast,
@@ -336,7 +338,10 @@ export const getAgentList = (scope: ServerScope) =>
  *  `getProjects` (`/cli/companion/projects`). Join to the agent list on
  *  `path`, never on `name`. */
 export const getCliProjectsList = (scope: ServerScope) =>
-  request<unknown>(scope, "/cli/projects/list", {});
+  // Pictures by rev (`project-icons-rev-v1`): rows carry `iconRev` and no
+  // `iconUrl`; the phone fetches only changed pictures (zen/agentPictures).
+  // Asked once: the daemon refuses a repeated query param.
+  request<unknown>(scope, "/cli/projects/list", projectIconsByRev(scope) ? { icons: "rev" } : {});
 /** `POST /cli/projects/activate {projectId}` (Member): "someone is using
  *  this workspace" — the room keep-alive (multi-server MS24, MA16). The
  *  daemon touches the need clock, lifts a pending dismiss and broadcasts
@@ -1028,11 +1033,15 @@ export const getThreadLatest = (scope: ServerScope, addrs: string[]) =>
  *  picture as `{found, dataUrl}`. It WRITES the daemon's icon cache, so the
  *  phone asks only for a row with no `iconUrl`, at most once a day per
  *  server and project (multi-server MA24). */
-export const getProjectIcon = (scope: ServerScope, path: string, projectId: string) =>
-  request<{ found?: unknown; dataUrl?: unknown }>(scope, "/cli/projects/get-icon", {
-    path,
-    project_id: projectId,
-  });
+export const getProjectIcon = (
+  scope: ServerScope,
+  path: string,
+  projectId: string,
+  /** The rev held now, on a server with `project-icons-rev-v1`: 304 when
+   *  it is still current. */
+  ifNoneMatch?: string | null
+): Promise<PictureAnswer> =>
+  pictureRequest(scope, "/cli/projects/get-icon", { path, project_id: projectId }, ifNoneMatch);
 
 // ─── Boot status + feature keys (`GET /boot-status`, unauthenticated) ───
 //

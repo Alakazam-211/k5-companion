@@ -1,4 +1,5 @@
 import "./workspaceAvatar.css";
+import { useShownIcon } from "./agentPictureStore";
 
 /** At or below this size the glass sheen is softened (28px headers). */
 export const AVATAR_SMALL_PX = 32;
@@ -21,6 +22,8 @@ export function WorkspaceAvatar({
   fallback = "var(--color-bg-elevated)",
 }: Props) {
   const small = size <= AVATAR_SMALL_PX;
+  // The device's copy of an http(s) or by-rev picture (agentPictureStore).
+  const shown = useShownIcon(iconUrl);
   return (
     <span
       data-testid="workspace-avatar"
@@ -38,9 +41,9 @@ export function WorkspaceAvatar({
         zIndex: 0,
       }}
     >
-      {iconUrl ? (
+      {shown ? (
         <img
-          src={iconUrl}
+          src={shown}
           alt=""
           draggable={false}
           style={{

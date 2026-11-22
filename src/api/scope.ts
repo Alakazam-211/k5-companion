@@ -143,9 +143,29 @@ export const DAEMON_FEATURES = [
   // Thread's live socket, `collection:"typing"` frames back). Read by
   // zen/threadTyping via ThreadPane; absent → nothing sent or shown.
   "thread-typing-v1",
+  // K2 0.46.17: workspace and group pictures by rev. `?icons=rev` on
+  // `/cli/projects/list` and `/cli/project-group/list` gives every row an
+  // `iconRev` and no `iconUrl`; `get-icon` and `/cli/project-group/icon`
+  // send `ETag` = rev and answer `If-None-Match` with 304. Read by
+  // `projectIconsByRev` (zen/agentPictures); absent → inline iconUrl.
+  "project-icons-rev-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
+
+/** The `/boot-status` key for pictures by rev (see the list above). */
+export const FEATURE_PROJECT_ICONS_REV = "project-icons-rev-v1" as const;
+
+/** Does `scope`'s server send pictures by rev (`?icons=rev`, ETag/304)?
+ *  Unknown / removed → false. Lives here so tests that mock the API
+ *  modules keep working. */
+export function projectIconsByRev(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports(FEATURE_PROJECT_ICONS_REV);
+  } catch {
+    return false;
+  }
+}
 
 /** K2 0.46.8: posts carry a `clientMsgId` (zenStore's sends). */
 export const FEATURE_POST_IDEMPOTENCY = "post-idempotency-v1" as const;

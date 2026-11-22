@@ -78,6 +78,7 @@ import { useProjectGroupsStore } from "../stores/projectGroups";
 import { useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
 import { resetLastAtQueue } from "../zen/lastAtFetch";
+import { __resetAgentPicturesForTests } from "../zen/agentPictures";
 import { useZenStore } from "../zen/zenStore";
 import { Zen } from "./Zen";
 import { ZenTerminal } from "./ZenTerminal";
@@ -159,6 +160,7 @@ beforeEach(() => {
   });
   useWorkspacesStore.setState({ allSessions: [], projects: [] });
   useProjectGroupsStore.setState({ icons: {} });
+  __resetAgentPicturesForTests();
   vi.mocked(fetchProjectGroupIcon).mockImplementation(async () => ({
     ok: true,
     data: { found: false, dataUrl: null },

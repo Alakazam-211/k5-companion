@@ -14,7 +14,8 @@
 //   - Unread survives restarts via per-server last-seen cursors in
 //     localStorage (`messages?after=&limit=1` probe on list refresh).
 //   - Icons are cached per `${serverId}:${groupId}` (a group's icon on
-//     server A must never render for the same id via server B) and
+//     server A must never render for the same id via server B), kept on
+//     the device by the agent picture store (zen/agentPictures), and
 //     dropped on groups-changed (set-icon emits it) so fresh uploads
 //     propagate live.
 //
@@ -29,14 +30,16 @@ import { create } from "zustand";
 import {
   fetchProjectGroups,
   fetchProjectGroupShow,
-  fetchProjectGroupIcon,
   fetchUnreadGroupIds,
   type ProjectGroup,
   type GroupIconResult,
 } from "../api/projectGroups";
 import { onServerForget, useServersStore } from "./servers";
 import { revive } from "../lib/revive";
-import { scopeFor } from "../api/scope";
+import { projectIconsByRev, scopeFor } from "../api/scope";
+import { dropGroupPictures, ensureGroupPicture, storedPicture } from "../zen/agentPictures";
+import { groupPictureKey } from "../zen/agentPictureStore";
+import { iconRevOf } from "../zen/agentRow";
 import { eventsHeld, onEventsHold } from "../api/eventsHold";
 import { iconCacheKey, pocLabel } from "../lib/projectChat";
 import { openSocket } from "../lib/netStats";
@@ -77,6 +80,22 @@ export function setLastSeen(serverId: string, groupId: string, at: number): void
   } catch {
     /* private mode / quota */
   }
+}
+
+// ── Group pictures ─────────────────────────────────────────────────────
+
+/** `${serverId}:${groupId}` icons being asked for now. */
+const iconAsks = new Set<string>();
+
+/** The group row's picture rev on a by-rev server (`project-icons-rev-v1`):
+ *  a string, or null = no picture. Undefined when not known (an older
+ *  server, or the list not read yet): the store refreshes by age. */
+function groupIconRev(serverId: string, groupId: string): string | null | undefined {
+  if (!projectIconsByRev(scopeFor(serverId))) return undefined;
+  const s = useProjectGroupsStore.getState();
+  if (s.forServerId !== serverId || !s.groups) return undefined;
+  const row = s.groups.find((g) => g.id === groupId);
+  return row ? iconRevOf(row.iconRev) : undefined;
 }
 
 // ── Store ──────────────────────────────────────────────────────────────
@@ -140,6 +159,22 @@ export const useProjectGroupsStore = create<ProjectGroupsState>((set, get) => ({
     }
     const groups = r.data ?? [];
     set({ groups, error: null, loading: false });
+    // A by-rev server: a group whose picture's rev moved is fetched again.
+    if (projectIconsByRev(scope)) {
+      const stale = groups.filter((g) => {
+        const shown = get().icons[iconCacheKey(serverId, g.id)];
+        const stored = storedPicture(groupPictureKey(serverId, g.id));
+        return !!shown && (stored?.rev ?? null) !== iconRevOf(g.iconRev);
+      });
+      if (stale.length) {
+        set((s) => {
+          const icons = { ...s.icons };
+          for (const g of stale) delete icons[iconCacheKey(serverId, g.id)];
+          return { icons };
+        });
+        for (const g of stale) get().ensureIcon(g.id);
+      }
+    }
 
     // Advisory enrichments — never block or error the list.
     // 1. Unread dots from the per-server last-seen cursors.
@@ -190,13 +225,15 @@ export const useProjectGroupsStore = create<ProjectGroupsState>((set, get) => ({
     const serverId = useServersStore.getState().activeServerId;
     if (!serverId) return;
     const key = iconCacheKey(serverId, groupId);
-    if (get().icons[key]) return;
-    void fetchProjectGroupIcon(scopeFor(serverId), groupId).then((r) => {
-      // Cache misses too (found:false) so a broken route never hammers
-      // the daemon — the initials fallback is always right.
-      const entry: GroupIconResult = r.ok && r.data ? r.data : { found: false, dataUrl: null };
-      set((s) => ({ icons: { ...s.icons, [key]: entry } }));
-    });
+    if (get().icons[key] || iconAsks.has(key)) return;
+    iconAsks.add(key);
+    // The stored picture at once (agent picture store, on the device),
+    // then the server's when it is due. Misses are kept too (found:false)
+    // so a broken route never hammers the daemon — the initials fallback
+    // is always right.
+    void ensureGroupPicture(serverId, groupId, groupIconRev(serverId, groupId), (entry: GroupIconResult) =>
+      set((s) => ({ icons: { ...s.icons, [key]: entry } }))
+    ).finally(() => iconAsks.delete(key));
   },
 
   resetForServer: () => {
@@ -243,6 +280,8 @@ function bumpAndCoalesceRefetch(): void {
 }
 
 function dropIconForGroup(groupId?: string): void {
+  // The device's copy too, so the refetch is a real one.
+  dropGroupPictures(groupId ?? null, eventsServerId);
   useProjectGroupsStore.setState((s) => {
     if (!groupId) return { icons: {} };
     const suffix = `:${groupId}`;

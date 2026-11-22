@@ -25,6 +25,8 @@ export interface RawResponse {
   contentType?: string;
   /** What served it, when it says: `server` and Cloudflare's `cf-ray`. */
   via?: string;
+  /** The `ETag` header, only when the answer has one (picture routes). */
+  etag?: string;
 }
 
 export interface ScopedFetchOptions {
@@ -141,7 +143,15 @@ export async function scopedFetch(
       }
       const header = (name: string) => res.headers?.get?.(name) ?? "";
       const via = [header("server"), header("cf-ray") ? "cloudflare" : ""].filter(Boolean).join(", ");
-      return { status: res.status, ok: res.ok, text: await res.text(), contentType: header("content-type"), via };
+      const etag = header("etag");
+      return {
+        status: res.status,
+        ok: res.ok,
+        text: await res.text(),
+        contentType: header("content-type"),
+        via,
+        ...(etag ? { etag } : {}),
+      };
     }, opts.priority ?? priorityOf(path));
 
   let out = await attempt();

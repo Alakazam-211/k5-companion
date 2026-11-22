@@ -6,7 +6,9 @@
 // carry exactly what the server stored. A refusal puts the old look back.
 
 import { getCliProjectsList, updateProjectLook } from "../api/client";
-import { cliProjectOf } from "./agentRow";
+import { cliProjectOf, iconRevOf } from "./agentRow";
+import { adoptProjectPicture, listPictures } from "./agentPictures";
+import { workspaceIconOf } from "./workspaceSwatch";
 import { serverProjectsOf } from "./serverPins";
 import {
   iconErrorText,
@@ -59,7 +61,17 @@ export async function saveWorkspaceLook(
 
   // Settle on the server's copy (it may have normalised the colour).
   try {
-    const list = await getCliProjectsList(scope);
+    const read = await getCliProjectsList(scope);
+    // A by-rev server lists the new picture by rev only: the one just set
+    // is stored under it, so it shows at once with nothing fetched.
+    const readRow =
+      read.ok && Array.isArray(read.data)
+        ? (read.data as Record<string, unknown>[]).find((p) => p && typeof p === "object" && p.id === target.projectId)
+        : undefined;
+    if (readRow && !workspaceIconOf(readRow.iconUrl) && next.iconUrl?.startsWith("data:image/")) {
+      adoptProjectPicture(scope.id, target.projectId, iconRevOf(readRow.iconRev), next.iconUrl);
+    }
+    const list = listPictures(scope.id, read);
     if (list.ok && Array.isArray(list.data)) {
       queueServerAvatars(scope.id, list.data);
       const raw = (list.data as Record<string, unknown>[]).find(
