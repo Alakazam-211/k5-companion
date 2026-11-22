@@ -1,0 +1,854 @@
+{
+  "$comment": [
+    "The Thread rendering corpus: one message draws the same words, structure, links and emoji everywhere.",
+    "Each client renders every case in its own tests and compares the result with expect. Everything here is neutral sample text.",
+    "sha256: of this file with the sha256 field set to \"\" (scripts/thread-render-corpus.mjs --hash / --check).",
+    "emoji: the presentation lists (vs16 gets U+FE0F, vs15 gets U+FE0E) with their version, copied from thread-emoji-lists.json.",
+    "app_scheme: cases write the app's own deep-link scheme as this name; each client puts its own scheme name in its place, in inputs and in expected hrefs.",
+    "Case fields: id; surface (\"thread\", the default, or \"home\"); input (the message text as stored); linkable (the candidate paths the stand-in server confirms; every other candidate is refused); expect.",
+    "Thread cases render as a Thread bubble does: a reply header is read first, then the rest goes through the markdown body.",
+    "Home chat cases also carry: members [{id, username, display_name}], groups [{id, handle, members}], space_id, me (the viewer's member id), author (the sender's member id), mentions_me (the server's answer) and expect_ring (whether the message gets the mention mark).",
+    "Blocks: [\"p\", inline...], [\"h\", level, inline...], [\"ul\", items], [\"ol\", start, items], [\"task\", [[checked, inline...], ...]], [\"quote\", blocks], [\"code\", lang|null, text], [\"table\", header, rows], [\"hr\"], [\"reply\", {n, part, from, firstLine}, blocks].",
+    "A list item is a list of blocks; inline content directly in an item counts as one \"p\". A table header is a list of cells, rows a list of rows of cells, and a cell a list of inline tokens.",
+    "Inline: [\"text\", s] (after emoji presentation), [\"strong\", ...], [\"em\", ...], [\"del\", ...], [\"code\", s], [\"link\", href, ...], [\"file\", {path, line, col}, ...], [\"img\", href, alt], [\"br\"], [\"mention\", label, me] (Home chat only; me: it mentions the viewer).",
+    "Text: whitespace runs (spaces, tabs, newlines) count as one space; whitespace at the start or end of a block or next to a br is dropped; adjacent text tokens are merged, then whitespace-only ones dropped (so the space between two links is not a token). Code text is kept as is; a fenced block's text has no final newline.",
+    "A link that cannot open (an emptied href, a relative href, or a scheme other than http, https, mailto, tel and the app's own) draws as plain text, so it appears as its text tokens.",
+    "An image never loads: it draws as a link \"🖼︎ <alt or file name>\" (img token). One that points at a workspace path the server confirms draws as a file token whose text is that label.",
+    "file: path as printed (without :line:col); line and col are numbers or null. A file token in inline code holds a code token.",
+    "roundtrip: strings with no selectors; presentEmoji then stripPresentation gives each back unchanged."
+  ],
+  "version": 1,
+  "sha256": "edcf4bc5a1bc06c0ec472fb784783c1e2826725bc3ed42eff2524239446b1cab",
+  "app_scheme": "x-app",
+  "emoji": {
+    "version": 1,
+    "vs16": [9000,9167,9197,9198,9199,9201,9202,9208,9209,9210,9654,9664,9728,9729,9730,9731,9732,9742,9745,9752,9757,9760,9762,9763,9766,9770,9774,9775,9784,9785,9786,9792,9794,9823,9824,9827,9829,9830,9832,9851,9854,9874,9876,9877,9878,9879,9881,9883,9884,9888,9895,9904,9905,9928,9935,9937,9939,9961,9968,9969,9972,9975,9976,9977,9986,9992,9993,9996,9997,9999,10002,10004,10006,10013,10017,10035,10036,10052,10055,10083,10084,10145,10548,10549,11013,11014,11015,12951,12953,127344,127345,127358,127359,127490,127543,127777,127780,127781,127782,127783,127784,127785,127786,127787,127788,127798,127869,127894,127895,127897,127898,127899,127902,127903,127947,127948,127949,127950,127956,127957,127958,127959,127960,127961,127962,127963,127964,127965,127966,127967,127987,127989,127991,128063,128065,128253,128329,128330,128367,128368,128371,128372,128373,128374,128375,128376,128377,128391,128394,128395,128396,128397,128400,128421,128424,128433,128434,128444,128450,128451,128452,128465,128466,128467,128476,128477,128478,128481,128483,128488,128495,128499,128506,128715,128717,128718,128719,128736,128737,128738,128739,128740,128741,128745,128752,128755],
+    "vs15": [169,174,8252,8265,8482,8505,8596,8597,8598,8599,8600,8601,8617,8618,9410,9642,9643,9723,9724,12336,12349]
+  },
+  "roundtrip": [
+    "⏸ Paused\n⏭ Next",
+    "▶ ✔ ⚠ ☑ ☀ ✈ ✏ ❤",
+    "© ® ™ ‼ ⁉ ℹ ↔ ↕ ↩ ↪ ▪ ▫ ◻ ◼ 〰 〽 Ⓜ",
+    "1 2 3 # * 0",
+    "✌🏽 peace and ✅ done",
+    "↩ #4 alice:\n> ⏸ quoted\n\nreply"
+  ],
+  "cases": [
+    {
+      "id": "md-paragraph",
+      "input": "Hello world",
+      "linkable": [],
+      "expect": [["p",["text","Hello world"]]]
+    },
+    {
+      "id": "md-headings-1-to-6",
+      "input": "# One\n## Two\n### Three\n#### Four\n##### Five\n###### Six",
+      "linkable": [],
+      "expect": [["h",1,["text","One"]],["h",2,["text","Two"]],["h",3,["text","Three"]],["h",4,["text","Four"]],["h",5,["text","Five"]],["h",6,["text","Six"]]]
+    },
+    {
+      "id": "md-strong-em-del",
+      "input": "**bold** and *em* and _em too_ and ~~gone~~ and ~gone too~",
+      "linkable": [],
+      "expect": [["p",["strong",["text","bold"]],["text"," and "],["em",["text","em"]],["text"," and "],["em",["text","em too"]],["text"," and "],["del",["text","gone"]],["text"," and "],["del",["text","gone too"]]]]
+    },
+    {
+      "id": "md-nested-inline",
+      "input": "**bold with *em* inside**",
+      "linkable": [],
+      "expect": [["p",["strong",["text","bold with "],["em",["text","em"]],["text"," inside"]]]]
+    },
+    {
+      "id": "md-ul",
+      "input": "- one\n- two\n- three",
+      "linkable": [],
+      "expect": [["ul",[[["p",["text","one"]]],[["p",["text","two"]]],[["p",["text","three"]]]]]]
+    },
+    {
+      "id": "md-ol-start",
+      "input": "3. three\n4. four",
+      "linkable": [],
+      "expect": [["ol",3,[[["p",["text","three"]]],[["p",["text","four"]]]]]]
+    },
+    {
+      "id": "md-nested-list",
+      "input": "- outer\n  - inner",
+      "linkable": [],
+      "expect": [["ul",[[["p",["text","outer"]],["ul",[[["p",["text","inner"]]]]]]]]]
+    },
+    {
+      "id": "md-task-list",
+      "input": "- [ ] write the tests\n- [x] read the spec",
+      "linkable": [],
+      "expect": [["task",[[false,["text","write the tests"]],[true,["text","read the spec"]]]]]
+    },
+    {
+      "id": "md-blockquote",
+      "input": "> first line\n> second line",
+      "linkable": [],
+      "expect": [["quote",[["p",["text","first line"],["br"],["text","second line"]]]]]
+    },
+    {
+      "id": "md-table",
+      "input": "| Name | Qty |\n| --- | ---: |\n| apple | 2 |\n| pear | `10` |",
+      "linkable": [],
+      "expect": [["table",[[["text","Name"]],[["text","Qty"]]],[[[["text","apple"]],[["text","2"]]],[[["text","pear"]],[["code","10"]]]]]]
+    },
+    {
+      "id": "md-hr",
+      "input": "above\n\n---\n\nbelow",
+      "linkable": [],
+      "expect": [["p",["text","above"]],["hr"],["p",["text","below"]]]
+    },
+    {
+      "id": "md-inline-code",
+      "input": "Run `npm test` now",
+      "linkable": [],
+      "expect": [["p",["text","Run "],["code","npm test"],["text"," now"]]]
+    },
+    {
+      "id": "md-fence-backtick",
+      "input": "```ts\nconst a = 1\nconst b = 2\n```",
+      "linkable": [],
+      "expect": [["code","ts","const a = 1\nconst b = 2"]]
+    },
+    {
+      "id": "md-autolink-angle",
+      "input": "<https://example.com/docs>",
+      "linkable": [],
+      "expect": [["p",["link","https://example.com/docs",["text","https://example.com/docs"]]]]
+    },
+    {
+      "id": "md-autolink-bare",
+      "input": "see https://example.com/a?b=1 now",
+      "linkable": [],
+      "expect": [["p",["text","see "],["link","https://example.com/a?b=1",["text","https://example.com/a?b=1"]],["text"," now"]]]
+    },
+    {
+      "id": "md-autolink-www",
+      "input": "go to www.example.com today",
+      "linkable": [],
+      "expect": [["p",["text","go to "],["link","http://www.example.com",["text","www.example.com"]],["text"," today"]]]
+    },
+    {
+      "id": "md-autolink-email",
+      "input": "mail bob@example.com",
+      "linkable": [],
+      "expect": [["p",["text","mail "],["link","mailto:bob@example.com",["text","bob@example.com"]]]]
+    },
+    {
+      "id": "md-raw-html-inline",
+      "input": "a <b>bold?</b> and <img src=\"https://example.com/p.gif\"> b",
+      "linkable": [],
+      "expect": [["p",["text","a <b>bold?</b> and <img src=\"https://example.com/p.gif\"> b"]]]
+    },
+    {
+      "id": "md-raw-html-block",
+      "input": "<div>\nhello\n</div>",
+      "linkable": [],
+      "expect": [["p",["text","<div> hello </div>"]]]
+    },
+    {
+      "id": "br-single-newline",
+      "input": "first\nsecond\nthird",
+      "linkable": [],
+      "expect": [["p",["text","first"],["br"],["text","second"],["br"],["text","third"]]]
+    },
+    {
+      "id": "br-blank-line",
+      "input": "one paragraph\n\nanother paragraph",
+      "linkable": [],
+      "expect": [["p",["text","one paragraph"]],["p",["text","another paragraph"]]]
+    },
+    {
+      "id": "br-two-spaces-kept",
+      "input": "ends in two spaces  \nnext line",
+      "linkable": [],
+      "expect": [["p",["text","ends in two spaces"],["br"],["text","next line"]]]
+    },
+    {
+      "id": "br-backslash-kept",
+      "input": "ends in a backslash\\\nnext line",
+      "linkable": [],
+      "expect": [["p",["text","ends in a backslash"],["br"],["text","next line"]]]
+    },
+    {
+      "id": "br-in-backtick-fence",
+      "input": "before\n```\nline one\nline two\n```\nafter",
+      "linkable": [],
+      "expect": [["p",["text","before"]],["code",null,"line one\nline two"],["p",["text","after"]]]
+    },
+    {
+      "id": "br-tilde-fence",
+      "input": "~~~\nline one\nline two\n~~~",
+      "linkable": [],
+      "expect": [["code",null,"line one\nline two"]]
+    },
+    {
+      "id": "br-tilde-fence-longer",
+      "input": "~~~~py\nx = 1\n~~~\ny = 2\n~~~~",
+      "linkable": [],
+      "expect": [["code","py","x = 1\n~~~\ny = 2"]]
+    },
+    {
+      "id": "br-indented-code",
+      "input": "Steps:\n\n    make build\n    make test\n\nDone",
+      "linkable": [],
+      "expect": [["p",["text","Steps:"]],["code",null,"make build\nmake test"],["p",["text","Done"]]]
+    },
+    {
+      "id": "br-list-continuation",
+      "input": "- one\nstill one\n- two",
+      "linkable": [],
+      "expect": [["ul",[[["p",["text","one"],["br"],["text","still one"]]],[["p",["text","two"]]]]]]
+    },
+    {
+      "id": "link-http",
+      "input": "[docs](http://example.com/docs)",
+      "linkable": [],
+      "expect": [["p",["link","http://example.com/docs",["text","docs"]]]]
+    },
+    {
+      "id": "link-https",
+      "input": "[docs](https://example.com/docs)",
+      "linkable": [],
+      "expect": [["p",["link","https://example.com/docs",["text","docs"]]]]
+    },
+    {
+      "id": "link-mailto",
+      "input": "[write](mailto:alice@example.com)",
+      "linkable": [],
+      "expect": [["p",["link","mailto:alice@example.com",["text","write"]]]]
+    },
+    {
+      "id": "link-tel",
+      "input": "[call](tel:+15550100)",
+      "linkable": [],
+      "expect": [["p",["link","tel:+15550100",["text","call"]]]]
+    },
+    {
+      "id": "link-app-scheme",
+      "input": "[open the thread](x-app://thread/alice)",
+      "linkable": [],
+      "expect": [["p",["link","x-app://thread/alice",["text","open the thread"]]]]
+    },
+    {
+      "id": "link-unknown-scheme",
+      "input": "[open it](custom-tool://open?id=1) or [get](ftp://example.com/a.zip)",
+      "linkable": [],
+      "expect": [["p",["text","open it or get"]]]
+    },
+    {
+      "id": "link-javascript-emptied",
+      "input": "[click](javascript:alert(1))",
+      "linkable": [],
+      "expect": [["p",["text","click"]]]
+    },
+    {
+      "id": "link-vbscript-data-emptied",
+      "input": "[a](vbscript:msgbox) [b](data:text/html,hi)",
+      "linkable": [],
+      "expect": [["p",["text","a b"]]]
+    },
+    {
+      "id": "link-relative-plain",
+      "input": "[notes](docs/notes.md) and [top](#top)",
+      "linkable": [],
+      "expect": [["p",["text","notes and top"]]]
+    },
+    {
+      "id": "img-remote",
+      "input": "![a cat](https://example.com/pics/cat.png)",
+      "linkable": [],
+      "expect": [["p",["img","https://example.com/pics/cat.png","a cat"]]]
+    },
+    {
+      "id": "img-remote-no-alt",
+      "input": "look ![](https://example.com/pics/cat.png?size=2)",
+      "linkable": [],
+      "expect": [["p",["text","look "],["img","https://example.com/pics/cat.png?size=2",""]]]
+    },
+    {
+      "id": "img-data-emptied",
+      "input": "![dot](data:image/png;base64,AAAA)",
+      "linkable": [],
+      "expect": [["p",["img","","dot"]]]
+    },
+    {
+      "id": "img-workspace-confirmed",
+      "input": "![](./shot.png)",
+      "linkable": ["./shot.png"],
+      "expect": [["p",["file",{"path":"./shot.png","line":null,"col":null},["text","🖼︎ shot.png"]]]]
+    },
+    {
+      "id": "img-workspace-alt-confirmed",
+      "input": "![the screen](/work/app/shot.png)",
+      "linkable": ["/work/app/shot.png"],
+      "expect": [["p",["file",{"path":"/work/app/shot.png","line":null,"col":null},["text","🖼︎ the screen"]]]]
+    },
+    {
+      "id": "img-workspace-unconfirmed",
+      "input": "![shot](./shot.png)",
+      "linkable": [],
+      "expect": [["p",["img","./shot.png","shot"]]]
+    },
+    {
+      "id": "file-absolute",
+      "input": "see /work/app/src/app.ts",
+      "linkable": ["/work/app/src/app.ts"],
+      "expect": [["p",["text","see "],["file",{"path":"/work/app/src/app.ts","line":null,"col":null},["text","/work/app/src/app.ts"]]]]
+    },
+    {
+      "id": "file-home",
+      "input": "notes in ~/notes/todo.md",
+      "linkable": ["~/notes/todo.md"],
+      "expect": [["p",["text","notes in "],["file",{"path":"~/notes/todo.md","line":null,"col":null},["text","~/notes/todo.md"]]]]
+    },
+    {
+      "id": "file-relative",
+      "input": "edit src/app.ts please",
+      "linkable": ["src/app.ts"],
+      "expect": [["p",["text","edit "],["file",{"path":"src/app.ts","line":null,"col":null},["text","src/app.ts"]],["text"," please"]]]
+    },
+    {
+      "id": "file-line",
+      "input": "at src/app.ts:12",
+      "linkable": ["src/app.ts"],
+      "expect": [["p",["text","at "],["file",{"path":"src/app.ts","line":12,"col":null},["text","src/app.ts:12"]]]]
+    },
+    {
+      "id": "file-line-col",
+      "input": "at src/app.ts:12:4.",
+      "linkable": ["src/app.ts"],
+      "expect": [["p",["text","at "],["file",{"path":"src/app.ts","line":12,"col":4},["text","src/app.ts:12:4"]],["text","."]]]
+    },
+    {
+      "id": "file-dot-relative",
+      "input": "run ./run.sh or ../lib/util.ts",
+      "linkable": ["./run.sh","../lib/util.ts"],
+      "expect": [["p",["text","run "],["file",{"path":"./run.sh","line":null,"col":null},["text","./run.sh"]],["text"," or "],["file",{"path":"../lib/util.ts","line":null,"col":null},["text","../lib/util.ts"]]]]
+    },
+    {
+      "id": "file-trailing-slash",
+      "input": "look in src/components/",
+      "linkable": ["src/components/"],
+      "expect": [["p",["text","look in "],["file",{"path":"src/components/","line":null,"col":null},["text","src/components/"]]]]
+    },
+    {
+      "id": "file-no-shape",
+      "input": "and/or client/server",
+      "linkable": ["and/or","client/server"],
+      "expect": [["p",["text","and/or client/server"]]]
+    },
+    {
+      "id": "file-domain-rejected",
+      "input": "example.com/docs/a.md",
+      "linkable": ["example.com/docs/a.md"],
+      "expect": [["p",["text","example.com/docs/a.md"]]]
+    },
+    {
+      "id": "file-version-rejected",
+      "input": "version 0.46.1 shipped",
+      "linkable": ["0.46.1"],
+      "expect": [["p",["text","version 0.46.1 shipped"]]]
+    },
+    {
+      "id": "file-code-whole",
+      "input": "open `src/app.ts:3` and `package.json`",
+      "linkable": ["src/app.ts","package.json"],
+      "expect": [["p",["text","open "],["file",{"path":"src/app.ts","line":3,"col":null},["code","src/app.ts:3"]],["text"," and "],["file",{"path":"package.json","line":null,"col":null},["code","package.json"]]]]
+    },
+    {
+      "id": "file-code-space",
+      "input": "in `/work/My Project/src/app.ts`",
+      "linkable": ["/work/My Project/src/app.ts"],
+      "expect": [["p",["text","in "],["file",{"path":"/work/My Project/src/app.ts","line":null,"col":null},["code","/work/My Project/src/app.ts"]]]]
+    },
+    {
+      "id": "file-code-not-whole",
+      "input": "run `cat src/app.ts`",
+      "linkable": ["src/app.ts"],
+      "expect": [["p",["text","run "],["code","cat src/app.ts"]]]
+    },
+    {
+      "id": "file-in-fence",
+      "input": "```\nsrc/app.ts\n```",
+      "linkable": ["src/app.ts"],
+      "expect": [["code",null,"src/app.ts"]]
+    },
+    {
+      "id": "file-in-link",
+      "input": "[src/app.ts](https://example.com/src/app.ts)",
+      "linkable": ["src/app.ts"],
+      "expect": [["p",["link","https://example.com/src/app.ts",["text","src/app.ts"]]]]
+    },
+    {
+      "id": "file-unconfirmed",
+      "input": "see src/missing.ts",
+      "linkable": [],
+      "expect": [["p",["text","see src/missing.ts"]]]
+    },
+    {
+      "id": "file-at-path",
+      "input": "read @AGENTS.md and @src/app.ts",
+      "linkable": ["AGENTS.md","src/app.ts"],
+      "expect": [["p",["text","read @"],["file",{"path":"AGENTS.md","line":null,"col":null},["text","AGENTS.md"]],["text"," and @"],["file",{"path":"src/app.ts","line":null,"col":null},["text","src/app.ts"]]]]
+    },
+    {
+      "id": "file-at-unconfirmed",
+      "input": "@first.last said hi",
+      "linkable": [],
+      "expect": [["p",["text","@first.last said hi"]]]
+    },
+    {
+      "id": "file-at-in-code",
+      "input": "try `@src/app.ts`",
+      "linkable": ["src/app.ts"],
+      "expect": [["p",["text","try "],["code","@src/app.ts"]]]
+    },
+    {
+      "id": "thread-at-handle-plain",
+      "input": "thanks @alice and @team-lead",
+      "linkable": [],
+      "expect": [["p",["text","thanks @alice and @team-lead"]]]
+    },
+    {
+      "id": "file-limit-100",
+      "input": "src/f1.ts src/f2.ts src/f3.ts src/f4.ts src/f5.ts src/f6.ts src/f7.ts src/f8.ts src/f9.ts src/f10.ts src/f11.ts src/f12.ts src/f13.ts src/f14.ts src/f15.ts src/f16.ts src/f17.ts src/f18.ts src/f19.ts src/f20.ts src/f21.ts src/f22.ts src/f23.ts src/f24.ts src/f25.ts src/f26.ts src/f27.ts src/f28.ts src/f29.ts src/f30.ts src/f31.ts src/f32.ts src/f33.ts src/f34.ts src/f35.ts src/f36.ts src/f37.ts src/f38.ts src/f39.ts src/f40.ts src/f41.ts src/f42.ts src/f43.ts src/f44.ts src/f45.ts src/f46.ts src/f47.ts src/f48.ts src/f49.ts src/f50.ts src/f51.ts src/f52.ts src/f53.ts src/f54.ts src/f55.ts src/f56.ts src/f57.ts src/f58.ts src/f59.ts src/f60.ts src/f61.ts src/f62.ts src/f63.ts src/f64.ts src/f65.ts src/f66.ts src/f67.ts src/f68.ts src/f69.ts src/f70.ts src/f71.ts src/f72.ts src/f73.ts src/f74.ts src/f75.ts src/f76.ts src/f77.ts src/f78.ts src/f79.ts src/f80.ts src/f81.ts src/f82.ts src/f83.ts src/f84.ts src/f85.ts src/f86.ts src/f87.ts src/f88.ts src/f89.ts src/f90.ts src/f91.ts src/f92.ts src/f93.ts src/f94.ts src/f95.ts src/f96.ts src/f97.ts src/f98.ts src/f99.ts src/f100.ts src/f101.ts",
+      "linkable": ["src/f1.ts","src/f2.ts","src/f3.ts","src/f4.ts","src/f5.ts","src/f6.ts","src/f7.ts","src/f8.ts","src/f9.ts","src/f10.ts","src/f11.ts","src/f12.ts","src/f13.ts","src/f14.ts","src/f15.ts","src/f16.ts","src/f17.ts","src/f18.ts","src/f19.ts","src/f20.ts","src/f21.ts","src/f22.ts","src/f23.ts","src/f24.ts","src/f25.ts","src/f26.ts","src/f27.ts","src/f28.ts","src/f29.ts","src/f30.ts","src/f31.ts","src/f32.ts","src/f33.ts","src/f34.ts","src/f35.ts","src/f36.ts","src/f37.ts","src/f38.ts","src/f39.ts","src/f40.ts","src/f41.ts","src/f42.ts","src/f43.ts","src/f44.ts","src/f45.ts","src/f46.ts","src/f47.ts","src/f48.ts","src/f49.ts","src/f50.ts","src/f51.ts","src/f52.ts","src/f53.ts","src/f54.ts","src/f55.ts","src/f56.ts","src/f57.ts","src/f58.ts","src/f59.ts","src/f60.ts","src/f61.ts","src/f62.ts","src/f63.ts","src/f64.ts","src/f65.ts","src/f66.ts","src/f67.ts","src/f68.ts","src/f69.ts","src/f70.ts","src/f71.ts","src/f72.ts","src/f73.ts","src/f74.ts","src/f75.ts","src/f76.ts","src/f77.ts","src/f78.ts","src/f79.ts","src/f80.ts","src/f81.ts","src/f82.ts","src/f83.ts","src/f84.ts","src/f85.ts","src/f86.ts","src/f87.ts","src/f88.ts","src/f89.ts","src/f90.ts","src/f91.ts","src/f92.ts","src/f93.ts","src/f94.ts","src/f95.ts","src/f96.ts","src/f97.ts","src/f98.ts","src/f99.ts","src/f100.ts","src/f101.ts"],
+      "expect": [["p",["file",{"path":"src/f1.ts","line":null,"col":null},["text","src/f1.ts"]],["file",{"path":"src/f2.ts","line":null,"col":null},["text","src/f2.ts"]],["file",{"path":"src/f3.ts","line":null,"col":null},["text","src/f3.ts"]],["file",{"path":"src/f4.ts","line":null,"col":null},["text","src/f4.ts"]],["file",{"path":"src/f5.ts","line":null,"col":null},["text","src/f5.ts"]],["file",{"path":"src/f6.ts","line":null,"col":null},["text","src/f6.ts"]],["file",{"path":"src/f7.ts","line":null,"col":null},["text","src/f7.ts"]],["file",{"path":"src/f8.ts","line":null,"col":null},["text","src/f8.ts"]],["file",{"path":"src/f9.ts","line":null,"col":null},["text","src/f9.ts"]],["file",{"path":"src/f10.ts","line":null,"col":null},["text","src/f10.ts"]],["file",{"path":"src/f11.ts","line":null,"col":null},["text","src/f11.ts"]],["file",{"path":"src/f12.ts","line":null,"col":null},["text","src/f12.ts"]],["file",{"path":"src/f13.ts","line":null,"col":null},["text","src/f13.ts"]],["file",{"path":"src/f14.ts","line":null,"col":null},["text","src/f14.ts"]],["file",{"path":"src/f15.ts","line":null,"col":null},["text","src/f15.ts"]],["file",{"path":"src/f16.ts","line":null,"col":null},["text","src/f16.ts"]],["file",{"path":"src/f17.ts","line":null,"col":null},["text","src/f17.ts"]],["file",{"path":"src/f18.ts","line":null,"col":null},["text","src/f18.ts"]],["file",{"path":"src/f19.ts","line":null,"col":null},["text","src/f19.ts"]],["file",{"path":"src/f20.ts","line":null,"col":null},["text","src/f20.ts"]],["file",{"path":"src/f21.ts","line":null,"col":null},["text","src/f21.ts"]],["file",{"path":"src/f22.ts","line":null,"col":null},["text","src/f22.ts"]],["file",{"path":"src/f23.ts","line":null,"col":null},["text","src/f23.ts"]],["file",{"path":"src/f24.ts","line":null,"col":null},["text","src/f24.ts"]],["file",{"path":"src/f25.ts","line":null,"col":null},["text","src/f25.ts"]],["file",{"path":"src/f26.ts","line":null,"col":null},["text","src/f26.ts"]],["file",{"path":"src/f27.ts","line":null,"col":null},["text","src/f27.ts"]],["file",{"path":"src/f28.ts","line":null,"col":null},["text","src/f28.ts"]],["file",{"path":"src/f29.ts","line":null,"col":null},["text","src/f29.ts"]],["file",{"path":"src/f30.ts","line":null,"col":null},["text","src/f30.ts"]],["file",{"path":"src/f31.ts","line":null,"col":null},["text","src/f31.ts"]],["file",{"path":"src/f32.ts","line":null,"col":null},["text","src/f32.ts"]],["file",{"path":"src/f33.ts","line":null,"col":null},["text","src/f33.ts"]],["file",{"path":"src/f34.ts","line":null,"col":null},["text","src/f34.ts"]],["file",{"path":"src/f35.ts","line":null,"col":null},["text","src/f35.ts"]],["file",{"path":"src/f36.ts","line":null,"col":null},["text","src/f36.ts"]],["file",{"path":"src/f37.ts","line":null,"col":null},["text","src/f37.ts"]],["file",{"path":"src/f38.ts","line":null,"col":null},["text","src/f38.ts"]],["file",{"path":"src/f39.ts","line":null,"col":null},["text","src/f39.ts"]],["file",{"path":"src/f40.ts","line":null,"col":null},["text","src/f40.ts"]],["file",{"path":"src/f41.ts","line":null,"col":null},["text","src/f41.ts"]],["file",{"path":"src/f42.ts","line":null,"col":null},["text","src/f42.ts"]],["file",{"path":"src/f43.ts","line":null,"col":null},["text","src/f43.ts"]],["file",{"path":"src/f44.ts","line":null,"col":null},["text","src/f44.ts"]],["file",{"path":"src/f45.ts","line":null,"col":null},["text","src/f45.ts"]],["file",{"path":"src/f46.ts","line":null,"col":null},["text","src/f46.ts"]],["file",{"path":"src/f47.ts","line":null,"col":null},["text","src/f47.ts"]],["file",{"path":"src/f48.ts","line":null,"col":null},["text","src/f48.ts"]],["file",{"path":"src/f49.ts","line":null,"col":null},["text","src/f49.ts"]],["file",{"path":"src/f50.ts","line":null,"col":null},["text","src/f50.ts"]],["file",{"path":"src/f51.ts","line":null,"col":null},["text","src/f51.ts"]],["file",{"path":"src/f52.ts","line":null,"col":null},["text","src/f52.ts"]],["file",{"path":"src/f53.ts","line":null,"col":null},["text","src/f53.ts"]],["file",{"path":"src/f54.ts","line":null,"col":null},["text","src/f54.ts"]],["file",{"path":"src/f55.ts","line":null,"col":null},["text","src/f55.ts"]],["file",{"path":"src/f56.ts","line":null,"col":null},["text","src/f56.ts"]],["file",{"path":"src/f57.ts","line":null,"col":null},["text","src/f57.ts"]],["file",{"path":"src/f58.ts","line":null,"col":null},["text","src/f58.ts"]],["file",{"path":"src/f59.ts","line":null,"col":null},["text","src/f59.ts"]],["file",{"path":"src/f60.ts","line":null,"col":null},["text","src/f60.ts"]],["file",{"path":"src/f61.ts","line":null,"col":null},["text","src/f61.ts"]],["file",{"path":"src/f62.ts","line":null,"col":null},["text","src/f62.ts"]],["file",{"path":"src/f63.ts","line":null,"col":null},["text","src/f63.ts"]],["file",{"path":"src/f64.ts","line":null,"col":null},["text","src/f64.ts"]],["file",{"path":"src/f65.ts","line":null,"col":null},["text","src/f65.ts"]],["file",{"path":"src/f66.ts","line":null,"col":null},["text","src/f66.ts"]],["file",{"path":"src/f67.ts","line":null,"col":null},["text","src/f67.ts"]],["file",{"path":"src/f68.ts","line":null,"col":null},["text","src/f68.ts"]],["file",{"path":"src/f69.ts","line":null,"col":null},["text","src/f69.ts"]],["file",{"path":"src/f70.ts","line":null,"col":null},["text","src/f70.ts"]],["file",{"path":"src/f71.ts","line":null,"col":null},["text","src/f71.ts"]],["file",{"path":"src/f72.ts","line":null,"col":null},["text","src/f72.ts"]],["file",{"path":"src/f73.ts","line":null,"col":null},["text","src/f73.ts"]],["file",{"path":"src/f74.ts","line":null,"col":null},["text","src/f74.ts"]],["file",{"path":"src/f75.ts","line":null,"col":null},["text","src/f75.ts"]],["file",{"path":"src/f76.ts","line":null,"col":null},["text","src/f76.ts"]],["file",{"path":"src/f77.ts","line":null,"col":null},["text","src/f77.ts"]],["file",{"path":"src/f78.ts","line":null,"col":null},["text","src/f78.ts"]],["file",{"path":"src/f79.ts","line":null,"col":null},["text","src/f79.ts"]],["file",{"path":"src/f80.ts","line":null,"col":null},["text","src/f80.ts"]],["file",{"path":"src/f81.ts","line":null,"col":null},["text","src/f81.ts"]],["file",{"path":"src/f82.ts","line":null,"col":null},["text","src/f82.ts"]],["file",{"path":"src/f83.ts","line":null,"col":null},["text","src/f83.ts"]],["file",{"path":"src/f84.ts","line":null,"col":null},["text","src/f84.ts"]],["file",{"path":"src/f85.ts","line":null,"col":null},["text","src/f85.ts"]],["file",{"path":"src/f86.ts","line":null,"col":null},["text","src/f86.ts"]],["file",{"path":"src/f87.ts","line":null,"col":null},["text","src/f87.ts"]],["file",{"path":"src/f88.ts","line":null,"col":null},["text","src/f88.ts"]],["file",{"path":"src/f89.ts","line":null,"col":null},["text","src/f89.ts"]],["file",{"path":"src/f90.ts","line":null,"col":null},["text","src/f90.ts"]],["file",{"path":"src/f91.ts","line":null,"col":null},["text","src/f91.ts"]],["file",{"path":"src/f92.ts","line":null,"col":null},["text","src/f92.ts"]],["file",{"path":"src/f93.ts","line":null,"col":null},["text","src/f93.ts"]],["file",{"path":"src/f94.ts","line":null,"col":null},["text","src/f94.ts"]],["file",{"path":"src/f95.ts","line":null,"col":null},["text","src/f95.ts"]],["file",{"path":"src/f96.ts","line":null,"col":null},["text","src/f96.ts"]],["file",{"path":"src/f97.ts","line":null,"col":null},["text","src/f97.ts"]],["file",{"path":"src/f98.ts","line":null,"col":null},["text","src/f98.ts"]],["file",{"path":"src/f99.ts","line":null,"col":null},["text","src/f99.ts"]],["file",{"path":"src/f100.ts","line":null,"col":null},["text","src/f100.ts"]],["text"," src/f101.ts"]]]
+    },
+    {
+      "id": "reply-whole",
+      "input": "↩ #42 alice:\n> the quoted words\n> second line\n\nmy answer\nline two",
+      "linkable": [],
+      "expect": [["reply",{"n":42,"part":false,"from":"alice","firstLine":"the quoted words"},[["p",["text","my answer"],["br"],["text","line two"]]]]]
+    },
+    {
+      "id": "reply-part",
+      "input": "↩ part of #7 bob:\n>\n> a piece of it\n\nok",
+      "linkable": [],
+      "expect": [["reply",{"n":7,"part":true,"from":"bob","firstLine":"a piece of it"},[["p",["text","ok"]]]]]
+    },
+    {
+      "id": "reply-no-number",
+      "input": "↩ alice:\n> hi\n\nhey",
+      "linkable": [],
+      "expect": [["reply",{"n":null,"part":false,"from":"alice","firstLine":"hi"},[["p",["text","hey"]]]]]
+    },
+    {
+      "id": "reply-old-header",
+      "input": "Replying to Thread message 12 from alice (id m-12):\n> old quote\n\nanswer",
+      "linkable": [],
+      "expect": [["reply",{"n":12,"part":false,"from":"alice","firstLine":"old quote"},[["p",["text","answer"]]]]]
+    },
+    {
+      "id": "reply-marker-mid-text",
+      "input": "not a reply ↩ #3 alice:\n> no",
+      "linkable": [],
+      "expect": [["p",["text","not a reply ↩︎ #3 alice:"]],["quote",[["p",["text","no"]]]]]
+    },
+    {
+      "id": "emoji-media-controls",
+      "input": "⏸ Paused\n⏭ Next",
+      "linkable": [],
+      "expect": [["p",["text","⏸️ Paused"],["br"],["text","⏭️ Next"]]]
+    },
+    {
+      "id": "emoji-play-check-warn",
+      "input": "▶ play ✔ done ⚠ careful ☑ ok",
+      "linkable": [],
+      "expect": [["p",["text","▶️ play ✔️ done ⚠️ careful ☑️ ok"]]]
+    },
+    {
+      "id": "emoji-text-set",
+      "input": "© 2026 ™ ® ↩ back ‼ ℹ ▪",
+      "linkable": [],
+      "expect": [["p",["text","©︎ 2026 ™︎ ®︎ ↩︎ back ‼︎ ℹ︎ ▪︎"]]]
+    },
+    {
+      "id": "emoji-keycaps-digits",
+      "input": "1 2 3 # * 42 and 1️⃣",
+      "linkable": [],
+      "expect": [["p",["text","1 2 3 # * 42 and 1️⃣"]]]
+    },
+    {
+      "id": "emoji-existing-selectors",
+      "input": "⏸︎ text and ⏸️ emoji and ©️",
+      "linkable": [],
+      "expect": [["p",["text","⏸︎ text and ⏸️ emoji and ©️"]]]
+    },
+    {
+      "id": "emoji-zwj-and-skin-tone",
+      "input": "❤️‍🔥 hot, 🏳️‍🌈 flag, ✌🏽 peace",
+      "linkable": [],
+      "expect": [["p",["text","❤️‍🔥 hot, 🏳️‍🌈 flag, ✌🏽 peace"]]]
+    },
+    {
+      "id": "emoji-already-emoji",
+      "input": "✅ 🚀 ❌ stay as sent",
+      "linkable": [],
+      "expect": [["p",["text","✅ 🚀 ❌ stay as sent"]]]
+    },
+    {
+      "id": "emoji-in-inline-code",
+      "input": "run `⏸` then ⏸ stop",
+      "linkable": [],
+      "expect": [["p",["text","run "],["code","⏸"],["text"," then ⏸️ stop"]]]
+    },
+    {
+      "id": "emoji-in-fence",
+      "input": "```\nstate = \"⏸ ©\"\n```",
+      "linkable": [],
+      "expect": [["code",null,"state = \"⏸ ©\""]]
+    },
+    {
+      "id": "emoji-in-link",
+      "input": "[⏸ notes](https://example.com/⏸)",
+      "linkable": [],
+      "expect": [["p",["link","https://example.com/%E2%8F%B8",["text","⏸️ notes"]]]]
+    },
+    {
+      "id": "emoji-in-heading-and-list",
+      "input": "## ⚠ Heads up\n- ✔ shipped",
+      "linkable": [],
+      "expect": [["h",2,["text","⚠️ Heads up"]],["ul",[[["p",["text","✔️ shipped"]]]]]]
+    },
+    {
+      "id": "home-id-member",
+      "surface": "home",
+      "input": "hi <@103>, can you look?",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","hi "],["mention","@Morgan Lee",false],["text",", can you look?"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-id-me",
+      "surface": "home",
+      "input": "<@101> your turn",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": true,
+      "expect": [["p",["mention","@Alice Park",true],["text"," your turn"]]],
+      "expect_ring": true
+    },
+    {
+      "id": "home-id-no-display-name",
+      "surface": "home",
+      "input": "thanks <@104>",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","thanks "],["mention","@casey",false]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-id-unknown",
+      "surface": "home",
+      "input": "who is <@999>?",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","who is <@999>?"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-group-id",
+      "surface": "home",
+      "input": "<@&201> please review",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": true,
+      "expect": [["p",["mention","@design",true],["text"," please review"]]],
+      "expect_ring": true
+    },
+    {
+      "id": "home-group-id-not-mine",
+      "surface": "home",
+      "input": "<@&202> deploy is done",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["mention","@ops",false],["text"," deploy is done"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-group-unknown",
+      "surface": "home",
+      "input": "ping <@&299>",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","ping <@&299>"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-space-everyone",
+      "surface": "home",
+      "input": "<@&900> heads up",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": true,
+      "expect": [["p",["mention","@everyone",true],["text"," heads up"]]],
+      "expect_ring": true
+    },
+    {
+      "id": "home-handle",
+      "surface": "home",
+      "input": "ping @bob about it",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","ping "],["mention","@bob",false],["text"," about it"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-handle-me-case",
+      "surface": "home",
+      "input": "ok @Alice!",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": true,
+      "expect": [["p",["text","ok "],["mention","@Alice",true],["text","!"]]],
+      "expect_ring": true
+    },
+    {
+      "id": "home-handle-group",
+      "surface": "home",
+      "input": "cc @design.",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": true,
+      "expect": [["p",["text","cc "],["mention","@design",true],["text","."]]],
+      "expect_ring": true
+    },
+    {
+      "id": "home-group-words",
+      "surface": "home",
+      "input": "@here @channel @everyone @all",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": true,
+      "expect": [["p",["mention","@here",true],["mention","@channel",true],["mention","@everyone",true],["mention","@all",true]]],
+      "expect_ring": true
+    },
+    {
+      "id": "home-handle-unknown",
+      "surface": "home",
+      "input": "@zed and @a are not members",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","@zed and @a are not members"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-display-name-typed",
+      "surface": "home",
+      "input": "@Morgan Lee can you check?",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","@Morgan Lee can you check?"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-email-no-token",
+      "surface": "home",
+      "input": "write to bob@alice.example",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","write to "],["link","mailto:bob@alice.example",["text","bob@alice.example"]]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-url-no-token",
+      "surface": "home",
+      "input": "see https://example.com/@bob",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","see "],["link","https://example.com/@bob",["text","https://example.com/@bob"]]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-escaped-at",
+      "surface": "home",
+      "input": "\\@alice is literal",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","@alice is literal"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-in-code",
+      "surface": "home",
+      "input": "type `@alice` or `<@101>`",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","type "],["code","@alice"],["text"," or "],["code","<@101>"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-in-fence",
+      "surface": "home",
+      "input": "```\n@bob <@102>\n```",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["code",null,"@bob <@102>"]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-ring-without-token",
+      "surface": "home",
+      "input": "Morning, everyone",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": true,
+      "expect": [["p",["text","Morning, everyone"]]],
+      "expect_ring": true
+    },
+    {
+      "id": "home-token-without-ring",
+      "surface": "home",
+      "input": "hey @alice",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","hey "],["mention","@alice",true]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-own-message",
+      "surface": "home",
+      "input": "@everyone lunch?",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "101",
+      "mentions_me": false,
+      "expect": [["p",["mention","@everyone",false],["text"," lunch?"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-no-file-links",
+      "surface": "home",
+      "input": "see src/app.ts and /work/app/a.ts",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","see src/app.ts and /work/app/a.ts"]]],
+      "expect_ring": false
+    },
+    {
+      "id": "home-line-breaks-emoji",
+      "surface": "home",
+      "input": "⏸ paused\n<@102> resume?",
+      "linkable": [],
+      "members": [{"id":"101","username":"alice","display_name":"Alice Park"},{"id":"102","username":"bob","display_name":"Bob Stone"},{"id":"103","username":"mlee","display_name":"Morgan Lee"},{"id":"104","username":"casey","display_name":""}],
+      "groups": [{"id":"201","handle":"design","members":["101","103"]},{"id":"202","handle":"ops","members":["102"]}],
+      "space_id": "900",
+      "me": "101",
+      "author": "102",
+      "mentions_me": false,
+      "expect": [["p",["text","⏸️ paused"],["br"],["mention","@Bob Stone",false],["text"," resume?"]]],
+      "expect_ring": false
+    }
+  ]
+}

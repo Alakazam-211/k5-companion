@@ -201,12 +201,30 @@ html, body, #root {
 :root[data-zen-font="meslo"] {
   --zen-font: "MesloLGM Nerd Font Mono", ui-monospace, monospace;
 }
+/* Chat message stacks (thread rendering spec §8), the desktop's exactly:
+   the system (Glass) stack for prose, the Meslo stack for code and for
+   prose under the Meslo setting. The emoji fonts come after the text fonts
+   (they have digits too) and before the generic family. The desktop names
+   the bundled face 'MesloLGM Nerd Font', this app 'MesloLGM Nerd Font
+   Mono': both are listed. */
+:root {
+  --chat-font-glass: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto,
+    "Noto Sans", "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --chat-font-mono: "MesloLGM Nerd Font", "MesloLGM Nerd Font Mono", ui-monospace, Menlo, "SF Mono", Consolas,
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", monospace;
+  --chat-font: var(--chat-font-glass);
+}
+:root[data-zen-font="meslo"] {
+  --chat-font: var(--chat-font-mono);
+}
 /* The Zen root (pages/Zen.tsx). Thread bubbles render through the shared
-   `.chat-markdown`, which pins the system stack for the old pages; inside
-   Zen it follows the choice. Its `code` rule still wins for code. */
-.zen-font,
-.zen-font .chat-markdown {
+   `.chat-markdown`, which follows the font choice with the chat stacks
+   above. Its `code` rule still wins for code. */
+.zen-font {
   font-family: var(--zen-font);
+}
+.zen-font .chat-markdown {
+  font-family: var(--chat-font);
 }
 
 /* Zen chats list under an open thread: hidden inline, shown while a
@@ -1267,7 +1285,7 @@ html, body, #root {
 }
 
 .chat-markdown {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-family: var(--chat-font);
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-text-primary);
@@ -1282,17 +1300,20 @@ html, body, #root {
    would be accent on accent, so it takes the words' colour, underlined. Tickets mark
    their rows data-mine="1" or "0", so "0" is not yours. */
 [data-bubble-body] .chat-markdown,
-[data-bubble-body] .chat-markdown :is(p, ul, ol, li, strong, em, h1, h2, h3, h4, blockquote, th, td) {
+[data-bubble-body] .chat-markdown :is(p, ul, ol, li, strong, em, h1, h2, h3, h4, h5, h6, blockquote, th, td) {
   color: inherit;
 }
 [data-mine]:not([data-mine="0"]) [data-bubble-body] .chat-markdown a {
   color: inherit;
   text-decoration: underline;
 }
+/* Every heading at 1em/600: chat isn't a document (h5 and h6 too). */
 .chat-markdown h1,
 .chat-markdown h2,
 .chat-markdown h3,
-.chat-markdown h4 {
+.chat-markdown h4,
+.chat-markdown h5,
+.chat-markdown h6 {
   font-size: 1em;
   font-weight: 600;
   margin: 0 0 6px 0;
@@ -1330,8 +1351,121 @@ html, body, #root {
   margin: 0 0 6px 0;
   padding: 4px 10px;
 }
-.chat-markdown code {
-  font-family: "SF Mono", "Fira Code", "JetBrains Mono", ui-monospace, monospace;
+.chat-markdown code,
+.chat-markdown pre {
+  font-family: var(--chat-font-mono);
+}
+/* Task lists: no bullets; a disabled checkbox in the accent colour. */
+.chat-markdown .contains-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+.chat-markdown .contains-task-list > li {
+  list-style: none;
+}
+.chat-markdown .task-list-item input[type="checkbox"] {
+  accent-color: var(--color-accent);
+  margin: 0 0.4em 0 0;
+  vertical-align: -0.1em;
+  opacity: 1;
+}
+/* A fenced block and its Copy button (components/chat/chatCopy): always
+   shown (touch has no hover) and drawn small at the block's top right, in
+   a 44 x 44 button box so the tap lands. The block's top padding keeps
+   its first line clear of the label. */
+.chat-markdown .chat-md-code {
+  position: relative;
+  margin: 0 0 6px 0;
+}
+.chat-markdown .chat-md-code:last-child { margin-bottom: 0; }
+.chat-markdown .chat-md-code > pre {
+  margin: 0;
+  padding-top: 24px;
+}
+.chat-markdown .chat-md-copy {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  padding: 5px 7px 0 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  background: none;
+  border: 0;
+  color: inherit;
+  opacity: 0.75;
+  font: 600 11px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  cursor: pointer;
+}
+.chat-markdown .chat-md-copy:active,
+.chat-markdown .chat-md-copy[data-copied] { opacity: 1; }
+/* File links (components/chat/fileLinks): a dotted underline, solid while
+   pressed. In inline code the link stays code (mono and fill). An
+   unconfirmed candidate draws as plain text in the same box, so a late
+   answer moves nothing. */
+.chat-markdown .k2-file-link,
+.chat-markdown .k2-file-link code {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.chat-markdown .k2-file-link:active,
+.chat-markdown .k2-file-link:active code {
+  text-decoration-style: solid;
+}
+/* Home chat mention tokens (components/chat/chatMentions): accent text at
+   weight 600, no chip; one that mentions you gets a 10% accent wash. On
+   your own bubble (the accent fill) they take the bubble's ink. */
+.chat-markdown [data-chat-mention] {
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+[data-mine]:not([data-mine="0"]) .chat-markdown [data-chat-mention] {
+  color: inherit;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .chat-markdown [data-mention-me] {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+    border-radius: 3px;
+  }
+}
+/* A reply's quote strip (zen/ThreadMessageBody): one line, a 2px bar in the
+   text colour. Drawn small, its tap area is 44pt tall: the ::before reaches
+   up over the bubble's top padding and down over the gap to the words.
+   Where `overflow: clip` exists, the bubble body lets it out vertically. */
+.thread-reply-strip {
+  position: relative;
+  margin-bottom: 6px;
+  padding-left: 6px;
+  border-left: 2px solid currentColor;
+  white-space: nowrap;
+}
+.thread-reply-strip[role="button"] {
+  cursor: pointer;
+}
+.thread-reply-strip[role="button"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -20px;
+  bottom: -8px;
+}
+.thread-reply-line::before {
+  content: attr(data-reply-quote-line);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+@supports (overflow: clip) {
+  [data-bubble-body]:has(> .thread-reply-strip) {
+    overflow: visible;
+    overflow-x: clip;
+  }
 }
 
 /* Tables in chat markdown (K2 desktop globals.css). The body's

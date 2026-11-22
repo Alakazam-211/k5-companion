@@ -449,9 +449,47 @@ describe("holding an agent's message", () => {
       thread: [agentMsg("me2", 43, "↩ #42 aspen:\n> Ship it?\n\nYes, ship it.", { mine: true, from: "bob" })],
     });
     render(<ThreadPane />);
-    expect(screen.getByTestId("reply-quote").textContent).toBe("#42 aspen: Ship it?");
+    expect(screen.getByTestId("reply-quote").textContent).toBe("aspen: Ship it?");
+    expect(screen.getByTestId("reply-quote").getAttribute("data-reply-seq")).toBe("42");
+    expect(screen.getByTestId("reply-quote").querySelector("svg")).not.toBeNull();
     expect(screen.getByTestId("thread-bubble").textContent).toContain("Yes, ship it.");
     expect(screen.getByTestId("thread-bubble").textContent).not.toContain("↩");
+  });
+
+  it("tapping a reply's quote strip jumps to the quoted message", () => {
+    useZenStore.setState({
+      thread: [agentMsg("me2", 43, "↩ #42 aspen:\n> Ship it?\n\nYes, ship it.", { mine: true, from: "bob" })],
+    });
+    render(<ThreadPane />);
+    const setState = vi.spyOn(useZenStore, "setState");
+    fireEvent.click(screen.getByTestId("reply-quote"));
+    expect(setState).toHaveBeenCalledWith({ threadFocusSeq: 42 });
+    setState.mockRestore();
+  });
+
+  it("Reply to selected words quotes the characters as sent, not the drawn emoji selectors", async () => {
+    useZenStore.setState({ thread: [agentMsg("m1", 42, "⏸ Paused for now")] });
+    render(<ThreadPane />);
+    const body = screen.getByTestId("thread-bubble").querySelector("[data-bubble-body]")!;
+    const text = (function first(n: Node): Node {
+      return n.nodeType === 3 ? n : first(n.firstChild!);
+    })(body);
+    // Drawn as "⏸️ Paused for now": select "⏸️ Paused".
+    expect(text.nodeValue).toBe("⏸️ Paused for now");
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 9);
+    await act(async () => {
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    fireEvent.click(screen.getByTestId("selection-reply"));
+    type("Ok.");
+    fireEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(postThread).toHaveBeenCalled());
+    expect(vi.mocked(postThread).mock.calls[0]).toContainEqual("↩ part of #42 aspen:\n> ⏸ Paused\n\nOk.");
   });
 });
 

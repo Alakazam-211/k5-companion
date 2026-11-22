@@ -10,6 +10,7 @@ vi.mock("../api/client", async (importOriginal) => {
     createFsFolder: vi.fn(),
     answerThread: vi.fn(),
     getThreadActivity: vi.fn(async () => ({ ok: true, data: { turn: null } })),
+    resolveFileLinks: vi.fn(async () => ({ ok: false, error: "nope" })),
   };
 });
 
@@ -23,7 +24,7 @@ vi.mock("./overlayEvents", () => ({
 }));
 
 import { act } from "@testing-library/react";
-import { answerThread, createFsFolder, getThreadActivity, uploadFsBinary } from "../api/client";
+import { answerThread, createFsFolder, getThreadActivity, resolveFileLinks, uploadFsBinary } from "../api/client";
 import { fetchProjectGroupShow } from "../api/projectGroups";
 import { connectOverlayEvents } from "./overlayEvents";
 import { COMPOSER_MAX_PX, ThreadPane, composerHeight, threadTopPadding } from "./ThreadPane";
@@ -1320,7 +1321,15 @@ describe("ThreadPane", () => {
     expect(uploadFsBinary).not.toHaveBeenCalled();
   });
 
-  it("tapping an @file mention opens that file in the stage", () => {
+  it("tapping an @file mention the server confirms opens that file in the stage", async () => {
+    vi.mocked(resolveFileLinks).mockImplementation(async (_scope, _ws, paths) => ({
+      ok: true,
+      data: {
+        links: paths.map((p) =>
+          p === "AGENTS.md" ? { input: p, linkable: true, kind: "file", rel: p, path: "/Users/Bob/Aspen/AGENTS.md" } : { input: p, linkable: false }
+        ),
+      },
+    }));
     useZenStore.setState({
       agentId: "aspen",
       agents: [
@@ -1357,7 +1366,12 @@ describe("ThreadPane", () => {
       ],
     });
     render(<ThreadPane />);
-    fireEvent.click(screen.getByTestId("chat-file-link"));
+    const link = await screen.findByTestId("chat-file-link");
+    // The @ stays text; the path is the link.
+    expect(link.textContent).toBe("AGENTS.md");
+    const calls = vi.mocked(resolveFileLinks).mock.calls;
+    expect(calls[calls.length - 1].slice(1)).toEqual(["aspen", ["AGENTS.md"]]);
+    fireEvent.click(link);
     expect(useZenStore.getState().openFileIds).toEqual([
       "/Users/Bob/Aspen/AGENTS.md",
     ]);

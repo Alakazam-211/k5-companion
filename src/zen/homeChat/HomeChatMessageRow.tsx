@@ -23,6 +23,7 @@ import { memo, useRef, type CSSProperties } from "react";
 import type { HomeChatMessage } from "../../api/homeChatPure";
 import { callRecordLine } from "../../api/homeChatCallsPure";
 import { ChatMessageBody } from "../../components/ChatMessage";
+import { ChatMentionsMine } from "../../components/chat/chatMentions";
 import { MESSAGE_HOLD_ATTR } from "../stash/useMessageHold";
 import { SENDING_OPACITY, useDeliverBrighten } from "../../kit/mobileChat/useDeliverBrighten";
 import { DELETED_TEXT, mountainTime } from "../threadModel";
@@ -198,7 +199,9 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
     >
       <div className="min-w-0 max-w-full overflow-hidden" data-bubble-body="" style={SELECTABLE}>
         {m.replyTo && reply ? <QuoteStrip preview={reply} onJump={() => actions.jump(m.replyTo!)} /> : null}
-        <ChatMessageBody text={m.body} className="!p-0" style={bubbleBodyStyle()} />
+        <ChatMentionsMine mine={mine}>
+          <ChatMessageBody text={m.body} className="!p-0" style={bubbleBodyStyle()} />
+        </ChatMentionsMine>
       </div>
     </div>
   );

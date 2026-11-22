@@ -65,7 +65,7 @@ function textWidth(el: HTMLElement): ((s: string) => number) | null {
 
 /** The first line, fitted to its slot in whole words (refitted when the
  *  slot changes size). */
-function useFittedLine(line: string): { ref: RefObject<HTMLSpanElement | null>; text: string } {
+export function useFittedLine(line: string): { ref: RefObject<HTMLSpanElement | null>; text: string } {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {

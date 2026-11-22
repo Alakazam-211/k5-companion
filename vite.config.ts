@@ -5,8 +5,15 @@ import tailwindcss from "@tailwindcss/vite";
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
+// `@shared/…`: files vendored unchanged from the desktop repo (src/shared),
+// whose own imports name them this way.
+const SHARED_DIR = decodeURIComponent(new URL("./src/shared", import.meta.url).pathname);
+
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: { "@shared": SHARED_DIR },
+  },
   clearScreen: false,
   server: {
     port: 1420,

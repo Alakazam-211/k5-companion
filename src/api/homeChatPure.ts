@@ -484,56 +484,71 @@ export interface HomeChatMessage {
   call: HomeChatCallSummary | null;
   /** Who it mentions (Sew's `mentions`); null/absent when it says none. */
   mentions?: HomeChatMentions | null;
+  /** Sew's per-viewer `mentions_me`: this copy of the message names the
+   *  viewer (directly, or through a role, group or everyone). Absent when
+   *  the server doesn't say. */
+  mentionsMe?: boolean;
 }
 
-/** Sew's `message.mentions`: member ids, and `@channel` / `@here`. */
+/** Sew's `message.mentions`: member ids, role and group ids, and the group
+ *  words (`@channel`, `@here`, `@everyone`, `@all`). Empty lists and false
+ *  words are left out. */
 export interface HomeChatMentions {
   members: string[];
   channel: boolean;
   here: boolean;
+  roles?: string[];
+  groups?: string[];
+  everyone?: boolean;
+  all?: boolean;
+}
+
+function idList(v: unknown): string[] {
+  return arr(v)
+    .map(idOf)
+    .filter((x): x is string => x !== null);
 }
 
 export function parseHomeChatMentions(v: unknown): HomeChatMentions | null {
   const o = obj(v);
   if (!o) return null;
-  const members = arr(o.members)
-    .map(idOf)
-    .filter((x): x is string => x !== null);
+  const members = idList(o.members);
+  const roles = idList(o.roles);
+  const groups = idList(o.groups);
   const channel = o.channel === true;
   const here = o.here === true;
-  if (members.length === 0 && !channel && !here) return null;
-  return { members, channel, here };
+  const everyone = o.everyone === true;
+  const all = o.all === true;
+  if (members.length === 0 && roles.length === 0 && groups.length === 0 && !channel && !here && !everyone && !all) return null;
+  return {
+    members,
+    channel,
+    here,
+    ...(roles.length ? { roles } : {}),
+    ...(groups.length ? { groups } : {}),
+    ...(everyone ? { everyone } : {}),
+    ...(all ? { all } : {}),
+  };
 }
 
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Does `text` say `@name` for one of `names` (case-insensitive; the name
- *  ends at a space, punctuation or the end, so `@ann` is not `@anna`)? */
-export function textMentions(text: string, names: readonly string[]): boolean {
-  if (!text || !text.includes("@")) return false;
-  for (const raw of names) {
-    const n = raw.trim();
-    if (!n) continue;
-    const re = new RegExp(`(^|[^\\w@])@${escapeRe(n)}(?![\\w-])`, "i");
-    if (re.test(text)) return true;
-  }
-  return false;
-}
-
-/** Does `m` mention the viewer? Sew's `mentions` (their member id, or
- *  `@channel` / `@here`), or `@<their username or name>` in the words.
- *  Never their own message, never a deleted one. */
+/** Does `m` mention the viewer? Only what the server says (thread rendering
+ *  spec §4): its per-viewer `mentions_me`, or its `mentions` naming the
+ *  viewer's member id, a role or group they're in (`me.groups`), or
+ *  everyone. Never the words themselves (a display name typed as text is
+ *  not a mention), never their own message, never a deleted one. */
 export function homeChatMentionsMe(
-  m: Pick<HomeChatMessage, "authorId" | "body" | "deleted" | "mentions">,
-  me: { memberId: string | null; names: readonly string[] }
+  m: Pick<HomeChatMessage, "authorId" | "deleted" | "mentions" | "mentionsMe">,
+  me: { memberId: string | null; groups?: readonly string[] }
 ): boolean {
   if (m.deleted) return false;
   if (me.memberId && m.authorId === me.memberId) return false;
+  if (m.mentionsMe === true) return true;
   const x = m.mentions;
-  if (x && (x.channel || x.here || (!!me.memberId && x.members.includes(me.memberId)))) return true;
-  return textMentions(m.body, me.names);
+  if (!x) return false;
+  if (x.channel || x.here || x.everyone || x.all) return true;
+  if (me.memberId && x.members.includes(me.memberId)) return true;
+  const mine = me.groups ?? [];
+  return mine.length > 0 && [...(x.roles ?? []), ...(x.groups ?? [])].some((id) => mine.includes(id));
 }
 
 export function parseHomeChatReaction(v: unknown): HomeChatReaction | null {
@@ -577,6 +592,7 @@ export function parseHomeChatMessage(v: unknown): HomeChatMessage | null {
     call: m.call ? parseCallSummary(m.call) : null,
     // Only when Sew named someone (absent otherwise).
     ...(mentions ? { mentions } : {}),
+    ...(!deleted && typeof m.mentions_me === "boolean" ? { mentionsMe: m.mentions_me } : {}),
   };
 }
 
