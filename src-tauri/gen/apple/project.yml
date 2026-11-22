@@ -142,6 +142,8 @@ targets:
         embed: true
       - target: K2Broadcast
         embed: true
+      - target: K2Share
+        embed: true
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework
@@ -181,6 +183,8 @@ targets:
       # A DM call's VoIP ring (K2VoipRing): a ring CallKit already shows rings
       # quietly here, and a done push ends the CallKit ring in the app.
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2VoipRing.swift
+      # Share sheet conversation ids (the same id the app donates on send).
+      - path: ../../tauri-plugin-k2-push/ios/Sources/K2ShareTargets.swift
       # The call ringtone in the extension's bundle too: the NSE checks it's
       # there before naming it (iOS plays it from the app's bundle).
       - path: K2Sounds/k2-ring.caf
@@ -299,3 +303,80 @@ targets:
       - sdk: ReplayKit.framework
       - sdk: CoreMedia.framework
       - sdk: CoreVideo.framework
+  # Share Extension: K2 in iOS's share sheet, and K2's recent agents,
+  # people and channels in the sheet's suggestions row (the app's and the
+  # NSE's INSendMessageIntent donations; IntentsSupported below). A native
+  # UIKit sheet (K2Share/) that sends from the sheet with this phone's login
+  # on that server: the Keychain copy (K2SecureTokens, in the App Group's
+  # keychain access group) and the app's snapshot of targets in the App
+  # Group (K2ShareTargets). See docs/ios-share-extension.md.
+  # Manual signing like the NSE: "K2 Companion Share Dev" (debug, device
+  # builds), "K2 Companion Share App Store" (release archive + release.sh
+  # export), both for App ID com.alakazamlabs.k2so.companion.Share with the
+  # App Group (scripts/asc-register-share-ext.mjs). Simulator builds sign
+  # locally, with no profile.
+  K2Share:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: K2Share
+      # Shared with the app's k2-push plugin (and the NSE for the ids).
+      - path: ../../tauri-plugin-k2-push/ios/Sources/K2ShareTargets.swift
+      - path: ../../tauri-plugin-k2-push/ios/Sources/K2ShareDonations.swift
+      - path: ../../tauri-plugin-k2-push/ios/Sources/K2SecureTokens.swift
+    info:
+      path: K2Share/Info.plist
+      properties:
+        CFBundleDisplayName: K2
+        CFBundleShortVersionString: 4.3.2
+        CFBundleVersion: "202611221100"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            # Suggestions row: a donated conversation opens this extension
+            # with `extensionContext.intent` set.
+            IntentsSupported: [INSendMessageIntent]
+            NSExtensionActivationRule:
+              # Version 2: an image counts as an image (and a movie as a
+              # movie), not also as a file.
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+              NSExtensionActivationSupportsMovieWithMaxCount: 5
+              NSExtensionActivationSupportsFileWithMaxCount: 5
+    entitlements:
+      path: K2Share/K2Share.entitlements
+      properties:
+        # The snapshot and pictures (App Group container) and the login
+        # tokens (the App Group as the keychain access group).
+        com.apple.security.application-groups:
+          - group.com.alakazamlabs.k2so.companion
+    settings:
+      base:
+        PRODUCT_NAME: K2Share
+        PRODUCT_BUNDLE_IDENTIFIER: com.alakazamlabs.k2so.companion.Share
+        DEVELOPMENT_TEAM: 36B8R93HXV
+        CODE_SIGN_STYLE: Manual
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        SKIP_INSTALL: true
+        ENABLE_BITCODE: false
+        APPLICATION_EXTENSION_API_ONLY: true
+        # Simulator: signed to run locally, no profile needed.
+        CODE_SIGN_IDENTITY[sdk=iphonesimulator*]: "-"
+        PROVISIONING_PROFILE_SPECIFIER[sdk=iphonesimulator*]: ""
+      configs:
+        debug:
+          CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Development
+          PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]: K2 Companion Share Dev
+        release:
+          CODE_SIGN_IDENTITY[sdk=iphoneos*]: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]: K2 Companion Share App Store
+    dependencies:
+      - sdk: Intents.framework
+      - sdk: UIKit.framework
+      - sdk: ImageIO.framework
+      - sdk: UniformTypeIdentifiers.framework

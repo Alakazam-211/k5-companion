@@ -885,6 +885,51 @@ class K2PushPlugin: Plugin {
     }
   }
 
+  // ── Share targets (K2Share, K2ShareTargets / K2ShareDonations) ─────
+
+  /// `{op: "snapshot", json}` writes the share sheet's snapshot to the App
+  /// Group; `{op: "donate", id, title, avatarKey?, color?, initials?, ext?}`
+  /// donates one sent message for the share sheet's suggestions;
+  /// `{op: "forget", server}` deletes a removed server's suggestions;
+  /// `{op: "clear"}` deletes the snapshot and every suggestion.
+  @objc public func shareOp(_ invoke: Invoke) {
+    let args: ShareOpArgs
+    do {
+      args = try invoke.parseArgs(ShareOpArgs.self)
+    } catch {
+      invoke.reject("shareOp: invalid args (\(error.localizedDescription))")
+      return
+    }
+    switch args.op {
+    case "snapshot":
+      K2PushPlugin.shareQueue.async {
+        invoke.resolve(["ok": K2ShareTargets.writeSnapshot(json: args.json ?? "")])
+      }
+    case "donate":
+      let target = K2ShareDonations.Target(
+        id: args.id ?? "",
+        title: args.title ?? "",
+        avatarKey: args.avatarKey,
+        color: args.color,
+        initials: args.initials,
+        ext: args.ext)
+      K2PushPlugin.shareQueue.async {
+        K2ShareDonations.donateOutgoing(target) { ok in invoke.resolve(["ok": ok]) }
+      }
+    case "forget":
+      K2ShareDonations.forget(server: args.server ?? "") { ok in invoke.resolve(["ok": ok]) }
+    case "clear":
+      K2PushPlugin.shareQueue.async {
+        K2ShareTargets.clearSnapshot()
+        K2ShareDonations.forgetAll { ok in invoke.resolve(["ok": ok]) }
+      }
+    default:
+      invoke.reject("shareOp: unknown op \(args.op)")
+    }
+  }
+
+  private static let shareQueue = DispatchQueue(label: "com.alakazamlabs.k2so.companion.share", qos: .utility)
+
   // ── Sealed push keys (K2 0.46.3 push-e2e-v1) ────────────────────────
 
   /// `{op, server?, subdomain?, rotate?, on?}` (see models.rs E2eOpRequest).
@@ -1519,6 +1564,21 @@ private struct NotificationOpArgs: Decodable {
   /// `homeChatViewing`: the saved server id and the conversation on screen.
   let server: String?
   let conv: String?
+}
+
+private struct ShareOpArgs: Decodable {
+  let op: String
+  /// `snapshot`: the snapshot JSON (no tokens, no message text).
+  let json: String?
+  /// `donate`: the conversation id and how it looks.
+  let id: String?
+  let title: String?
+  let avatarKey: String?
+  let color: String?
+  let initials: String?
+  let ext: String?
+  /// `forget`: the saved server id.
+  let server: String?
 }
 
 private struct TokenOpArgs: Decodable {

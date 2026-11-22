@@ -83,6 +83,11 @@ export async function readListCache(serverId: string): Promise<CachedLists | nul
   return mem.get(serverId) ?? null;
 }
 
+/** This server's saved lists already in memory (no device read), or null. */
+export function peekListCache(serverId: string): CachedLists | null {
+  return (serverId && mem.get(serverId)) || null;
+}
+
 /** Save a good read (memory now, the device a second later: list reads
  *  come in bursts). */
 export function writeListCache(

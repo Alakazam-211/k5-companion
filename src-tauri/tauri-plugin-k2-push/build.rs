@@ -3,7 +3,9 @@
 // plumbing `addPluginListener` uses for the `tap`/`tokenRefresh` events.
 // `notification_op` has no Rust handler either: Tauri forwards it to the
 // native `notificationOp` (iOS: the notification permission state and the
-// app's notification settings page, for the onboarding prompt).
+// app's notification settings page, for the onboarding prompt). So has
+// `share_op` (iOS `shareOp`: the Share extension's snapshot and the share
+// sheet's suggestions).
 const COMMANDS: &[&str] = &[
     "is_available",
     "request_permission",
@@ -24,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "approval_open",
     "approver_keys",
     "notification_op",
+    "share_op",
     "register_listener",
     "remove_listener",
 ];

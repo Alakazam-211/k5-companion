@@ -133,7 +133,8 @@ echo "  tauri ios build exit $TAURI_EXIT (an export failure is expected unsigned
 APP="$ARCHIVE_PATH/Products/Applications/K2.app"
 if [ ! -f "$ARCHIVE_PATH/Info.plist" ] || [ ! -x "$APP/K2" ] \
   || [ ! -x "$APP/PlugIns/K2NotificationService.appex/K2NotificationService" ] \
-  || [ ! -x "$APP/PlugIns/K2Broadcast.appex/K2Broadcast" ]; then
+  || [ ! -x "$APP/PlugIns/K2Broadcast.appex/K2Broadcast" ] \
+  || [ ! -x "$APP/PlugIns/K2Share.appex/K2Share" ]; then
   echo "Error: no complete archive at $ARCHIVE_PATH. The build log's tail:"
   tail -80 "$BUILD_LOG"
   exit 1

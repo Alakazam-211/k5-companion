@@ -189,6 +189,7 @@ import { canSidecar, type ActiveLlm } from "./llmPresets";
 import { markGroupSeenAt, type GroupPreview } from "./projectChats";
 import { activityForRow } from "./agentActivity";
 import { noteAgentSend } from "./groups/homeRowStamp";
+import { noteShareSend } from "../lib/shareTargets";
 
 /** `openSidecar` options. `launch` picks the harness (default Claude);
  *  `existingAddrs` adds server addrs the agents list may not hold (hidden
@@ -2551,6 +2552,16 @@ export const useZenStore = create<ZenState>((set, get) => ({
       // Home groups: the person's own accepted send stamps this agent's
       // rows ("Most recent at the top", synced).
       noteAgentSend(scope.id, addr as string);
+      // iOS share sheet: this agent is a recent conversation (its suggestion).
+      const sentTo = get().agents.find((a) => a.addr === addr);
+      noteShareSend({
+        kind: "agent",
+        serverId: scope.id,
+        addr: addr as string,
+        name: sentTo?.name,
+        projectId: sentTo?.projectId,
+        color: sentTo?.color,
+      });
       const postedId = String(
         (posted.data &&
           (posted.data.id ||
