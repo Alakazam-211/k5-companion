@@ -22,7 +22,7 @@
 
 import type { ApiResponse, ThreadItem, ThreadPage } from "./client";
 import { NOT_CONNECTED, scopedFetch } from "./scopedFetch";
-import type { ServerScope } from "./scope";
+import { ensureBootStatus, type ServerScope } from "./scope";
 
 /** The `/boot-status` key: the role, its shares and these routes. */
 export const FEATURE_VOICE_CHAT_ROLE = "voice-chat-role-v1" as const;
@@ -30,6 +30,44 @@ export const FEATURE_VOICE_CHAT_ROLE = "voice-chat-role-v1" as const;
 export const SHARED_LIST_PATH = "/cli/shared";
 export const SHARED_THREAD_PATH = "/cli/shared/thread";
 export const SHARED_POST_PATH = "/cli/shared/thread/post";
+export const SHARED_READ_PATH = "/cli/shared/thread/read";
+
+/** The `/boot-status` key (after K2 0.46.17): replies in this login's own
+ *  conversations push to its phones, and `POST /cli/shared/thread/read`
+ *  moves its read cursor. Without it nothing below is used. */
+export const FEATURE_VOICE_CHAT_PUSH = "voice-chat-push-v1" as const;
+
+/** Does `scope`'s server push a Voice & Chat only login's replies and
+ *  take its read marks? Never throws. */
+export function sharedPushSupported(scope: Pick<ServerScope, "supports">): boolean {
+  try {
+    return scope.supports(FEATURE_VOICE_CHAT_PUSH);
+  } catch {
+    return false;
+  }
+}
+
+/** The shared agent a push's address names on `scope`'s server, when that
+ *  server has `voice-chat-push-v1` (its boot status is read first when it
+ *  isn't known yet, as on a cold start); else null. */
+export async function sharedPushAgent(scope: ServerScope, addr: string | null | undefined): Promise<string | null> {
+  const agent = sharedAgentOfAddr(addr);
+  if (!agent) return null;
+  try {
+    await ensureBootStatus(scope);
+  } catch {
+    /* unknown: not supported */
+  }
+  return sharedPushSupported(scope) ? agent : null;
+}
+
+/** The shared agent a push's conversation address names: `vc:<agent>:<login>`
+ *  → `<agent>` (the address the list and the Thread use). Null for any
+ *  other address. */
+export function sharedAgentOfAddr(addr: string | null | undefined): string | null {
+  const m = /^vc:(.+):([^:]+)$/.exec((addr || "").trim());
+  return m && m[1].trim() ? m[1].trim() : null;
+}
 
 /** Longest post K2 takes here (characters, as K2 counts them). */
 export const SHARED_TEXT_MAX = 2000;
@@ -466,6 +504,50 @@ export async function postSharedThread(scope: ServerScope, p: SharedPost): Promi
   if (!got.raw.ok) return refused(scope, got.raw, "post", p.agent);
   noteSharedPost(scope.id);
   return parsed(got.raw, (v) => (v && typeof v === "object" ? sharedItem(v) : null));
+}
+
+/** `POST /cli/shared/thread/read`'s answer. */
+export interface SharedReadState {
+  conversationId: string;
+  lastReadSeq: number;
+  lastSeq: number;
+  unread: number;
+  moved: boolean;
+  /** The login's badge number: unread across its own conversations. */
+  unreadTotal: number;
+}
+
+const whole = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+export function parseSharedRead(raw: unknown): SharedReadState | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const conversationId = str(r.conversationId);
+  if (!conversationId) return null;
+  return {
+    conversationId,
+    lastReadSeq: whole(r.lastReadSeq),
+    lastSeq: whole(r.lastSeq),
+    unread: whole(r.unread),
+    moved: r.moved === true,
+    unreadTotal: whole(r.unreadTotal),
+  };
+}
+
+/** `POST /cli/shared/thread/read {agent, upToSeq}`: exactly those two
+ *  fields (K2 refuses any other with 400). Shares the read budget. */
+export async function postSharedRead(
+  scope: ServerScope,
+  agent: string,
+  upToSeq: number
+): Promise<SharedResponse<SharedReadState>> {
+  const held = waiting(sharedReadAt(scope.id));
+  if (held) return held;
+  const seq = Math.max(0, Math.floor(upToSeq));
+  const got = await call(scope, SHARED_READ_PATH, { method: "POST", body: { agent, upToSeq: seq } });
+  if ("failed" in got) return got.failed;
+  if (!got.raw.ok) return refused(scope, got.raw, "read", agent);
+  return parsed(got.raw, parseSharedRead);
 }
 
 /** Tests only. */

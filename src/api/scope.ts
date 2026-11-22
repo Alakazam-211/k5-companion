@@ -153,6 +153,11 @@ export const DAEMON_FEATURES = [
   // a login, and its routes (`/cli/shared*`). Read by api/shared and the
   // lists; absent → a Voice & Chat only login lists no agents here.
   "voice-chat-role-v1",
+  // K2 after 0.46.17: an agent's reply in a Voice & Chat only login's own
+  // conversation pushes to that login's phones (addr `vc:<agent>:<login>`),
+  // and `POST /cli/shared/thread/read` moves its read cursor (badge,
+  // per-agent dots). Read by api/shared, the Thread and push taps.
+  "voice-chat-push-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];

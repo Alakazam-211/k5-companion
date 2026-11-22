@@ -132,6 +132,51 @@ beforeEach(() => {
   });
 });
 
+describe("a Voice & Chat only conversation's push (voice-chat-push-v1)", () => {
+  const VC = { ...THREAD, addr: "vc:demo:alice", conversationId: "vc:p-1:alice", seq: "7" };
+
+  it("in the app: opens that shared agent's Thread, the way back keyed on it", async () => {
+    noteBootStatus("s2", { phase: "ready", features: ["voice-chat-push-v1", "voice-chat-role-v1"] });
+    vi.mocked(connectServer).mockResolvedValue("still-valid");
+    tapBack.prepare.mockClear();
+    const navigate = vi.fn();
+    const here = { path: "/zen" };
+    await routeTap(VC, navigate, { here });
+    expect(tapBack.prepare).toHaveBeenCalledWith("s2", "demo", navigate, here);
+    expect(navigate).toHaveBeenCalledWith("/zen?addr=demo&seq=7");
+    __resetScopesForTests();
+  });
+
+  it("a cold start opens it too (no way back)", async () => {
+    noteBootStatus("s2", { phase: "ready", features: ["voice-chat-push-v1"] });
+    vi.mocked(connectServer).mockResolvedValue("still-valid");
+    tapBack.prepare.mockClear();
+    const navigate = vi.fn();
+    await routeTap(VC, navigate, { cold: true });
+    expect(tapBack.prepare).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith("/zen?addr=demo&seq=7");
+    __resetScopesForTests();
+  });
+
+  it("a server without the feature: the address as sent, nothing changes", async () => {
+    noteBootStatus("s2", { phase: "ready", features: ["voice-chat-role-v1"] });
+    vi.mocked(connectServer).mockResolvedValue("still-valid");
+    const navigate = vi.fn();
+    await routeTap(VC, navigate);
+    expect(navigate).toHaveBeenCalledWith("/zen?addr=vc%3Ademo%3Aalice&seq=7");
+    __resetScopesForTests();
+  });
+
+  it("any other address is never touched", async () => {
+    noteBootStatus("s2", { phase: "ready", features: ["voice-chat-push-v1"] });
+    vi.mocked(connectServer).mockResolvedValue("still-valid");
+    const navigate = vi.fn();
+    await routeTap(THREAD, navigate);
+    expect(navigate).toHaveBeenCalledWith("/zen?addr=k2%2Freviewer&seq=418");
+    __resetScopesForTests();
+  });
+});
+
 describe("thread tap server match", () => {
   it("matches on the relay-stamped subdomain", () => {
     expect(matchTapServer(THREAD, [HOME, WORK])?.id).toBe("s2");

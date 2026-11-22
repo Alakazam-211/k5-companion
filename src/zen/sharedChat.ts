@@ -93,7 +93,14 @@ export function sharedNeedsUpdateCopy(label: string): string {
 }
 
 export type SharedRowsResult =
-  | { ok: true; agents: StubAgent[]; activity: Record<string, SharedActivity> }
+  | {
+      ok: true;
+      agents: StubAgent[];
+      activity: Record<string, SharedActivity>;
+      /** Each agent's address → this login's own conversation id with it
+       *  (the unread dots key on it). */
+      conversations: Record<string, string>;
+    }
   | { ok: false; error: string; status?: number; code?: string };
 
 /** The shared agents as rows, read on `scope` (never a list route K2
@@ -111,8 +118,12 @@ export async function loadSharedRows(
     return { ok: false, error: r.error || "Could not list shared agents", status: r.status, code: r.code };
   }
   const activity: Record<string, SharedActivity> = {};
-  for (const a of r.data.agents) activity[a.address] = a.activity;
-  return { ok: true, agents: r.data.agents.map(sharedAgentRow), activity };
+  const conversations: Record<string, string> = {};
+  for (const a of r.data.agents) {
+    activity[a.address] = a.activity;
+    if (a.conversationId) conversations[a.address] = a.conversationId;
+  }
+  return { ok: true, agents: r.data.agents.map(sharedAgentRow), activity, conversations };
 }
 
 /** The empty list's words: nothing is shared with this login yet. */

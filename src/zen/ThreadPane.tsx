@@ -91,7 +91,7 @@ import {
 } from "./threadScroll";
 import { connectOverlayEvents, type OverlayLiveHandle } from "./overlayEvents";
 import { connectHubViewing, FEATURE_HUB_VIEWING } from "./hubViewing";
-import { onSharedActivity, sharedAgentGone, sharedLastReadOk, sharedPostAt, sharedPostWaitCode, sharedReadAt } from "../api/shared";
+import { onSharedActivity, sharedAgentGone, sharedLastReadOk, sharedPushSupported, sharedPostAt, sharedPostWaitCode, sharedReadAt } from "../api/shared";
 import { sharedCounter, sharedPreSendNotice, sharedTurn, startSharedPoller, useVoiceChatScope } from "./sharedChat";
 import { useNotifyPrefsStore } from "../stores/notifyPrefs";
 import {
@@ -145,7 +145,7 @@ import "../kit/mobileChat/sendFly.css";
 import "./chatBubbles.css";
 import { newestSeenSeq, type RowRef } from "./unread";
 import { useUnreadStore } from "./unreadStore";
-import { useMarkReadWhileViewing } from "./unreadRead";
+import { useMarkReadWhileViewing, useMarkSharedReadWhileViewing } from "./unreadRead";
 import { MessageFiles, patchThreadFileState, useThreadFilesOn } from "./ThreadFiles";
 import { JumpPill, jumpPillPlace, jumpPillRide, type JumpPillRide, type JumpPillWords } from "./JumpPill";
 import { ThreadReplyBar } from "./ThreadReplyBar";
@@ -2043,12 +2043,22 @@ export function ThreadPane({
     : threadAddr || conversationId
       ? { kind: "thread", addr: threadAddr, conversationId }
       : null;
+  const readViewing = source === "live" && !cachedOnly && !covered && atNewest && focusSeq == null;
   useMarkReadWhileViewing({
-    // No read marks for a Voice & Chat only login (K2 refuses the route).
+    // A Voice & Chat only login never uses the Thread read route (K2
+    // refuses it); its own read route is below.
     serverId: sharedRoom ? null : zenServer || null,
     rowRef: readRef,
     newestSeq: newestSeenSeq(thread, groupId ? "project" : "thread"),
-    viewing: source === "live" && !cachedOnly && !covered && atNewest && focusSeq == null,
+    viewing: readViewing,
+  });
+  // Its own conversation's read marks (`voice-chat-push-v1` only): the
+  // same rules, through `/cli/shared/thread/read`.
+  useMarkSharedReadWhileViewing({
+    serverId: sharedRoom && sharedPushSupported(roomScope) ? zenServer || null : null,
+    agent: sharedAddr || null,
+    newestSeq: newestSeenSeq(thread, "thread"),
+    viewing: readViewing,
   });
 
   // Viewing frames (K2 0.45.5 `thread-push-v1` only): while this Thread is

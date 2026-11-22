@@ -40,6 +40,29 @@ const deps = (servers: ServerEntry[] = [RILEY], keys: Record<string, string> = {
   badgeKeys: () => keys,
 });
 
+describe("a Voice & Chat only conversation's push (voice-chat-push-v1)", () => {
+  it("lands in its shared agent's cached Thread and marks the row unread", async () => {
+    cache.remember({ key: "s1|t:demo", serverId: "s1", messages: [msg(3)], conversationId: "vc:p-1:alice", hasMore: false });
+    const pushed: unknown[] = [];
+    const e = parseInboxEntry(raw({ addr: "vc:demo:alice", conversationId: "vc:p-1:alice" }, { conversationId: "vc:p-1:alice", seq: 4, id: "r4" }))!;
+    const landed = await mergeInbox([e], {
+      ...deps(),
+      sharedAgent: async (_s, addr) => (addr === "vc:demo:alice" ? "demo" : null),
+      notePush: (...a) => void pushed.push(a),
+    });
+    expect(landed).toBe(1);
+    expect((await cache.read("s1|t:demo"))!.entry.messages.map((m) => m.id)).toEqual(["m3", "r4"]);
+    expect(pushed).toEqual([["s1", "demo", "vc:p-1:alice", 4]]);
+  });
+
+  it("without the feature (no agent named): as before", async () => {
+    const pushed: unknown[] = [];
+    const e = parseInboxEntry(raw({ addr: "vc:demo:alice" }))!;
+    expect(await mergeInbox([e], { ...deps(), sharedAgent: async () => null, notePush: (...a) => void pushed.push(a) })).toBe(0);
+    expect(pushed).toEqual([]);
+  });
+});
+
 describe("push inbox → chat cache", () => {
   it("a sealed text message lands in its cached Thread, after the newest", async () => {
     const e = parseInboxEntry(raw())!;

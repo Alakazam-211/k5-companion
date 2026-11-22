@@ -22,7 +22,12 @@ import {
   parseSharedList,
   parseSharedThread,
   postSharedThread,
+  parseSharedRead,
+  postSharedRead,
   sharedAgentGone,
+  sharedAgentOfAddr,
+  sharedPushAgent,
+  sharedPushSupported,
   sharedItem,
   sharedLastReadOk,
   sharedPostAt,
@@ -279,6 +284,31 @@ describe("the routes", () => {
     scoped.mockResolvedValueOnce(refuse(404, "not_shared"));
     expect((await postSharedThread(s, { agent: "demo", text: "hi" })).code).toBe("not_shared");
     expect(sharedAgentGone(s.id, "demo")).toBe(true);
+  });
+
+  it("the read route: exactly {agent, upToSeq}, its answer parsed", async () => {
+    scoped.mockResolvedValueOnce(
+      ok({ ok: true, conversationId: "vc:p-1:alice", lastReadSeq: 5, lastSeq: 6, unread: 1, moved: true, unreadTotal: 3 })
+    );
+    const r = await postSharedRead(fakeScope(), "demo", 5.7);
+    const [, path, opts] = scoped.mock.calls[0];
+    expect(path).toBe("/cli/shared/thread/read");
+    expect(opts.method).toBe("POST");
+    expect(JSON.parse(opts.body)).toEqual({ agent: "demo", upToSeq: 5 });
+    expect(r.data).toEqual({ conversationId: "vc:p-1:alice", lastReadSeq: 5, lastSeq: 6, unread: 1, moved: true, unreadTotal: 3 });
+    expect(parseSharedRead({ lastReadSeq: 1 })).toBeNull();
+  });
+
+  it("a push's vc: address names its shared agent, on a server with voice-chat-push-v1 only", async () => {
+    expect(sharedAgentOfAddr("vc:demo:alice")).toBe("demo");
+    expect(sharedAgentOfAddr(" vc:team-bot:alice ")).toBe("team-bot");
+    expect(sharedAgentOfAddr("demo")).toBeNull();
+    expect(sharedAgentOfAddr("vc::alice")).toBeNull();
+    expect(sharedAgentOfAddr(null)).toBeNull();
+    expect(sharedPushSupported(fakeScope({ features: ["voice-chat-push-v1"] }))).toBe(true);
+    expect(await sharedPushAgent(fakeScope({ id: "", features: ["voice-chat-push-v1"] }), "vc:demo:alice")).toBe("demo");
+    expect(await sharedPushAgent(fakeScope({ id: "", features: ["voice-chat-role-v1"] }), "vc:demo:alice")).toBeNull();
+    expect(await sharedPushAgent(fakeScope({ id: "", features: ["voice-chat-push-v1"] }), "k2/reviewer")).toBeNull();
   });
 
   it("a network failure reads as unreachable", async () => {
