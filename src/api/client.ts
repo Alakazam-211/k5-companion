@@ -914,6 +914,18 @@ export const answerThread = (
     { method: "POST" }
   );
 
+/** Thread file links: `POST /cli/fs/resolve-links` `{workspace, paths}`.
+ *  The server answers, per candidate path, whether it is a file or folder
+ *  inside that workspace (`{root, prefixes, links: [{input, linkable,
+ *  kind, rel, path}]}`). Sent only to the Thread's own server. */
+export const resolveFileLinks = (scope: ServerScope, workspace: string, paths: string[]) =>
+  request<{ root?: unknown; prefixes?: unknown; links?: unknown }>(
+    scope,
+    "/cli/fs/resolve-links",
+    { workspace, paths },
+    { method: "POST" }
+  );
+
 /** Dismiss a waiting card (K2 0.46.11, prd-popup-close-and-card-dismiss-v1
  *  B3): `POST /cli/thread/void`. The daemon closes it as `dismissed` for a
  *  person (from the credential, never the body), tells the agent, and keeps

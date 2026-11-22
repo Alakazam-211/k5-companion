@@ -16,7 +16,6 @@ import {
   parseHomeChatNotify,
   parseHomeChatPushPrefs,
   parseHomeChatRefusal,
-  textMentions,
   type HomeChatMessage,
 } from "./homeChatPure";
 
@@ -132,7 +131,7 @@ describe("the notify frame", () => {
 });
 
 describe("mentions", () => {
-  const me = { memberId: "1", names: ["alice", "Alice Stone"] };
+  const me = { memberId: "1" };
   const m = (over: Partial<HomeChatMessage>): HomeChatMessage => ({
     id: "5",
     conv: "902",
@@ -159,17 +158,28 @@ describe("mentions", () => {
     expect(parseHomeChatMessage({ id: "5", channel_id: "902", body: "x", mentions: { members: [] } })?.mentions).toBeUndefined();
   });
 
-  it("@me in the words, by username or name, whole names only", () => {
-    expect(homeChatMentionsMe(m({ body: "thanks @Alice!" }), me)).toBe(true);
-    expect(homeChatMentionsMe(m({ body: "cc @alice stone" }), me)).toBe(true);
-    expect(homeChatMentionsMe(m({ body: "@alicex is new" }), me)).toBe(false);
-    expect(homeChatMentionsMe(m({ body: "mail z@example.com" }), me)).toBe(false);
-    expect(textMentions("no at sign", ["alice"])).toBe(false);
-    expect(textMentions("@a.b+c", ["a.b+c"])).toBe(true);
+  it("Sew's per-viewer mentions_me, roles, groups and the group words", () => {
+    const parsed = parseHomeChatMessage({ id: "5", channel_id: "902", author_id: "2", body: "<@&9> hi", mentions_me: true, mentions: { roles: ["9"] } });
+    expect(parsed?.mentionsMe).toBe(true);
+    expect(parsed?.mentions).toEqual({ members: [], channel: false, here: false, roles: ["9"] });
+    expect(homeChatMentionsMe(parsed!, me)).toBe(true);
+    expect(homeChatMentionsMe(m({ mentionsMe: false }), me)).toBe(false);
+    expect(homeChatMentionsMe(m({ mentions: { members: [], channel: false, here: false, everyone: true } }), me)).toBe(true);
+    expect(homeChatMentionsMe(m({ mentions: { members: [], channel: false, here: false, all: true } }), me)).toBe(true);
+    expect(homeChatMentionsMe(m({ mentions: { members: [], channel: false, here: false, groups: ["7"] } }), me)).toBe(false);
+    expect(homeChatMentionsMe(m({ mentions: { members: [], channel: false, here: false, groups: ["7"] } }), { memberId: "1", groups: ["7"] })).toBe(true);
+    expect(parseHomeChatMessage({ id: "5", channel_id: "902", body: "x" })?.mentionsMe).toBeUndefined();
+  });
+
+  it("the words alone never ring: only the server says who is mentioned", () => {
+    expect(homeChatMentionsMe(m({ body: "thanks @alice!" }), me)).toBe(false);
+    expect(homeChatMentionsMe(m({ body: "@Alice Stone can you check?" }), me)).toBe(false);
+    expect(homeChatMentionsMe(m({ body: "<@1> your turn" }), me)).toBe(false);
   });
 
   it("never my own message or a deleted one", () => {
-    expect(homeChatMentionsMe(m({ authorId: "1", body: "@alice" }), me)).toBe(false);
-    expect(homeChatMentionsMe(m({ deleted: true, body: "@alice" }), me)).toBe(false);
+    expect(homeChatMentionsMe(m({ authorId: "1", mentionsMe: true }), me)).toBe(false);
+    expect(homeChatMentionsMe(m({ authorId: "1", mentions: { members: [], channel: true, here: false } }), me)).toBe(false);
+    expect(homeChatMentionsMe(m({ deleted: true, mentionsMe: true }), me)).toBe(false);
   });
 });

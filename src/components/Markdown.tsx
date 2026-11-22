@@ -11,7 +11,7 @@ import {
 // http(s)/mailto/tel open in the system browser (native on iOS). A file
 // path mention calls onFileLink so the overlay can open it in the file stage.
 
-function safeUrlTransform(url: string): string {
+export function safeUrlTransform(url: string): string {
   const lower = url.trim().toLowerCase();
   if (
     lower.startsWith("javascript:") ||

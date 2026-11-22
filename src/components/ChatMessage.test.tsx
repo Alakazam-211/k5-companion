@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("../lib/clipboard", () => ({ copyPlainText: vi.fn(async () => "written") }));
+
+import { copyPlainText } from "../lib/clipboard";
 import { ChatMessage, ChatMessageBody } from "./ChatMessage";
+import { FileLinkProvider } from "./chat/fileLinks";
+
+afterEach(() => {
+  cleanup();
+});
 
 describe("ChatMessageBody", () => {
   it("renders markdown lists, emphasis, and code", () => {
@@ -19,13 +28,70 @@ describe("ChatMessageBody", () => {
     expect(document.querySelector("pre")).not.toBeNull();
   });
 
-  it("turns an @file mention into a file link", () => {
-    const onFileLink = vi.fn();
+  it("links an @file mention the server confirms, keeping the @", async () => {
+    const open = vi.fn();
+    const transport = vi.fn(async (_ws: string, paths: string[]) => ({
+      links: paths.map((p) =>
+        p === "AGENTS.md" ? { input: p, linkable: true, kind: "file" as const, rel: p, path: "/work/app/AGENTS.md" } : { input: p, linkable: false },
+      ),
+    }));
     render(
-      <ChatMessageBody text={"look at @AGENTS.md"} onFileLink={onFileLink} />,
+      <FileLinkProvider workspace="app" transport={transport} open={open}>
+        <ChatMessageBody text={"look at @AGENTS.md and @notes.md"} />
+      </FileLinkProvider>,
     );
-    fireEvent.click(screen.getByTestId("chat-file-link"));
-    expect(onFileLink).toHaveBeenCalledWith("AGENTS.md");
+    const link = await screen.findByTestId("chat-file-link");
+    expect(link.textContent).toBe("AGENTS.md");
+    expect(document.querySelector(".chat-markdown")?.textContent).toBe("look at @AGENTS.md and @notes.md");
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0]).toEqual(["app", ["AGENTS.md", "notes.md"]]);
+    fireEvent.click(link);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ path: "/work/app/AGENTS.md" }), undefined, undefined);
+  });
+
+  it("leaves paths plain when the server can't be reached", async () => {
+    const transport = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    render(
+      <FileLinkProvider workspace="app" transport={transport} open={vi.fn()}>
+        <ChatMessageBody text={"see src/app.ts"} />
+      </FileLinkProvider>,
+    );
+    await waitFor(() => expect(transport).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByTestId("chat-file-link")).toBeNull();
+    expect(screen.getByText("src/app.ts").getAttribute("role")).toBeNull();
+  });
+
+  it("puts a Copy button on a fenced block that copies its text", async () => {
+    render(<ChatMessageBody text={"```\nline one\nline two\n```"} />);
+    const button = screen.getByRole("button", { name: "Copy code" });
+    fireEvent.click(button);
+    await waitFor(() => expect(copyPlainText).toHaveBeenCalledWith("line one\nline two"));
+    await waitFor(() => expect(button.textContent).toBe("Copied"));
+  });
+
+  it("draws an image as a link and never loads it", () => {
+    render(<ChatMessageBody text={"![a cat](https://example.com/cat.png)"} />);
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByRole("link").textContent).toBe("\u{1F5BC}︎ a cat");
+  });
+
+  it("a copied selection takes drawn emoji selectors back out", () => {
+    render(<ChatMessageBody text={"⏸ Paused"} />);
+    const p = document.querySelector(".chat-markdown p")!;
+    expect(p.textContent).toBe("⏸️ Paused");
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    const setData = vi.fn();
+    const ev = new Event("copy", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    ev.clipboardData = { setData };
+    p.dispatchEvent(ev);
+    expect(setData).toHaveBeenCalledWith("text/plain", "⏸ Paused");
+    expect(ev.defaultPrevented).toBe(true);
   });
 });
 

@@ -70,11 +70,3 @@ export function resolveFileRef(
   if (!abs || !isUnderWorkspace(abs, root)) return null;
   return abs;
 }
-
-/** Turn `@AGENTS.md` / `@src/foo.ts` into markdown links. Skip emails. */
-export function linkifyFileMentions(text: string): string {
-  return text.replace(
-    /(^|[^A-Za-z0-9._])@((?:[\w.-]+\/)+[\w.-]+|[\w.-]+\.[A-Za-z0-9]{1,8})\b/g,
-    (_full, prefix: string, path: string) => `${prefix}[${path}](${path})`
-  );
-}

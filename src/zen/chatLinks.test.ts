@@ -3,7 +3,6 @@ import {
   classifyHref,
   fileRefFromHref,
   isWebUrl,
-  linkifyFileMentions,
   looksLikeFileRef,
   resolveFileRef,
 } from "./chatLinks";
@@ -69,21 +68,6 @@ describe("fileRefFromHref", () => {
   it("strips file://", () => {
     expect(fileRefFromHref("file:///Users/Bob/Aspen/AGENTS.md")).toBe(
       "/Users/Bob/Aspen/AGENTS.md"
-    );
-  });
-});
-
-describe("linkifyFileMentions", () => {
-  it("turns @file mentions into markdown links", () => {
-    expect(linkifyFileMentions("see @AGENTS.md")).toBe("see [AGENTS.md](AGENTS.md)");
-    expect(linkifyFileMentions("open @src/foo.ts now")).toBe(
-      "open [src/foo.ts](src/foo.ts) now"
-    );
-  });
-
-  it("does not rewrite emails", () => {
-    expect(linkifyFileMentions("write bob@example.com")).toBe(
-      "write bob@example.com"
     );
   });
 });

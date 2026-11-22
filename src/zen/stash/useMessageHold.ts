@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { attachPressSpring, type PressSpring } from "../../lib/usePressSpring";
 import { HOLD_MENU_MS, HOLD_SLOP_PX, rectOf, type HeldMenu } from "../useHoldMenu";
+import { stripPresentation } from "../../shared/emoji-presentation";
 
 /** The attribute marking a message that opens the hold menu. */
 export const MESSAGE_HOLD_ATTR = "data-message-hold";
@@ -243,7 +244,9 @@ export function useMessageSelection(area: RefObject<HTMLElement | null>) {
       if (root.contains(s.anchorNode) && keepSelectionInMessage(s)) return;
       const at = (n: Node) => (n.nodeType === 1 ? (n as Element) : n.parentElement)?.closest(`[${MESSAGE_HOLD_ATTR}]`) ?? null;
       const a = at(s.anchorNode);
-      const text = s.toString().trim();
+      // The drawn words carry emoji selectors (presentEmoji): Copy, Save and
+      // Reply to a selection take the characters as sent.
+      const text = stripPresentation(s.toString()).trim();
       const id = a && a === at(s.focusNode) && root.contains(a) ? a.getAttribute(MESSAGE_HOLD_ATTR) : null;
       setSel((cur) => (id && text ? (cur?.id === id && cur.text === text ? cur : { id, text }) : cur ? null : cur));
     };

@@ -27,8 +27,9 @@
 //     app is in front;
 //   - a call's record is a line with Call back (the calls part's hook);
 //   - a channel's header opens its members sheet;
-//   - a message that mentions you (Sew's `mentions`, or `@you` in its
-//     words) gets a quiet accent ring;
+//   - a message that mentions you (only the server says: Sew's `mentions`
+//     and `mentions_me`) gets a quiet accent ring; mention tokens in the
+//     words draw in the accent (components/chat/chatMentions);
 //   - pushes (K2 0.46.16 `home-chat-push-v1` only): while the chat is on
 //     screen and the app in front, the viewing lease on the events socket
 //     (the daemon holds this chat's pushes) and the native side's "on
@@ -42,6 +43,8 @@ import { subscribeHomeChat, type HomeChatEventsSend } from "../../api/homeChatEv
 import { createViewingLease, type ViewingLease } from "../../api/homeChatViewing";
 import { REPLY_JUMP_MAX_PAGES, isOptimistic, typingMembers } from "../../api/homeChatHelpers";
 import { homeChatMentionsMe, homeChatNoChatLine, type HomeChatMessage } from "../../api/homeChatPure";
+import { mentionDirectory } from "../../api/homeChatMentions";
+import { ChatMentionsProvider } from "../../components/chat/chatMentions";
 import { copyPlainText } from "../../lib/clipboard";
 import { clearDelivered } from "../../lib/deliveredClear";
 import { setNativeHomeChatViewing } from "../../lib/homeChatPush";
@@ -781,17 +784,15 @@ export function HomeChatView({
     };
   }, [people, serverId]);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
-  // Messages that mention you: Sew's `mentions`, or `@<your username or
-  // name>` in the words.
-  const myNames = useMemo(() => {
-    const mine = people ? people.people.find((p) => p.ext === people.me.ext) : undefined;
-    return [scope.username(), mine?.username ?? "", mine?.displayName ?? ""].filter((n) => !!n.trim());
-  }, [people, scope]);
+  // Messages that mention you: only what the server says (Sew's
+  // `mentions` / `mentions_me`), never the words themselves.
   const mentionIds = useMemo(() => {
     const out = new Set<string>();
-    for (const m of messages) if (homeChatMentionsMe(m, { memberId: me, names: myNames })) out.add(m.id);
+    for (const m of messages) if (homeChatMentionsMe(m, { memberId: me })) out.add(m.id);
     return out;
-  }, [messages, me, myNames]);
+  }, [messages, me]);
+  // Who mention tokens in the words can name (drawn, not the ring).
+  const mentionDir = useMemo(() => mentionDirectory(people), [people]);
   const typingNow = useMemo(
     () => typingNames(roster ? typingMembers(roster, Date.now(), me) : [], me, names),
     [roster, me, names]
@@ -978,6 +979,7 @@ export function HomeChatView({
                   )}
                 </div>
               ) : null}
+              <ChatMentionsProvider directory={mentionDir}>
               {rows.map((r) =>
                 r.kind === "call" ? (
                   <HomeChatCallLine
@@ -1011,6 +1013,7 @@ export function HomeChatView({
                   />
                 )
               )}
+              </ChatMentionsProvider>
             </div>
           )}
         </div>

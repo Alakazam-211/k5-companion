@@ -72,7 +72,9 @@ import {
 import { CardDismiss } from "./CardDismiss";
 import { CardFallback, SecretCard } from "./SecretCard";
 import { BookmarkPlusIcon, ReplyIcon } from "./icons";
-import { formatThreadReply, parseThreadReply, threadReplyFirstLine, type ThreadReplyTarget } from "./threadReply";
+import { formatThreadReply, type ThreadReplyTarget } from "./threadReply";
+import { ThreadMessageBody, ThreadReplyJumpContext } from "./ThreadMessageBody";
+import { FileLinkProvider, scopeFileLinkTransport, type FileLinkOpen } from "../components/chat/fileLinks";
 import { MESSAGE_HOLD_ATTR, useMessageHold, useMessageSelection } from "./stash/useMessageHold";
 import { StashButton } from "./stash/StashButton";
 import { StashSheet } from "./stash/StashSheet";
@@ -360,7 +362,6 @@ function StashOfferCard({
 
 const Bubble = memo(function Bubble({
   m,
-  onFileLink,
   canAnswer,
   answerHeld,
   answering,
@@ -378,7 +379,6 @@ const Bubble = memo(function Bubble({
   reveal,
 }: {
   m: ThreadMessage;
-  onFileLink?: (ref: string) => void;
   canAnswer: boolean;
   /** A cached copy not yet confirmed: options look as usual but wait for
    *  the server's copy (the card may already be answered). */
@@ -474,7 +474,6 @@ const Bubble = memo(function Bubble({
                 text={choice.prompt}
                 className="!p-0"
                 style={bubbleBodyStyle()}
-                onFileLink={onFileLink}
               />
             </div>
           ) : null}
@@ -540,9 +539,17 @@ const Bubble = memo(function Bubble({
           {m.text.trim() ? (
             // Taller than 12 lines: folded behind "See more". Copy, Reply and
             // Save to stash take m.text, never the folded view.
-            <MessageFold foldKey={foldKey} fontSize={bubbleBodyStyle().fontSize} reveal={reveal}>
-              <ReplyAwareBody m={m} onFileLink={onFileLink} />
-            </MessageFold>
+            // A reply's quote strip stays above the fold.
+            <ThreadMessageBody
+              text={m.text}
+              partial={m.partial}
+              style={bubbleBodyStyle()}
+              wrapBody={(body) => (
+                <MessageFold foldKey={foldKey} fontSize={bubbleBodyStyle().fontSize} reveal={reveal}>
+                  {body}
+                </MessageFold>
+              )}
+            />
           ) : null}
           {attachments?.length ? (
             <div
@@ -572,43 +579,6 @@ const Bubble = memo(function Bubble({
  *  / receipt line. Memoized: typing, the keyboard, activity frames and the
  *  drawer re-render the pane, not the rows that did not change. Every
  *  callback it gets is stable (ThreadPane's `stableHandler`). */
-/** A message's words; a reply (`↩ #N name:` + quote, the desktop's format)
- *  draws as one muted quote line above them, as the desktop does. */
-function ReplyAwareBody({ m, onFileLink }: { m: ThreadMessage; onFileLink?: (href: string) => void }) {
-  const reply = useMemo(() => parseThreadReply(m.text), [m.text]);
-  const words = reply ? reply.rest : m.text;
-  // Cut short to fit its push: the rest comes with the server's copy.
-  const shown = m.partial ? `${words.trimEnd()}…` : words;
-  return (
-    <>
-      {reply ? (
-        <div
-          // The bubble's own word colour (on-accent on yours, text-primary on
-          // theirs), faded: the bar at 35%, the words at 65%. No color-mix
-          // (iOS 15), so the fade is opacity on currentColor.
-          className="relative flex items-center gap-1.5 min-w-0 mb-1 text-[13px] leading-snug"
-          style={{ paddingLeft: 8 }}
-          data-testid="reply-quote"
-        >
-          <span
-            aria-hidden
-            className="absolute left-0 top-0 bottom-0"
-            style={{ width: 2, background: "currentColor", opacity: 0.35 }}
-          />
-          <span className="flex-1 min-w-0 truncate" style={{ opacity: 0.65 }}>
-            {reply.part ? "part of " : ""}
-            {reply.seq ? `#${reply.seq} ` : ""}
-            {reply.from}: {threadReplyFirstLine(reply.quote)}
-          </span>
-        </div>
-      ) : null}
-      {shown.trim() ? (
-        <ChatMessageBody text={shown} className="!p-0" style={bubbleBodyStyle()} onFileLink={onFileLink} />
-      ) : null}
-    </>
-  );
-}
-
 /** A permission card on the open Thread (K2 0.46.3): its server, its
  *  address, and a re-read after each write so the rewritten doc shows. */
 function ThreadPermissionCard({ card, id, enabled }: { card: PermissionCardModel; id: string; enabled: boolean }) {
@@ -667,7 +637,6 @@ const ThreadRow = memo(function ThreadRow({
   flying,
   fadeIn,
   canRestore,
-  onFileLink,
   onAnswer,
   onRetry,
   onRestore,
@@ -703,7 +672,6 @@ const ThreadRow = memo(function ThreadRow({
   fadeIn: boolean;
   /** A "Not sent" send can go back into the (empty) composer. */
   canRestore: boolean;
-  onFileLink?: (ref: string) => void;
   onAnswer: (id: string, option: string) => void;
   onRetry: (localId: string) => void;
   onRestore: (o: OutgoingMessage) => void;
@@ -768,7 +736,6 @@ const ThreadRow = memo(function ThreadRow({
   const bubbleNode = bubble ? (
     <Bubble
       m={m}
-      onFileLink={onFileLink}
       canAnswer={canAnswer}
       answerHeld={answerHeld}
       answering={answering}
@@ -1150,6 +1117,12 @@ export function ThreadPane({
     };
   }, [groupKey, groupId, source]);
   const attachWorkspace = groupId ? poc?.handle ?? "" : workspaceHandleOf(threadAddr);
+  // File links in messages (components/chat/fileLinks): candidate paths are
+  // checked with this room's own server, against the Thread's workspace.
+  const fileLinkTransport = useMemo(() => scopeFileLinkTransport(roomScope), [roomScope]);
+  const openFileLink = useCallback<FileLinkOpen>((answer) => openFileFromPath(answer.path), [openFileFromPath]);
+  // A reply's quote strip: jump to the quoted message (older pages load).
+  const jumpToReply = useCallback((seq: number) => useZenStore.setState({ threadFocusSeq: seq }), []);
   const attachDir = groupId ? uploadDirOf(poc?.path) : uploadDirOf(agent?.path);
   const placeholder = composerPlaceholder(
     (threadGroupId || "").trim()
@@ -2815,6 +2788,8 @@ export function ThreadPane({
   return (
     <ThreadImagesContext.Provider value={imagesSource}>
     <FoldContext.Provider value={foldHost}>
+    <FileLinkProvider workspace={attachWorkspace} transport={fileLinkTransport} open={openFileLink}>
+    <ThreadReplyJumpContext.Provider value={jumpToReply}>
     <div
       ref={rootRef}
       className="zen-thread-pane mchat-pane relative flex flex-col flex-1 min-h-0 min-w-0 overflow-x-hidden"
@@ -3038,7 +3013,6 @@ export function ThreadPane({
                     flying={flying && !fly?.fade}
                     fadeIn={flying && Boolean(fly?.fade)}
                     canRestore={out?.status === "failed" && draftBlank && !attachments.length}
-                    onFileLink={openFileFromPath}
                     onAnswer={onAnswerRow}
                     onRetry={onRetryRow}
                     onRestore={onRestoreRow}
@@ -3274,6 +3248,8 @@ export function ThreadPane({
         />
       ) : null}
     </div>
+    </ThreadReplyJumpContext.Provider>
+    </FileLinkProvider>
     </FoldContext.Provider>
     </ThreadImagesContext.Provider>
   );
