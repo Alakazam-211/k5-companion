@@ -38,6 +38,9 @@ export type StubAgent = {
    *  its own conversation and nothing else of the agent (no terminal,
    *  files, settings, pins, cards). */
   shared?: boolean;
+  /** A shared agent's activity in this login's conversation (`/cli/shared`
+   *  and each read of it: one coarse word). */
+  sharedActivity?: "idle" | "working" | "waiting";
 };
 
 export type StubFile = {

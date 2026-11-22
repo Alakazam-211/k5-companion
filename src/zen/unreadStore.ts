@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { scopeFor } from "../api/scope";
+import { isVoiceChatScope } from "../api/serverRole";
 import {
   getThreadUnread,
   postProjectRead,
@@ -78,7 +79,8 @@ export function unreadSupported(serverId: string | null | undefined): boolean {
   if (!serverId) return false;
   try {
     const scope = scopeFor(serverId);
-    return scope.supports(FEATURE) && !!scope.token();
+    // A Voice & Chat only login has no read routes (no unread, no mute).
+    return scope.supports(FEATURE) && !!scope.token() && !isVoiceChatScope(scope);
   } catch {
     return false;
   }

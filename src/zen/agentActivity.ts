@@ -234,11 +234,23 @@ export function harnessForRow(
 
 /** The activity a Chats row shows, or null (idle or unknown). */
 export function activityForRow(
-  row: { path?: string; terminalId?: string | null; addr?: string | null },
+  row: {
+    path?: string;
+    terminalId?: string | null;
+    addr?: string | null;
+    sharedActivity?: "idle" | "working" | "waiting";
+  },
   snap: ActivitySnapshot,
   isExtra: boolean,
   sessions: ChatSessions = NO_CHAT_SESSIONS
 ): RowActivity | null {
+  // An agent shared with a Voice & Chat only login: `/cli/shared`'s one
+  // word for this login's conversation (no counts).
+  if (row.sharedActivity) {
+    return row.sharedActivity === "idle"
+      ? null
+      : { display: row.sharedActivity, counts: { subagents: 0, tools: 0, commands: 0 } };
+  }
   const hit = isExtra
     ? sidecarActivity(row, snap)
     : row.path

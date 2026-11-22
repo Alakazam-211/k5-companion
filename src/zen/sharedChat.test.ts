@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeScope } from "../test/fakeScope";
 import type { SharedAgent } from "../api/shared";
+import { activityForRow } from "./agentActivity";
 import {
   NOTHING_SHARED,
   SHARED_POLL_MAX_MS,
   SHARED_POLL_MS,
   keepsDraft,
   loadSharedRows,
+  mergeSharedRows,
+  withSharedActivity,
   nextSharedPollMs,
   sharedAgentRow,
   sharedCounter,
@@ -41,8 +44,34 @@ describe("shared rows", () => {
       color: "#0d9488",
       iconUrl: null,
       shared: true,
+      sharedActivity: "idle",
     });
     expect(sharedAgentRow(AGENT).path).toBeUndefined();
+  });
+
+  it("activity updates keep the same rows when nothing changed", () => {
+    const rows = [sharedAgentRow(AGENT), sharedAgentRow({ ...AGENT, id: "p-2", address: "other", name: "Other" })];
+    expect(withSharedActivity(rows, "demo", "idle")).toBe(rows);
+    const busy = withSharedActivity(rows, "demo", "working");
+    expect(busy).not.toBe(rows);
+    expect(busy[0].sharedActivity).toBe("working");
+    expect(busy[1]).toBe(rows[1]);
+    expect(withSharedActivity(rows, "nobody", "working")).toBe(rows);
+    // A re-read list: the same agents keep their rows; a new share replaces them.
+    const reread = [sharedAgentRow({ ...AGENT, activity: "waiting" }), rows[1]];
+    const merged = mergeSharedRows(rows, reread);
+    expect(merged[0].sharedActivity).toBe("waiting");
+    expect(merged[1]).toBe(rows[1]);
+    expect(mergeSharedRows(rows, rows.map((r) => ({ ...r }))) ).toBe(rows);
+    const added = [...reread, sharedAgentRow({ ...AGENT, id: "p-3", address: "third", name: "Third" })];
+    expect(mergeSharedRows(rows, added)).toBe(added);
+  });
+
+  it("a shared row's dot is its activity word", () => {
+    const snap = { byPath: {}, bySession: {} };
+    expect(activityForRow(sharedAgentRow(AGENT), snap, false)).toBeNull();
+    expect(activityForRow(sharedAgentRow({ ...AGENT, activity: "working" }), snap, false)?.display).toBe("working");
+    expect(activityForRow(sharedAgentRow({ ...AGENT, activity: "waiting" }), snap, false)?.display).toBe("waiting");
   });
 
   it("without the server's feature: the update line, nothing asked", async () => {
@@ -167,8 +196,11 @@ describe("polling", () => {
     expect(h.tick).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(h.tick).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(5_000);
+    // The wait ends 20 s after the 429: one read then, the poll after.
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(h.tick).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(SHARED_POLL_MS);
+    expect(h.tick).toHaveBeenCalledTimes(3);
     h.poller.stop();
   });
 

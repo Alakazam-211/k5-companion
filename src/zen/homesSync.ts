@@ -15,6 +15,7 @@ import {
   type SyncFailure,
 } from "../api/homesSync";
 import { scopeFor } from "../api/scope";
+import { isVoiceChatScope } from "../api/serverRole";
 import { onServerSignal } from "../api/serverSignals";
 import { getDeviceId } from "../lib/push";
 import { hostLabel, onServerForget, useServersStore } from "../stores/servers";
@@ -530,6 +531,11 @@ async function runOnce(): Promise<void> {
   }
   if (!token) {
     put({ status: "error", error: `Sign in to ${labelOf(serverId)} to sync` });
+    return;
+  }
+  // A Voice & Chat only login: K2 refuses it Home sync (`/cli/me/*`).
+  if (isVoiceChatScope(scope)) {
+    put({ status: "error", error: `Your login on ${labelOf(serverId)} can’t sync Homes` });
     return;
   }
   const boot = await getBootStatus(scope);

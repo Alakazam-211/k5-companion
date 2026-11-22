@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { getBootStatus } from "../../api/client";
 import { registerHomesDevice, type SyncFailure } from "../../api/homesSync";
 import { scopeFor } from "../../api/scope";
+import { isVoiceChatScope } from "../../api/serverRole";
 import { onServerSignal } from "../../api/serverSignals";
 import { FEATURE_STASH_SYNC, onStashFrame, pullStash, pushStash, stashFitsServer, stashPushBatches } from "../../api/stashSync";
 import { homesDeviceId, homesDeviceInfo, retryDelayMs, PUSH_DEBOUNCE_MS, useHomesSyncStore } from "../homesSync";
@@ -173,6 +174,12 @@ async function runOnce(): Promise<void> {
     return;
   }
   if (!token) return;
+  // A Voice & Chat only login has no stash sync (K2 refuses `/cli/me/*`):
+  // the stash stays on this phone, nothing asked.
+  if (isVoiceChatScope(scope)) {
+    put({ status: "off", error: null });
+    return;
+  }
   const boot = await getBootStatus(scope);
   if (!live()) return;
   if (!boot || boot.featuresKnown === false) {

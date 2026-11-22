@@ -53,7 +53,37 @@ export function sharedAgentRow(a: SharedAgent): StubAgent {
     color: a.color,
     iconUrl: a.icon,
     shared: true,
+    sharedActivity: a.activity,
   };
+}
+
+/** The rows with `agent`'s activity word set (the same array when nothing
+ *  changed, so the list does not re-render). */
+export function withSharedActivity(rows: StubAgent[], agent: string, activity: SharedActivity): StubAgent[] {
+  const at = rows.findIndex((r) => r.shared && r.addr === agent);
+  if (at < 0 || rows[at].sharedActivity === activity) return rows;
+  const out = [...rows];
+  out[at] = { ...rows[at], sharedActivity: activity };
+  return out;
+}
+
+/** A re-read list over what is on screen: the same rows (each one's new
+ *  activity) when the same agents are shared, else the new list. */
+export function mergeSharedRows(current: StubAgent[], next: StubAgent[]): StubAgent[] {
+  const same =
+    current.length === next.length &&
+    current.every(
+      (r, i) =>
+        r.shared &&
+        r.addr === next[i].addr &&
+        r.name === next[i].name &&
+        r.color === next[i].color &&
+        r.iconUrl === next[i].iconUrl
+    );
+  if (!same) return next;
+  let out = current;
+  for (const r of next) out = withSharedActivity(out, r.addr || "", r.sharedActivity ?? "idle");
+  return out;
 }
 
 /** What the lists say for a Voice & Chat only login when the server has no

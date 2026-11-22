@@ -50,8 +50,15 @@ import {
 } from "../api/scope";
 import { roomServerId, setRoomServer, zenScope } from "./zenScope";
 import { VOICE_CHAT_ROLE, isVoiceChatScope, noteServerRole, onServerRoleChange } from "../api/serverRole";
-import { sharedPostAt, sharedPostWaitCode } from "../api/shared";
-import { keepsDraft, loadSharedRows, sharedPostNotice, sharedPreSendNotice } from "./sharedChat";
+import { onSharedActivity, sharedPostAt, sharedPostWaitCode } from "../api/shared";
+import {
+  keepsDraft,
+  loadSharedRows,
+  mergeSharedRows,
+  sharedPostNotice,
+  sharedPreSendNotice,
+  withSharedActivity,
+} from "./sharedChat";
 import { onServerForget, useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
 import { sidecarRowId } from "./agentRow";
@@ -1041,6 +1048,29 @@ function sharedFlipAllowed(serverId: string, now = Date.now()): boolean {
   return true;
 }
 
+/** How often the list re-reads `/cli/shared` for its rows' activity. */
+export const SHARED_LIST_REFRESH_MS = 30_000;
+const sharedListAt = new Map<string, number>();
+
+/** The list's activity poll for a Voice & Chat only login: one `/cli/shared`
+ *  read at most every `SHARED_LIST_REFRESH_MS`; the same rows keep their
+ *  objects (only the activity word changes). */
+async function refreshSharedRows(scope: ServerScope, now = Date.now()): Promise<void> {
+  const at = sharedListAt.get(scope.id);
+  if (at != null && now - at < SHARED_LIST_REFRESH_MS) return;
+  sharedListAt.set(scope.id, now);
+  let r: Awaited<ReturnType<typeof loadSharedRows>>;
+  try {
+    r = await loadSharedRows(scope);
+  } catch {
+    return;
+  }
+  const s = useZenStore.getState();
+  if (!r.ok || zenId() !== scope.id || s.agentSource !== "live") return;
+  const agents = mergeSharedRows(s.agents, r.agents);
+  if (agents !== s.agents) useZenStore.setState({ agents });
+}
+
 /** `hydrateAgents` for a Voice & Chat only login: its shared agents from
  *  `/cli/shared` (nothing else is listed: no groups, sessions, pins). A
  *  server without the routes says it needs an update, asking nothing. */
@@ -1113,6 +1143,7 @@ async function hydrateSharedAgents(
     return;
   }
   const agents = shared.agents;
+  sharedListAt.set(scope.id, Date.now());
   set({
     agentSource: "live",
     agents,
@@ -1396,9 +1427,13 @@ export const useZenStore = create<ZenState>((set, get) => ({
   refreshActivity: async () => {
     if (get().agentSource !== "live") return;
     const scope = zenScope();
-    // A Voice & Chat only login: no activity or preview routes (its rows'
-    // activity rides `/cli/shared`).
-    if (isVoiceChatScope(scope)) return;
+    // A Voice & Chat only login: no activity or preview routes. Its rows'
+    // activity rides `/cli/shared`, re-read at most every 30 s (its read
+    // budget is small) while the list polls.
+    if (isVoiceChatScope(scope)) {
+      await refreshSharedRows(scope);
+      return;
+    }
     const mem = activityMem.get(scope.id);
     if (mem.inFlight) return;
     // Row snippets ride the list's poll, throttled to ~30 s.
@@ -1737,9 +1772,10 @@ export const useZenStore = create<ZenState>((set, get) => ({
       // this answer is not for what is on screen.
       if (zenId() !== scope.id) return;
       // K2 refused the reads as Voice & Chat only (scopedFetch learned the
-      // role): list the shared agents instead, once.
-      if (isVoiceChatScope(scope) && sharedFlipAllowed(scope.id)) {
-        await get().hydrateAgents(opts);
+      // role): list the shared agents instead, once. Its refusals are never
+      // drawn as this list's error.
+      if (isVoiceChatScope(scope)) {
+        if (sharedFlipAllowed(scope.id)) await get().hydrateAgents(opts);
         return;
       }
       const built = buildServerRows({
@@ -3470,4 +3506,13 @@ onServerRoleChange((c) => {
   const s = useZenStore.getState();
   if (s.agentSource === "stub") return;
   void s.hydrateAgents(s.screen === "thread" && s.agentId ? { resumeId: s.agentId } : undefined);
+});
+
+// Each read of a shared conversation carries its agent's activity word:
+// that agent's row shows it.
+onSharedActivity((serverId, agent, activity) => {
+  if (serverId !== zenId()) return;
+  const s = useZenStore.getState();
+  const agents = withSharedActivity(s.agents, agent, activity);
+  if (agents !== s.agents) useZenStore.setState({ agents });
 });
