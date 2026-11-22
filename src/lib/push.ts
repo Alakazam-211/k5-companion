@@ -1127,13 +1127,14 @@ export async function routeTap(
     return;
   }
   if (!threadTapPath(tap)) return;
+  const sent = tap;
   try {
-    const server = await resolveTapServer(tap);
+    const server = await resolveTapServer(sent);
     if (!server) return;
     // A Voice & Chat only login's own conversation (`vc:<agent>:<login>`,
     // `voice-chat-push-v1`) opens as that shared agent's Thread: its
     // address is what the list and `/cli/shared/thread` use.
-    tap = { ...tap, addr: await sharedTapAddr(server.id, str(tap.addr)) };
+    const tap: TapPayload = { ...sent, addr: await sharedTapAddr(server.id, str(sent.addr)) };
     const path = threadTapPath(tap) as string;
     // Where the person is, read before any server switch: Back on the
     // Thread returns there, and a chat over it steps aside.
