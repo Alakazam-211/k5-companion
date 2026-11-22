@@ -53,6 +53,7 @@ import { readRememberedSidecars, writeRememberedSidecars } from "../sidecarRows"
 import type { StubAgent } from "../stubData";
 import { isVoiceChatScope } from "../../api/serverRole";
 import { loadSharedRows } from "../sharedChat";
+import { useUnreadStore } from "../unreadStore";
 
 /** A slice older than this is re-read on the next good pool check. */
 export const ROWS_MAX_AGE_MS = 60_000;
@@ -201,6 +202,8 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
           }));
           return;
         }
+        // The list's own unread (voice-chat-push-v1): this server's dots.
+        if (shared.counts.length) useUnreadStore.getState().noteSharedCounts(serverId, shared.counts, shared.unreadTotal);
         patch(serverId, (prev) => ({
           ...prev,
           status: "live",

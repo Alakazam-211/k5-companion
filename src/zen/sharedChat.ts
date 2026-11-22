@@ -100,8 +100,20 @@ export type SharedRowsResult =
       /** Each agent's address → this login's own conversation id with it
        *  (the unread dots key on it). */
       conversations: Record<string, string>;
+      /** Each agent's unread and cursor from the list (`voice-chat-push-v1`):
+       *  the dots are right from a cold start. Only agents K2 sent them for. */
+      counts: SharedCount[];
+      unreadTotal: number | null;
     }
   | { ok: false; error: string; status?: number; code?: string };
+
+export type SharedCount = {
+  agent: string;
+  conversationId: string;
+  unread: number;
+  lastSeq: number;
+  lastReadSeq: number;
+};
 
 /** The shared agents as rows, read on `scope` (never a list route K2
  *  refuses this login). Without the server's feature: the update line,
@@ -119,11 +131,28 @@ export async function loadSharedRows(
   }
   const activity: Record<string, SharedActivity> = {};
   const conversations: Record<string, string> = {};
+  const counts: SharedCount[] = [];
   for (const a of r.data.agents) {
     activity[a.address] = a.activity;
     if (a.conversationId) conversations[a.address] = a.conversationId;
+    if (a.conversationId && a.unread != null && a.lastSeq != null && a.lastReadSeq != null) {
+      counts.push({
+        agent: a.address,
+        conversationId: a.conversationId,
+        unread: a.unread,
+        lastSeq: a.lastSeq,
+        lastReadSeq: a.lastReadSeq,
+      });
+    }
   }
-  return { ok: true, agents: r.data.agents.map(sharedAgentRow), activity, conversations };
+  return {
+    ok: true,
+    agents: r.data.agents.map(sharedAgentRow),
+    activity,
+    conversations,
+    counts,
+    unreadTotal: r.data.unreadTotal ?? null,
+  };
 }
 
 /** The empty list's words: nothing is shared with this login yet. */

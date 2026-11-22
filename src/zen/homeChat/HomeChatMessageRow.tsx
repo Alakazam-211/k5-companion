@@ -379,7 +379,9 @@ export function HomeChatSeenSheet({
       >
         <h2 className="text-[17px] font-semibold text-center">Seen by</h2>
         <ul className="flex flex-col overflow-y-auto" style={{ gap: 2 }}>
-          {line.members.map((s) => (
+          {/* The sheet shows times, so it's by seen time, earliest first
+              (the line itself keeps the member-list order). */}
+          {[...line.members].sort((a, b) => (a.seenAtMs ?? Infinity) - (b.seenAtMs ?? Infinity)).map((s) => (
             <li
               key={s.memberId}
               className="flex items-center justify-between gap-3"

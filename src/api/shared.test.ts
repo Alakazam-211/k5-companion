@@ -105,6 +105,21 @@ describe("the feature and the parsers", () => {
     expect(parseSharedList([])).toBeNull();
   });
 
+  it("reads the list's unread and cursors (voice-chat-push-v1), null when absent or junk", () => {
+    const l = parseSharedList({
+      ok: true,
+      agents: [
+        { ...AGENT, unread: 3, lastSeq: 12, lastReadSeq: 9 },
+        { id: "p-2", address: "other", unread: -1, lastSeq: 1.5, lastReadSeq: "4" },
+      ],
+      unreadTotal: 3,
+    });
+    expect(l?.agents[0]).toMatchObject({ unread: 3, lastSeq: 12, lastReadSeq: 9 });
+    expect(l?.agents[1]).toMatchObject({ unread: null, lastSeq: null, lastReadSeq: null });
+    expect(l?.unreadTotal).toBe(3);
+    expect(parseSharedList({ ok: true, agents: [] })?.unreadTotal).toBeNull();
+  });
+
   it("reads K2's refusals, both shapes", () => {
     expect(parseSharedError(429, JSON.stringify({ ok: false, error: { code: "agent_busy", hint: "h", retryAfterMs: 5000 } }))).toEqual({
       status: 429,

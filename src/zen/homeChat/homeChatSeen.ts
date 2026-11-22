@@ -97,7 +97,15 @@ export function seenLines(
     list.push(s);
     byMsg.set(at, list);
   }
-  for (const [messageId, members] of byMsg) {
+  // The line's order is the DM's member-list order (stable: it never
+  // reshuffles as people read, and "and N others" always hides the same
+  // people). Without the list, the `seen` order (by member id).
+  const rank = new Map<string, number>();
+  (opts.others ?? []).forEach((id, i) => rank.set(id, i));
+  const byList = (a: HomeChatSeen, b: HomeChatSeen) =>
+    (rank.get(a.memberId) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.memberId) ?? Number.MAX_SAFE_INTEGER);
+  for (const [messageId, unsorted] of byMsg) {
+    const members = rank.size ? [...unsorted].sort(byList) : unsorted;
     let text = "Seen";
     if (opts.group) {
       const others = opts.others ?? null;

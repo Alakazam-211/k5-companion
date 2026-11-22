@@ -90,6 +90,14 @@ describe("group DM", () => {
     ]);
   });
 
+  it("a line names people in the DM's member-list order (stable), not by member id", () => {
+    const s = seen([ALICE, "5003"], [BOB, "5003"], [CAROL, "5003"]);
+    // Without the member list: the seen list's own order.
+    expect(lines(thread, s, true)).toEqual([["5003", "Seen by alice, bob and carol"]]);
+    // With it: its order, whatever order the positions arrive in.
+    expect(lines(thread, s, true, [CAROL, ALICE, BOB, DAN])).toEqual([["5003", "Seen by carol, alice and bob"]]);
+  });
+
   it("members on the same message share one line", () => {
     expect(lines(thread, seen([ALICE, "5003"], [BOB, "5004"]), true)).toEqual([["5003", "Seen by alice and bob"]]);
     expect(lines(thread, seen([ALICE, "5003"], [BOB, "5003"], [CAROL, "5003"]), true)).toEqual([["5003", "Seen by alice, bob and carol"]]);

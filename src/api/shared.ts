@@ -93,6 +93,11 @@ export interface SharedAgent {
   conversationId: string | null;
   /** Its address (`vc:<agent handle>:<login>`). */
   conversationAddress: string | null;
+  /** This login's unread in that conversation, and its cursor
+   *  (`voice-chat-push-v1`; the read route's numbers). Null without them. */
+  unread?: number | null;
+  lastSeq?: number | null;
+  lastReadSeq?: number | null;
 }
 
 export interface SharedGarden {
@@ -104,6 +109,14 @@ export interface SharedList {
   role: string;
   agents: SharedAgent[];
   gardens: SharedGarden[];
+  /** Unread across this login's own conversations (`voice-chat-push-v1`),
+   *  or null without it. */
+  unreadTotal?: number | null;
+}
+
+/** A count K2 sent: a whole number at or above zero, else null. */
+function count(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
 }
 
 /** A shared Thread read: `GET /cli/thread`'s shape plus the extras. */
@@ -167,6 +180,9 @@ export function parseSharedAgent(raw: unknown): SharedAgent | null {
     activity: parseSharedActivity(r.activity),
     conversationId: str(r.conversationId),
     conversationAddress: str(r.conversationAddress),
+    unread: count(r.unread),
+    lastSeq: count(r.lastSeq),
+    lastReadSeq: count(r.lastReadSeq),
   };
 }
 
@@ -189,7 +205,7 @@ export function parseSharedList(raw: unknown): SharedList | null {
     if (!id) continue;
     gardens.push({ id, name: str((g as { name?: unknown }).name) ?? id });
   }
-  return { role: str(r.role) ?? "voice_chat", agents, gardens };
+  return { role: str(r.role) ?? "voice_chat", agents, gardens, unreadTotal: count(r.unreadTotal) };
 }
 
 export function parseSharedError(status: number, text: string): SharedError {

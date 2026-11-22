@@ -69,6 +69,14 @@ type State = {
   /** A push for a Voice & Chat only conversation (`vc:<agent>:<login>`)
    *  came in: its row shows unread until it is read. */
   noteSharedPush: (serverId: string, agent: string, conversationId: string, seq: number | null) => void;
+  /** `GET /cli/shared`'s per-agent unread and cursors (`voice-chat-push-v1`),
+   *  the same numbers as the read route: each row's dot and the total, from
+   *  a cold start. The cursor only moves forward. */
+  noteSharedCounts: (
+    serverId: string,
+    counts: { agent: string; conversationId: string; unread: number; lastSeq: number; lastReadSeq: number }[],
+    unreadTotal: number | null
+  ) => void;
   /** Mute (for `seconds`, or until unmuted) or unmute. Optimistic. True
    *  when the server took it. */
   setMuted: (
@@ -315,6 +323,26 @@ export const useUnreadStore = create<State>((set, get) => {
       }
       const next = slot.pending;
       if (next !== undefined && saved(serverId)) await get().markSharedRead(serverId, a, next);
+    },
+
+    noteSharedCounts: (serverId, counts, unreadTotal) => {
+      if (!sharedReadsOn(serverId) || !saved(serverId)) return;
+      let first = true;
+      for (const c of counts) {
+        const a = (c.agent || "").trim();
+        const conv = (c.conversationId || "").trim();
+        if (!a || !conv) continue;
+        const k = sharedKey(serverId, a);
+        sharedCursors.set(k, Math.max(sharedCursors.get(k) ?? 0, c.lastReadSeq));
+        get().noteAddr(serverId, a, conv);
+        apply(
+          serverId,
+          { ...blankEntry("thread", conv), lastReadSeq: c.lastReadSeq, lastSeq: c.lastSeq, unread: c.unread },
+          // The total rides on one entry only (it's the same number for all).
+          first && unreadTotal !== null ? { total: unreadTotal, waitingTotal: 0 } : null
+        );
+        first = false;
+      }
     },
 
     noteSharedPush: (serverId, agent, conversationId, seq) => {

@@ -59,6 +59,7 @@ import {
   sharedPostNotice,
   sharedPreSendNotice,
   withSharedActivity,
+  type SharedCount,
 } from "./sharedChat";
 import { onServerForget, useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
@@ -1069,16 +1070,21 @@ async function refreshSharedRows(scope: ServerScope, now = Date.now()): Promise<
   }
   const s = useZenStore.getState();
   if (!r.ok || zenId() !== scope.id || s.agentSource !== "live") return;
-  noteSharedConversations(scope.id, r.conversations);
+  noteSharedConversations(scope.id, r);
   const agents = mergeSharedRows(s.agents, r.agents);
   if (agents !== s.agents) useZenStore.setState({ agents });
 }
 
 /** Each shared agent's own conversation id, for its row's unread dot (the
  *  read answers and pushes key on it). */
-function noteSharedConversations(serverId: string, conversations: Record<string, string>): void {
+function noteSharedConversations(
+  serverId: string,
+  rows: { conversations: Record<string, string>; counts: SharedCount[]; unreadTotal: number | null }
+): void {
   const unread = useUnreadStore.getState();
-  for (const [addr, conv] of Object.entries(conversations)) unread.noteAddr(serverId, addr, conv);
+  for (const [addr, conv] of Object.entries(rows.conversations)) unread.noteAddr(serverId, addr, conv);
+  // The list's own unread and cursors (voice-chat-push-v1): dots from a cold start.
+  if (rows.counts.length) unread.noteSharedCounts(serverId, rows.counts, rows.unreadTotal);
 }
 
 /** A failed Thread read's words. K2's `not_shared` (the agent is not, or
@@ -1165,7 +1171,7 @@ async function hydrateSharedAgents(
   }
   const agents = shared.agents;
   sharedListAt.set(scope.id, Date.now());
-  noteSharedConversations(scope.id, shared.conversations);
+  noteSharedConversations(scope.id, shared);
   set({
     agentSource: "live",
     agents,
