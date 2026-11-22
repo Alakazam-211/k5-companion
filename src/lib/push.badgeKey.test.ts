@@ -34,6 +34,11 @@ vi.mock("../api/client", () => ({
   getBootStatus: vi.fn(),
   serverHasFeature: vi.fn(),
 }));
+vi.mock("../zen/pushReturn", () => ({
+  currentRoute: () => ({ path: "/zen" }),
+  prepareThreadTap: vi.fn(() => () => {}),
+  openHomeChatFromTap: vi.fn(),
+}));
 
 import { getBootStatus, serverHasFeature } from "../api/client";
 import { useServersStore, type ServerEntry } from "../stores/servers";

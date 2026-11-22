@@ -53,7 +53,7 @@ function PushBridge() {
   const navigate = useNavigate();
   useEffect(() => {
     let cleanup: (() => void) | undefined;
-    void attachPushNavigation((path) => navigate(path)).then((c) => {
+    void attachPushNavigation((path, opts) => navigate(path, opts)).then((c) => {
       cleanup = c;
     });
     // Register on every signed-in server now, and again on each login.

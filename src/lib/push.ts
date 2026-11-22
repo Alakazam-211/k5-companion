@@ -22,6 +22,7 @@ import { pushAvailability, pushIsAvailable } from "./pushAvailability";
 import { routeCallTap } from "../zen/calls/dmCall";
 import { HOME_CHAT_PUSH_KIND, homeChatTapTarget } from "./homeChatPush";
 import type { HomeChatTarget } from "../zen/homeChat/homeChatModel";
+import type { PushNavigate, PushRoute } from "../zen/pushReturn";
 import { badgeKeyFromReply, learnBadgeKey, normalizeBadgeKey, readBadgeKeys } from "./badgeKeys";
 import {
   FEATURE_PUSH_ENVIRONMENT,
@@ -939,26 +940,41 @@ function openApprovalAfterTap(tap: TapPayload, serverId: string): void {
   );
 }
 
-/** Open a Home chat (lazy: the chat view's store is not push's to load). */
-function openHomeChatView(target: HomeChatTarget): void {
-  void import("../zen/homeChat/homeChatStore")
-    .then((m) => m.openHomeChat(target))
+/** How a tap is routed. `cold`: the tap launched the app (no page to come
+ *  back to: Back is Home). `here`: where the person is (default: the
+ *  window's location). */
+export interface TapRouteOpts {
+  cold?: boolean;
+  here?: PushRoute;
+}
+
+/** Open a Home chat from a tap (lazy: the chat view's store and the way
+ *  back are not push's to load). */
+function openHomeChatView(target: HomeChatTarget, navigate: PushNavigate, opts: TapRouteOpts): void {
+  void import("../zen/pushReturn")
+    .then((m) => m.openHomeChatFromTap(target, navigate, opts))
     .catch((e) => console.warn("[push] home chat tap dropped:", e));
 }
 
-/** A Home chat tap: Home first, then that DM or channel over it, on the
- *  push's own server (the saved server whose key opened it, else the one
- *  its label names). The generic lane, or a server this phone doesn't
- *  hold, stays on Home. Never switches the active server: Home chat is
- *  per server already. */
+/** A Home chat tap: that DM or channel, on the push's own server (the
+ *  saved server whose key opened it, else the one its label names). In
+ *  the app it opens over the page on screen and Back returns there
+ *  (zen/pushReturn); a cold start opens it over Home. The generic lane,
+ *  or a server this phone doesn't hold, goes to Home. Never switches the
+ *  active server: Home chat is per server already. */
 export async function routeHomeChatTap(
   tap: TapPayload,
-  navigate: (path: string) => void,
-  open: (target: HomeChatTarget) => void = openHomeChatView
+  navigate: PushNavigate,
+  open: (target: HomeChatTarget, navigate: PushNavigate, opts: TapRouteOpts) => void = openHomeChatView,
+  opts: TapRouteOpts = {}
 ): Promise<void> {
-  navigate("/zen");
+  // A cold start shows Home at once; the chat follows once its server is known.
+  if (opts.cold) navigate("/zen");
+  const home = () => {
+    if (!opts.cold) navigate("/zen");
+  };
   const conv = str(tap.conversationId);
-  if (!/^\d{1,20}$/.test(conv)) return;
+  if (!/^\d{1,20}$/.test(conv)) return home();
   const saved = str(tap.k2ServerId);
   let serverId: string | null =
     saved && useServersStore.getState().servers.some((x) => x.id === saved) ? saved : null;
@@ -969,9 +985,30 @@ export async function routeHomeChatTap(
       serverId = null;
     }
   }
-  if (!serverId) return;
+  if (!serverId) return home();
   const target = homeChatTapTarget(tap, serverId);
-  if (target) open(target);
+  if (!target) return home();
+  open(target, navigate, opts);
+}
+
+/** An agent Thread tap in the app: read where the person is before the
+ *  tap moves anything. The step it returns runs right before the Thread
+ *  opens (zen/pushReturn); a no-op on a cold start or when the way back
+ *  can't be loaded. */
+async function prepareThreadTapReturn(
+  serverId: string,
+  addr: string,
+  navigate: PushNavigate,
+  opts: TapRouteOpts
+): Promise<() => void> {
+  if (opts.cold) return () => {};
+  try {
+    const m = await import("../zen/pushReturn");
+    return m.prepareThreadTap(serverId, addr, navigate, opts.here ?? m.currentRoute());
+  } catch (e) {
+    console.warn("[push] thread tap way back dropped:", e);
+    return () => {};
+  }
 }
 
 /** Route one tap.
@@ -991,7 +1028,8 @@ export async function routeHomeChatTap(
  *  chat exists on one server only); no match keeps the current one. */
 export async function routeTap(
   tap: TapPayload | null | undefined,
-  navigate: (path: string) => void
+  navigate: PushNavigate,
+  opts: TapRouteOpts = {}
 ): Promise<void> {
   if (!tap) return;
   const kind = str(tap.kind);
@@ -1011,7 +1049,7 @@ export async function routeTap(
     return;
   }
   if (kind === HOME_CHAT_PUSH_KIND) {
-    await routeHomeChatTap(tap, navigate);
+    await routeHomeChatTap(tap, navigate, undefined, opts);
     return;
   }
   if (kind !== "thread") {
@@ -1039,6 +1077,9 @@ export async function routeTap(
   try {
     const server = await resolveTapServer(tap);
     if (!server) return;
+    // Where the person is, read before any server switch: Back on the
+    // Thread returns there, and a chat over it steps aside.
+    const settle = await prepareThreadTapReturn(server.id, str(tap.addr), navigate, opts);
     const active = useServersStore.getState().activeServerId;
     // An agent on the Home on screen opens there, as a room on its server
     // (Home stays, the active server never changes). Any other agent:
@@ -1049,11 +1090,13 @@ export async function routeTap(
       !belowFloor(server.id) &&
       agentInSelectedHome(server, str(tap.addr))
     ) {
+      settle();
       navigate(withServerParam(path, server.id));
       openApprovalAfterTap(tap, server.id);
       return;
     }
     if (!(await switchToServer(server.id))) return;
+    settle();
     navigate(path);
     openApprovalAfterTap(tap, server.id);
   } catch (e) {
@@ -1065,16 +1108,16 @@ export async function routeTap(
  *  <PushBridge/> inside the router. No-op (returning a no-op cleanup)
  *  when push is unavailable. */
 export async function attachPushNavigation(
-  navigate: (path: string) => void
+  navigate: PushNavigate
 ): Promise<() => void> {
   if (!(await pushIsAvailable())) return () => {};
   const route = (tap: TapPayload | null | undefined) => routeTap(tap, navigate);
 
   // Cold-start tap: the notification launched the app; the native side
-  // buffered the payload before JS booted.
+  // buffered the payload before JS booted. No page to come back to.
   try {
     const launch = await invoke<{ tap: TapPayload | null }>(`plugin:${PLUGIN}|get_launch_tap`);
-    await route(launch?.tap);
+    await routeTap(launch?.tap, navigate, { cold: true });
   } catch {
     /* no buffered tap */
   }
