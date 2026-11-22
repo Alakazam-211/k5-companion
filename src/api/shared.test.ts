@@ -80,6 +80,10 @@ describe("the feature and the parsers", () => {
       activity: "working",
       conversationId: "vc:p-1:alice",
       conversationAddress: "vc:demo:alice",
+      // Without voice-chat-push-v1's counts: null.
+      unread: null,
+      lastSeq: null,
+      lastReadSeq: null,
     });
     // Missing id or address: not a row. A bad colour / non-image icon: null.
     expect(parseSharedAgent({ address: "x" })).toBeNull();
