@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // The Seen line on your message (read receipts): drawn in the Thread's
 // receipt line, a 1:1 tap shows the time inline, a group tap opens the
 // list, and a message without a line keeps its plain status.
