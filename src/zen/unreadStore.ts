@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { scopeFor } from "../api/scope";
 import { isVoiceChatScope } from "../api/serverRole";
+import { postSharedRead, sharedPushSupported } from "../api/shared";
 import {
   getThreadUnread,
   postProjectRead,
@@ -61,6 +62,13 @@ type State = {
   /** Read `ref` up to `seq` (absent = newest). Optimistic; one request in
    *  flight per conversation; a later seq asked meanwhile follows it. */
   markRead: (serverId: string, ref: RowRef, seq?: number) => Promise<void>;
+  /** A Voice & Chat only login (`voice-chat-push-v1`): read its own
+   *  conversation with shared `agent` up to `seq` (`/cli/shared/thread/read`).
+   *  Only forward; one request in flight per conversation. */
+  markSharedRead: (serverId: string, agent: string, seq: number) => Promise<void>;
+  /** A push for a Voice & Chat only conversation (`vc:<agent>:<login>`)
+   *  came in: its row shows unread until it is read. */
+  noteSharedPush: (serverId: string, agent: string, conversationId: string, seq: number | null) => void;
   /** Mute (for `seconds`, or until unmuted) or unmute. Optimistic. True
    *  when the server took it. */
   setMuted: (
@@ -85,6 +93,24 @@ export function unreadSupported(serverId: string | null | undefined): boolean {
     return false;
   }
 }
+
+/** Does `serverId` keep a Voice & Chat only login's own unread (its shared
+ *  conversations' read marks, `voice-chat-push-v1`)? */
+export function sharedReadsOn(serverId: string | null | undefined): boolean {
+  if (!serverId) return false;
+  try {
+    const scope = scopeFor(serverId);
+    return isVoiceChatScope(scope) && sharedPushSupported(scope) && !!scope.token();
+  } catch {
+    return false;
+  }
+}
+
+/** `${serverId}|${agent}` → the read cursor K2 last answered (kept even
+ *  when nothing is unread, so a read never goes backward). */
+const sharedCursors = new Map<string, number>();
+const sharedReads = new Map<string, { pending: number | undefined }>();
+const sharedKey = (serverId: string, agent: string) => `${serverId}|${addrKey(agent)}`;
 
 function saved(serverId: string): boolean {
   return useServersStore.getState().servers.some((s) => s.id === serverId);
@@ -153,7 +179,9 @@ export const useUnreadStore = create<State>((set, get) => {
     refresh: async (serverId, opts = {}) => {
       if (!serverId) return;
       if (!unreadSupported(serverId)) {
-        drop(serverId);
+        // A Voice & Chat only login's own unread lives on (no summary
+        // route: its read answers and pushes keep it).
+        if (!sharedReadsOn(serverId)) drop(serverId);
         return;
       }
       const m = memOf(serverId);
@@ -249,6 +277,65 @@ export const useUnreadStore = create<State>((set, get) => {
       else if (next > acked) await get().markRead(serverId, ref, next);
     },
 
+    markSharedRead: async (serverId, agent, seq) => {
+      const a = (agent || "").trim();
+      if (!a || !Number.isFinite(seq) || seq < 0 || !sharedReadsOn(serverId)) return;
+      const k = sharedKey(serverId, a);
+      // Only forward: never at or below the cursor K2 last answered.
+      const cursor = sharedCursors.get(k);
+      if (cursor !== undefined && seq <= cursor) return;
+      const running = sharedReads.get(k);
+      if (running) {
+        running.pending = Math.max(running.pending ?? 0, seq);
+        return;
+      }
+      const slot: { pending: number | undefined } = { pending: undefined };
+      sharedReads.set(k, slot);
+      try {
+        const r = await postSharedRead(scopeFor(serverId), a, seq);
+        if (r.ok && r.data && saved(serverId)) {
+          const d = r.data;
+          sharedCursors.set(k, Math.max(sharedCursors.get(k) ?? 0, d.lastReadSeq));
+          get().noteAddr(serverId, a, d.conversationId);
+          apply(
+            serverId,
+            {
+              ...blankEntry("thread", d.conversationId),
+              lastReadSeq: d.lastReadSeq,
+              lastSeq: d.lastSeq,
+              unread: d.unread,
+            },
+            { total: d.unreadTotal, waitingTotal: 0 }
+          );
+        }
+      } catch {
+        /* the next sighting asks again */
+      } finally {
+        sharedReads.delete(k);
+      }
+      const next = slot.pending;
+      if (next !== undefined && saved(serverId)) await get().markSharedRead(serverId, a, next);
+    },
+
+    noteSharedPush: (serverId, agent, conversationId, seq) => {
+      const a = (agent || "").trim();
+      const c = (conversationId || "").trim();
+      if (!a || !c || !sharedReadsOn(serverId)) return;
+      get().noteAddr(serverId, a, c);
+      const cursor = sharedCursors.get(sharedKey(serverId, a));
+      if (seq !== null && cursor !== undefined && seq <= cursor) return;
+      const s = get().servers[serverId] ?? EMPTY_SERVER_UNREAD;
+      const before = s.byKey[`thread:${c}`] ?? blankEntry("thread", c);
+      if (seq !== null && before.lastSeq >= seq && before.unread > 0) return;
+      const entry: UnreadEntry = {
+        ...before,
+        unread: before.unread + 1,
+        lastSeq: Math.max(before.lastSeq, seq ?? 0),
+      };
+      // The badge itself follows the push (native); only the row changes.
+      set((st) => ({ servers: { ...st.servers, [serverId]: withEntry(s, entry, null) } }));
+    },
+
     setMuted: async (serverId, ref, muted, seconds) => {
       if (!unreadSupported(serverId)) return false;
       const addrs = get().addrs[serverId];
@@ -304,6 +391,7 @@ export const useUnreadStore = create<State>((set, get) => {
 onServerForget((id) => {
   mem.delete(id);
   for (const k of [...readsInFlight.keys()]) if (k.startsWith(`${id}|`)) readsInFlight.delete(k);
+  for (const k of [...sharedCursors.keys()]) if (k.startsWith(`${id}|`)) sharedCursors.delete(k);
   const s = useUnreadStore.getState();
   if (!s.servers[id] && !s.addrs[id]) return;
   const servers = { ...s.servers };
@@ -333,5 +421,7 @@ export function useRowEntry(serverId: string | null | undefined, ref: RowRef | n
 export function __resetUnreadStoreForTests(): void {
   mem.clear();
   readsInFlight.clear();
+  sharedCursors.clear();
+  sharedReads.clear();
   useUnreadStore.setState({ servers: {}, addrs: {} });
 }

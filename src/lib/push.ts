@@ -4,6 +4,7 @@ import { load } from "@tauri-apps/plugin-store";
 import { cliAuthHeaders } from "../api/cliAuth";
 import { FEATURE_THREAD_PUSH, getBootStatus } from "../api/client";
 import { bootInfoFor, scopeFor, versionAtLeast, type ServerScope } from "../api/scope";
+import { sharedAgentOfAddr, sharedPushAgent } from "../api/shared";
 import { useMultiServerPrefs } from "../zen/multi/prefs";
 import { PHONE_FLOOR } from "../zen/multi/rowStatus";
 import { withServerParam } from "../zen/room/serverRef";
@@ -1030,6 +1031,20 @@ export async function routeHomeChatTap(
   open(target, navigate, opts);
 }
 
+/** A tap's Thread address on `serverId`: a Voice & Chat only conversation
+ *  address (`vc:<agent>:<login>`) is its shared agent's address, on a
+ *  server with `voice-chat-push-v1` (read first when it isn't known yet,
+ *  as on a cold start). Any other address, or a server without the
+ *  feature: unchanged. */
+export async function sharedTapAddr(serverId: string, addr: string): Promise<string> {
+  if (!sharedAgentOfAddr(addr)) return addr;
+  try {
+    return (await sharedPushAgent(scopeFor(serverId), addr)) ?? addr;
+  } catch {
+    return addr;
+  }
+}
+
 /** An agent Thread tap in the app: read where the person is before the
  *  tap moves anything. The step it returns runs right before the Thread
  *  opens (zen/pushReturn); a no-op on a cold start or when the way back
@@ -1111,11 +1126,15 @@ export async function routeTap(
     navigate(path);
     return;
   }
-  const path = threadTapPath(tap);
-  if (!path) return;
+  if (!threadTapPath(tap)) return;
   try {
     const server = await resolveTapServer(tap);
     if (!server) return;
+    // A Voice & Chat only login's own conversation (`vc:<agent>:<login>`,
+    // `voice-chat-push-v1`) opens as that shared agent's Thread: its
+    // address is what the list and `/cli/shared/thread` use.
+    tap = { ...tap, addr: await sharedTapAddr(server.id, str(tap.addr)) };
+    const path = threadTapPath(tap) as string;
     // Where the person is, read before any server switch: Back on the
     // Thread returns there, and a chat over it steps aside.
     const settle = await prepareThreadTapReturn(server.id, str(tap.addr), navigate, opts);

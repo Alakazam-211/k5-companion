@@ -5,6 +5,8 @@ import { mergeDelta } from "../zen/threadCacheMerge";
 import type { ThreadMessage } from "../zen/threadModel";
 import { useServersStore, type ServerEntry } from "../stores/servers";
 import { normalizeBadgeKey, readBadgeKeys } from "./badgeKeys";
+import { scopeFor } from "../api/scope";
+import { sharedAgentOfAddr, sharedPushAgent } from "../api/shared";
 
 // Messages that came inside sealed pushes (K2 0.46.3 `push-e2e-v1`, the
 // sealed Thread alert's `msg`), saved by the Notification Service
@@ -160,7 +162,17 @@ export function resetPushInboxStats(): void {
 /** Merge drained entries into the chat cache. Returns how many landed. */
 export async function mergeInbox(
   entries: InboxEntry[],
-  deps: { cache: () => ChatCache; servers: () => ServerEntry[]; badgeKeys: () => Record<string, string | null | undefined> }
+  deps: {
+    cache: () => ChatCache;
+    servers: () => ServerEntry[];
+    badgeKeys: () => Record<string, string | null | undefined>;
+    /** A Voice & Chat only conversation address (`vc:<agent>:<login>`) →
+     *  its shared agent's address, where the server has
+     *  `voice-chat-push-v1`; else null (api/shared `sharedPushAgent`). */
+    sharedAgent?: (serverId: string, addr: string) => Promise<string | null>;
+    /** Such a push came in: its agent's row shows unread. */
+    notePush?: (serverId: string, agent: string, conversationId: string, seq: number | null) => void;
+  }
 ): Promise<number> {
   let landed = 0;
   let partial = 0;
@@ -178,7 +190,11 @@ export async function mergeInbox(
       skip("noServer");
       continue;
     }
-    const key = threadRoomKey(server.id, null, e.addr);
+    // A Voice & Chat only login's own conversation: cached (and shown in
+    // the list) under its shared agent's address.
+    const agent = (await deps.sharedAgent?.(server.id, e.addr)) ?? null;
+    if (agent) deps.notePush?.(server.id, agent, e.msg.conversationId, e.msg.seq);
+    const key = threadRoomKey(server.id, null, agent ?? e.addr);
     const hit = (await deps.cache().read(key))?.entry ?? null;
     if (!hit) {
       skip("notCached");
@@ -223,6 +239,12 @@ export async function drainPushInbox(): Promise<number> {
       cache: chatCache,
       servers: () => useServersStore.getState().servers.filter((x) => useServersStore.getState().tokens[x.id]),
       badgeKeys: () => readBadgeKeys(),
+      sharedAgent: (serverId, addr) =>
+        sharedAgentOfAddr(addr) ? sharedPushAgent(scopeFor(serverId), addr) : Promise.resolve(null),
+      notePush: (serverId, agent, conversationId, seq) =>
+        void import("../zen/unreadStore")
+          .then((m) => m.useUnreadStore.getState().noteSharedPush(serverId, agent, conversationId, seq))
+          .catch(() => {}),
     });
   } catch {
     return 0;

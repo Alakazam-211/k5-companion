@@ -99,6 +99,42 @@ export function useForeground(): boolean {
 }
 
 /**
+ * A Voice & Chat only login's own conversation with a shared agent
+ * (`voice-chat-push-v1`): the same rules as below (on screen, at the
+ * newest, in the foreground; throttled, the newest seq; leaving sends what
+ * is pending), through `/cli/shared/thread/read`. The store sends only
+ * forward of the cursor K2 last answered (the first sighting asks, as the
+ * list gives no cursor). `serverId` null: nothing.
+ */
+export function useMarkSharedReadWhileViewing(opts: {
+  serverId: string | null | undefined;
+  agent: string | null | undefined;
+  newestSeq: number | null;
+  viewing: boolean;
+  throttleMs?: number;
+}): void {
+  const { serverId, agent, newestSeq, viewing, throttleMs } = opts;
+  const fg = useForeground();
+  const marker = useRef<ReadMarker | null>(null);
+  useEffect(() => {
+    if (!serverId || !agent) return;
+    const m = createReadMarker((seq) => void useUnreadStore.getState().markSharedRead(serverId, agent, seq), {
+      throttleMs,
+    });
+    marker.current = m;
+    return () => {
+      m.flush();
+      m.dispose();
+      if (marker.current === m) marker.current = null;
+    };
+  }, [serverId, agent, throttleMs]);
+  useEffect(() => {
+    if (!serverId || !agent || !viewing || !fg || newestSeq === null) return;
+    marker.current?.see(newestSeq);
+  }, [serverId, agent, viewing, fg, newestSeq]);
+}
+
+/**
  * Mark `ref` on `serverId` read up to `newestSeq` while `viewing` (on
  * screen, at the newest) and the app is in the foreground.
  */
