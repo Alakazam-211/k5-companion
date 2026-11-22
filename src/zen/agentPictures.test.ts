@@ -29,6 +29,7 @@ import {
   needListDownload,
   needPictureFetch,
   notePictures,
+  noteGroupColors,
   storedPicture,
   withPictureMemoryFallback,
   withPictureRefs,
@@ -39,7 +40,10 @@ import {
   pictureRef,
   projectPictureKey,
   shownIcon,
+  storedGroupColor,
+  storedProjectColor,
   useAgentPictures,
+  type AgentColor,
   type AgentPicture,
 } from "./agentPictureStore";
 
@@ -48,6 +52,7 @@ const PNG2 = "data:image/png;base64,AAA2";
 const HTTP1 = "https://cdn.k2.example/alice.png";
 
 let saved: Map<string, AgentPicture>;
+let savedColors: Map<string, AgentColor>;
 let puts: number;
 let downloads: string[];
 let downloadAnswer: (url: string) => Promise<string | null>;
@@ -65,6 +70,13 @@ function backend(): AgentPictureBackend {
     },
     delete: async (keys) => {
       for (const k of keys) saved.delete(k);
+    },
+    loadColors: async () => [...savedColors.values()],
+    putColors: async (rows) => {
+      for (const r of rows) savedColors.set(r.key, r);
+    },
+    deleteColors: async (keys) => {
+      for (const k of keys) savedColors.delete(k);
     },
   };
 }
@@ -91,6 +103,7 @@ const pics = () => useAgentPictures.getState().pics;
 beforeEach(() => {
   vi.clearAllMocks();
   saved = new Map();
+  savedColors = new Map();
   puts = 0;
   downloads = [];
   downloadAnswer = async () => PNG1;
@@ -119,6 +132,9 @@ describe("the device store", () => {
         throw new Error("corrupt");
       }),
       delete: vi.fn(async () => {}),
+      loadColors: vi.fn(async () => []),
+      putColors: vi.fn(async () => {}),
+      deleteColors: vi.fn(async () => {}),
     };
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const b = withPictureMemoryFallback(broken);
@@ -141,6 +157,13 @@ describe("the device store", () => {
           throw new Error("gone");
         },
         delete: async () => {},
+        loadColors: async () => {
+          throw new Error("gone");
+        },
+        putColors: async () => {
+          throw new Error("gone");
+        },
+        deleteColors: async () => {},
       },
       now: () => t,
       byRev: () => false,
@@ -453,5 +476,82 @@ describe("need-bytes rules", () => {
     await b.put(row({ key: "a", serverId: "s", id: "1" }));
     await b.delete(["a"]);
     expect(await b.loadAll()).toEqual([]);
+  });
+});
+
+describe("profile colours", () => {
+  const colors = () => useAgentPictures.getState().colors;
+
+  it("cold launch: saved colours are there before any list is read", async () => {
+    savedColors.set("sb|p:p1", { key: "sb|p:p1", serverId: "sb", kind: "project", id: "p1", color: "#ff8800", at: 1 });
+    savedColors.set("sb|g:g1", { key: "sb|g:g1", serverId: "sb", kind: "group", id: "g1", color: "#112233", at: 1 });
+    savedColors.set("sb|p:bad", { key: "sb|p:bad", serverId: "sb", kind: "project", id: "bad", color: "url(x)", at: 1 });
+    install();
+    await loadAgentPictures();
+    expect(storedProjectColor(colors(), "sb", "p1")).toBe("#ff8800");
+    expect(storedGroupColor(colors(), "sb", "g1")).toBe("#112233");
+    expect(colors()).not.toHaveProperty("sb|p:bad");
+    expect(getProjectIcon).not.toHaveBeenCalled();
+    expect(fetchProjectGroupIcon).not.toHaveBeenCalled();
+  });
+
+  it("a list read stores the colour, a change replaces it, a cleared one falls back to none", async () => {
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", color: "#ff8800" }]);
+    expect(storedProjectColor(colors(), "sa", "p1")).toBe("#ff8800");
+    expect(savedColors.get("sa|p:p1")?.color).toBe("#ff8800");
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", color: "#00aa00" }]);
+    expect(storedProjectColor(colors(), "sa", "p1")).toBe("#00aa00");
+    expect(savedColors.get("sa|p:p1")?.color).toBe("#00aa00");
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", color: "" }]);
+    expect(storedProjectColor(colors(), "sa", "p1")).toBeNull();
+    expect(savedColors.has("sa|p:p1")).toBe(false);
+  });
+
+  it("by-rev rows keep their colour (it is not part of the picture)", async () => {
+    byRev = true;
+    vi.mocked(getProjectIcon).mockResolvedValue({ ok: true, data: { found: false } });
+    const r = listPictures("sa", { ok: true, data: [{ id: "p1", path: "/srv/a", iconRev: "v1", color: "#ff8800" }] });
+    expect((r.data as Array<{ color: string; iconUrl: string }>)[0]).toMatchObject({
+      color: "#ff8800",
+      iconUrl: pictureRef("sa|p:p1"),
+    });
+    await __settleAgentPicturesForTests();
+    expect(storedProjectColor(colors(), "sa", "p1")).toBe("#ff8800");
+  });
+
+  it("group colours: stored, changed and cleared from the group list", async () => {
+    await noteGroupColors("sa", [{ id: "g1", name: "Team", color: "#123456" }, { id: "g2", name: "Ops", color: null }]);
+    expect(storedGroupColor(colors(), "sa", "g1")).toBe("#123456");
+    expect(storedGroupColor(colors(), "sa", "g2")).toBeNull();
+    await noteGroupColors("sa", [{ id: "g1", name: "Team", color: null }]);
+    expect(storedGroupColor(colors(), "sa", "g1")).toBeNull();
+    expect(savedColors.size).toBe(0);
+  });
+
+  it("a removed server drops its colours; other servers keep theirs", async () => {
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", color: "#ff8800" }]);
+    await noteGroupColors("sa", [{ id: "g1", color: "#123456" }]);
+    await notePictures("sb", [{ id: "p1", path: "/srv/a", color: "#00aa00" }]);
+    __forgetServerPicturesForTests("sa");
+    await __settleAgentPicturesForTests();
+    expect(storedProjectColor(colors(), "sa", "p1")).toBeNull();
+    expect(storedGroupColor(colors(), "sa", "g1")).toBeNull();
+    expect([...savedColors.keys()]).toEqual(["sb|p:p1"]);
+    expect(storedProjectColor(colors(), "sb", "p1")).toBe("#00aa00");
+  });
+
+  it("a colour store that fails falls back to memory", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const b = withPictureMemoryFallback({
+      ...memoryPictureBackend(),
+      kind: "indexeddb",
+      putColors: async () => {
+        throw new Error("quota");
+      },
+    });
+    await b.putColors([{ key: "a|p:1", serverId: "a", kind: "project", id: "1", color: "#ffffff", at: 1 }]);
+    expect(b.kind).toBe("memory");
+    expect((await b.loadColors()).map((c) => c.color)).toEqual(["#ffffff"]);
+    warn.mockRestore();
   });
 });

@@ -52,14 +52,29 @@ export function isPictureRef(v: unknown): v is string {
   return typeof v === "string" && v.startsWith(PICTURE_REF) && v.length > PICTURE_REF.length;
 }
 
+/** A workspace's or group's profile colour, as its server last listed it. */
+export type AgentColor = {
+  /** `projectPictureKey` / `groupPictureKey`. */
+  key: string;
+  serverId: string;
+  kind: AgentPictureKind;
+  id: string;
+  /** `#rrggbb` (or what `workspaceColorOf` accepts). */
+  color: string;
+  /** When it last changed (ms). Eviction goes oldest first. */
+  at: number;
+};
+
 type State = {
   /** key → picture. */
   pics: Record<string, AgentPicture>;
   /** A downloaded http(s) URL → its stored data URL. */
   bySrc: Record<string, string>;
+  /** key → profile colour. */
+  colors: Record<string, string>;
 };
 
-export const useAgentPictures = create<State>(() => ({ pics: {}, bySrc: {} }));
+export const useAgentPictures = create<State>(() => ({ pics: {}, bySrc: {}, colors: {} }));
 
 function isHttp(v: string): boolean {
   return /^https?:\/\//i.test(v);
@@ -92,4 +107,24 @@ export function storedProjectPicture(
 ): string | null {
   if (!projectId) return null;
   return pics[projectPictureKey(serverId, projectId)]?.url ?? null;
+}
+
+/** A workspace's stored profile colour on `serverId`, or null. */
+export function storedProjectColor(
+  colors: Record<string, string>,
+  serverId: string | null | undefined,
+  projectId: string | null | undefined
+): string | null {
+  if (!serverId || !projectId) return null;
+  return colors[projectPictureKey(serverId, projectId)] ?? null;
+}
+
+/** A group's stored profile colour on `serverId`, or null. */
+export function storedGroupColor(
+  colors: Record<string, string>,
+  serverId: string | null | undefined,
+  groupId: string | null | undefined
+): string | null {
+  if (!serverId || !groupId) return null;
+  return colors[groupPictureKey(serverId, groupId)] ?? null;
 }

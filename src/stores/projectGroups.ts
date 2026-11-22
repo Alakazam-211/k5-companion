@@ -37,7 +37,7 @@ import {
 import { onServerForget, useServersStore } from "./servers";
 import { revive } from "../lib/revive";
 import { projectIconsByRev, scopeFor } from "../api/scope";
-import { dropGroupPictures, ensureGroupPicture, storedPicture } from "../zen/agentPictures";
+import { dropGroupPictures, ensureGroupPicture, noteGroupColors, storedPicture } from "../zen/agentPictures";
 import { groupPictureKey } from "../zen/agentPictureStore";
 import { iconRevOf } from "../zen/agentRow";
 import { eventsHeld, onEventsHold } from "../api/eventsHold";
@@ -159,6 +159,7 @@ export const useProjectGroupsStore = create<ProjectGroupsState>((set, get) => ({
     }
     const groups = r.data ?? [];
     set({ groups, error: null, loading: false });
+    void noteGroupColors(serverId, groups);
     // A by-rev server: a group whose picture's rev moved is fetched again.
     if (projectIconsByRev(scope)) {
       const stale = groups.filter((g) => {

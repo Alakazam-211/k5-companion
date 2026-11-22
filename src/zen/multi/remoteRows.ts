@@ -48,7 +48,7 @@ import {
 } from "../serverPins";
 import { buildServerRows } from "../serverRows";
 import { queueServerAvatars } from "../../lib/avatarCache";
-import { listPictures } from "../agentPictures";
+import { listPictures, noteGroupColors } from "../agentPictures";
 import { readRememberedSidecars, writeRememberedSidecars } from "../sidecarRows";
 import type { StubAgent } from "../stubData";
 
@@ -191,6 +191,7 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
       ]);
       // Workspace pictures to the device store (see agentPictures).
       const rProjects = listPictures(serverId, rProjectsRead);
+      if (rGroups.ok) void noteGroupColors(serverId, rGroups.data);
       // Notification avatars for this server's workspaces (see avatarCache).
       if (rProjects.ok) queueServerAvatars(serverId, rProjects.data);
       if ((gens.get(serverId) ?? 0) !== gen) return;

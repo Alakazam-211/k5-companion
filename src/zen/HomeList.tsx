@@ -38,6 +38,7 @@ import { chatRowLook, type ChatHomeView, type ChatRowLook } from "./homeChat/cha
 import { useHomeChatRowsStore, openHomeChatRow } from "./homeChat/homeChatRowsStore";
 import { ChannelAvatar, CallGlyph, PersonAvatar } from "./homeChat/HomeChatGlyphs";
 import { pictureRefOf } from "./homeChat/homeChatModel";
+import { storedProjectColor, storedProjectPicture, useAgentPictures } from "./agentPictureStore";
 import { confirmRemoveChatRow } from "./homeChat/HomeConfirmSheet";
 import { callPersonFromRow } from "./homeChat/openHomeChat";
 
@@ -223,6 +224,8 @@ export function HomeList({
   const chatSessions = useListField("chatSessions");
   const lastAtByKey = useZenStore((s) => s.lastAtByKey);
   const zenId = useZenScope().id;
+  const savedColors = useAgentPictures((s) => s.colors);
+  const savedPics = useAgentPictures((s) => s.pics);
   const setAgent = useZenStore((s) => s.setAgent);
   const unreadServers = useUnreadStore((s) => s.servers);
   const unreadAddrs = useUnreadStore((s) => s.addrs);
@@ -478,7 +481,19 @@ export function HomeList({
     const opacity = look ? (dim ? 0.6 : 1) : dim ? 0.55 : 1;
     const elsewhere = otherHomeOf?.(address) ?? null;
     const remoteView = v.kind === "remote" ? v : null;
-    return { address, handle, here, look, failure, action, there, busy, when, name, preview, unread, opacity, elsewhere, dim, remoteView };
+    // Before its server's list is read (a cold launch, another server):
+    // the colour and picture this phone saved for it (agentPictures).
+    const savedServer = v.kind === "remote" ? (v.server?.id ?? null) : zenId;
+    const savedWs = (v.kind === "remote" ? v.resolved?.workspaceId : null) ?? v.row.workspaceId ?? null;
+    const avatarColor = here ? here.color : there ? there.color : storedProjectColor(savedColors, savedServer, savedWs);
+    const avatarIcon = look
+      ? look.iconUrl
+      : here
+        ? here.iconUrl
+        : v.kind === "missing"
+          ? storedProjectPicture(savedPics, zenId, v.row.workspaceId)
+          : undefined;
+    return { address, handle, here, look, failure, action, there, busy, when, name, preview, unread, opacity, elsewhere, dim, remoteView, avatarColor, avatarIcon };
   };
 
   const gridded = rearranging || searching ? [] : views.slice(0, gridMax);
@@ -673,7 +688,7 @@ export function HomeList({
 
   const tile = (v: HomeRowView) => {
     if (v.kind === "chat") return chatTile(v);
-    const { address, handle, here, look, failure, action, there, busy, name, unread, opacity, elsewhere, dim } = modelOf(v);
+    const { address, handle, here, look, failure, action, there, busy, name, unread, opacity, elsewhere, dim, avatarColor, avatarIcon } = modelOf(v);
     const shownBusy = failure ? null : busy;
     const color = shownBusy ? activityColor(shownBusy) : "";
     const chip = v.kind === "remote" ? v.serverLabel : hereChip;
@@ -710,8 +725,8 @@ export function HomeList({
               <UnreadDot unread={unread} side={14} />
               <WorkspaceAvatar
                 initial={here?.initial ?? there?.initial ?? skinInitials(name || "?")}
-                color={here?.color ?? there?.color}
-                iconUrl={look ? look.iconUrl : here?.iconUrl}
+                color={avatarColor}
+                iconUrl={avatarIcon}
                 size={ZEN_PIN_AVATAR_PX}
                 fontSize={26}
                 fallback="var(--color-bg-elevated)"
@@ -796,7 +811,7 @@ export function HomeList({
       ) : null}
       {listed.map((v, i) => {
         if (v.kind === "chat") return chatRow(v, i);
-        const { address, handle, here, look, failure, action, there, busy, when, name, preview, unread, opacity, elsewhere, dim, remoteView } = modelOf(v);
+        const { address, handle, here, look, failure, action, there, busy, when, name, preview, unread, opacity, elsewhere, dim, remoteView, avatarColor, avatarIcon } = modelOf(v);
         const shift = rearrange.offsetFor(address);
         return (
           <div
@@ -853,8 +868,8 @@ export function HomeList({
             >
               <AgentRowContent
                 name={name}
-                iconUrl={look ? look.iconUrl : here?.iconUrl}
-                color={here?.color ?? there?.color}
+                iconUrl={avatarIcon}
+                color={avatarColor}
                 initial={here?.initial ?? there?.initial ?? skinInitials(name || "?")}
                 busy={failure ? null : busy}
                 when={failure ? "" : when}

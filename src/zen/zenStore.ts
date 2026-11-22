@@ -56,7 +56,7 @@ import { buildServerRows, groupAgentRow, overlaySidecarAgent } from "./serverRow
 import { queueServerAvatars } from "../lib/avatarCache";
 import { noteServerEvent } from "../lib/netStats";
 import { dropListCache, readListCache, writeListCache } from "./listCache";
-import { listPictures } from "./agentPictures";
+import { listPictures, noteGroupColors } from "./agentPictures";
 import { STUB_AGENTS, STUB_FILES, STUB_THREAD, STUB_THREAD_FALLBACK, type StubAgent, type StubFile } from "./stubData";
 import {
   beginLastAt,
@@ -1605,6 +1605,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       // Workspace pictures to the device store (fetching what changed);
       // by-rev rows point at their stored pictures.
       const rProjects = listPictures(scope.id, rProjectsRead);
+      if (rGroups.ok) void noteGroupColors(scope.id, rGroups.data);
       // Notification avatars (iOS Communication Notifications): this
       // server's workspace icons go to the App Group cache. Coalesced,
       // no-op off iOS / without push, never throws.

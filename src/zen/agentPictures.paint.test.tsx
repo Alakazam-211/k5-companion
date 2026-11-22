@@ -36,6 +36,7 @@ import {
 import { pictureRef, type AgentPicture } from "./agentPictureStore";
 import { ensureRemoteIcon, remoteIconFor, useRemoteIcons } from "./multi/remoteIcons";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
+import { GroupChatAvatar } from "./GroupChatAvatar";
 
 const PNG = "data:image/png;base64,QUxJQ0U=";
 const HTTP = "https://cdn.k2.example/alice.png";
@@ -44,6 +45,7 @@ const NOW = 5_000_000;
 function saved(rows: AgentPicture[]): AgentPictureBackend {
   const b = memoryPictureBackend();
   for (const r of rows) void b.put(r);
+  void b.putColors([{ key: "sa|g:g2", serverId: "sa", kind: "group", id: "g2", color: "#123456", at: 1 }]);
   return b;
 }
 
@@ -90,6 +92,14 @@ describe("cold launch paint from the device", () => {
     await ensureRemoteIcon("sa", "p1", "/srv/a");
     expect(getProjectIcon).not.toHaveBeenCalled();
     expect(remoteIconFor(useRemoteIcons.getState().icons, "sa", "p1")).toBe(PNG);
+  });
+
+  it("a group avatar with no colour passed paints the saved colour", async () => {
+    vi.mocked(fetchProjectGroupIcon).mockResolvedValue({ ok: true, data: { found: false, dataUrl: null } });
+    await loadAgentPictures();
+    render(<GroupChatAvatar groupId="g2" name="Ops" color={null} size={40} fontSize={16} />);
+    expect(screen.getByTestId("workspace-avatar").style.background).toBe("rgb(18, 52, 86)");
+    await __settleAgentPicturesForTests();
   });
 
   it("group avatars paint the stored picture and do not ask again", async () => {

@@ -25,6 +25,11 @@
 //     (`dropGroupPictures`) and they are fetched again.
 // Workspace pictures also go to the notification avatar cache.
 //
+// Profile colours ride along (a second object store, `colors`): each list
+// read (workspaces and groups, `notePictures` / `noteGroupColors`) stores
+// the colour it lists and drops a cleared one, so a row whose server has
+// not answered yet still shows its real colour.
+//
 // Never blocks a paint and never throws into a list: a store failure only
 // means a picture is asked for again.
 
@@ -42,9 +47,10 @@ import {
   projectPictureKey,
   srcIndexOf,
   useAgentPictures,
+  type AgentColor,
   type AgentPicture,
 } from "./agentPictureStore";
-import { workspaceIconOf } from "./workspaceSwatch";
+import { workspaceColorOf, workspaceIconOf } from "./workspaceSwatch";
 
 /** No `iconRev` to compare: a stored picture is asked again after this. */
 export const PICTURE_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -54,6 +60,8 @@ export const PICTURE_RETRY_MS = 60_000;
 export const AGENT_PICTURE_MAX = 400;
 /** Larger data URLs are shown but not stored. */
 export const PICTURE_MAX_CHARS = 3_000_000;
+/** Profile colours kept on the device (oldest change goes first). */
+export const AGENT_COLOR_MAX = 1000;
 
 // ─── The device store ───
 
@@ -62,10 +70,14 @@ export interface AgentPictureBackend {
   loadAll(): Promise<AgentPicture[]>;
   put(row: AgentPicture): Promise<void>;
   delete(keys: string[]): Promise<void>;
+  loadColors(): Promise<AgentColor[]>;
+  putColors(rows: AgentColor[]): Promise<void>;
+  deleteColors(keys: string[]): Promise<void>;
 }
 
 export function memoryPictureBackend(): AgentPictureBackend {
   const rows = new Map<string, AgentPicture>();
+  const colors = new Map<string, AgentColor>();
   return {
     kind: "memory",
     loadAll: async () => [...rows.values()],
@@ -75,12 +87,21 @@ export function memoryPictureBackend(): AgentPictureBackend {
     delete: async (keys) => {
       for (const k of keys) rows.delete(k);
     },
+    loadColors: async () => [...colors.values()],
+    putColors: async (list) => {
+      for (const r of list) colors.set(r.key, r);
+    },
+    deleteColors: async (keys) => {
+      for (const k of keys) colors.delete(k);
+    },
   };
 }
 
 const DB_NAME = "k2-agent-pictures";
 const STORE = "pictures";
-const DB_VERSION = 1;
+const COLORS = "colors";
+/** 2 adds `colors`; the pictures store is kept across the upgrade. */
+const DB_VERSION = 2;
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -114,8 +135,8 @@ export function indexedDbPictureBackend(
       }
       r.onupgradeneeded = () => {
         const d = r.result;
-        for (const name of Array.from(d.objectStoreNames)) d.deleteObjectStore(name);
-        d.createObjectStore(STORE, { keyPath: "key" });
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: "key" });
+        if (!d.objectStoreNames.contains(COLORS)) d.createObjectStore(COLORS, { keyPath: "key" });
       };
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error ?? new Error("IndexedDB open failed"));
@@ -138,6 +159,24 @@ export function indexedDbPictureBackend(
       const d = await db();
       const tx = d.transaction(STORE, "readwrite");
       for (const k of keys) tx.objectStore(STORE).delete(k);
+      await done(tx);
+    },
+    async loadColors() {
+      const d = await db();
+      return (await req(d.transaction(COLORS, "readonly").objectStore(COLORS).getAll())) as AgentColor[];
+    },
+    async putColors(list) {
+      if (!list.length) return;
+      const d = await db();
+      const tx = d.transaction(COLORS, "readwrite");
+      for (const r of list) tx.objectStore(COLORS).put(r);
+      await done(tx);
+    },
+    async deleteColors(keys) {
+      if (!keys.length) return;
+      const d = await db();
+      const tx = d.transaction(COLORS, "readwrite");
+      for (const k of keys) tx.objectStore(COLORS).delete(k);
       await done(tx);
     },
   };
@@ -166,6 +205,9 @@ export function withPictureMemoryFallback(primary: AgentPictureBackend | null): 
     loadAll: () => run((b) => b.loadAll()),
     put: (row) => run((b) => b.put(row)),
     delete: (keys) => run((b) => b.delete(keys)),
+    loadColors: () => run((b) => b.loadColors()),
+    putColors: (rows) => run((b) => b.putColors(rows)),
+    deleteColors: (keys) => run((b) => b.deleteColors(keys)),
   };
 }
 
@@ -212,6 +254,9 @@ const failedAt = new Map<string, number>();
 const inflight = new Set<string>();
 /** By-rev list rows: key → `iconRev`; null = the list says no picture. */
 const listRevs = new Map<string, string | null>();
+/** key → the colour row behind `colors` (its server and age, for forgets
+ *  and eviction). */
+const colorRows = new Map<string, AgentColor>();
 /** serverId → bumped on forget: an answer that started before is dropped. */
 const epochs = new Map<string, number>();
 const running = new Set<Promise<unknown>>();
@@ -241,6 +286,19 @@ function validRow(r: unknown): r is AgentPicture {
   );
 }
 
+function validColor(r: unknown): r is AgentColor {
+  if (!r || typeof r !== "object") return false;
+  const o = r as Record<string, unknown>;
+  return (
+    typeof o.key === "string" &&
+    typeof o.serverId === "string" &&
+    (o.kind === "project" || o.kind === "group") &&
+    typeof o.id === "string" &&
+    !!workspaceColorOf(o.color) &&
+    typeof o.at === "number"
+  );
+}
+
 function setPics(update: (pics: Record<string, AgentPicture>) => Record<string, AgentPicture> | null): void {
   useAgentPictures.setState((s) => {
     const pics = update(s.pics);
@@ -254,10 +312,25 @@ export function loadAgentPictures(): Promise<void> {
   return (hydrated ??= track(
     (async () => {
       let saved: unknown[] = [];
+      let savedColors: unknown[] = [];
       try {
         saved = await deps.backend.loadAll();
       } catch {
         saved = [];
+      }
+      try {
+        savedColors = await deps.backend.loadColors();
+      } catch {
+        savedColors = [];
+      }
+      const colors = savedColors.filter(validColor).filter((c) => !colorRows.has(c.key));
+      if (colors.length) {
+        for (const c of colors) colorRows.set(c.key, c);
+        useAgentPictures.setState((s) => {
+          const next = { ...s.colors };
+          for (const c of colors) if (!(c.key in next)) next[c.key] = c.color;
+          return { colors: next };
+        });
       }
       const fresh = saved.filter(validRow);
       if (!fresh.length) return;
@@ -306,6 +379,78 @@ function dropPictures(keys: string[]): void {
   void deps.backend.delete(gone).catch(() => {});
 }
 
+type ColorNote = { kind: AgentColor["kind"]; id: string; color: string | null };
+
+/** Store the colours a list read gave (a cleared one goes). Call after the
+ *  read-back. */
+function applyColors(serverId: string, notes: ColorNote[]): void {
+  const cur = useAgentPictures.getState().colors;
+  const put: AgentColor[] = [];
+  const gone: string[] = [];
+  const at = deps.now();
+  for (const n of notes) {
+    const key = n.kind === "group" ? groupPictureKey(serverId, n.id) : projectPictureKey(serverId, n.id);
+    if (n.color) {
+      if (cur[key] === n.color) continue;
+      put.push({ key, serverId, kind: n.kind, id: n.id, color: n.color, at });
+    } else if (key in cur) {
+      gone.push(key);
+    }
+  }
+  for (const r of put) colorRows.set(r.key, r);
+  for (const k of gone) colorRows.delete(k);
+  if (colorRows.size > AGENT_COLOR_MAX) {
+    const oldest = [...colorRows.values()].sort((a, b) => a.at - b.at).slice(0, colorRows.size - AGENT_COLOR_MAX);
+    for (const r of oldest) {
+      colorRows.delete(r.key);
+      gone.push(r.key);
+    }
+  }
+  if (!put.length && !gone.length) return;
+  const kept = put.filter((r) => colorRows.has(r.key));
+  useAgentPictures.setState((s) => {
+    const colors = { ...s.colors };
+    for (const r of kept) colors[r.key] = r.color;
+    for (const k of gone) delete colors[k];
+    return { colors };
+  });
+  if (kept.length) void deps.backend.putColors(kept).catch(() => {});
+  if (gone.length) void deps.backend.deleteColors(gone).catch(() => {});
+}
+
+function dropColors(keys: string[]): void {
+  const cur = useAgentPictures.getState().colors;
+  const gone = [...new Set(keys)].filter((k) => k in cur || colorRows.has(k));
+  if (!gone.length) return;
+  for (const k of gone) colorRows.delete(k);
+  useAgentPictures.setState((s) => {
+    const colors = { ...s.colors };
+    for (const k of gone) delete colors[k];
+    return { colors };
+  });
+  void deps.backend.deleteColors(gone).catch(() => {});
+}
+
+/** A server's group list (`/cli/project-group/list`) was read: keep each
+ *  group's colour (a cleared one goes). Never throws. */
+export function noteGroupColors(serverId: string, groups: unknown): Promise<void> {
+  if (!serverId || !Array.isArray(groups)) return Promise.resolve();
+  const notes: ColorNote[] = [];
+  for (const g of groups) {
+    if (!g || typeof g !== "object") continue;
+    const o = g as Record<string, unknown>;
+    const id = typeof o.id === "string" ? o.id.trim() : "";
+    if (id) notes.push({ kind: "group", id, color: workspaceColorOf(o.color) });
+  }
+  if (!notes.length) return Promise.resolve();
+  const epoch = epochOf(serverId);
+  return track(
+    loadAgentPictures().then(() => {
+      if (epochOf(serverId) === epoch) applyColors(serverId, notes);
+    })
+  ).catch(() => {});
+}
+
 function backedOff(key: string, t: number): boolean {
   const f = failedAt.get(key);
   return f !== undefined && t - f < PICTURE_RETRY_MS;
@@ -342,7 +487,7 @@ function conditionalRev(serverId: string, stored: AgentPicture | null): string |
 
 // ─── List rows (`/cli/projects/list`) ───
 
-type ListRow = { id: string; path: string; iconUrl: string | null; iconRev: string | null };
+type ListRow = { id: string; path: string; iconUrl: string | null; iconRev: string | null; color: string | null };
 
 function listRowsOf(data: unknown): ListRow[] {
   const rows = parseCliProjects(data);
@@ -357,6 +502,7 @@ function listRowsOf(data: unknown): ListRow[] {
       path: typeof r.path === "string" ? r.path.trim() : "",
       iconUrl: workspaceIconOf(r.iconUrl),
       iconRev: iconRevOf(r.iconRev),
+      color: workspaceColorOf(r.color),
     });
   }
   return out;
@@ -402,6 +548,15 @@ export function notePictures(serverId: string, data: unknown, byRev: boolean = d
   return track(
     loadAgentPictures().then(async () => {
       if (epochOf(serverId) !== epoch) return;
+      // Colours first: a field of its own (by-rev rows carry it too).
+      try {
+        applyColors(
+          serverId,
+          rows.map((r) => ({ kind: "project" as const, id: r.id, color: r.color }))
+        );
+      } catch {
+        /* colours never break the pictures */
+      }
       const work: Promise<void>[] = [];
       const now = deps.now();
       for (const r of rows) {
@@ -614,12 +769,17 @@ function forgetServer(serverId: string): void {
   const prefix = `${serverId}|`;
   for (const k of [...listRevs.keys()]) if (k.startsWith(prefix)) listRevs.delete(k);
   for (const k of [...failedAt.keys()]) if (k.startsWith(prefix)) failedAt.delete(k);
-  const run = () =>
+  const run = () => {
     dropPictures(
       Object.values(useAgentPictures.getState().pics)
         .filter((p) => p.serverId === serverId)
         .map((p) => p.key)
     );
+    dropColors([
+      ...[...colorRows.values()].filter((c) => c.serverId === serverId).map((c) => c.key),
+      ...Object.keys(useAgentPictures.getState().colors).filter((k) => k.startsWith(prefix)),
+    ]);
+  };
   run();
   // Rows still being read back from the device go too.
   void loadAgentPictures().then(run);
@@ -643,7 +803,8 @@ export function __resetAgentPicturesForTests(next?: Partial<Deps> | null): void 
   listRevs.clear();
   epochs.clear();
   running.clear();
-  useAgentPictures.setState({ pics: {}, bySrc: {} });
+  colorRows.clear();
+  useAgentPictures.setState({ pics: {}, bySrc: {}, colors: {} });
   deps = { ...defaultDeps(), backend: memoryPictureBackend(), ...(next ?? {}) };
 }
 
