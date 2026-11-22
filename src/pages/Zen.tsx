@@ -52,6 +52,7 @@ import { ZEN_SERVER_PARAM, resolveServerRef, withServerParam } from "../zen/room
 import { OverlayAddServer } from "../zen/OverlayAddServer";
 import { PairLinkHost } from "../zen/PairLinkHost";
 import { HomeChatHost } from "../zen/homeChat/HomeChatHost";
+import { returnFromPage, threadPageKey } from "../zen/pushReturn";
 import { UsagePage } from "../zen/UsagePage";
 import { pool } from "../zen/multi/pool";
 import { FileIcon, SearchIcon, TerminalIcon } from "../zen/icons";
@@ -382,10 +383,14 @@ export function Zen() {
   }, [hydrateAgents, threadParam, addrParam, projectParam, deadServerLink, setParams]);
 
   const backToChats = () => {
+    // A Thread a notification tap opened goes back to the page under the
+    // tap (a chat, another Thread, a terminal), else to the list.
+    const page = threadPageKey(zen.id, agent?.addr || openAddr);
     // closeChat is zustand-sync and would re-render with the query still
     // holding the thread column (empty name, em dash). Dismiss first.
     flushSync(() => setIgnoreThreadQuery(true));
     closeChat();
+    if (returnFromPage(page, navigate) === "navigated") return;
     if ((threadParam || "").trim() || addrParam || serverRef) {
       skipHydrateOnClear.current = true;
       setParams(
