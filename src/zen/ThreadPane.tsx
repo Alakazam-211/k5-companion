@@ -72,7 +72,7 @@ import {
 import { CardDismiss } from "./CardDismiss";
 import { CardFallback, SecretCard } from "./SecretCard";
 import { BookmarkPlusIcon, ReplyIcon } from "./icons";
-import { formatThreadReply, type ThreadReplyTarget } from "./threadReply";
+import { formatThreadReply, parseThreadReply, type ThreadReplyTarget } from "./threadReply";
 import { ThreadMessageBody, ThreadReplyJumpContext } from "./ThreadMessageBody";
 import { FileLinkProvider, scopeFileLinkTransport, type FileLinkOpen } from "../components/chat/fileLinks";
 import { MESSAGE_HOLD_ATTR, useMessageHold, useMessageSelection } from "./stash/useMessageHold";
