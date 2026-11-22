@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { FEATURE_COMPANION_PAIRING } from "../api/pairing";
-import { HOME_CHAT_PUSH_FEATURE } from "../api/homeChatPure";
+import { HOME_CHAT_PUSH_FEATURE, HOME_CHAT_READ_RECEIPTS_FEATURE } from "../api/homeChatPure";
 import { scopeFor } from "../api/scope";
 import { useBackHandler } from "../lib/androidBack";
 import { readBackPreviews, setServerPreviews } from "../lib/push";
@@ -22,6 +22,14 @@ import { switchToPairing, type PairStep } from "./pairFlow";
 import { useThreadFilesOn } from "./ThreadFiles";
 import { Switch } from "./ZenSettings";
 import { refreshHomeChatPushPrefs, setHomeChatTextPref, useHomeChatNotify } from "./homeChat/homeChatNotify";
+import {
+  READ_RECEIPTS_HINT,
+  READ_RECEIPTS_INSTALL_OFF,
+  READ_RECEIPTS_LABEL,
+  refreshHomeChatReceiptSettings,
+  setHomeChatShareReceipts,
+  useHomeChatReceipts,
+} from "./homeChat/homeChatReceipts";
 import { underHeaderPadding, useMeasuredHeight, ZenHeaderBlur } from "./ZenHeaderBlur";
 
 const MUTED = "var(--color-text-muted)";
@@ -332,6 +340,8 @@ function ShortcutsGroup({
   // K2 0.46.16: Home chat pushes (a Voice & Chat only login has no Thread
   // bell, but gets these).
   const homePush = useThreadFilesOn(scopeFor(serverId), HOME_CHAT_PUSH_FEATURE);
+  // Read receipts in Home chat DMs (only where Sew has them).
+  const homeReceipts = useThreadFilesOn(scopeFor(serverId), HOME_CHAT_READ_RECEIPTS_FEATURE);
   useEffect(() => {
     if (pushOn) void readBackPreviews(serverId);
   }, [serverId, pushOn]);
@@ -374,6 +384,7 @@ function ShortcutsGroup({
         <PreviewsRow serverId={serverId} />
       ) : null}
       {hasToken && homePush ? <HomeChatTextRow serverId={serverId} topRule={showBell} /> : null}
+      {hasToken && homeReceipts ? <HomeChatReceiptsRow serverId={serverId} topRule={showBell || homePush} /> : null}
       {/* Badge-push delivery counts; renders only where badge totals work
           (push available on iOS) — see BadgeDiagnostics.tsx. */}
       {showBell ? <BadgeDiagnosticsRow serverId={serverId} /> : null}
@@ -384,7 +395,7 @@ function ShortcutsGroup({
           style={{
             minHeight: 44,
             padding: "11px 16px",
-            borderTop: showBell || homePush ? HAIRLINE : undefined,
+            borderTop: showBell || homePush || homeReceipts ? HAIRLINE : undefined,
           }}
           aria-label={`Usage on ${label}`}
           data-testid="server-settings-usage"
@@ -484,6 +495,54 @@ export function HomeChatTextRow({ serverId, topRule }: { serverId: string; topRu
         onToggle={() => {
           setError(null);
           void setHomeChatTextPref(scopeFor(serverId), !prefs.previews).then((e) => e && setError(e));
+        }}
+      />
+    </div>
+  );
+}
+
+/** Home chat's "Send read receipts" (`home-chat-read-receipts-v1`,
+ *  `/cli/home-chat/read-receipts`): this person's choice on the server.
+ *  It is reciprocal: off, no one's Seen shows here either. The server's
+ *  own policy off shows it off and locked. Optimistic; a refusal puts it
+ *  back. */
+export function HomeChatReceiptsRow({ serverId, topRule }: { serverId: string; topRule: boolean }) {
+  const settings = useHomeChatReceipts((s) => s.settings[serverId] ?? null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void refreshHomeChatReceiptSettings(scopeFor(serverId)).then((e) => {
+      if (live && e) setError(e);
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverId]);
+  if (!settings) return null;
+  const allowed = settings.installEnabled;
+  const labelId = `server-settings-receipts-label-${serverId}`;
+  const status = error ?? (allowed ? READ_RECEIPTS_HINT : READ_RECEIPTS_INSTALL_OFF);
+  return (
+    <div
+      className="flex items-center justify-between"
+      style={{ minHeight: 44, padding: "6px 12px 6px 16px", gap: 12, borderTop: topRule ? HAIRLINE : undefined }}
+      data-testid="server-settings-receipts"
+    >
+      <span className="min-w-0 flex flex-col">
+        <span className="text-[17px]" id={labelId}>
+          {READ_RECEIPTS_LABEL}
+        </span>
+        <span className="text-[13px]" style={{ color: error ? RED : MUTED, lineHeight: 1.35 }} data-testid="server-settings-receipts-status">
+          {status}
+        </span>
+      </span>
+      <Switch
+        on={allowed && settings.share}
+        disabled={!allowed}
+        labelledBy={labelId}
+        onToggle={() => {
+          setError(null);
+          void setHomeChatShareReceipts(scopeFor(serverId), !settings.share).then((e) => e && setError(e));
         }}
       />
     </div>

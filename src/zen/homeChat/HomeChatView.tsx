@@ -26,6 +26,9 @@
 //   - read: `view {open}` while on screen, `ack` for the newest while the
 //     app is in front;
 //   - a call's record is a line with Call back (the calls part's hook);
+//   - in a DM or group DM (`home-chat-read-receipts-v1` only), "Seen" /
+//     "Seen by …" under your newest message each member has seen
+//     (homeChatSeen.ts), live from `dm_seen`;
 //   - a channel's header opens its members sheet;
 //   - a message that mentions you (only the server says: Sew's `mentions`
 //     and `mentions_me`) gets a quiet accent ring; mention tokens in the
@@ -42,7 +45,12 @@ import { ackHomeChat, homeChatGateNow, onHomeChatGate, viewHomeChat } from "../.
 import { subscribeHomeChat, type HomeChatEventsSend } from "../../api/homeChatEvents";
 import { createViewingLease, type ViewingLease } from "../../api/homeChatViewing";
 import { REPLY_JUMP_MAX_PAGES, isOptimistic, typingMembers } from "../../api/homeChatHelpers";
-import { homeChatMentionsMe, homeChatNoChatLine, type HomeChatMessage } from "../../api/homeChatPure";
+import {
+  HOME_CHAT_READ_RECEIPTS_FEATURE,
+  homeChatMentionsMe,
+  homeChatNoChatLine,
+  type HomeChatMessage,
+} from "../../api/homeChatPure";
 import { mentionDirectory } from "../../api/homeChatMentions";
 import { ChatMentionsProvider } from "../../components/chat/chatMentions";
 import { copyPlainText } from "../../lib/clipboard";
@@ -115,11 +123,13 @@ import {
   sendHomeChat,
   toggleHomeChatReaction,
 } from "./homeChatActions";
-import { HomeChatCallLine, HomeChatMessageRow, type HomeChatRowActions } from "./HomeChatMessageRow";
+import { HomeChatCallLine, HomeChatMessageRow, HomeChatSeenSheet, type HomeChatRowActions } from "./HomeChatMessageRow";
+import { applyHomeChatReceiptFrame, refreshHomeChatSeen, seenOf, useHomeChatReceipts } from "./homeChatReceipts";
+import { isGroupDm, receiptsShown, seenLines, type SeenLine } from "./homeChatSeen";
 import { EmojiSheet, QUICK_ROW_PX, QuickReactionRow } from "./HomeChatReactions";
 import { HomeChatTyping } from "./HomeChatTyping";
 import { HomeChatMembersSheet } from "./HomeChatMembersSheet";
-import { useHomeChatPushOn } from "./HomeChatNotifySetting";
+import { useHomeChatPushOn, useServerFeature } from "./HomeChatNotifySetting";
 import { applyHomeChatNotifyFrame } from "./homeChatNotify";
 import { ChannelAvatar, PersonAvatar } from "./HomeChatGlyphs";
 import "./homeChat.css";
@@ -265,6 +275,11 @@ export function HomeChatView({
       scope,
       (f) => {
         applyHomeChatFrame(serverId, f);
+        // Read receipts (only where the server has them): dm_seen moves a
+        // mark at once; summary_changed (also after a read_receipts frame)
+        // re-reads this DM's positions.
+        applyHomeChatReceiptFrame(scope, f);
+        if (f.type === "summary_changed" && dm && (f.conv === null || f.conv === conv)) void refreshHomeChatSeen(scope, conv);
         if (f.type === "notify") applyHomeChatNotifyFrame(serverId, f);
         if (f.type === "member_removed" && f.conv === conv && !dm) void loadHomeChatChannel(scope, conv);
       },
@@ -770,6 +785,22 @@ export function HomeChatView({
 
   // ── Rows ──
   const rows = useMemo(() => homeChatRows(messages, me, names, target.kind), [messages, me, names, target.kind]);
+  // Seen lines (read receipts, DMs only): each other member's mark on
+  // your newest message they've seen; none while receipts are off.
+  const receiptsOn = useServerFeature(scope, HOME_CHAT_READ_RECEIPTS_FEATURE);
+  const seen = useHomeChatReceipts((s) => seenOf(s, serverId, conv));
+  const receiptSettings = useHomeChatReceipts((s) => s.settings[serverId]);
+  const seenGroup = useMemo(() => dm && isGroupDm(messages, me, seen), [dm, messages, me, seen]);
+  const seenNameOf = useCallback((id: string) => names.get(id) ?? "Someone", [names]);
+  const seenAt = useMemo(
+    () =>
+      dm && receiptsOn && receiptsShown(receiptSettings)
+        ? seenLines(messages, me, seen, { group: seenGroup, nameOf: seenNameOf })
+        : null,
+    [dm, receiptsOn, receiptSettings, messages, me, seen, seenGroup, seenNameOf]
+  );
+  const [seenSheet, setSeenSheet] = useState<SeenLine | null>(null);
+  const openSeen = useCallback((line: SeenLine) => setSeenSheet(line), []);
   // The sender pictures (a channel's): one object per member while the
   // people answer holds, so the memoized rows compare them by identity.
   const faces = useMemo(() => {
@@ -1010,6 +1041,9 @@ export function HomeChatView({
                     actions={actions}
                     flying={!!fly && !fly.fade && !!r.m.nonce && r.m.nonce === fly.nonce}
                     fadeIn={!!fly && fly.fade && !!r.m.nonce && r.m.nonce === fly.nonce}
+                    seen={r.mine ? (seenAt?.get(r.m.id) ?? null) : null}
+                    seenGroup={seenGroup}
+                    onSeenOpen={openSeen}
                   />
                 )
               )}
@@ -1171,6 +1205,7 @@ export function HomeChatView({
           }}
         />
       ) : null}
+      {seenSheet ? <HomeChatSeenSheet line={seenSheet} nameOf={seenNameOf} onClose={() => setSeenSheet(null)} /> : null}
       {membersOpen && conv && !dm ? (
         <HomeChatMembersSheet
           scope={scope}

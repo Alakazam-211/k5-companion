@@ -32,6 +32,21 @@ export const HOME_CHAT_FEATURE = "home-chat-v1" as const;
  *  "Show chat message text" row and the viewing lease run only then. */
 export const HOME_CHAT_PUSH_FEATURE = "home-chat-push-v1" as const;
 
+/** Read receipts in DMs and group DMs (after K2 0.46.17): listed only while
+ *  Home chat runs and Sew has `dm_read_receipts`. Without it the phone
+ *  sends nothing new and draws no Seen line. */
+export const HOME_CHAT_READ_RECEIPTS_FEATURE = "home-chat-read-receipts-v1" as const;
+
+/** Does this server list read receipts now (its boot memory)? Every read
+ *  receipt call and Seen line asks first. */
+export function homeChatReadReceiptsOn(scope: { supports: (feature: typeof HOME_CHAT_READ_RECEIPTS_FEATURE) => boolean }): boolean {
+  try {
+    return scope.supports(HOME_CHAT_READ_RECEIPTS_FEATURE) === true;
+  } catch {
+    return false;
+  }
+}
+
 // ─── Small readers ───
 
 export function idOf(v: unknown): string | null {
@@ -412,6 +427,9 @@ export interface HomeChatSummaryRow {
   /** A channel: invite-only (lock) or open (#); null for a DM or not known
    *  yet (draws #). */
   inviteOnly: boolean | null;
+  /** A DM's (or group DM's) other members' seen positions; null when the
+   *  answer has none (no read receipts on the server, or a channel). */
+  seen?: HomeChatSeen[] | null;
 }
 
 export type HomeChatSummaryLink = "live" | "connecting" | "unavailable";
@@ -420,6 +438,9 @@ export interface HomeChatSummary {
   /** `unavailable` greys the rows with their last badges. */
   chat: HomeChatSummaryLink;
   convs: HomeChatSummaryRow[];
+  /** The person's read-receipt settings: absent without read receipts on
+   *  the server, null while the server doesn't know them yet. */
+  readReceipts?: HomeChatReadReceipts | null;
 }
 
 export function parseHomeChatSummaryRow(v: unknown): HomeChatSummaryRow | null {
@@ -437,6 +458,8 @@ export function parseHomeChatSummaryRow(v: unknown): HomeChatSummaryRow | null {
     lastMessageId: idOf(r.lastMessageId),
     with: strOrNull(r.with),
     inviteOnly: !dm && typeof r.inviteOnly === "boolean" ? r.inviteOnly : null,
+    // Never for a channel, whatever the answer says.
+    ...(dm && Array.isArray(r.seen) ? { seen: parseHomeChatSeenList(r.seen) } : {}),
   };
 }
 
@@ -448,7 +471,80 @@ export function parseHomeChatSummary(v: unknown): HomeChatSummary {
     convs: arr(o.convs)
       .map(parseHomeChatSummaryRow)
       .filter((r): r is HomeChatSummaryRow => r !== null),
+    ...("readReceipts" in o ? { readReceipts: parseHomeChatReadReceipts(o.readReceipts) } : {}),
   };
+}
+
+// ─── Read receipts (`home-chat-read-receipts-v1`) ───
+
+/** One other member's seen position in a DM: every message with an id at
+ *  or below `seenId` was seen by them. */
+export interface HomeChatSeen {
+  memberId: string;
+  seenId: string;
+  /** RFC 3339 as sent, and as epoch ms (null when absent). */
+  seenAt: string | null;
+  seenAtMs: number | null;
+}
+
+/** The person's own setting: `share` (they send receipts), the install
+ *  policy, and `active` (both on: receipts are kept and shown). */
+export interface HomeChatReadReceipts {
+  share: boolean;
+  installEnabled: boolean;
+  active: boolean;
+}
+
+/** One `seen` item; null without a member id or a Sew id for `seenId`. */
+export function parseHomeChatSeen(v: unknown): HomeChatSeen | null {
+  const o = obj(v);
+  const memberId = o ? idOf(o.memberId) : null;
+  const seenId = o ? idOf(o.seenId) : null;
+  if (!o || !memberId || !seenId || !isSewId(seenId)) return null;
+  const seenAt = strOrNull(o.seenAt);
+  return { memberId, seenId, seenAt, seenAtMs: msOf(seenAt) };
+}
+
+/** A `seen` list, one item per member (the last copy wins), by member id. */
+export function parseHomeChatSeenList(v: unknown): HomeChatSeen[] {
+  const byMember = new Map<string, HomeChatSeen>();
+  for (const item of arr(v)) {
+    const s = parseHomeChatSeen(item);
+    if (s) byMember.set(s.memberId, s);
+  }
+  return [...byMember.values()].sort((a, b) => compareSewIds(a.memberId, b.memberId));
+}
+
+/** `{share, installEnabled, active}` (the routes, `hello`, the
+ *  `read_receipts` frame); null when it isn't one. `active` is read as
+ *  sent, and never true unless both halves are. */
+export function parseHomeChatReadReceipts(v: unknown): HomeChatReadReceipts | null {
+  const o = obj(v);
+  if (!o || typeof o.share !== "boolean" || typeof o.installEnabled !== "boolean") return null;
+  const both = o.share && o.installEnabled;
+  return { share: o.share, installEnabled: o.installEnabled, active: typeof o.active === "boolean" ? o.active && both : both };
+}
+
+/** Put one member's position into a `seen` list (`seenId` null: they
+ *  stopped sharing, so they go). A position never moves back. The same
+ *  list when nothing changed. */
+export function applyHomeChatSeen(
+  list: readonly HomeChatSeen[],
+  memberId: string,
+  next: { seenId: string | null; seenAt: string | null }
+): readonly HomeChatSeen[] {
+  const i = list.findIndex((s) => s.memberId === memberId);
+  if (next.seenId === null) {
+    if (i < 0) return list;
+    return list.filter((_, j) => j !== i);
+  }
+  if (!isSewId(next.seenId)) return list;
+  const had = i >= 0 ? list[i] : null;
+  if (had && compareSewIds(next.seenId, had.seenId) <= 0) return list;
+  const item: HomeChatSeen = { memberId, seenId: next.seenId, seenAt: next.seenAt, seenAtMs: msOf(next.seenAt) };
+  const out = list.filter((s) => s.memberId !== memberId);
+  out.push(item);
+  return out.sort((a, b) => compareSewIds(a.memberId, b.memberId));
 }
 
 // ─── Messages (§2.6: Sew's, as the daemon passes them) ───
@@ -601,6 +697,9 @@ export interface HomeChatPage {
   /** Oldest first, by id. */
   messages: HomeChatMessage[];
   hasMore: boolean;
+  /** A DM's other members' seen positions (read receipts); absent when
+   *  the answer carries none. */
+  seen?: HomeChatSeen[];
 }
 
 /** A Sew page (`{items, has_more}`, or a bare array) → oldest first. */
@@ -615,7 +714,8 @@ export function parseHomeChatPageBody(conv: string | null, page: unknown): HomeC
 /** `GET messages?conv&before&after&limit` → `{ok, conv, page}`. */
 export function parseHomeChatPage(v: unknown): HomeChatPage {
   const o = obj(v) ?? {};
-  return parseHomeChatPageBody(idOf(o.conv), o.page);
+  const page = parseHomeChatPageBody(idOf(o.conv), o.page);
+  return Array.isArray(o.seen) ? { ...page, seen: parseHomeChatSeenList(o.seen) } : page;
 }
 
 /** One entry of Sew's channel changes feed (`messages?since=`). Sew's

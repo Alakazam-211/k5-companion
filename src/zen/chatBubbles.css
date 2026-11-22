@@ -133,6 +133,56 @@
   }
 }
 
+/* Home chat's Seen line (read receipts; HomeChatMessageRow): the same
+   receipt line with `data-receipt="seen"`, its words in a real element
+   since they vary ("Seen by Ann and Bob"). The line's own words step out
+   as above; the Seen words come in with the receipt's drop, over 150ms
+   (thread rendering spec §11). None under the mono font or reduced motion.
+   The button is a 44px-tall hit area from just above the 16px line down
+   into the gap below; what is drawn is the line's own size. */
+.zen-receipt-seen {
+  position: absolute;
+  top: -6px;
+  right: 0;
+  height: 44px;
+  min-width: 44px;
+  padding: 6px 0.5rem 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+.zen-receipt-seen-text {
+  display: block;
+  transform-origin: 100% 50%;
+  animation: zen-seen-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes zen-seen-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -3px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+:root[data-zen-font="meslo"] .zen-receipt-seen-text {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zen-receipt-seen-text {
+    animation: none;
+  }
+}
+
 /* "See more" (MessageFold.tsx): a message taller than 14 lines folds to
    its first ~14. The clip holds one row more than it shows; on that row a
    fade into the bubble's own colour (`--k2-bubble`: the accent fill mine,

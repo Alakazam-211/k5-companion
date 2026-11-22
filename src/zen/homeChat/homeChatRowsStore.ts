@@ -40,6 +40,7 @@ import { chatRowParts } from "./homeChatRows";
 import { useHomesStore } from "../homes";
 import { entryMatchesHomeHost } from "../homeServerIds";
 import { notePeoplePictures } from "./personPictures";
+import { applyHomeChatReceiptFrame, noteHomeChatSummaryReceipts } from "./homeChatReceipts";
 
 export interface HomeChatServerState {
   /** Null until read. */
@@ -175,7 +176,11 @@ export function refreshChatSummary(serverId: string): Promise<void> {
   return once(`summary|${serverId}`, async () => {
     if (!chatServer(serverId).gate?.offered) return;
     const r = await fetchHomeChatSummary(scopeFor(serverId));
-    if (r.ok) patch(serverId, { summary: { chat: r.chat, convs: r.convs }, summaryError: null });
+    if (r.ok) {
+      patch(serverId, { summary: { chat: r.chat, convs: r.convs }, summaryError: null });
+      // Read receipts ride the same answer (only where the server has them).
+      noteHomeChatSummaryReceipts(scopeFor(serverId), r);
+    }
     else patch(serverId, { summaryError: r.hint || r.code });
   });
 }
@@ -301,6 +306,7 @@ export function useHomeChatLive(
         return subscribeHomeChat(
           scopeFor(id),
           (f) => {
+            applyHomeChatReceiptFrame(scopeFor(id), f);
             if (f.type === "summary_changed" || f.type === "member_removed" || f.type === "read" || f.type === "message") soon(id);
             else if (f.type === "status" || f.type === "hello") patch(id, { gate: homeChatGateNow(scopeFor(id)) });
           },

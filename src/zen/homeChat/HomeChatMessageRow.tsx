@@ -9,6 +9,8 @@
 //   - reaction chips under the bubble;
 //   - a message just jumped to wears a fading accent wash (1.2 s);
 //   - a call's record is a LINE, never a bubble, with "Call back";
+//   - in a DM, "Seen" / "Seen by …" in your message's status line (read
+//     receipts, homeChatSeen.ts), drawn the Thread receipt's way;
 //   - in a channel, the sender column (never in a DM): every bubble of
 //     someone else's sits past it, and their picture sits beside the tail
 //     of their run's last bubble (threadPictures.ts, K2 a096cbc1d2).
@@ -19,7 +21,9 @@
 // The hold menu (React, Reply, Copy) is the view's: a bubble carries
 // MESSAGE_HOLD_ATTR and `useMessageHold` on the list does the rest.
 
-import { memo, useRef, type CSSProperties } from "react";
+import { memo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { useBackHandler } from "../../lib/androidBack";
 import type { HomeChatMessage } from "../../api/homeChatPure";
 import { callRecordLine } from "../../api/homeChatCallsPure";
 import { ChatMessageBody } from "../../components/ChatMessage";
@@ -34,6 +38,7 @@ import type { RunPos } from "../chatReceipt";
 import { THREAD_PICTURE_GAP, THREAD_PICTURE_PX } from "../threadPictures";
 import { quoteText, type HomeChatFace, type ReplyPreview } from "./homeChatModel";
 import { ReactionChips } from "./HomeChatReactions";
+import type { SeenLine } from "./homeChatSeen";
 import { PersonAvatar } from "./HomeChatGlyphs";
 import "../chatBubbles.css";
 import "../../kit/mobileChat/sendFly.css";
@@ -117,6 +122,9 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
   face = null,
   flying = false,
   fadeIn = false,
+  seen = null,
+  seenGroup = false,
+  onSeenOpen,
 }: {
   m: HomeChatMessage;
   mine: boolean;
@@ -146,6 +154,12 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
   flying?: boolean;
   /** The same under reduced motion (or no Web Animations): it fades in. */
   fadeIn?: boolean;
+  /** Your message that carries a Seen line (read receipts), else null. */
+  seen?: SeenLine | null;
+  /** A group DM: "Seen by …", and a tap lists who and when. */
+  seenGroup?: boolean;
+  /** A group's Seen line was tapped (stable: the row is memoized). */
+  onSeenOpen?: (line: SeenLine) => void;
 }) {
   const bubbleRef = useRef<HTMLDivElement>(null);
   const pending = send?.status === "sending";
@@ -252,12 +266,17 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
         whoFor={(emoji) => actions.whoReacted(m.id, emoji)}
       />
       </div>
-      {mine && (run.last || send) ? (
+      {mine && (run.last || send || seen) ? (
+        // The Thread's receipt line (chatBubbles.css `.zen-receipt`): with
+        // a Seen line its own words step out and the Seen words sit over
+        // it, so a mark moving never shifts the list.
         <span
-          className="flex items-center gap-2 h-4 leading-4 whitespace-nowrap text-[11px] text-[var(--color-text-muted)] px-2 mt-0.5"
+          className="zen-receipt flex items-center gap-2 h-4 leading-4 whitespace-nowrap text-[11px] text-[var(--color-text-muted)] px-2 mt-0.5"
           data-testid="home-chat-msg-status"
           data-status={failed ? "failed" : pending ? "sending" : "sent"}
+          data-receipt={seen && !send ? "seen" : undefined}
         >
+          <span className="zen-receipt-status">
           {failed && nonce && send?.final ? (
             // A retry can't fix it (an archived channel): no Retry.
             <span className="text-[var(--color-status-warn-text)]" data-testid="home-chat-not-sent" title={send.error || undefined}>
@@ -286,11 +305,108 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
           ) : (
             mountainTime(m.createdAtMs)
           )}
+          </span>
+          {seen && !send ? <SeenMark line={seen} group={seenGroup} onOpen={onSeenOpen} /> : null}
         </span>
       ) : null}
     </div>
   );
 });
+
+/** The Seen words over the status line, as a button whose hit area is
+ *  44 px tall (chatBubbles.css `.zen-receipt-seen`; the words drawn are
+ *  the same size). A 1:1 DM's tap shows the time inline ("Seen 10:42",
+ *  tap again to hide); a group's opens the list of who saw it and when.
+ *  The words are keyed, so each change fades in (150 ms). */
+function SeenMark({ line, group, onOpen }: { line: SeenLine; group: boolean; onOpen?: (line: SeenLine) => void }) {
+  const [timeShown, setTimeShown] = useState(false);
+  const at = !group ? (line.members[0]?.seenAtMs ?? null) : null;
+  const time = timeShown && at != null ? mountainTime(at) : "";
+  const text = time ? `${line.text} ${time}` : line.text;
+  return (
+    <button
+      type="button"
+      className="zen-receipt-seen"
+      data-testid="home-chat-seen"
+      data-group={group ? "" : undefined}
+      aria-label={group ? `${line.text}. Tap to see when` : time ? text : `${line.text}. Tap to see when`}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (group) onOpen?.(line);
+        else setTimeShown((v) => !v);
+      }}
+    >
+      <span key={text} className="zen-receipt-seen-text" data-testid="home-chat-seen-text">
+        {text}
+      </span>
+    </button>
+  );
+}
+
+/** Who saw a message in a group DM, and when (a tap on its Seen line). */
+export function HomeChatSeenSheet({
+  line,
+  nameOf,
+  onClose,
+}: {
+  line: SeenLine;
+  nameOf: (memberId: string) => string;
+  onClose: () => void;
+}) {
+  useBackHandler(true, onClose);
+  return createPortal(
+    <div
+      className="fixed inset-0 flex items-end justify-center"
+      style={{ background: "var(--color-scrim)", zIndex: 62, fontFamily: "var(--zen-font)" }}
+      data-testid="home-chat-seen-sheet"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={line.text}
+        className="w-full k2-tile k2-tile-sheet flex flex-col"
+        style={{
+          borderTopLeftRadius: 14,
+          borderTopRightRadius: 14,
+          padding: "16px 16px max(12px, var(--safe-bottom))",
+          gap: 12,
+          maxHeight: "70%",
+          color: "var(--color-text-primary)",
+        }}
+      >
+        <h2 className="text-[17px] font-semibold text-center">Seen by</h2>
+        <ul className="flex flex-col overflow-y-auto" style={{ gap: 2 }}>
+          {line.members.map((s) => (
+            <li
+              key={s.memberId}
+              className="flex items-center justify-between gap-3"
+              style={{ minHeight: 44 }}
+              data-testid="home-chat-seen-sheet-row"
+            >
+              <span className="text-[15px] truncate min-w-0">{nameOf(s.memberId)}</span>
+              <span className="text-[13px] shrink-0" style={{ color: "var(--color-text-muted)" }}>
+                {mountainTime(s.seenAtMs)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="text-[17px] font-semibold k2-tile"
+          style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+          data-testid="home-chat-seen-sheet-done"
+          onClick={onClose}
+        >
+          Done
+        </button>
+      </div>
+    </div>,
+    document.body
+  );
+}
 
 /** A DM call's record: a quiet centred line ("Missed call", "Call · 4:12")
  *  with Call back once the call is over (desktop `HomeChatCallRecord`).

@@ -138,8 +138,9 @@ describe("activeScope shim (MS5)", () => {
 });
 
 describe("feature memory (MS31 / MA15)", () => {
-  it("lists all 41 daemon features (voice-chat-push-v1; 0.46.10 voice-chat-role-v1; 0.46.17 project-icons-rev-v1; 0.46.8 adds post-idempotency-v1, hub-viewing-v1; 0.46.6 gardens-remote-v1; 0.46.13 home-chat-v1; 0.46.16 companion-password-ticket-v1; thread-typing-v1, home-chat-push-v1)", () => {
-    expect(DAEMON_FEATURES).toHaveLength(41);
+  it("lists all 42 daemon features (home-chat-read-receipts-v1; voice-chat-push-v1; 0.46.10 voice-chat-role-v1; 0.46.17 project-icons-rev-v1; 0.46.8 adds post-idempotency-v1, hub-viewing-v1; 0.46.6 gardens-remote-v1; 0.46.13 home-chat-v1; 0.46.16 companion-password-ticket-v1; thread-typing-v1, home-chat-push-v1)", () => {
+    expect(DAEMON_FEATURES).toHaveLength(42);
+    expect(DAEMON_FEATURES).toContain("home-chat-read-receipts-v1");
     expect(DAEMON_FEATURES).toContain("voice-chat-push-v1");
     expect(DAEMON_FEATURES).toContain("voice-chat-role-v1");
     expect(DAEMON_FEATURES).toContain("project-icons-rev-v1");

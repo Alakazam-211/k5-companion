@@ -23,6 +23,7 @@ import { onServerForget } from "../stores/servers";
 import {
   HOME_CHAT_FEATURE,
   NO_HOME_CHAT_FLAGS,
+  homeChatReadReceiptsOn,
   clientRefusal,
   homeChatNoChatLine,
   isSewId,
@@ -38,6 +39,7 @@ import {
   parseHomeChatPeople,
   parseHomeChatPushPrefs,
   parseHomeChatReactors,
+  parseHomeChatReadReceipts,
   parseHomeChatRefusal,
   parseHomeChatStatus,
   parseHomeChatSummary,
@@ -55,6 +57,7 @@ import {
   type HomeChatPage,
   type HomeChatPeople,
   type HomeChatPushPrefs,
+  type HomeChatReadReceipts,
   type HomeChatRefusal,
   type HomeChatResult,
   type HomeChatStatus,
@@ -497,6 +500,45 @@ export async function setHomeChatPushPrefs(
   if (!r.ok) return r;
   const prefs = parseHomeChatPushPrefs(r.body);
   return prefs ? ok({ prefs }) : clientRefusal("bad_response", "the push prefs answer has no previews");
+}
+
+// ─── Read receipts (`home-chat-read-receipts-v1`) ───
+
+/** Without the feature nothing is asked (the daemon would answer 409
+ *  `sew_feature_missing`). */
+function noReceipts(): HomeChatRefusal {
+  return { ok: false, kind: "not_supported", code: "not_supported", hint: "no read receipts on this server", status: null };
+}
+
+/** `GET /cli/home-chat/read-receipts` → `{share, installEnabled, active}`. */
+export async function fetchHomeChatReadReceipts(scope: ServerScope): Promise<HomeChatResult<{ receipts: HomeChatReadReceipts }>> {
+  if (!homeChatReadReceiptsOn(scope)) return noReceipts();
+  const r = await call(scope, "/cli/home-chat/read-receipts");
+  if (!r.ok) return r;
+  const receipts = parseHomeChatReadReceipts(r.body);
+  return receipts ? ok({ receipts }) : clientRefusal("bad_response", "the answer has no read-receipt settings");
+}
+
+/** The set body: exactly `{share}` (the daemon refuses any other field). */
+export function readReceiptsSetBody(share: boolean): { share: boolean } {
+  return { share: share === true };
+}
+
+/** `POST /cli/home-chat/read-receipts/set {share}`: send read receipts, or
+ *  stop (then no one's show here either). */
+export async function setHomeChatReadReceipts(
+  scope: ServerScope,
+  share: boolean
+): Promise<HomeChatResult<{ receipts: HomeChatReadReceipts }>> {
+  if (!homeChatReadReceiptsOn(scope)) return noReceipts();
+  const r = await call(scope, "/cli/home-chat/read-receipts/set", {
+    method: "POST",
+    body: readReceiptsSetBody(share),
+    priority: "user",
+  });
+  if (!r.ok) return r;
+  const receipts = parseHomeChatReadReceipts(r.body);
+  return receipts ? ok({ receipts }) : clientRefusal("bad_response", "the answer has no read-receipt settings");
 }
 
 // ─── DM calls (§3) ───

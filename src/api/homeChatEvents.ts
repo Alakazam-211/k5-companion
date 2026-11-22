@@ -13,8 +13,11 @@
 //     `member_removed`, `summary_changed` (also when the socket fell
 //     behind), `status`, `call_ring`, `call_updated`, and (K2 0.46.16
 //     `home-chat-push-v1`) `notify {conv, level, effective, inherited,
-//     muted}` when this person's push level changed on any device. Unknown
-//     frames are dropped.
+//     muted}` when this person's push level changed on any device, and
+//     (`home-chat-read-receipts-v1`) `hello.readReceipts`, `dm_seen {conv,
+//     memberId, seenId, seenAt}` (null `seenId`: that member stopped
+//     sharing) and `read_receipts {share, installEnabled, active}` (a
+//     `summary_changed` follows). Unknown frames are dropped.
 //   - The one thing the phone sends up (0.46.16): the viewing lease,
 //     `{"t":"viewing","conv","visible"}` (api/homeChatViewing.ts), through
 //     the `send` that `onLink` hands over while the socket is open.
@@ -45,14 +48,17 @@ import { checkAfterRevoked, isAccessChangedFrame, noteAccessChanged } from "./ac
 import {
   arr,
   idOf,
+  isSewId,
   obj,
   parseHomeChatFlags,
   parseHomeChatMessage,
   parseHomeChatNotifyFrame,
+  parseHomeChatReadReceipts,
   strOrNull,
   type HomeChatFlags,
   type HomeChatMessage,
   type HomeChatNotifyFrame,
+  type HomeChatReadReceipts,
 } from "./homeChatPure";
 import { parseCall, parseHelloCall, parseRing, type HomeChatCall, type HomeChatRing } from "./homeChatCallsPure";
 import { noteHomeChatLink, onHomeChatGate, refreshHomeChatGate } from "./homeChat";
@@ -78,6 +84,9 @@ export type HomeChatFrame =
       rings: HomeChatRing[];
       /** Every call you can see now (ringing or not), with Sew's call. */
       calls: Array<{ ring: HomeChatRing; call: HomeChatCall | null }>;
+      /** Read receipts: absent without them on the server, null while
+       *  the server doesn't know the person's setting yet. */
+      readReceipts?: HomeChatReadReceipts | null;
     }
   | { type: "status"; chat: string | null }
   | { type: "message"; conv: string; message: HomeChatMessage }
@@ -101,7 +110,10 @@ export type HomeChatFrame =
   | { type: "summary_changed"; conv: string | null }
   | { type: "call_ring"; conv: string; ring: HomeChatRing }
   | { type: "call_updated"; conv: string; call: HomeChatCall }
-  | ({ type: "notify" } & HomeChatNotifyFrame);
+  | ({ type: "notify" } & HomeChatNotifyFrame)
+  /** `seenId` null: the member stopped sharing (drop them). */
+  | { type: "dm_seen"; conv: string; memberId: string; seenId: string | null; seenAt: string | null }
+  | ({ type: "read_receipts" } & HomeChatReadReceipts);
 
 /** A reaction frame's emoji: Sew's `{kind: "unicode", value}`, or a string. */
 function emojiOf(v: unknown): string | null {
@@ -136,6 +148,7 @@ export function parseHomeChatFrame(data: unknown): HomeChatFrame | null {
         flags: parseHomeChatFlags(v.flags),
         rings: calls.filter((c) => c.ring.ringing).map((c) => c.ring),
         calls,
+        ...("readReceipts" in v ? { readReceipts: parseHomeChatReadReceipts(v.readReceipts) } : {}),
       };
     }
     case "status":
@@ -178,6 +191,18 @@ export function parseHomeChatFrame(data: unknown): HomeChatFrame | null {
     case "notify": {
       const n = parseHomeChatNotifyFrame(v);
       return n ? { type: "notify", ...n } : null;
+    }
+    case "dm_seen": {
+      const memberId = idOf(v.memberId);
+      if (!conv || !memberId) return null;
+      if (v.seenId === null || v.seenId === undefined) return { type: "dm_seen", conv, memberId, seenId: null, seenAt: null };
+      const seenId = idOf(v.seenId);
+      if (!seenId || !isSewId(seenId)) return null;
+      return { type: "dm_seen", conv, memberId, seenId, seenAt: strOrNull(v.seenAt) };
+    }
+    case "read_receipts": {
+      const r = parseHomeChatReadReceipts(v);
+      return r ? { type: "read_receipts", ...r } : null;
     }
     default:
       return null;

@@ -158,6 +158,12 @@ export const DAEMON_FEATURES = [
   // and `POST /cli/shared/thread/read` moves its read cursor (badge,
   // per-agent dots). Read by api/shared, the Thread and push taps.
   "voice-chat-push-v1",
+  // K2 after 0.46.17: read receipts in Home chat DMs and group DMs (`seen`
+  // on the summary's DM rows and on messages, `dm_seen` / `read_receipts`
+  // frames, `/cli/home-chat/read-receipts` and its `/set`). Listed only
+  // while Sew has `dm_read_receipts`. Read by zen/homeChat/homeChatReceipts;
+  // absent → no new calls and no Seen line.
+  "home-chat-read-receipts-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
