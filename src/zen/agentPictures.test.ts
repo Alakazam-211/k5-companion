@@ -511,7 +511,7 @@ describe("profile colours", () => {
     byRev = true;
     vi.mocked(getProjectIcon).mockResolvedValue({ ok: true, data: { found: false } });
     const r = listPictures("sa", { ok: true, data: [{ id: "p1", path: "/srv/a", iconRev: "v1", color: "#ff8800" }] });
-    expect((r.data as Array<{ color: string; iconUrl: string }>)[0]).toMatchObject({
+    expect((r.data as unknown as Array<{ color: string; iconUrl: string }>)[0]).toMatchObject({
       color: "#ff8800",
       iconUrl: pictureRef("sa|p:p1"),
     });
