@@ -45,7 +45,7 @@ vi.mock("../lib/shareTargets", async (orig) => ({
   noteShareSend: share.noteShareSend,
 }));
 
-import { postThread } from "../api/client";
+import { getThread, postThread } from "../api/client";
 import { fetchSharedList } from "../api/shared";
 import { __resetServerRolesForTests, noteServerRole } from "../api/serverRole";
 import { useZenStore } from "./zenStore";
@@ -105,6 +105,11 @@ beforeEach(async () => {
 describe("a Thread send and the share sheet", () => {
   it("an accepted post names the agent for the share sheet", async () => {
     vi.mocked(postThread).mockResolvedValueOnce({ ok: true, data: { id: "m1", doc: { id: "m1" } } } as never);
+    // The re-read after the post finds it.
+    vi.mocked(getThread).mockResolvedValueOnce({
+      ok: true,
+      data: { items: [{ id: "m1", seq: 1, doc: { id: "m1", seq: 1, from: "alice", body: "hello", created_at: 1_800_000_000 } }] },
+    } as never);
     const id = useZenStore.getState().queueOutgoing({ text: "hello" });
     expect(await useZenStore.getState().sendThread("hello", { localId: id })).toBe(true);
     expect(share.noteShareSend).toHaveBeenCalledTimes(1);
