@@ -89,6 +89,8 @@ import {
 } from "./threadScroll";
 import { connectOverlayEvents, type OverlayLiveHandle } from "./overlayEvents";
 import { connectHubViewing, FEATURE_HUB_VIEWING } from "./hubViewing";
+import { onSharedActivity, sharedLastReadOk, sharedPostAt, sharedPostWaitCode, sharedReadAt } from "../api/shared";
+import { sharedCounter, sharedPreSendNotice, sharedTurn, startSharedPoller, useVoiceChatScope } from "./sharedChat";
 import { useNotifyPrefsStore } from "../stores/notifyPrefs";
 import {
   applyActivityCatchUp,
@@ -1000,8 +1002,11 @@ export function ThreadDraftComposer({
   hasAttachments,
   inFlight,
   onType,
+  limitCounter = false,
   ...props
 }: Omit<GlassComposerProps, "value" | "onChange" | "sendReady"> & {
+  /** Show the shared conversation's length counter (zen/sharedChat). */
+  limitCounter?: boolean;
   draftKey: string | null;
   apiRef: RefObject<DraftApi | null>;
   onBlankChange: (blank: boolean) => void;
@@ -1050,7 +1055,26 @@ export function ThreadDraftComposer({
     [setDraft]
   );
   const sendReady = (Boolean(draft.trim()) || hasAttachments) && !inFlight;
-  return <GlassComposer {...props} value={draft} onChange={onInput} sendReady={sendReady} />;
+  // A shared conversation's length cap (K2 takes 2000 characters): a
+  // counter once the words get long, red past the cap.
+  const counter = limitCounter ? sharedCounter(draft) : null;
+  const children = counter ? (
+    <>
+      {props.children}
+      <p
+        className="text-[11px] leading-snug mb-1.5 text-right"
+        style={{ color: counter.over ? "var(--color-status-error, #ff453a)" : "var(--color-text-muted)" }}
+        data-testid="composer-counter"
+        data-over={counter.over ? "" : undefined}
+        aria-live="polite"
+      >
+        {counter.text}
+      </p>
+    </>
+  ) : (
+    props.children
+  );
+  return <GlassComposer {...props} value={draft} onChange={onInput} sendReady={sendReady}>{children}</GlassComposer>;
 }
 
 export function ThreadPane({
@@ -1130,9 +1154,16 @@ export function ThreadPane({
   // Uploads land in `<workspace>/.k2/downloads/` (desktop's compose bar).
   // A project chat has no workspace of its own: its PoC member's.
   const groupId = (threadGroupId || "").trim();
+  // A Voice & Chat only login's own conversation with a shared agent (K2
+  // 0.46.10, zen/sharedChat): no socket (the screen polls), no typing, no
+  // read marks, no files, no cards to answer; its post limits shown here.
+  const sharedRoom = useVoiceChatScope(roomScope) && !groupId;
+  /** The polled conversation (only a shared room's; "" otherwise, so the
+   *  live effect below never re-runs for anyone else's address change). */
+  const sharedAddr = sharedRoom ? threadAddr || "" : "";
   // Who is typing (K2 `thread-typing-v1`): agent Threads only, on a
   // server that lists it; without it nothing is sent or shown.
-  const typingOn = roomScope.supports(FEATURE_THREAD_TYPING) && !groupId && !!conversationId;
+  const typingOn = roomScope.supports(FEATURE_THREAD_TYPING) && !groupId && !!conversationId && !sharedRoom;
   const [groupPoc, setGroupPoc] = useState<{ key: string; poc: GroupPoc } | null>(null);
   const groupKey = groupId ? `${zenServer}\n${groupId}` : "";
   const poc = groupPoc && groupPoc.key === groupKey ? groupPoc.poc : null;
@@ -1156,7 +1187,7 @@ export function ThreadPane({
       ? { name: agent?.name, kind: "group" }
       : { name: agent?.name, addr: threadAddr || agent?.addr }
   );
-  const canAttach = canSend && Boolean(attachWorkspace) && Boolean(attachDir);
+  const canAttach = canSend && Boolean(attachWorkspace) && Boolean(attachDir) && !sharedRoom;
   // The composer's text, kept per room (composerDrafts): leaving the chat
   // or relaunching the app and coming back puts an unsent draft back.
   // The text itself lives in the composer (ThreadDraftComposer): a
@@ -1169,6 +1200,9 @@ export function ThreadPane({
   /** The message a send replies to (Reply in the hold menu), this chat only. */
   const [replyTo, setReplyTo] = useState<ThreadReplyTarget | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
+  /** A shared conversation's post limit met before sending (the words
+   *  stay in the field). */
+  const [sharedNotice, setSharedNotice] = useState<string | null>(null);
   // Optimistic sends (iMessage): this room's bubbles not yet confirmed.
   const roomKey = threadRoomKey(zenServer, threadGroupId, threadAddr);
   const outgoing = visibleOutgoing(outbox, thread, roomKey);
@@ -1268,7 +1302,9 @@ export function ThreadPane({
       ? "STUB — Cannot send — POST /cli/thread/post not proven"
       : attachError
         ? attachError
-        : sendError
+        : sharedNotice
+          ? sharedNotice
+          : sendError
           ? sendError
           : canSend || roomBlocked
             ? ""
@@ -1541,8 +1577,8 @@ export function ThreadPane({
     (s) => !!serverId && s.threadPush[serverId] === true
   );
   useEffect(() => {
-    if (serverId) void useNotifyPrefsStore.getState().probe(serverId);
-  }, [serverId]);
+    if (serverId && !sharedRoom) void useNotifyPrefsStore.getState().probe(serverId);
+  }, [serverId, sharedRoom]);
   // Files on Thread messages (K2 0.46.1 `thread-attachments-v1`): chips
   // only when the room's server lists the feature; a tap opens the file
   // through that server (the scope captured at the tap).
@@ -1864,6 +1900,7 @@ export function ThreadPane({
     setAttachments([]);
     setReplyTo(null);
     setAttachError(null);
+    setSharedNotice(null);
     setFly(null);
     setOlderFailed(null);
     olderHold.current = null;
@@ -1875,8 +1912,51 @@ export function ThreadPane({
     setTurn(null);
   }, [agentId, conversationId, threadGroupId]);
 
+  // A shared conversation's post K2 did not take for one of its limits
+  // (the agent still answering, the 10 s, the day's, the length): its
+  // words go back into an empty field (with the reply they were part of)
+  // and the bubble goes; the reason stays on the label (sendError).
+  useEffect(() => {
+    if (!sharedRoom) return;
+    for (const o of outgoing) {
+      if (o.status !== "failed" || !o.sharedCode) continue;
+      if ((draftApi.current?.get() ?? "").trim()) continue;
+      const reply = parseThreadReply(o.text);
+      draftApi.current?.set(reply ? reply.rest : o.text);
+      if (reply && reply.seq > 0) {
+        const m = thread.find((x) => x.seq === reply.seq);
+        if (m) setReplyTo({ id: m.id, seq: reply.seq, from: reply.from, text: reply.quote, part: reply.part });
+      }
+      useZenStore.getState().dropOutgoing(o.localId);
+    }
+  }, [sharedRoom, outgoing, thread]);
+
   useEffect(() => {
     if (source !== "live" && source !== "error") return;
+    if (sharedRoom) {
+      // No live socket for a Voice & Chat only login: a delta read every
+      // few seconds while this screen is up and the app is in front (the
+      // poller stops in the background and reads at once on return), and
+      // the working line from each read's activity word.
+      if (!sharedAddr || threadGroupId) return;
+      const scope = zenScope();
+      const offActivity = onSharedActivity((serverId, agent, activity) => {
+        if (serverId !== scope.id || agent !== addrRef.current) return;
+        const at = Date.now();
+        setTurn((t) => sharedTurn(activity, t, at));
+      });
+      const poller = startSharedPoller({
+        tick: async () => {
+          await useZenStore.getState().refreshOpenThread();
+          return sharedLastReadOk(scope.id);
+        },
+        readAt: () => sharedReadAt(scope.id),
+      });
+      return () => {
+        offActivity();
+        poller.stop();
+      };
+    }
     let stopped = false;
     // The room's server for this socket and every catch-up (MS6/MS23).
     const scope = zenScope();
@@ -1975,7 +2055,7 @@ export function ThreadPane({
       live.stop();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [source, conversationId, threadGroupId, zenServer]);
+  }, [source, conversationId, threadGroupId, zenServer, sharedRoom, sharedAddr]);
 
   // Unread (K2 0.46.1 `thread-read-v1`): this Thread's addr ↔ conversation
   // for the lists, and its read cursor while the reader is at the newest.
@@ -1988,7 +2068,8 @@ export function ThreadPane({
       ? { kind: "thread", addr: threadAddr, conversationId }
       : null;
   useMarkReadWhileViewing({
-    serverId: zenServer || null,
+    // No read marks for a Voice & Chat only login (K2 refuses the route).
+    serverId: sharedRoom ? null : zenServer || null,
     rowRef: readRef,
     newestSeq: newestSeenSeq(thread, groupId ? "project" : "thread"),
     viewing: source === "live" && !cachedOnly && !covered && atNewest && focusSeq == null,
@@ -2278,6 +2359,22 @@ export function ThreadPane({
     if (files.length && (!canAttach || !attachWorkspace || !attachDir)) {
       setAttachError(ATTACH_UNAVAILABLE);
       return;
+    }
+    if (sharedRoom) {
+      // Over 2000 characters, or inside the 10 s / the day's limit: say so
+      // and keep the words in the field (nothing is sent).
+      const held = sharedPreSendNotice(
+        text,
+        sharedPostAt(zenServer),
+        sharedPostWaitCode(zenServer),
+        Date.now(),
+        agent?.name || threadAddr || ""
+      );
+      if (held) {
+        setSharedNotice(held.notice);
+        return;
+      }
+      setSharedNotice(null);
     }
     onComposerInput?.();
     // Where the text sits now, before it is cleared (the FLIP "first"):
@@ -3138,12 +3235,15 @@ export function ThreadPane({
             hasAttachments={attachments.length > 0}
             inFlight={inFlight}
             onType={onComposerType}
-            onAttach={queueFiles}
+            onAttach={sharedRoom ? undefined : queueFiles}
             onAttachError={setAttachError}
             onSubmit={onSend}
             placeholder={placeholder}
             disabled={!canSend}
             canSend={canSend}
+            // A shared conversation takes words only: no ＋.
+            attach={!sharedRoom}
+            limitCounter={sharedRoom}
             attachDisabled={!canAttach}
             textareaRef={composerRef}
             smoothClear

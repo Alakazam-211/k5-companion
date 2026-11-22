@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { getProjects } from "../api/client";
 import { activeScope, scopeFor } from "../api/scope";
+import { socketRefused } from "../api/serverRole";
 import { useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
 import { revive } from "../lib/revive";
@@ -359,6 +360,8 @@ class FeedbackEventsSocket {
     let token: string;
     try {
       const scope = scopeFor(this.serverId);
+      // K2 refuses `/events` to a Voice & Chat only login (api/serverRole).
+      if (socketRefused(scope)) return null;
       base = scope.wsBase();
       token = scope.token();
     } catch {

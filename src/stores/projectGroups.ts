@@ -37,6 +37,7 @@ import {
 import { onServerForget, useServersStore } from "./servers";
 import { revive } from "../lib/revive";
 import { projectIconsByRev, scopeFor } from "../api/scope";
+import { socketRefused } from "../api/serverRole";
 import { dropGroupPictures, ensureGroupPicture, noteGroupColors, storedPicture } from "../zen/agentPictures";
 import { groupPictureKey } from "../zen/agentPictureStore";
 import { iconRevOf } from "../zen/agentRow";
@@ -344,6 +345,8 @@ function buildEventsUrl(): string | null {
     // The socket's own server (captured on retarget), never "whatever is
     // active at reconnect time" (MS6).
     const scope = scopeFor(eventsServerId);
+    // K2 refuses `/events` to a Voice & Chat only login (api/serverRole).
+    if (socketRefused(scope)) return null;
     const base = scope.wsBase();
     if (!base) return null;
     return `${base}/events?token=${encodeURIComponent(scope.token())}`;

@@ -15,6 +15,8 @@ import {
   type ServerScope,
 } from "./scope";
 import type { CompanionCapabilities } from "../kessel/capabilities";
+import { isVoiceChatScope } from "./serverRole";
+import { fetchSharedThread, postSharedThread } from "./shared";
 
 export type { CompanionCapabilities };
 export type { ServerScope };
@@ -764,8 +766,12 @@ export type ThreadPage = {
   items?: ThreadItem[];
 };
 
-export const getThread = (scope: ServerScope, addr: string, limit = 50, beforeSeq?: number) =>
-  request<ThreadPage>(scope, "/cli/thread", {
+export const getThread = (scope: ServerScope, addr: string, limit = 50, beforeSeq?: number): Promise<ApiResponse<ThreadPage>> =>
+  // A Voice & Chat only login reads its own conversation with a shared
+  // agent through `/cli/shared/thread` (K2 refuses it `/cli/thread`).
+  isVoiceChatScope(scope)
+    ? fetchSharedThread(scope, addr, { limit, ...(beforeSeq != null ? { before_seq: beforeSeq } : {}) })
+    : request<ThreadPage>(scope, "/cli/thread", {
     addr,
     limit,
     ...(beforeSeq != null ? { before_seq: beforeSeq } : {}),
@@ -812,8 +818,12 @@ export const postThread = (
   attachments?: readonly string[],
   /** K2 0.46.8 `post-idempotency-v1` (the caller checks the feature). */
   clientMsgId?: string
-) =>
-  request<ThreadItem>(scope, "/cli/thread/post",
+): Promise<ApiResponse<ThreadItem> & { code?: string; retryAfterMs?: number | null }> =>
+  // A Voice & Chat only login posts as itself through its own route: the
+  // words (a reply goes as `replyTo`), no files (api/shared.ts).
+  isVoiceChatScope(scope)
+    ? postSharedThread(scope, { agent: addr, text, ...(clientMsgId ? { clientMsgId } : {}) })
+    : request<ThreadItem>(scope, "/cli/thread/post",
     {
       addr,
       text,

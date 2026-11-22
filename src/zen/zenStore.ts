@@ -49,6 +49,9 @@ import {
   FEATURE_POST_IDEMPOTENCY,
 } from "../api/scope";
 import { roomServerId, setRoomServer, zenScope } from "./zenScope";
+import { VOICE_CHAT_ROLE, isVoiceChatScope, noteServerRole, onServerRoleChange } from "../api/serverRole";
+import { sharedPostAt, sharedPostWaitCode } from "../api/shared";
+import { keepsDraft, loadSharedRows, sharedPostNotice, sharedPreSendNotice } from "./sharedChat";
 import { onServerForget, useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
 import { sidecarRowId } from "./agentRow";
@@ -1024,6 +1027,114 @@ function singleFlight(): { run: (fn: () => Promise<void>) => Promise<void> } {
 
 const openRefreshFlight = singleFlight();
 
+// ─── A Voice & Chat only login's list (K2 0.46.10, api/shared) ───
+
+/** When each server last switched between the shared list and the usual
+ *  one: a server that keeps changing its answer is not followed in a loop. */
+const sharedFlips = new Map<string, number>();
+const SHARED_FLIP_GAP_MS = 30_000;
+
+function sharedFlipAllowed(serverId: string, now = Date.now()): boolean {
+  const at = sharedFlips.get(serverId);
+  if (at != null && now - at < SHARED_FLIP_GAP_MS) return false;
+  sharedFlips.set(serverId, now);
+  return true;
+}
+
+/** `hydrateAgents` for a Voice & Chat only login: its shared agents from
+ *  `/cli/shared` (nothing else is listed: no groups, sessions, pins). A
+ *  server without the routes says it needs an update, asking nothing. */
+async function hydrateSharedAgents(
+  scope: ServerScope,
+  ctx: {
+    resumeId: string;
+    resumeRow: StubAgent | undefined;
+    cached: ThreadMessage[] | null;
+    cachedAddr: Partial<ZenState>;
+    painted: () => boolean;
+    moved: () => boolean;
+    opts: { resumeId?: string } | undefined;
+  }
+): Promise<void> {
+  const { resumeId, resumeRow, cached, cachedAddr } = ctx;
+  const get = useZenStore.getState;
+  const set = useZenStore.setState;
+  // The feature list decides; read it first when it isn't known yet.
+  try {
+    await ensureBootStatus(scope);
+  } catch {
+    /* unknown: the rows say the server needs an update */
+  }
+  if (zenId() !== scope.id) return;
+  let shared: Awaited<ReturnType<typeof loadSharedRows>>;
+  try {
+    shared = await loadSharedRows(scope);
+  } catch (e) {
+    shared = { ok: false, error: errorText(e, "Could not list shared agents") };
+  }
+  if (zenId() !== scope.id) return;
+  if (!shared.ok) {
+    // Not Voice & Chat only any more (a role change): the usual lists.
+    if (shared.code === "voice_chat_only" && sharedFlipAllowed(scope.id)) {
+      noteServerRole(scope.id, null);
+      await get().hydrateAgents(ctx.opts);
+      return;
+    }
+    const msg = shared.error;
+    if (resumeRow?.addr && looksUnreachable(msg)) {
+      set({
+        agentSource: "error",
+        agentError: msg,
+        threadSource: cached ? "live" : "error",
+        threadError: cached ? null : msg,
+        thread: cached ?? [],
+        threadCached: !!cached,
+        threadAddr: resumeRow.addr.trim(),
+      });
+      return;
+    }
+    if (ctx.painted() || ctx.moved()) {
+      set({ agentSource: "error", agentError: msg });
+      return;
+    }
+    set({
+      agentSource: "error",
+      fileSource: "error",
+      agents: resumeId ? get().agents : [],
+      files: [],
+      agentError: msg,
+      fileError: msg,
+      threadSource: cached ? "live" : "error",
+      threadError: cached ? null : msg,
+      thread: cached ?? [],
+      threadCached: !!cached,
+      ...(resumeId ? cachedAddr : {}),
+    });
+    return;
+  }
+  const agents = shared.agents;
+  set({
+    agentSource: "live",
+    agents,
+    serverProjects: [],
+    pinnedIds: [],
+    chatSessions: NO_CHAT_SESSIONS,
+    hiddenSidecarAddrs: [],
+    agentError: null,
+    fileSource: resumeId ? get().fileSource : "live",
+    files: resumeId ? get().files : [],
+    fileError: resumeId ? get().fileError : null,
+    ...(resumeId || ctx.moved()
+      ? {}
+      : { threadSource: "live" as DataSource, threadError: null, thread: [], threadCached: false }),
+    ...(ctx.moved() ? {} : { screen: resumeId ? "thread" : "list", agentId: resumeId || "" }),
+  });
+  if (resumeId) {
+    const hit = agents.find((a) => a.id === resumeId) || agents.find((a) => a.addr === resumeId);
+    get().setAgent(hit?.id || resumeId);
+  }
+}
+
 export const useZenStore = create<ZenState>((set, get) => ({
   // Never start on the stub catalogue. A signed-in first paint used to
   // show STUB_AGENTS until hydrateAgents resolved. Stub is only applied
@@ -1133,6 +1244,8 @@ export const useZenStore = create<ZenState>((set, get) => ({
   refreshPins: async () => {
     if (get().agentSource !== "live") return;
     const scope = zenScope();
+    // A Voice & Chat only login has no pins, groups or project list.
+    if (isVoiceChatScope(scope)) return;
     const pins = pinMem.get(scope.id);
     if (pins.inFlight) {
       pins.again = true;
@@ -1163,6 +1276,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
   refreshFocus: async () => {
     if (get().agentSource !== "live") return;
     const scope = zenScope();
+    if (isVoiceChatScope(scope)) return;
     const server = scope.id || null;
     const mem = focusMem.get(scope.id);
     if (mem.inFlight) {
@@ -1282,6 +1396,9 @@ export const useZenStore = create<ZenState>((set, get) => ({
   refreshActivity: async () => {
     if (get().agentSource !== "live") return;
     const scope = zenScope();
+    // A Voice & Chat only login: no activity or preview routes (its rows'
+    // activity rides `/cli/shared`).
+    if (isVoiceChatScope(scope)) return;
     const mem = activityMem.get(scope.id);
     if (mem.inFlight) return;
     // Row snippets ride the list's poll, throttled to ~30 s.
@@ -1353,7 +1470,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
   refreshThreadPreviews: async (opts) => {
     if (get().agentSource !== "live") return;
     const scope = zenScope();
-    if (!scope.id) return;
+    if (!scope.id || isVoiceChatScope(scope)) return;
     if (!previewSeeded.has(scope.id)) {
       // First read on this server: its cached snippets, at once.
       previewSeeded.add(scope.id);
@@ -1415,7 +1532,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     } catch {
       return; // removed: never another server's snippets
     }
-    if (!scope.id) return;
+    if (!scope.id || isVoiceChatScope(scope)) return;
     if (!previewSeeded.has(scope.id)) {
       previewSeeded.add(scope.id);
       const cached = scope.hostKey ? readRowPreviews(scope.hostKey) : {};
@@ -1595,6 +1712,12 @@ export const useZenStore = create<ZenState>((set, get) => ({
     // Opened a chat from the saved list meanwhile: the answer below must
     // not take the screen back to the list.
     const moved = () => !resumeId && (get().screen !== "list" || get().agentId !== "");
+    // A Voice & Chat only login (K2 0.46.10): only what the owner shared
+    // with it, from `/cli/shared`; the four list reads are refused it.
+    if (isVoiceChatScope(scope)) {
+      await hydrateSharedAgents(scope, { resumeId, resumeRow, cached, cachedAddr, painted: () => painted, moved, opts });
+      return;
+    }
     try {
       const [rAgents, rProjectsRead, rGroups, rSessions] = await Promise.all([
         getAgentList(scope),
@@ -1613,6 +1736,12 @@ export const useZenStore = create<ZenState>((set, get) => ({
       // Zen moved to another server (a room opened or closed) meanwhile:
       // this answer is not for what is on screen.
       if (zenId() !== scope.id) return;
+      // K2 refused the reads as Voice & Chat only (scopedFetch learned the
+      // role): list the shared agents instead, once.
+      if (isVoiceChatScope(scope) && sharedFlipAllowed(scope.id)) {
+        await get().hydrateAgents(opts);
+        return;
+      }
       const built = buildServerRows({
         rAgents,
         rProjects,
@@ -2255,7 +2384,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
         get().patchOutgoing(localId, { status: "failed", error: "Not sent" });
         return false;
       }
-      get().patchOutgoing(localId, { status: "sending", error: null, body: trimmed });
+      get().patchOutgoing(localId, { status: "sending", error: null, body: trimmed, sharedCode: undefined });
     }
     if (get().agentSource === "stub" || get().threadSource === "stub") {
       const error = "STUB — Cannot send — POST /cli/thread/post not proven";
@@ -2340,6 +2469,20 @@ export const useZenStore = create<ZenState>((set, get) => ({
       }
     }
     const before = get().thread.map((m) => m.id);
+    // A Voice & Chat only login (api/shared): its limits are known before
+    // sending (2000 characters, one post per 10 s, the day's 200); a post
+    // refused for one keeps its words (the composer takes them back).
+    const sharedRoom = isVoiceChatScope(scope);
+    const agentName = () => get().agents.find((a) => a.addr === addr)?.name || (addr as string);
+    const sharedFail = (code: string | undefined, retryAfterMs: number | null | undefined, error: string): boolean => {
+      const notice = sharedPostNotice(code, retryAfterMs, agentName()) || error;
+      if (keepsDraft(code)) get().patchOutgoing(id, { sharedCode: code });
+      return fail(id, notice);
+    };
+    if (sharedRoom) {
+      const held = sharedPreSendNotice(trimmed, sharedPostAt(scope.id), sharedPostWaitCode(scope.id), Date.now(), agentName());
+      if (held) return sharedFail(held.code, sharedPostAt(scope.id) - Date.now(), held.notice);
+    }
     set({ sending: true, sendError: null });
     try {
       const posted = clientMsgId
@@ -2349,6 +2492,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
           : await postThread(scope, addr as string, trimmed);
       noteSend(posted);
       if (!posted.ok) {
+        if (sharedRoom) return sharedFail(posted.code, posted.retryAfterMs, posted.error || "send failed");
         return fail(id, posted.error || "send failed");
       }
       // Home groups: the person's own accepted send stamps this agent's
@@ -2387,8 +2531,9 @@ export const useZenStore = create<ZenState>((set, get) => ({
         return fail(id, "sent but not on the wire");
       }
       // Arrival is not authorship. Accept owner or the signed-in
-      // username; never this thread's own agent handle.
-      if (!isOwnerAuthored(onWire.from, username, addr as string)) {
+      // username; never this thread's own agent handle. (A shared post is
+      // always stamped as this login by its own route.)
+      if (!sharedRoom && !isOwnerAuthored(onWire.from, username, addr as string)) {
         return fail(id, `sent but the speaker was wrong (from='${onWire.from}')`);
       }
       // Older messages already on screen (cached, or paged in) stay.
@@ -3313,4 +3458,16 @@ useZenStore.subscribe((st, prev) => {
     return;
   }
   writeListCache(zenId(), { agents: st.agents, serverProjects: st.serverProjects, chatSessions: st.chatSessions });
+});
+
+// A login that becomes (or stops being) Voice & Chat only while the app is
+// open (a whoami after an access change): the list it sees changes with it.
+// A role learned from a refusal is followed by the read that met it.
+onServerRoleChange((c) => {
+  if (c.source !== "whoami") return;
+  if ((c.role === VOICE_CHAT_ROLE) === (c.prev === VOICE_CHAT_ROLE)) return;
+  if (!c.serverId || c.serverId !== zenId()) return;
+  const s = useZenStore.getState();
+  if (s.agentSource === "stub") return;
+  void s.hydrateAgents(s.screen === "thread" && s.agentId ? { resumeId: s.agentId } : undefined);
 });

@@ -51,6 +51,8 @@ import { queueServerAvatars } from "../../lib/avatarCache";
 import { listPictures, noteGroupColors } from "../agentPictures";
 import { readRememberedSidecars, writeRememberedSidecars } from "../sidecarRows";
 import type { StubAgent } from "../stubData";
+import { isVoiceChatScope } from "../../api/serverRole";
+import { loadSharedRows } from "../sharedChat";
 
 /** A slice older than this is re-read on the next good pool check. */
 export const ROWS_MAX_AGE_MS = 60_000;
@@ -183,6 +185,39 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
     const release = await loadSlot();
     try {
       if ((gens.get(serverId) ?? 0) !== gen) return;
+      // A Voice & Chat only login: only its shared agents (`/cli/shared`);
+      // K2 refuses it the four list reads.
+      if (isVoiceChatScope(scope)) {
+        const shared = await loadSharedRows(scope);
+        if ((gens.get(serverId) ?? 0) !== gen) return;
+        if (!shared.ok) {
+          patch(serverId, (prev) => ({
+            ...prev,
+            status: prev.loadedAt ? prev.status : "error",
+            error: shared.error,
+            errorKind:
+              shared.code === "needs_update" ? "no-access" : rowsErrorKind([{ ok: false, status: shared.status, error: shared.error }]),
+            loadStartedAt: null,
+          }));
+          return;
+        }
+        patch(serverId, (prev) => ({
+          ...prev,
+          status: "live",
+          agents: shared.agents,
+          serverProjects: [],
+          pinnedIds: [],
+          chatSessions: NO_CHAT_SESSIONS,
+          focus: FOCUS_OFF,
+          hiddenAddrs: [],
+          error: null,
+          errorKind: null,
+          notices: [],
+          loadStartedAt: null,
+          loadedAt: now(),
+        }));
+        return;
+      }
       const [rAgents, rProjectsRead, rGroups, rSessions] = await Promise.all([
         getAgentList(scope),
         getCliProjectsList(scope),
@@ -264,7 +299,7 @@ export function rowsStale(rows: RemoteRows | undefined, at: number): boolean {
  *  `/boot-status` lists `daemon-activity`; one read at a time. */
 export async function refreshServerSnapshot(serverId: string): Promise<void> {
   const scope = scopeFor(serverId);
-  if (!scope.supports("daemon-activity") || snapshotInflight.has(serverId)) return;
+  if (!scope.supports("daemon-activity") || snapshotInflight.has(serverId) || isVoiceChatScope(scope)) return;
   snapshotInflight.add(serverId);
   try {
     const r = await getActivitySnapshot(scope);

@@ -29,7 +29,7 @@ import {
   type MergedList,
   type MergedSource,
 } from "./merge";
-import { pool, roleAllowsRoom, usePoolEntries, type PoolEntry } from "./pool";
+import { pool, roleListsAgents, usePoolEntries, type PoolEntry } from "./pool";
 import { usePoolLoop } from "./poolLoop";
 import { retryServerFromUser, serverNeedsWatch, useFlagOffRecovery } from "./recovery";
 import { useHealth } from "./serverHealth";
@@ -61,7 +61,7 @@ export const labelOf = (s: Pick<ServerEntry, "nickname" | "url">) => s.nickname 
 /** Live, signed in, allowed, and at or above the phone's floor: only
  *  then are its lists read. */
 function healthy(e: PoolEntry | undefined): boolean {
-  if (!e || e.reach !== "live" || e.auth !== "ok" || !roleAllowsRoom(e.role)) return false;
+  if (!e || e.reach !== "live" || e.auth !== "ok" || !roleListsAgents(e.role, e.boot)) return false;
   const v = e.boot?.version ?? null;
   return !v || versionAtLeast(v, PHONE_FLOOR);
 }

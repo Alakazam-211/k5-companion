@@ -7,6 +7,7 @@
 
 import { scopedFetch } from "../api/scopedFetch";
 import { serverMemory, type ServerScope } from "../api/scope";
+import { noteServerRole } from "../api/serverRole";
 import { useServersStore } from "../stores/servers";
 
 export interface SessionIdentity {
@@ -94,10 +95,13 @@ export async function ensureIdentity(
       owner?: boolean;
       role?: string | null;
     };
+    const role = typeof j.role === "string" && j.role.trim() ? j.role.trim() : null;
+    // Remembered for a cold start (a Voice & Chat only login, api/serverRole).
+    if (role) noteServerRole(scope.id, role, (j.username && j.username.trim()) || fallback.username);
     return remember({
       username: (j.username && j.username.trim()) || fallback.username,
       owner: j.owner === true,
-      role: typeof j.role === "string" && j.role.trim() ? j.role.trim() : null,
+      role,
     });
   } catch {
     // A failed fresh read keeps what was known.

@@ -34,6 +34,10 @@ export type OutgoingMessage = {
    *  so a retry after a lost answer never posts twice (the server answers
    *  `duplicate:true` with the stored item). */
   clientMsgId?: string;
+  /** A Voice & Chat only login's post K2 did not take for one of its
+   *  limits (`agent_busy`, `rate_limited`, `daily_limit`, `too_large`…):
+   *  the words go back into the composer (api/shared, zen/sharedChat). */
+  sharedCode?: string;
 };
 
 /** The room an outgoing message belongs to: server + project group or addr. */

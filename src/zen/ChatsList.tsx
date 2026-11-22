@@ -147,6 +147,8 @@ import { onForegroundLater } from "../lib/foreground";
 import { useVoiceAvailable } from "./voice/VoiceRooms";
 import { useCallScreen } from "./voice/callScreen";
 import { consentKey, useVoiceCall } from "./voice/voiceCall";
+import { isVoiceChatScope } from "../api/serverRole";
+import { NOTHING_SHARED } from "./sharedChat";
 
 const RECOVERY_DOT: Record<RecoveryState, string> = {
   connected: "var(--color-status-ok)",
@@ -850,6 +852,9 @@ export function ChatsList() {
     const entries: AgentMenuEntry[] = [
       { key: "open", label: "Open", icon: <OpenGlyph />, onSelect: () => setAgent(a.id) },
     ];
+    // Shared with a Voice & Chat only login: nothing to pin, mute, group
+    // or rearrange on the server (K2 refuses those routes to it).
+    if (a.shared) return entries;
     if (pinnedIds.includes(a.id)) {
       entries.push({
         key: "unpin",
@@ -1896,7 +1901,7 @@ export function ChatsList() {
             style={{ ...LIST_LINE_SIDES, color: "var(--color-text-muted)" }}
             data-testid="chats-empty"
           >
-            {activeDown && source !== "stub" ? reconnectingLine : agentError || "No agents on this list."}
+            {activeDown && source !== "stub" ? reconnectingLine : agentError || (isVoiceChatScope(zen) ? NOTHING_SHARED : "No agents on this list.")}
           </p>
         ) : null}
         {listItems.map((item, i) => {

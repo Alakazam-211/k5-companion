@@ -35,6 +35,8 @@ import {
 import { scopedFetch, type RawResponse } from "../../api/scopedFetch";
 import { isPossibleAuthFailure, noteServerAccepted } from "../../lib/revive";
 import { onServerSignal } from "../../api/serverSignals";
+import { noteServerRole, VOICE_CHAT_ROLE } from "../../api/serverRole";
+import { FEATURE_VOICE_CHAT_ROLE } from "../../api/shared";
 import { isPairedServer, onServerForget, useServersStore } from "../../stores/servers";
 import type { ActivityDisplay } from "../agentActivity";
 
@@ -115,10 +117,21 @@ export function bootIsReady(b: { phase?: unknown; ready?: unknown } | null | und
   return b.phase === "ready" || b.ready === true;
 }
 
-/** Roles that may open an agent there (MS83). Null = not read: allowed. */
-export function roleAllowsRoom(role: string | null): boolean {
+/** Roles that may open an agent there (MS83). Null = not read: allowed.
+ *  A Voice & Chat only login (K2 0.46.10) may open only an agent its owner
+ *  shared with it (`agent.shared`, from `/cli/shared`), never the rest. */
+export function roleAllowsRoom(role: string | null, agent?: { shared?: boolean } | null): boolean {
   if (role === null) return true;
+  if (role === VOICE_CHAT_ROLE) return agent?.shared === true;
   return role === "owner" || role === "admin" || role === "member";
+}
+
+/** May this server's lists be read for its login? Owner, Admin, Member
+ *  (and an unread role) list as always; a Voice & Chat only login lists
+ *  its shared agents, on a server that has the routes for them. */
+export function roleListsAgents(role: string | null, boot: Pick<PoolBoot, "features"> | null | undefined): boolean {
+  if (role === VOICE_CHAT_ROLE) return !!boot?.features?.includes(FEATURE_VOICE_CHAT_ROLE);
+  return roleAllowsRoom(role);
 }
 
 /** The check cadence (MS12): offline 5 s, 15 s, then 30 s; else 30 s. */
@@ -449,6 +462,9 @@ export function createPool(deps: PoolDeps): Pool {
 
     const who = await loginGet(scope, "/cli/auth/whoami");
     entry = apply(id, hostKey, { type: "whoami", read: who, serverLabel: label });
+    // The role, remembered for a cold start (api/serverRole: a Voice &
+    // Chat only login never asks the routes K2 refuses it).
+    if (who.kind === "ok" && entry.role) noteServerRole(id, entry.role, entry.username);
     if (who.kind === "dead" || who.kind === "migrating" || entry.auth === "rotate-required") {
       return entry;
     }

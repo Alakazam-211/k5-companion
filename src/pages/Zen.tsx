@@ -141,6 +141,9 @@ export function Zen() {
   /** A project chat (project group): only Files (the group's resources),
    *  no Terminal or Sessions. */
   const groupChat = agent?.kind === "group" && Boolean(agent.groupId);
+  /** An agent shared with a Voice & Chat only login (K2 0.46.10): its own
+   *  conversation only. No Terminal, Sessions, Files, Chatter or usage. */
+  const sharedChat = agent?.shared === true;
   const projectsOpen = useZenStore((s) => s.projectsOpen);
   /** Opened from the Projects sheet: Back (and the edge swipe) return there. */
   const fromProjects = groupChat && projectsOpen;
@@ -195,7 +198,7 @@ export function Zen() {
   // The Thread's own session first (its conversation's provider), then
   // the live snapshot / launch command, then the last one seen here.
   const threadHarness = useThreadHarness(
-    !agent || groupChat ? null : zen,
+    !agent || groupChat || sharedChat ? null : zen,
     agent?.path,
     openConv
   );
@@ -214,7 +217,7 @@ export function Zen() {
         attrs: { "aria-hidden": true, [GLASS_HIDDEN_ATTR]: "" },
       }
     : { style: null, attrs: null };
-  const agentUsage = useAgentUsage(zen, groupChat ? null : openAddr);
+  const agentUsage = useAgentUsage(zen, groupChat || sharedChat ? null : openAddr);
   const usageAgeMin = useUsageAgeMinutes(agentUsage?.updatedAt ?? null);
   const usageAge = usageAgeMin == null ? null : usageAgeText(usageAgeMin);
   const usageAgeSuffix = usageAge ? `, as of ${usageAge.spoken}` : "";
@@ -238,7 +241,7 @@ export function Zen() {
   // chat open on another server (a room) needs no server switch.
   const [usageServerId, setUsageServerId] = useState<string | null>(null);
   // Header avatar → Change icon: the workspace's (a sidecar edits its parent's).
-  const iconTarget = canChangeIcon(identity) ? iconTargetFor(agent, serverProjects) : null;
+  const iconTarget = canChangeIcon(identity) && !sharedChat ? iconTargetFor(agent, serverProjects) : null;
   const viewingFile = openFileIds.length > 0;
   /** A file is being dragged out of the Files drawer: the drawer slides
    *  mostly aside and fades so the composer under it is a drop target. */
@@ -421,7 +424,7 @@ export function Zen() {
   const chatter = useChatterSwipe(chatterRootRef, {
     active: wantThread,
     resetKey: agentId ?? "",
-    canOpen: () => !groupChat && !filesPaneOpen && !sessionsOpen && !searchOpen && threadOnTop(),
+    canOpen: () => !groupChat && !sharedChat && !filesPaneOpen && !sessionsOpen && !searchOpen && threadOnTop(),
     canClose: () => chatterOnTopRef.current(),
   });
   chatterOnTopRef.current = useBackHandler(wantThread && chatter.open, chatter.close);
@@ -850,7 +853,7 @@ export function Zen() {
               style={{ gap: 8, pointerEvents: "auto" }}
             >
               {/* A project chat has only Files: no Terminal, no Sessions. */}
-              {groupChat ? null : (
+              {groupChat || sharedChat ? null : (
               <>
               <button
                 type="button"
@@ -944,6 +947,7 @@ export function Zen() {
               </button>
               </>
               )}
+              {sharedChat ? null : (
               <button
                 type="button"
                 ref={pressFiles}
@@ -964,6 +968,7 @@ export function Zen() {
               >
                 <FileIcon size={18} strokeWidth={2} />
               </button>
+              )}
             </span>
             </div>
             </div>
@@ -986,7 +991,7 @@ export function Zen() {
           {/* Chatter (with the workspace's heartbeats), the page right of
               the Thread: over it, under the header; mounted only while
               open or moving (it polls). */}
-          {!groupChat && chatter.mounted ? (
+          {!groupChat && !sharedChat && chatter.mounted ? (
             <div
               ref={chatter.panelRef}
               className="absolute inset-0"

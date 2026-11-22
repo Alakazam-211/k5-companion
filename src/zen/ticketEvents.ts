@@ -9,6 +9,7 @@ import { checkAfterRevoked, isAccessChangedFrame, noteAccessChanged } from "../a
 import { onServerForget } from "../stores/servers";
 import { openSocket } from "../lib/netStats";
 import { STABLE_OPEN_MS } from "../lib/reconnect";
+import { socketRefused } from "../api/serverRole";
 
 // App-level live events: WS
 // `/cli/sessions/events?path=&token=` (empty path = every app-level
@@ -199,6 +200,9 @@ async function afterRevoked(hub: Hub) {
 
 function openHub(hub: Hub) {
   if (hub.dead || hub.paused || hub.dial || hub.ws) return;
+  // K2 refuses the events hub to a Voice & Chat only login (api/serverRole):
+  // no dial; the subscribers' own polls (answered on the phone) stand.
+  if (socketRefused(hub.scope)) return;
   // MS28: in the background (flag on) the foreground reopens it.
   if (inBackground()) {
     hub.paused = true;

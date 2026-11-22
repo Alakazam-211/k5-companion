@@ -27,6 +27,8 @@ import type { ApiResponse, ThreadItem } from "./client";
 import type { ProjectGroupMessage } from "./projectGroups";
 import { scopedFetch, NOT_CONNECTED } from "./scopedFetch";
 import { permissionCardsOn, type ServerScope } from "./scope";
+import { isVoiceChatScope } from "./serverRole";
+import { fetchSharedThread } from "./shared";
 
 /** The `/boot-status` feature key that gates delta reads. */
 export const FEATURE_THREAD_DELTA = "thread-delta-v1" as const;
@@ -114,6 +116,7 @@ export async function fetchThreadDelta(
   afterSeq: number,
   limit = DELTA_LIMIT
 ): Promise<ApiResponse<DeltaPage<ThreadItem>>> {
+  if (isVoiceChatScope(scope)) return sharedDelta(scope, addr, afterSeq, limit);
   const r = await getJson(scope, "/cli/thread", {
     addr,
     [DELTA_PARAM]: String(afterSeq),
@@ -139,6 +142,30 @@ export async function fetchThreadDelta(
       conversationId:
         typeof d.conversation_id === "string" && d.conversation_id.trim() ? d.conversation_id.trim() : null,
       bytes: r.bytes ?? null,
+    },
+  };
+}
+
+/** A Voice & Chat only login's delta: the same read on its own route
+ *  (`/cli/shared/thread`, the same answer shape). */
+async function sharedDelta(
+  scope: ServerScope,
+  addr: string,
+  afterSeq: number,
+  limit: number
+): Promise<ApiResponse<DeltaPage<ThreadItem>> & { code?: string; retryAfterMs?: number | null }> {
+  const r = await fetchSharedThread(scope, addr, { after_seq: afterSeq, limit });
+  if (!r.ok || !r.data) return { ok: false, error: r.error, status: r.status, code: r.code, retryAfterMs: r.retryAfterMs };
+  const d = r.data;
+  return {
+    ok: true,
+    data: {
+      items: d.items ?? [],
+      changed: d.changed ?? [],
+      removed: parseRemoved(d.removed),
+      hasMore: d.has_more === true,
+      conversationId: (d.conversation_id || "").trim() || d.conversationId || null,
+      bytes: null,
     },
   };
 }

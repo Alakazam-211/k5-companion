@@ -149,6 +149,10 @@ export const DAEMON_FEATURES = [
   // send `ETag` = rev and answer `If-None-Match` with 304. Read by
   // `projectIconsByRev` (zen/agentPictures); absent → inline iconUrl.
   "project-icons-rev-v1",
+  // K2 0.46.10: the Voice & Chat only role, what an owner shares with such
+  // a login, and its routes (`/cli/shared*`). Read by api/shared and the
+  // lists; absent → a Voice & Chat only login lists no agents here.
+  "voice-chat-role-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];

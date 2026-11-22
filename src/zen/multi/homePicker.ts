@@ -24,7 +24,9 @@ import { serverHostKey, type ServerEntry } from "../../stores/servers";
 import { protocolOutOfRange, versionAtLeast } from "../../api/scope";
 import type { StubAgent } from "../stubData";
 import type { ServerProject } from "../serverPins";
-import { roleAllowsRoom, type PoolEntry } from "./pool";
+import { roleListsAgents, type PoolEntry } from "./pool";
+import { VOICE_CHAT_ROLE } from "../../api/serverRole";
+import { sharedNeedsUpdateCopy } from "../sharedChat";
 import type { RemoteRows } from "./remoteRows";
 import { appTooOldCopy, PHONE_FLOOR } from "./rowStatus";
 
@@ -79,7 +81,10 @@ export function pickerSectionState(input: PickerSectionInput): PickerSection {
             : null)
     );
   }
-  if (e && e.reach === "live" && e.auth === "ok" && !roleAllowsRoom(e.role)) {
+  if (e && e.reach === "live" && e.auth === "ok" && !roleListsAgents(e.role, e.boot)) {
+    // A Voice & Chat only login lists its shared agents, once the server
+    // has the routes for them.
+    if (e.role === VOICE_CHAT_ROLE) return { kind: "no-access", copy: sharedNeedsUpdateCopy(label) };
     return { kind: "no-access", copy: "Your login can’t list agents here" };
   }
   if (rows && rows.loadedAt !== null) {

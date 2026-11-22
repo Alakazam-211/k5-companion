@@ -15,6 +15,14 @@ import { cliAuthHeaders } from "./cliAuth";
 import { isPossibleAuthFailure, revive } from "../lib/revive";
 import type { ServerScope } from "./scope";
 import { withHttpSlot, type HttpPriority } from "./httpCap";
+import {
+  VOICE_CHAT_ROLE,
+  isVoiceChatRefusal,
+  isVoiceChatScope,
+  localVoiceChatRefusal,
+  noteServerRole,
+  voiceChatRefuses,
+} from "./serverRole";
 
 export interface RawResponse {
   status: number;
@@ -97,6 +105,9 @@ export async function scopedFetch(
 ): Promise<RawResponse> {
   const base = scope.httpBase();
   if (!base) throw new Error(NOT_CONNECTED);
+  // A Voice & Chat only login (K2 0.46.10): the routes K2 refuses it are
+  // answered here, never sent (api/serverRole.ts).
+  if (isVoiceChatScope(scope) && voiceChatRefuses(path)) return localVoiceChatRefusal();
   const url = buildScopedUrl(base, path, opts.query);
   const timeoutMs = opts.timeoutMs ?? 15000;
 
@@ -161,6 +172,15 @@ export async function scopedFetch(
     // is a real role denial).
     const outcome = await revive(scope);
     if (outcome === "revived") out = await attempt();
+  }
+  // K2 named this login Voice & Chat only: remember it, so the refused
+  // routes are not asked again (api/serverRole.ts).
+  if (isVoiceChatRefusal(out.status, out.text)) {
+    try {
+      noteServerRole(scope.id, VOICE_CHAT_ROLE, scope.username(), "refusal");
+    } catch {
+      /* a scope without a login name */
+    }
   }
   return out;
 }

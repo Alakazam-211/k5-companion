@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { getThread } from "../api/client";
 import { fetchProjectGroupMessages } from "../api/projectGroups";
 import { onBootInfo, scopeFor, type ServerScope } from "../api/scope";
+import { isVoiceChatScope } from "../api/serverRole";
 import { useServersStore } from "../stores/servers";
 import { fetchProjectGroupDelta, fetchThreadDelta } from "../api/threadDelta";
 import { catchupSupported } from "../api/threadCatchup";
@@ -110,6 +111,9 @@ export interface Prefetcher {
 
 function usable(scope: ServerScope | null): scope is ServerScope {
   if (!scope) return false;
+  // A Voice & Chat only login reads its conversations only while one is
+  // open (a small read budget): never in the background.
+  if (isVoiceChatScope(scope)) return false;
   try {
     return !!scope.token();
   } catch {
@@ -452,7 +456,7 @@ export function installForegroundCatchup(
     },
     supported: (id) => {
       const scope = scopeOrNull(id);
-      return !!scope && catchupSupported(scope);
+      return !!scope && !isVoiceChatScope(scope) && catchupSupported(scope);
     },
     now: () => Date.now(),
   }

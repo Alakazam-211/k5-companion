@@ -34,6 +34,10 @@ export type StubAgent = {
   color?: string | null;
   /** Desktop workspace icon from `/cli/projects/list`. http(s) or data:image. */
   iconUrl?: string | null;
+  /** Shared with this Voice & Chat only login (`/cli/shared`, K2 0.46.10):
+   *  its own conversation and nothing else of the agent (no terminal,
+   *  files, settings, pins, cards). */
+  shared?: boolean;
 };
 
 export type StubFile = {

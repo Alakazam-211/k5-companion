@@ -25,7 +25,9 @@
 
 import { protocolOutOfRange, versionAtLeast } from "../../api/scope";
 import type { ActivityDisplay, RowActivity } from "../agentActivity";
-import { roleAllowsRoom, type PoolEntry, type PresenceActivity } from "./pool";
+import { roleListsAgents, type PoolEntry, type PresenceActivity } from "./pool";
+import { VOICE_CHAT_ROLE } from "../../api/serverRole";
+import { sharedNeedsUpdateCopy } from "../sharedChat";
 
 /** Below this the phone's Thread room cannot work (owner compose). */
 export const PHONE_FLOOR = "0.41.6";
@@ -177,7 +179,10 @@ function foldRowStatus(input: RowStatusInput): RowStatus {
     if (e.auth === "signin-required") out.expired = true;
     return out;
   }
-  if (!roleAllowsRoom(e.role)) {
+  if (!roleListsAgents(e.role, e.boot)) {
+    // Voice & Chat only: its rows are the agents shared with it, once the
+    // server has the routes for them.
+    if (e.role === VOICE_CHAT_ROLE) return status("no-access", sharedNeedsUpdateCopy(server));
     return status(
       "no-access",
       `Your login on ${server} is ${e.role || "unknown"}. Ask its owner for Member access.`
