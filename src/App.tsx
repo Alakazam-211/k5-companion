@@ -22,6 +22,7 @@ import { DmCallLayer } from "./zen/calls/DmCallLayer";
 import { startDmCallWatch } from "./zen/calls/dmCallWatch";
 import { syncCallRing } from "./zen/calls/callRing";
 import { PushOnboardHost } from "./zen/PushOnboardPrompt";
+import { startShareTargets } from "./zen/shareTargetsWiring";
 
 /** Cold-start home is always the overlay. Zero stored servers still
  *  open `/zen` (overlay Add server). Any unknown path lands here too —
@@ -71,6 +72,8 @@ function PushBridge() {
     const stopDmCalls = startDmCallWatch();
     // The ring setting, copied to the App Group for the push extension.
     syncCallRing();
+    // The iOS share sheet's targets, copied to the App Group for K2Share.
+    const stopShareTargets = startShareTargets();
     return () => {
       cleanup?.();
       stopWatch();
@@ -78,6 +81,7 @@ function PushBridge() {
       stopHomesSync();
       stopStashSync();
       stopDmCalls();
+      stopShareTargets();
     };
   }, []);
   return null;

@@ -47,7 +47,8 @@ import {
   type PendingSend,
   type TypingSent,
 } from "../../api/homeChatHelpers";
-import { authorName, convKey, homeChatDraftKey, memberNames, type HomeChatTarget } from "./homeChatModel";
+import { authorName, convKey, homeChatDraftKey, memberNames, personColor, type HomeChatTarget } from "./homeChatModel";
+import { noteShareSend, type ShareSend } from "../../lib/shareTargets";
 import { EMPTY_CONV, noteHomeChatMoved, useHomeChatStore, type SendState } from "./homeChatStore";
 import { useComposerDrafts } from "../composerDrafts";
 import { queuePersonAvatars } from "../../lib/avatarCache";
@@ -284,6 +285,40 @@ async function postSend(scope: ServerScope, pending: PendingSend, stillWanted: (
   return r;
 }
 
+/** A send to `conv` as the share sheet names it: a DM (the other person,
+ *  their colour and picture) or a channel (its name), from the open chat or
+ *  what the store knows. Null when the store can't name it. */
+export function homeChatShareSend(serverId: string, conv: string): ShareSend | null {
+  const s = st();
+  const open = s.open;
+  const here = open && open.serverId === serverId && open.conversationId === conv ? open : null;
+  const prefix = `${serverId}|`;
+  const dmExt =
+    here?.kind === "dm"
+      ? here.ext ?? null
+      : (Object.entries(s.dms).find(([k, v]) => v === conv && k.startsWith(prefix))?.[0].slice(prefix.length) ?? null);
+  const channel = s.channels[convKey(serverId, conv)];
+  if (here?.kind === "channel" || (!here && channel && !dmExt)) {
+    const name = channel?.name || here?.title || "";
+    return name ? { kind: "channel", serverId, conv, name } : null;
+  }
+  if (here?.kind !== "dm" && !dmExt) return null;
+  const person = dmExt
+    ? s.people[serverId]?.people.people.find((p) => p.ext.toLowerCase() === dmExt.toLowerCase())
+    : undefined;
+  const name = person?.displayName || person?.username || here?.title || "";
+  if (!name) return null;
+  return {
+    kind: "dm",
+    serverId,
+    conv,
+    name,
+    ext: dmExt,
+    hasPicture: !!person?.pictureRev,
+    color: personColor(person?.username || name),
+  };
+}
+
 /** Take a "Not sent" bubble back (its words go into the box). */
 export function dropHomeChatSend(serverId: string, conv: string, nonce: string): PendingSend | null {
   const key = convKey(serverId, conv);
@@ -345,6 +380,9 @@ async function deliver(
     return false;
   }
   st().setSend(key, pending.nonce, null);
+  // iOS share sheet: this DM or channel is a recent conversation.
+  const share = homeChatShareSend(scope.id, pending.conv);
+  if (share) noteShareSend(share);
   // The server's copy replaces the optimistic one (same nonce; a retry
   // answers the first message). Without a parsable copy the optimistic one
   // stands in until the frame comes.

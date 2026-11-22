@@ -90,6 +90,8 @@ INFO_PLIST="$PROJECT_DIR/src-tauri/gen/apple/k2so-companion_iOS/Info.plist"
 NSE_INFO_PLIST="$PROJECT_DIR/src-tauri/gen/apple/K2NotificationService/Info.plist"
 # Broadcast Upload Extension (the iPhone screen share). Same rule.
 BROADCAST_INFO_PLIST="$PROJECT_DIR/src-tauri/gen/apple/K2Broadcast/Info.plist"
+# Share Extension (the share sheet). Same rule.
+SHARE_INFO_PLIST="$PROJECT_DIR/src-tauri/gen/apple/K2Share/Info.plist"
 ARCHIVE_PATH="$PROJECT_DIR/src-tauri/gen/apple/build/k2so-companion_iOS.xcarchive"
 EXPORT_DIR="$PROJECT_DIR/src-tauri/gen/apple/build/appstore"
 EXPORT_PLIST="$PROJECT_DIR/src-tauri/gen/apple/build/AppStoreExport.plist"
@@ -259,7 +261,7 @@ sed -i '' "/<key>CFBundleVersion<\/key>/{ n; s/<string>[^<]*<\/string>/<string>$
 
 # Extension Info.plists — same values as the app (VERSION + BUILD_NUMBER);
 # App Store Connect rejects an extension whose versions differ.
-for EXT_INFO_PLIST in "$NSE_INFO_PLIST" "$BROADCAST_INFO_PLIST"; do
+for EXT_INFO_PLIST in "$NSE_INFO_PLIST" "$BROADCAST_INFO_PLIST" "$SHARE_INFO_PLIST"; do
   if [ -f "$EXT_INFO_PLIST" ]; then
     sed -i '' "/<key>CFBundleShortVersionString<\/key>/{ n; s/<string>[^<]*<\/string>/<string>$VERSION<\/string>/; }" "$EXT_INFO_PLIST"
     sed -i '' "/<key>CFBundleVersion<\/key>/{ n; s/<string>[^<]*<\/string>/<string>$BUILD_NUMBER<\/string>/; }" "$EXT_INFO_PLIST"
@@ -274,10 +276,10 @@ sed -i '' "1,/^version = /s/^version = \"[^\"]*\"/version = \"$VERSION\"/" "$CAR
 # Cargo.lock's own entry too: --remote-build runs `cargo fetch --locked`,
 # which refuses a lock whose root package version is stale.
 sed -i '' "/^name = \"k2so-companion\"$/{n;s/^version = \"[^\"]*\"/version = \"$VERSION\"/;}" "$PROJECT_DIR/src-tauri/Cargo.lock"
-# Every target (app, NSE, Broadcast) in one pass: same VERSION, same BUILD_NUMBER.
+# Every target (app, NSE, Broadcast, Share) in one pass: same VERSION, same BUILD_NUMBER.
 sed -i '' "s/CFBundleShortVersionString: .*/CFBundleShortVersionString: $VERSION/; s/CFBundleVersion: .*/CFBundleVersion: \"$BUILD_NUMBER\"/" "$PROJECT_YML"
 
-echo "  ✓ package.json, tauri.conf.json, Info.plist (app, NSE, Broadcast), Cargo.toml, project.yml updated"
+echo "  ✓ package.json, tauri.conf.json, Info.plist (app, NSE, Broadcast, Share), Cargo.toml, project.yml updated"
 
 # ─── Step 2: Build ───
 
@@ -455,7 +457,10 @@ echo "→ Exporting for App Store..."
 # The Notification Service Extension uses its own ASC-created profile,
 # "K2 Companion NSE App Store" (App Group capability), and the Broadcast
 # Upload Extension (screen share) its own, "K2 Companion Broadcast App
-# Store" (App ID com.alakazamlabs.k2so.companion.Broadcast, App Group).
+# Store" (App ID com.alakazamlabs.k2so.companion.Broadcast, App Group),
+# and the Share Extension its own, "K2 Companion Share App Store" (App ID
+# com.alakazamlabs.k2so.companion.Share, App Group; made by
+# scripts/asc-register-share-ext.mjs).
 # The app profile must also carry the App Group + Communication
 # Notifications capabilities. Only the APP entitlements hold
 # aps-environment; the extensions' entitlements (App Group; the NSE also
@@ -480,12 +485,13 @@ if [ -n "$REMOTE_BUILD" ]; then
   for PAIR in \
     "PlugIns/K2NotificationService.appex|$APPLE_DIR/K2NotificationService/K2NotificationService.entitlements" \
     "PlugIns/K2Broadcast.appex|$APPLE_DIR/K2Broadcast/K2Broadcast.entitlements" \
+    "PlugIns/K2Share.appex|$APPLE_DIR/K2Share/K2Share.entitlements" \
     ".|$ENTITLEMENTS"; do
     BUNDLE="$ARCHIVED_APP/${PAIR%%|*}"
     codesign --force --sign - --timestamp=none --generate-entitlement-der \
       --entitlements "${PAIR#*|}" "$BUNDLE"
   done
-  echo "  ✓ app, NSE and Broadcast carry their entitlements"
+  echo "  ✓ app, NSE, Broadcast and Share carry their entitlements"
 fi
 
 cat > "$EXPORT_PLIST" << PLIST
@@ -509,6 +515,8 @@ cat > "$EXPORT_PLIST" << PLIST
         <string>K2 Companion NSE App Store</string>
         <key>com.alakazamlabs.k2so.companion.Broadcast</key>
         <string>K2 Companion Broadcast App Store</string>
+        <key>com.alakazamlabs.k2so.companion.Share</key>
+        <string>K2 Companion Share App Store</string>
     </dict>
     <key>uploadSymbols</key>
     <true/>
@@ -545,7 +553,7 @@ unzip -q "$IPA_PATH" -d "$ENT_DIR"
 ent_of() { codesign -d --entitlements - --xml "$1" 2>/dev/null | plutil -convert json -o - - 2>/dev/null; }
 ent_get() { printf '%s' "$1" | plutil -extract "$2" raw -o - - 2>/dev/null || true; }
 ENT_FAIL=""
-for BUNDLE in "K2.app" "K2.app/PlugIns/K2NotificationService.appex" "K2.app/PlugIns/K2Broadcast.appex"; do
+for BUNDLE in "K2.app" "K2.app/PlugIns/K2NotificationService.appex" "K2.app/PlugIns/K2Broadcast.appex" "K2.app/PlugIns/K2Share.appex"; do
   B="$ENT_DIR/Payload/$BUNDLE"
   SIGNER="$(codesign -dvv "$B" 2>&1 || true)"
   if ! printf '%s\n' "$SIGNER" | grep '^Authority=Apple Distribution: ' >/dev/null; then
@@ -607,6 +615,8 @@ if [ -n "$SIZE_REPORT" ]; then
         <string>K2 Companion NSE Dev</string>
         <key>com.alakazamlabs.k2so.companion.Broadcast</key>
         <string>K2 Companion Broadcast Dev</string>
+        <key>com.alakazamlabs.k2so.companion.Share</key>
+        <string>K2 Companion Share Dev</string>
     </dict>
     <key>thinning</key>
     <string>&lt;thin-for-all-variants&gt;</string>
@@ -668,6 +678,7 @@ cd "$PROJECT_DIR"
 git add public/acknowledgements.txt package.json src-tauri/tauri.conf.json src-tauri/gen/apple/k2so-companion_iOS/Info.plist \
   src-tauri/gen/apple/K2NotificationService/Info.plist \
   src-tauri/gen/apple/K2Broadcast/Info.plist \
+  src-tauri/gen/apple/K2Share/Info.plist \
   src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/gen/apple/project.yml
 git commit -m "v${VERSION} — App Store ${VERSION}, release build ${BUILD_NUMBER}"
 COMMIT_SHA="$(git rev-parse --short HEAD)"

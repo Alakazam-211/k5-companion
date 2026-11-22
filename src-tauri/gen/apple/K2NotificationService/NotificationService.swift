@@ -104,6 +104,17 @@
 //     either: that inbox is the Thread cache's (an `addr` per entry).
 //   - The generic lane (`K2` / `New message`, no conversation): as sent,
 //     quiet when passive.
+//
+// Share sheet suggestions: every donated intent's `conversationIdentifier`
+// is the shared id (K2ShareTargets.swift, a shared source):
+// `<serverId>|agent|<addr>`, `<serverId>|dm|<conv>` or
+// `<serverId>|channel|<conv>`, the same id the app donates when the person
+// sends there, so iOS suggests one conversation, not two. The saved server
+// id is the push's `k2ServerId` (sealed pushes), else the saved server
+// whose address has the push's `subdomain` (the app's share snapshot).
+// When neither is known, the old ids stay (`thread:…`, `hc:…`). The
+// donation's `groupIdentifier` is the saved server id, so removing a
+// server deletes its suggestions.
 
 import Intents
 import UIKit
@@ -198,6 +209,7 @@ final class NotificationService: UNNotificationServiceExtension {
         self.lock.unlock()
         let interaction = INInteraction(intent: built, response: nil)
         interaction.direction = .incoming
+        if let server = Self.savedServerId(hc.userInfo) { interaction.groupIdentifier = server }
         interaction.donate { [weak self] _ in
           self?.deliver(updated)
         }
@@ -231,6 +243,7 @@ final class NotificationService: UNNotificationServiceExtension {
 
     let interaction = INInteraction(intent: built, response: nil)
     interaction.direction = .incoming
+    if let server = Self.savedServerId(incoming.userInfo) { interaction.groupIdentifier = server }
     interaction.donate { [weak self] _ in
       // A failed donation still leaves a valid updated content.
       self?.deliver(updated)
@@ -461,9 +474,13 @@ final class NotificationService: UNNotificationServiceExtension {
   /// DM: the sender; a channel: the sender, in a group named "#channel".
   static func homeChatIntent(for content: UNNotificationContent, sealed: Bool) -> INSendMessageIntent? {
     let info = content.userInfo
-    guard let conversation = homeChatThreadId(info) else { return nil }
+    guard let thread = homeChatThreadId(info) else { return nil }
     var name = string(info, "senderName")
     let dm = string(info, "convKind") == "dm"
+    let conversation =
+      savedServerId(info).flatMap {
+        K2ShareTargets.conversationId(server: $0, kind: dm ? .dm : .channel, key: string(info, "conversationId"))
+      } ?? thread
     if name.isEmpty && dm { name = content.title.trimmingCharacters(in: .whitespacesAndNewlines) }
     guard !name.isEmpty else { return nil }
     let ext = string(info, "senderExt")
@@ -558,7 +575,9 @@ final class NotificationService: UNNotificationServiceExtension {
     guard !title.isEmpty, !addr.isEmpty else { return nil }
 
     let conversationId = string(info, "conversationId")
-    let conversation = "thread:" + (conversationId.isEmpty ? addr : conversationId)
+    let conversation =
+      savedServerId(info).flatMap { K2ShareTargets.conversationId(server: $0, kind: .agent, key: addr) }
+      ?? "thread:" + (conversationId.isEmpty ? addr : conversationId)
 
     let imageData =
       cachedAvatar(subdomain: string(info, "subdomain"), projectId: string(info, "projectId"))
@@ -587,6 +606,16 @@ final class NotificationService: UNNotificationServiceExtension {
       intent.setImage(image, forParameterNamed: \.sender)
     }
     return intent
+  }
+
+  /// The saved server a push is for (the share sheet's conversation ids):
+  /// the key that opened it, else the saved server with the push's tunnel
+  /// label (the app's share snapshot). Nil when not known.
+  static func savedServerId(_ info: [AnyHashable: Any]) -> String? {
+    let saved = string(info, "k2ServerId")
+    if !saved.isEmpty { return saved }
+    let sub = string(info, "subdomain")
+    return sub.isEmpty ? nil : K2ShareTargets.serverId(subdomain: sub)
   }
 
   private static func string(_ info: [AnyHashable: Any], _ key: String) -> String {

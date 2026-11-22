@@ -4,7 +4,7 @@ Default permissions for the k2-push plugin: availability probe,
 permission request, token fetch, launch-tap read, the notification
 avatar cache (Communication Notifications), the app-icon badge
 totals and their delivery diagnostics, clearing read notifications, the composer's attach
-pickers (photo library, document picker), the pairing QR scanner, the native signed-approval screens (open a request by id; the Approver keys screen; neither takes bytes to sign nor returns a signature), the voice call's system UI, the Keychain copy of login tokens, the notification permission state and settings page, and the event listener
+pickers (photo library, document picker), the pairing QR scanner, the native signed-approval screens (open a request by id; the Approver keys screen; neither takes bytes to sign nor returns a signature), the voice call's system UI, the Keychain copy of login tokens, the notification permission state and settings page, the share sheet's targets and suggestions, and the event listener
 plumbing for `tap`/`tokenRefresh`/`badgeTotals`.
 
 #### This default permission set includes the following:
@@ -28,6 +28,7 @@ plumbing for `tap`/`tokenRefresh`/`badgeTotals`.
 - `allow-approval-open`
 - `allow-approver-keys`
 - `allow-notification-op`
+- `allow-share-op`
 - `allow-register-listener`
 - `allow-remove-listener`
 
@@ -556,6 +557,32 @@ Enables the set_server_totals command without any pre-configured scope.
 <td>
 
 Denies the set_server_totals command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`k2-push:allow-share-op`
+
+</td>
+<td>
+
+Enables the share_op command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`k2-push:deny-share-op`
+
+</td>
+<td>
+
+Denies the share_op command without any pre-configured scope.
 
 </td>
 </tr>

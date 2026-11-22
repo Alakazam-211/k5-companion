@@ -8,18 +8,28 @@
 
 /* Begin PBXBuildFile section */
 		0086B77E9B281222B79AC404 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 73CF7E64730212AA5AE3A128 /* libapp.a */; };
+		10392C016DB930630C5A766E /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8CBD663659B122EF327ECAC3 /* ImageIO.framework */; };
 		2369870D36BAC75DB2B6B36D /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 28E557618E691BF6CEB447B7 /* CoreGraphics.framework */; };
+		283AF8E68C2C968652AB5049 /* ShareItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7AAE86BF7F7EDCC9B170980 /* ShareItems.swift */; };
+		29316672C5EE08497289ACD4 /* K2SecureTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E518BDB755A449D2FBBED9 /* K2SecureTokens.swift */; };
 		31D642292119BA1B3EF1142B /* K2PushReplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED9911D981925C6E9100ABE /* K2PushReplay.swift */; };
+		328FC875A6480DEF9D08E38A /* ShareSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 959EC8C6B7CCEA0BBBBD56DF /* ShareSender.swift */; };
 		335B0E6813EBF7960E73D1AD /* ReplayKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 95BFC07FD093BE7B2F37EE74 /* ReplayKit.framework */; };
 		37233E0D1225B040098B1443 /* K2NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9AD9136060A6AEEF2AE58122 /* K2NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		43F5B6CAFF4DF2CC5E246501 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 86B015769A2BEB0B33BEF777 /* LaunchScreen.storyboard */; };
+		44ED65F97FE308F39BEEAC4C /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEE6F25A741F7415EAEF73CE /* UIKit.framework */; };
 		4B167C0A2FC4248DC08DB6A2 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0560FFD899E7B0CF539E4F29 /* Security.framework */; };
 		528A2CA0D2F2343E609EFB05 /* K2PushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96E24D55CD1516F020380121 /* K2PushCrypto.swift */; };
+		54BF24C3C52518EC031CE8A2 /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A97E30C38A355B51654D89D9 /* Intents.framework */; };
 		55FA4F780FBA02CE4191FD29 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEE6F25A741F7415EAEF73CE /* UIKit.framework */; };
+		5AE6A0B691A3915F857FCC2E /* K2ShareTargets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 567B15BE26897868360C2E2C /* K2ShareTargets.swift */; };
 		5B6281272B119094369D5260 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 468BBB4AA6164109A2761F17 /* main.mm */; };
+		6507CF57E010A28D75092EFC /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BFF57A8E112C02053B98CED /* ShareViewController.swift */; };
 		66AE529A3FD19B8FA3FE2393 /* K2PushSealed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BDCE45DB68ED3B2DEF0FC8 /* K2PushSealed.swift */; };
 		68AE19A78FDF1C3D613D20BA /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6967D62C8FA6A6BF4E4867CC /* CoreMedia.framework */; };
 		69C026E7DF4635038B814734 /* k2-ring.caf in Resources */ = {isa = PBXBuildFile; fileRef = 9F63C820B7BD78A3F57A269B /* k2-ring.caf */; };
+		6CBC864420B7C2B0C0ACAA41 /* ShareStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 162F1D1C995BE5499B24F5C4 /* ShareStyle.swift */; };
+		6FB0DBC30A1FF196B18F1107 /* K2ShareDonations.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACCBC0BAD12124A32183C6E3 /* K2ShareDonations.swift */; };
 		6FFBBF0572EEA3C884D951BE /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D31BD525E8DA20E7ED3AD9 /* SampleHandler.swift */; };
 		7ABB0E332906E75D818941A9 /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A97E30C38A355B51654D89D9 /* Intents.framework */; };
 		7DC223C2516DE9BA1AEAE8F4 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4A5403B758E91ACD479B265 /* Metal.framework */; };
@@ -30,9 +40,12 @@
 		A7C7EEF83088ED1B6AFE39AD /* K2BroadcastFrames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47CC572B4A6B4D4B06D8B190 /* K2BroadcastFrames.swift */; };
 		ADBDE3A0F017CE024825EC04 /* k2-ring.caf in Resources */ = {isa = PBXBuildFile; fileRef = 9F63C820B7BD78A3F57A269B /* k2-ring.caf */; };
 		AF0A03078E384F7FA1ADEBDA /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 326A6653853C5BDE1977FDD4 /* assets */; };
+		B1FEA777A407BF14BE7A35D2 /* K2ShareTargets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 567B15BE26897868360C2E2C /* K2ShareTargets.swift */; };
 		B77720E43DDCAFF635D539CC /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0C98A0036C619D67A6D5842A /* WebKit.framework */; };
 		BBFD1D01C98651AB5EE41BDE /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 47648054428B8FF68CED3F6F /* QuartzCore.framework */; };
+		C62D9C93CDFC357B86027A38 /* K2Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 75B4B46571D178742BBF6D8D /* K2Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D53A6471725A00995F65C638 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6827DEA084F7F9907A8BCDCD /* NotificationService.swift */; };
+		D55BA4184600087BD82CFDA2 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BACADD7F5717AFEB316B52CF /* UniformTypeIdentifiers.framework */; };
 		DA4B108E0B708BB898974552 /* UserNotifications.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A7659B64BFA232E3FD99383 /* UserNotifications.framework */; };
 		EE470A0522571709F4705614 /* K2PushKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C5B8D9FB8CC4023C4903C9 /* K2PushKeys.swift */; };
 		F44DD204D730382CE654537D /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 20E35372FA5F822927CE7532 /* CoreVideo.framework */; };
@@ -41,6 +54,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		264D82B1DAACD82B23CEF2D7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2E01D67C34FC282A64E60725 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 051D6149A5DA9A07BE67B37B;
+			remoteInfo = K2Share;
+		};
 		A426FC22002716819D8C2870 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 2E01D67C34FC282A64E60725 /* Project object */;
@@ -66,6 +86,7 @@
 			files = (
 				37233E0D1225B040098B1443 /* K2NotificationService.appex in Embed Foundation Extensions */,
 				FA474211AA9D1D8E7A0261D5 /* K2Broadcast.appex in Embed Foundation Extensions */,
+				C62D9C93CDFC357B86027A38 /* K2Share.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -80,10 +101,14 @@
 		0E44B37797470C60700E7AED /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		0E5AB52C2C68B1DDB9154F7F /* K2PushInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2PushInbox.swift; sourceTree = "<group>"; };
 		121CC767EA48E78C62817F5B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		162F1D1C995BE5499B24F5C4 /* ShareStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareStyle.swift; sourceTree = "<group>"; };
 		20E35372FA5F822927CE7532 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
+		22E518BDB755A449D2FBBED9 /* K2SecureTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2SecureTokens.swift; sourceTree = "<group>"; };
 		25D31BD525E8DA20E7ED3AD9 /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
 		28E557618E691BF6CEB447B7 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		2B8A49C54F29BEC04FCDF5ED /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		2BFF57A8E112C02053B98CED /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		2D95EA924DD789BDC95495AA /* self_view.rs */ = {isa = PBXFileReference; path = self_view.rs; sourceTree = "<group>"; };
 		2E6666D746DD914443D72C13 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
 		326A6653853C5BDE1977FDD4 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		3551CE3B6E0438F0F177D00C /* k2so-companion_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "k2so-companion_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -94,34 +119,54 @@
 		47CC572B4A6B4D4B06D8B190 /* K2BroadcastFrames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2BroadcastFrames.swift; sourceTree = "<group>"; };
 		4F107ABBE8BD1F828665BAF1 /* kessel_frame_ring.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = kessel_frame_ring.h; sourceTree = "<group>"; };
 		510D0093119F1BB0648711E5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		641A2BA5BCF418275BB659CD /* auth.rs */ = {isa = PBXFileReference; path = auth.rs; sourceTree = "<group>"; };
+		567B15BE26897868360C2E2C /* K2ShareTargets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2ShareTargets.swift; sourceTree = "<group>"; };
 		6827DEA084F7F9907A8BCDCD /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		6967D62C8FA6A6BF4E4867CC /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
-		6B748E35CAD525F2C8B0B6E0 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		706F6D64CAB562E58EA47CBE /* feed.rs */ = {isa = PBXFileReference; path = feed.rs; sourceTree = "<group>"; };
 		73CF7E64730212AA5AE3A128 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		75B4B46571D178742BBF6D8D /* K2Share.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = K2Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7E3798291CA2CCF89A1ED08B /* K2Broadcast-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "K2Broadcast-Bridging-Header.h"; sourceTree = "<group>"; };
 		86B015769A2BEB0B33BEF777 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		887ABC68B7D593DAF1BE2681 /* voice.rs */ = {isa = PBXFileReference; path = voice.rs; sourceTree = "<group>"; };
+		8945B02853DACB8CEDDD5329 /* appearance.rs */ = {isa = PBXFileReference; path = appearance.rs; sourceTree = "<group>"; };
+		8CBD663659B122EF327ECAC3 /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
 		907C62C2D2557BCDFE0FF4E5 /* K2Broadcast.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = K2Broadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9306696EC5A1DED4BB7340CC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		959EC8C6B7CCEA0BBBBD56DF /* ShareSender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSender.swift; sourceTree = "<group>"; };
 		95BFC07FD093BE7B2F37EE74 /* ReplayKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ReplayKit.framework; path = System/Library/Frameworks/ReplayKit.framework; sourceTree = SDKROOT; };
 		96E24D55CD1516F020380121 /* K2PushCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2PushCrypto.swift; sourceTree = "<group>"; };
 		9A7659B64BFA232E3FD99383 /* UserNotifications.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UserNotifications.framework; path = System/Library/Frameworks/UserNotifications.framework; sourceTree = SDKROOT; };
 		9AD9136060A6AEEF2AE58122 /* K2NotificationService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = K2NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9F63C820B7BD78A3F57A269B /* k2-ring.caf */ = {isa = PBXFileReference; path = "k2-ring.caf"; sourceTree = "<group>"; };
+		A7AAE86BF7F7EDCC9B170980 /* ShareItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareItems.swift; sourceTree = "<group>"; };
 		A97E30C38A355B51654D89D9 /* Intents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Intents.framework; path = System/Library/Frameworks/Intents.framework; sourceTree = SDKROOT; };
+		ACCBC0BAD12124A32183C6E3 /* K2ShareDonations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2ShareDonations.swift; sourceTree = "<group>"; };
 		B4A5403B758E91ACD479B265 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		BACADD7F5717AFEB316B52CF /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
 		BEE6F25A741F7415EAEF73CE /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		BEF86B657167CD42CEF1A352 /* k2so-companion_iOS.debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "k2so-companion_iOS.debug.entitlements"; sourceTree = "<group>"; };
-		CAAD5731F3C67C38E8A512EE /* connection.rs */ = {isa = PBXFileReference; path = connection.rs; sourceTree = "<group>"; };
 		CF33F1AA78C71B34A952B909 /* K2Broadcast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = K2Broadcast.entitlements; sourceTree = "<group>"; };
 		D2722F427E4A272C60FB14F9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DE0A5CF383FDF335E039BA8A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		DED6CA5E99445A863D95506E /* state.rs */ = {isa = PBXFileReference; path = state.rs; sourceTree = "<group>"; };
 		E2C5B8D9FB8CC4023C4903C9 /* K2PushKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2PushKeys.swift; sourceTree = "<group>"; };
 		E5D61B127E0B1F7BC66EB0FD /* K2BadgeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2BadgeStore.swift; sourceTree = "<group>"; };
 		E6A99F53658EE75DA9510AEE /* K2NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = K2NotificationService.entitlements; sourceTree = "<group>"; };
+		EB6BE58D7079AC5D0C2CF8F6 /* sealed-frame-guard.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "sealed-frame-guard.js"; sourceTree = "<group>"; };
+		F7D16CBC734820B2BDE498BD /* K2Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = K2Share.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		3520F5DCE0CDAB741D30A0A8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				54BF24C3C52518EC031CE8A2 /* Intents.framework in Frameworks */,
+				44ED65F97FE308F39BEEAC4C /* UIKit.framework in Frameworks */,
+				10392C016DB930630C5A766E /* ImageIO.framework in Frameworks */,
+				D55BA4184600087BD82CFDA2 /* UniformTypeIdentifiers.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3F821B0CE1873C42962C9769 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -166,6 +211,7 @@
 				28E557618E691BF6CEB447B7 /* CoreGraphics.framework */,
 				6967D62C8FA6A6BF4E4867CC /* CoreMedia.framework */,
 				20E35372FA5F822927CE7532 /* CoreVideo.framework */,
+				8CBD663659B122EF327ECAC3 /* ImageIO.framework */,
 				A97E30C38A355B51654D89D9 /* Intents.framework */,
 				73CF7E64730212AA5AE3A128 /* libapp.a */,
 				B4A5403B758E91ACD479B265 /* Metal.framework */,
@@ -174,6 +220,7 @@
 				95BFC07FD093BE7B2F37EE74 /* ReplayKit.framework */,
 				0560FFD899E7B0CF539E4F29 /* Security.framework */,
 				BEE6F25A741F7415EAEF73CE /* UIKit.framework */,
+				BACADD7F5717AFEB316B52CF /* UniformTypeIdentifiers.framework */,
 				9A7659B64BFA232E3FD99383 /* UserNotifications.framework */,
 				0C98A0036C619D67A6D5842A /* WebKit.framework */,
 			);
@@ -186,6 +233,19 @@
 				4793F9DCBB41419DFCF44AD1 /* bindings.h */,
 			);
 			path = bindings;
+			sourceTree = "<group>";
+		};
+		2900AF479C98B604B08102FD /* K2Share */ = {
+			isa = PBXGroup;
+			children = (
+				9306696EC5A1DED4BB7340CC /* Info.plist */,
+				F7D16CBC734820B2BDE498BD /* K2Share.entitlements */,
+				A7AAE86BF7F7EDCC9B170980 /* ShareItems.swift */,
+				959EC8C6B7CCEA0BBBBD56DF /* ShareSender.swift */,
+				162F1D1C995BE5499B24F5C4 /* ShareStyle.swift */,
+				2BFF57A8E112C02053B98CED /* ShareViewController.swift */,
+			);
+			path = K2Share;
 			sourceTree = "<group>";
 		};
 		3F7A15E3B1001D0D0FECD8E2 /* K2Sounds */ = {
@@ -201,6 +261,7 @@
 			children = (
 				907C62C2D2557BCDFE0FF4E5 /* K2Broadcast.appex */,
 				9AD9136060A6AEEF2AE58122 /* K2NotificationService.appex */,
+				75B4B46571D178742BBF6D8D /* K2Share.appex */,
 				3551CE3B6E0438F0F177D00C /* k2so-companion_iOS.app */,
 			);
 			name = Products;
@@ -215,6 +276,15 @@
 			path = "../../tauri-plugin-k2-push/ios/BroadcastFrames";
 			sourceTree = "<group>";
 		};
+		89B41A55C3E7EE0E8249D964 /* voice */ = {
+			isa = PBXGroup;
+			children = (
+				706F6D64CAB562E58EA47CBE /* feed.rs */,
+				2D95EA924DD789BDC95495AA /* self_view.rs */,
+			);
+			path = voice;
+			sourceTree = "<group>";
+		};
 		9185998F6C7980BC9A3495AC /* Externals */ = {
 			isa = PBXGroup;
 			children = (
@@ -225,23 +295,15 @@
 		977031F65116827E7DD1923C /* src */ = {
 			isa = PBXGroup;
 			children = (
+				8945B02853DACB8CEDDD5329 /* appearance.rs */,
 				2B8A49C54F29BEC04FCDF5ED /* lib.rs */,
 				2E6666D746DD914443D72C13 /* main.rs */,
-				DED6CA5E99445A863D95506E /* state.rs */,
-				A296FCF4EFBEC899A2C4E2FE /* commands */,
+				EB6BE58D7079AC5D0C2CF8F6 /* sealed-frame-guard.js */,
+				887ABC68B7D593DAF1BE2681 /* voice.rs */,
+				89B41A55C3E7EE0E8249D964 /* voice */,
 			);
 			name = src;
 			path = ../../src;
-			sourceTree = "<group>";
-		};
-		A296FCF4EFBEC899A2C4E2FE /* commands */ = {
-			isa = PBXGroup;
-			children = (
-				641A2BA5BCF418275BB659CD /* auth.rs */,
-				CAAD5731F3C67C38E8A512EE /* connection.rs */,
-				6B748E35CAD525F2C8B0B6E0 /* mod.rs */,
-			);
-			path = commands;
 			sourceTree = "<group>";
 		};
 		ADCD72473F56833EC754B4AB /* k2so-companion */ = {
@@ -271,6 +333,7 @@
 				9185998F6C7980BC9A3495AC /* Externals */,
 				BC83B3A409F98FD8EAB243A7 /* K2Broadcast */,
 				C0241A6BD2D37C73D58FCF19 /* K2NotificationService */,
+				2900AF479C98B604B08102FD /* K2Share */,
 				CC8B9D6A797BEB81F10A070F /* k2so-companion_iOS */,
 				3F7A15E3B1001D0D0FECD8E2 /* K2Sounds */,
 				B2AFAA2EA566234C8AD5A853 /* Sources */,
@@ -312,6 +375,9 @@
 				E2C5B8D9FB8CC4023C4903C9 /* K2PushKeys.swift */,
 				3ED9911D981925C6E9100ABE /* K2PushReplay.swift */,
 				04BDCE45DB68ED3B2DEF0FC8 /* K2PushSealed.swift */,
+				22E518BDB755A449D2FBBED9 /* K2SecureTokens.swift */,
+				ACCBC0BAD12124A32183C6E3 /* K2ShareDonations.swift */,
+				567B15BE26897868360C2E2C /* K2ShareTargets.swift */,
 			);
 			name = Sources;
 			path = "../../tauri-plugin-k2-push/ios/Sources";
@@ -330,6 +396,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		051D6149A5DA9A07BE67B37B /* K2Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 790F4B58097160C306031BE8 /* Build configuration list for PBXNativeTarget "K2Share" */;
+			buildPhases = (
+				10FF46CEECB519CF93EECF80 /* Sources */,
+				3520F5DCE0CDAB741D30A0A8 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = K2Share;
+			packageProductDependencies = (
+			);
+			productName = K2Share;
+			productReference = 75B4B46571D178742BBF6D8D /* K2Share.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		14173381C994119C9B019A4F /* K2NotificationService */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A6149A185C1995597F53DF3F /* Build configuration list for PBXNativeTarget "K2NotificationService" */;
@@ -364,6 +448,7 @@
 			dependencies = (
 				18EE44908553038E924D0E30 /* PBXTargetDependency */,
 				3F59C913C2F9D57E99C08AEF /* PBXTargetDependency */,
+				759950132BEBBB3A82722390 /* PBXTargetDependency */,
 			);
 			name = "k2so-companion_iOS";
 			packageProductDependencies = (
@@ -400,6 +485,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					051D6149A5DA9A07BE67B37B = {
+						DevelopmentTeam = 36B8R93HXV;
+						ProvisioningStyle = Manual;
+					};
 					14173381C994119C9B019A4F = {
 						DevelopmentTeam = 36B8R93HXV;
 						ProvisioningStyle = Manual;
@@ -430,6 +519,7 @@
 			targets = (
 				ADA1B5EF14D13B207939F870 /* K2Broadcast */,
 				14173381C994119C9B019A4F /* K2NotificationService */,
+				051D6149A5DA9A07BE67B37B /* K2Share */,
 				329F3DFDAEDD5C521D90F1A7 /* k2so-companion_iOS */,
 			);
 		};
@@ -503,6 +593,20 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		10FF46CEECB519CF93EECF80 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				29316672C5EE08497289ACD4 /* K2SecureTokens.swift in Sources */,
+				6FB0DBC30A1FF196B18F1107 /* K2ShareDonations.swift in Sources */,
+				5AE6A0B691A3915F857FCC2E /* K2ShareTargets.swift in Sources */,
+				283AF8E68C2C968652AB5049 /* ShareItems.swift in Sources */,
+				328FC875A6480DEF9D08E38A /* ShareSender.swift in Sources */,
+				6CBC864420B7C2B0C0ACAA41 /* ShareStyle.swift in Sources */,
+				6507CF57E010A28D75092EFC /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		624D11B05112ACC1352F1A61 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -521,6 +625,7 @@
 				EE470A0522571709F4705614 /* K2PushKeys.swift in Sources */,
 				31D642292119BA1B3EF1142B /* K2PushReplay.swift in Sources */,
 				66AE529A3FD19B8FA3FE2393 /* K2PushSealed.swift in Sources */,
+				B1FEA777A407BF14BE7A35D2 /* K2ShareTargets.swift in Sources */,
 				D53A6471725A00995F65C638 /* NotificationService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -547,9 +652,42 @@
 			target = ADA1B5EF14D13B207939F870 /* K2Broadcast */;
 			targetProxy = A426FC22002716819D8C2870 /* PBXContainerItemProxy */;
 		};
+		759950132BEBBB3A82722390 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 051D6149A5DA9A07BE67B37B /* K2Share */;
+			targetProxy = 264D82B1DAACD82B23CEF2D7 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		28F133DD780716DA4090D67C /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = K2Share/K2Share.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 36B8R93HXV;
+				ENABLE_BITCODE = NO;
+				INFOPLIST_FILE = K2Share/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.alakazamlabs.k2so.companion.Share;
+				PRODUCT_NAME = K2Share;
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "K2 Companion Share App Store";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphonesimulator*]" = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
 		2A275EBE8520477F2AD48A3A /* release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -859,6 +997,34 @@
 			};
 			name = release;
 		};
+		E5A1A4DA2C79FEC3CBB419FD /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = K2Share/K2Share.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = 36B8R93HXV;
+				ENABLE_BITCODE = NO;
+				INFOPLIST_FILE = K2Share/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.alakazamlabs.k2so.companion.Share;
+				PRODUCT_NAME = K2Share;
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "K2 Companion Share Dev";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphonesimulator*]" = "";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -876,6 +1042,15 @@
 			buildConfigurations = (
 				CBDB55C7B16B8C830DBE5CDA /* debug */,
 				C90C89B5C57BE8C2DF927852 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		790F4B58097160C306031BE8 /* Build configuration list for PBXNativeTarget "K2Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5A1A4DA2C79FEC3CBB419FD /* debug */,
+				28F133DD780716DA4090D67C /* release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;
