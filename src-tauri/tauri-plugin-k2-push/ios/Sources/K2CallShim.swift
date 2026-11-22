@@ -335,19 +335,43 @@ public final class K2CallShim: NSObject {
     // The app left the screen or came back: the engine stops and restarts
     // video (no camera in the background). Not an audio interruption: the
     // call goes on.
+    //
+    // The APP's notifications, not UIScene's: Picture in Picture runs in a
+    // scene of its own, so a scene notification from any scene (object nil)
+    // also fires when PiP stops while the app stays on screen. That read as
+    // "background" with no foreground after it, and the camera stayed
+    // paused. didBecomeActive is a backstop for a missed foreground.
     observers.append(
-      center.addObserver(forName: UIScene.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
-        self?.emit(["event": "app_scene", "scene": "background"])
+      center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) {
+        [weak self] _ in
+        self?.emitScene("background")
       })
     observers.append(
-      center.addObserver(forName: UIScene.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in
-        self?.emit(["event": "app_scene", "scene": "foreground"])
+      center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) {
+        [weak self] _ in
+        self?.emitScene("foreground")
       })
+    observers.append(
+      center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) {
+        [weak self] _ in
+        self?.emitScene("foreground")
+      })
+  }
+
+  /// The last `app_scene` sent (main thread only: these notifications post
+  /// there). A repeat is dropped, so the backstop never doubles a foreground.
+  private var lastScene: String?
+
+  private func emitScene(_ scene: String) {
+    if lastScene == scene { return }
+    lastScene = scene
+    emit(["event": "app_scene", "scene": scene])
   }
 
   private func stopObserving() {
     for o in observers { NotificationCenter.default.removeObserver(o) }
     observers.removeAll()
+    lastScene = nil
     path?.cancel()
     path = nil
   }
