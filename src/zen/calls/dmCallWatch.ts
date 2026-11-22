@@ -4,7 +4,30 @@ import { onHomeChatGate, refreshHomeChatGate } from "../../api/homeChat";
 import { subscribeHomeChat } from "../../api/homeChatEvents";
 import { isIosWebView } from "../../lib/nativePicker";
 import { useServersStore } from "../../stores/servers";
-import { followNativeDmIds, noteCallPush, onHomeChatCallFrame, type CallPushData } from "./dmCall";
+import {
+  parseVoipAnswer,
+  parseVoipGeneric,
+  takeVoipAnswer,
+  takeVoipState,
+  type VoipAnswer,
+  type VoipGeneric,
+} from "../../lib/voipPush";
+import {
+  adoptAnsweredDmCall,
+  followNativeDmIds,
+  noteCallPush,
+  onHomeChatCallFrame,
+  resolveGenericRing,
+  type CallPushData,
+} from "./dmCall";
+
+/** The saved server a generic ring's clues name (push.ts, loaded only
+ *  when one comes). */
+async function serverOfGeneric(g: VoipGeneric): Promise<string | null> {
+  const { resolveTapServer } = await import("../../lib/push");
+  const s = await resolveTapServer({ kind: "call", subdomain: g.subdomain, badgeKey: g.badgeKey, instanceId: g.instanceId });
+  return s?.id ?? null;
+}
 
 // Rings reach the phone wherever the person is in the app: one Home chat
 // socket per signed-in server that offers Home chat (the gate: `home-chat-v1`
@@ -61,6 +84,8 @@ export function startDmCallWatch(): () => void {
 
   // A call push with the app in front (no banner; K2PushPlugin `callPush`).
   let offPush: (() => void) | null = null;
+  let offAnswer: (() => void) | null = null;
+  let offGeneric: (() => void) | null = null;
   if (isIosWebView()) {
     void addPluginListener("k2-push", "callPush", (data: CallPushData) => {
       const known = new Set(useServersStore.getState().servers.map((s) => s.id));
@@ -72,6 +97,44 @@ export function startDmCallWatch(): () => void {
       },
       () => {}
     );
+    // A VoIP ring answered on CallKit's screen (Rust joins it): this phone's
+    // DM call from now on. One answered before the webview could hear it
+    // (a cold launch by the push) waits natively until asked for.
+    const adopt = (a: VoipAnswer | null) => {
+      if (stopped || !a) return;
+      const known = new Set(useServersStore.getState().servers.map((s) => s.id));
+      adoptAnsweredDmCall(a, (id) => known.has(id));
+    };
+    void addPluginListener("k2-push", "voipAnswer", (data: unknown) => {
+      // Taken natively too, so a reload doesn't adopt it a second time.
+      void takeVoipAnswer();
+      adopt(parseVoipAnswer(data));
+    }).then(
+      (l) => {
+        if (stopped) void l.unregister();
+        else offAnswer = () => void l.unregister();
+      },
+      () => {}
+    );
+    // A ring with no ids: its call is found here, from the sockets' rings.
+    const resolving = new Set<string>();
+    const resolve = (g: VoipGeneric | null) => {
+      if (stopped || !g || resolving.has(g.uuid)) return;
+      resolving.add(g.uuid);
+      const known = new Set(useServersStore.getState().servers.map((s) => s.id));
+      void resolveGenericRing(g, (id) => known.has(id), serverOfGeneric).finally(() => resolving.delete(g.uuid));
+    };
+    void addPluginListener("k2-push", "voipGeneric", (data: unknown) => resolve(parseVoipGeneric(data))).then(
+      (l) => {
+        if (stopped) void l.unregister();
+        else offGeneric = () => void l.unregister();
+      },
+      () => {}
+    );
+    void takeVoipState().then(({ answer, generic }) => {
+      adopt(answer);
+      for (const g of generic) resolve(g);
+    });
   }
 
   sync();
@@ -81,6 +144,8 @@ export function startDmCallWatch(): () => void {
     offServers();
     offIds();
     offPush?.();
+    offAnswer?.();
+    offGeneric?.();
     for (const off of subs.values()) off();
     subs.clear();
   };

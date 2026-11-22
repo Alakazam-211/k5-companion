@@ -25,6 +25,7 @@ import { useVoiceCall, type CallRoom, type JoinOutcome } from "../voice/voiceCal
 import { listenDmCallIds, readDmCallIds, type NativeDmCallIds } from "../voice/sewVoice";
 import { cancelFellBackText, dmCallRetryable, dmJoinErrorText, endReasonState, type CallingState } from "./dmCallText";
 import { requestOpenHomeChat } from "./homeChatOpen";
+import { endNativeRing, resolveVoipGeneric, type VoipAnswer, type VoipGeneric } from "../../lib/voipPush";
 
 // DM calls on the phone (K2 0.46.13, brief §3; desktop
 // `HomeChatCallControls.tsx`): one person calling another from Home or a DM.
@@ -64,6 +65,17 @@ export const CALL_ENDED_SHOW_MS = 4_000;
 export const RING_AGAIN_MAX = 3;
 /** A ring with no `expires_at` comes down after this (Sew's own is 45 s). */
 export const RING_FALLBACK_MS = 60_000;
+/** A ring answered in CallKit whose media never showed up here is let go
+ *  after this (the native side ends the system call at the same time:
+ *  K2VoipRing.answerTimeoutSecs). */
+export const ADOPT_GIVE_UP_MS = 60_000;
+/** When the adopted call's media is looked for again (Rust's join may not
+ *  have started when the webview hears the answer). */
+export const ADOPT_RESYNC_MS = [0, 600, 1_500, 3_000, 6_000, 12_000, 24_000];
+/** How long a generic VoIP ring's call is looked for among the rings the
+ *  Home chat sockets report (the native side gives up at 15 s:
+ *  K2VoipRing.genericResolveSecs). */
+export const GENERIC_RESOLVE_MS = 10_000;
 /** The people list (callers' names) is read again after this. */
 const PEOPLE_FRESH_MS = 5 * 60_000;
 
@@ -488,7 +500,11 @@ function dropRing(key: string): void {
   const t = ringTimers.get(key);
   if (t) clearTimeout(t);
   ringTimers.delete(key);
-  if (get().rings.some((r) => r.key === key)) set({ rings: get().rings.filter((r) => r.key !== key) });
+  const r = get().rings.find((x) => x.key === key);
+  if (!r) return;
+  set({ rings: get().rings.filter((x) => x.key !== key) });
+  // A CallKit ring for the same call (a VoIP push) goes with the card.
+  endNativeRing(r.callId);
 }
 
 /** A ring for this person: put the card up (or update it), or take it down. */
@@ -667,6 +683,160 @@ export async function routeCallTap(
     return;
   }
   requestOpenHomeChat(serverId, conv, "call-push");
+}
+
+// ─── Answered in CallKit (VoIP ring) ───
+
+/** A ring answered on CallKit's screen (lib/voipPush.ts): Rust joins `{dm}`
+ *  natively (voice.rs `answer_dm_call`); this only makes it this phone's
+ *  DM call (the bar, the call screen's names) and takes the media back
+ *  from the engine once it's there (`resync`, no second join). False when
+ *  the push's server isn't saved here. */
+export function adoptAnsweredDmCall(a: VoipAnswer, known: (id: string) => boolean): boolean {
+  followVoice();
+  const serverId = savedServer(a.server, known);
+  if (!serverId || !isSewId(a.conv)) return false;
+  const conv = a.conv;
+  const card = get().rings.find((r) => r.serverId === serverId && (r.callId === a.callId || r.conv === conv));
+  const name = card?.callerName && card.callerName !== "Someone" ? card.callerName : a.title || card?.callerName || "Someone";
+  for (const r of get().rings) if (r.serverId === serverId && r.conv === conv) dropRing(r.key);
+  const cur = get().active;
+  if (isThis(cur, serverId, conv) && !isFinalPhase(cur.phase)) return true;
+  const serverLabel = labelOf(serverId);
+  set({
+    notice: null,
+    active: {
+      serverId,
+      conv,
+      name,
+      serverLabel,
+      role: "answerer",
+      phase: "joining",
+      k2CallId: null,
+      sewCallId: asSewCallId(a.callId),
+      ringsAgain: 0,
+      endedAt: null,
+    },
+  });
+  followAdopted(serverId, conv, name, serverLabel);
+  return true;
+}
+
+/** A ring CallKit shows with no ids (K2's no-content "K2 / Incoming call",
+ *  or a clear ring from a server the native side couldn't name): find its
+ *  call among the rings this phone's Home chat sockets report (`hello`
+ *  brings back the ones already going), on the push's server, and hand the
+ *  ids back so Answer can join and CallKit can name the caller. Exactly one
+ *  match, or nothing: two rings at once on that server can't be told apart.
+ *  Not found in GENERIC_RESOLVE_MS: the native side ends the call as failed.
+ *  `resolveServer` finds the saved server from the push's clues (push.ts
+ *  `resolveTapServer`). */
+export async function resolveGenericRing(
+  g: VoipGeneric,
+  known: (id: string) => boolean,
+  resolveServer: (g: VoipGeneric) => Promise<string | null>
+): Promise<boolean> {
+  const serverId = savedServer(g.server ?? undefined, known) ?? (await resolveServer(g).catch(() => null));
+  const caller = (r: IncomingRing | null) =>
+    r && r.callerName && r.callerName !== "Someone" ? r.callerName : g.title || r?.callerName || "";
+  if (serverId && g.callId && g.conv) {
+    const card = get().rings.find((r) => r.serverId === serverId && r.callId === g.callId) ?? null;
+    resolveVoipGeneric(g.uuid, { callId: g.callId, conv: g.conv, server: serverId, caller: caller(card) });
+    return true;
+  }
+  const match = (): IncomingRing | null => {
+    const hits = get().rings.filter(
+      (r) =>
+        (!serverId || r.serverId === serverId) &&
+        (!g.callId || r.callId === g.callId) &&
+        (!g.conv || r.conv === g.conv) &&
+        r.busy === null
+    );
+    return hits.length === 1 ? hits[0] : null;
+  };
+  const found =
+    match() ??
+    (await new Promise<IncomingRing | null>((resolve) => {
+      const done = (r: IncomingRing | null) => {
+        clearTimeout(timer);
+        off();
+        resolve(r);
+      };
+      const off = useDmCalls.subscribe(() => {
+        const r = match();
+        if (r) done(r);
+      });
+      const timer = setTimeout(() => done(null), GENERIC_RESOLVE_MS);
+    }));
+  if (!found) {
+    resolveVoipGeneric(g.uuid, null);
+    return false;
+  }
+  resolveVoipGeneric(g.uuid, { callId: found.callId, conv: found.conv, server: found.serverId, caller: caller(found) });
+  return true;
+}
+
+function inDmMedia(serverId: string, conv: string): boolean {
+  const v = useVoiceCall.getState();
+  return v.phase !== "idle" && v.room?.serverId === serverId && v.room?.dm?.conv === conv;
+}
+
+/** Until the adopted call's media is up here: resync the voice store
+ *  (its `follow` then carries it), connected once it says so, given up
+ *  after ADOPT_GIVE_UP_MS with no media for it. */
+function followAdopted(serverId: string, conv: string, name: string, serverLabel: string): void {
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let off: (() => void) | null = null;
+  const stop = () => {
+    off?.();
+    off = null;
+    for (const t of timers) clearTimeout(t);
+  };
+  const waiting = (): ActiveDmCall | null => {
+    const a = get().active;
+    return isThis(a, serverId, conv) && a.phase === "joining" && a.role === "answerer" ? a : null;
+  };
+  let seen = false;
+  const check = (): void => {
+    const a = waiting();
+    if (!a) return stop();
+    const v = useVoiceCall.getState();
+    if (!inDmMedia(serverId, conv)) {
+      // The media came and went before it connected (the join failed).
+      if (seen) {
+        set({ active: null });
+        stop();
+      }
+      return;
+    }
+    seen = true;
+    if (v.phase === "connected" || v.phase === "reconnecting") {
+      set({ active: { ...a, phase: "connected" } });
+      stop();
+      void ids.read().then(applyIds, () => {});
+    }
+  };
+  off = useVoiceCall.subscribe(check);
+  for (const ms of ADOPT_RESYNC_MS) {
+    timers.push(
+      setTimeout(() => {
+        if (!waiting() || (inDmMedia(serverId, conv) && useVoiceCall.getState().phase !== "joining")) return;
+        void useVoiceCall
+          .getState()
+          .resync(() => ({ serverLabel, roomName: name, limit: 2 }))
+          .then(check, () => {});
+      }, ms)
+    );
+  }
+  timers.push(
+    setTimeout(() => {
+      if (waiting() && !inDmMedia(serverId, conv)) {
+        set({ active: null, notice: { text: `Couldn't join the call from ${name}.`, retry: null } });
+      }
+      stop();
+    }, ADOPT_GIVE_UP_MS)
+  );
+  check();
 }
 
 /** The native join's ids as they come (installed by the watch). */

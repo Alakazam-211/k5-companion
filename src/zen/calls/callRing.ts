@@ -18,6 +18,11 @@ import { isIosWebView } from "../../lib/nativePicker";
 // Group's UserDefaults (`call_op ring {on}` → K2CallPush.setRing, key
 // `k2.call.ring.v1`): on every change and once at launch (`syncCallRing`),
 // so a lost write heals. Never written, the extension rings (On).
+//
+// The native ring (CallKit, by VoIP push) follows it on the server's side:
+// while Off, every device registration sends `voipToken: ""` (push.ts
+// `registrationBody`), which clears the server's VoIP token, so no VoIP ring
+// comes and CallKit never rings. Each change re-registers at once.
 
 export const CALL_RING_KEY = "k2.calls.ring";
 
@@ -67,5 +72,7 @@ export const useCallRingStore = create<CallRingStore>((set) => ({
     saveCallRing(on);
     set({ on });
     void shareCallRing(on);
+    // The VoIP token goes (Off) or comes back (On) on every server now.
+    void import("../../lib/push").then((m) => m.reregisterAllSignedIn()).catch(() => {});
   },
 }));

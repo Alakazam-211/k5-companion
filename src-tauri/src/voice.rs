@@ -1158,6 +1158,12 @@ fn on_shim_event(control: &VoiceControl, native: &Native, event: &Value) {
                 native.to_pip(ToSink::Scene(scene));
             }
         }
+        // A DM call's VoIP ring answered in CallKit (K2CallShim): the join
+        // `{dm}` from here, so it works with the webview asleep (answered
+        // on the lock screen). The engine's first `connecting` then starts
+        // the system call, which adopts the answered one. The webview only
+        // follows (`voipAnswer`, dmCall.ts `adoptAnsweredDmCall`).
+        "answer_requested" => answer_dm_call(control, native, event),
         "pip_keyframe" => native.to_pip(ToSink::Keyframe),
         "pip_render_size" => {
             let px = |k| event.get(k).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok());
@@ -1167,6 +1173,72 @@ fn on_shim_event(control: &VoiceControl, native: &Native, event: &Value) {
         }
         _ => {}
     }
+}
+
+/// What an answered VoIP ring joins ([`answer_target`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerTarget {
+    /// The saved server whose key opened the push.
+    pub server: String,
+    /// The DM's conversation id (digits).
+    pub conv: String,
+    /// The server's address as Swift keeps it (`https://host`), for a Rust
+    /// that hasn't had the webview's servers yet (a cold launch by the push).
+    pub base: Option<String>,
+}
+
+impl AnswerTarget {
+    /// The engine's room id: `dm:<conversation id>`.
+    pub fn room(&self) -> String {
+        format!("{DM_ROOM_PREFIX}{}", self.conv)
+    }
+}
+
+/// The shim's `answer_requested {server, conv, base?}`; `None` without a
+/// server, or a conversation that isn't a Sew id (digits).
+pub fn answer_target(event: &Value) -> Option<AnswerTarget> {
+    let text = |k: &str| event.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    let server = text("server")?.to_owned();
+    let conv = text("conv").filter(|c| c.len() <= 20 && c.bytes().all(|b| b.is_ascii_digit()))?.to_owned();
+    let base = text("base").filter(|b| b.starts_with("https://") || b.starts_with("http://")).map(str::to_owned);
+    Some(AnswerTarget { server, conv, base })
+}
+
+/// Join the answered DM call; on any failure the system call ends
+/// (`callOp answerFailed`). A call you're in ends first: one voice entry per
+/// person, as the webview's voice store does before a DM call.
+fn answer_dm_call(control: &VoiceControl, native: &Native, event: &Value) {
+    let Some(target) = answer_target(event) else {
+        native.note("answer: no server or conversation");
+        answer_failed(native);
+        return;
+    };
+    if let Some(base) = &target.base {
+        let mut hosts = native.hosts.write().unwrap_or_else(|e| e.into_inner());
+        hosts.entry(target.server.clone()).or_insert_with(|| base.clone());
+    }
+    native.note("answer dm call");
+    let c = control.clone();
+    let native = native.clone();
+    tauri::async_runtime::spawn(async move {
+        if c.snapshot().state.is_live() {
+            let _ = c.leave().await;
+        }
+        let room = target.room();
+        if let Err(e) = c.join(JoinArgs::new(target.server, room)).await {
+            native.note(&format!("answer join failed {}", code(&e.code)));
+            answer_failed(&native);
+        }
+    });
+}
+
+/// The answered call can't be joined: the system call ends.
+fn answer_failed(native: &Native) {
+    let Some(app) = native.app() else { return };
+    // run_mobile_plugin blocks until Swift answers: never on the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = app.k2_push().call_op(call_req("answerFailed", |_| {}));
+    });
 }
 
 /// The app on screen or not (the shim's `app_scene`).
@@ -2185,6 +2257,31 @@ fn stamp(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answered_ring_joins_its_dm() {
+        let t = answer_target(&json!({
+            "event": "answer_requested", "server": "s1", "conv": "901", "callId": "77",
+            "title": "Ada", "video": false, "base": "https://riley.k2.dev"
+        }))
+        .unwrap();
+        assert_eq!(t, AnswerTarget { server: "s1".into(), conv: "901".into(), base: Some("https://riley.k2.dev".into()) });
+        assert_eq!(t.room(), "dm:901");
+        assert_eq!(dm_of_room(&t.room()), Some("901"));
+        let no_base = answer_target(&json!({ "server": "s1", "conv": "901" })).unwrap();
+        assert_eq!(no_base.base, None);
+        // An address that isn't one is ignored, not used.
+        assert_eq!(answer_target(&json!({ "server": "s1", "conv": "901", "base": "javascript:x" })).unwrap().base, None);
+    }
+
+    #[test]
+    fn an_answer_without_a_dm_is_refused() {
+        assert_eq!(answer_target(&json!({ "conv": "901" })), None);
+        assert_eq!(answer_target(&json!({ "server": "s1" })), None);
+        assert_eq!(answer_target(&json!({ "server": " ", "conv": "901" })), None);
+        assert_eq!(answer_target(&json!({ "server": "s1", "conv": "room-1" })), None);
+        assert_eq!(answer_target(&json!({ "server": "s1", "conv": "123456789012345678901" })), None);
+    }
 
     fn req(notice: Option<Value>) -> JoinRequest {
         let mut v = json!({ "target": "s1", "room": "room-1", "muted": false, "deafened": true, "rejoin": null });

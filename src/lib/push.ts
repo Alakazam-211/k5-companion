@@ -44,6 +44,8 @@ import {
   rotationDue,
   writeBook,
 } from "./pushE2e";
+import { VOIP_TOKEN_FIELD, isFieldRefusal, readVoipToken } from "./voipPush";
+import { loadCallRing } from "../zen/calls/callRing";
 
 // Push glue — Companion C6 (prd-companion-v2 §4). Talks to the local
 // `tauri-plugin-k2-push` plugin and the daemon's `/cli/push/*` routes.
@@ -69,6 +71,18 @@ import {
 //     reply's `previews` / `previewsAllowed` are recorded there.
 //   - `environment` (`push-environment-v1`): the APNs environment this
 //     build's token belongs to, from the app's `aps_environment` command.
+//
+// One more goes to every server on EVERY APNs registration, without a
+// feature key: `voipToken` (./voipPush `VOIP_TOKEN_FIELD`, K2 0.46.17), the
+// DM call ring by VoIP push. PushKit's token, or `""` while there is none
+// (that clears the server's: leaving the field out would too, so it is
+// never left out on a build that has the native ring). Never on FCM. A
+// daemon that answers 400 / 422 to it gets the registration again without.
+// Settings → Calls → "Ring for incoming calls" Off sends `""` too: the
+// server then holds no VoIP token, so no ring reaches CallKit, and the call
+// comes as the alert push alone (which the NSE delivers quietly, still with
+// Accept / Decline). Turning it back on sends the token again; each change
+// re-registers at once (callRing.ts → `reregisterAllSignedIn`).
 //
 // The register reply and `GET /cli/push/device` (K2 0.46.1) also carry
 // this login's `badgeKey` (stable per person per server); it is learned
@@ -336,7 +350,24 @@ export async function registrationBody(
     const env = await apsEnvironment();
     if (env) body.environment = env;
   }
+  if (reg.platform === "apns") {
+    const voip = await readVoipToken();
+    if (voip !== null) body[VOIP_TOKEN_FIELD] = loadCallRing() ? voip : "";
+  }
   return body;
+}
+
+/** register-device; a refusal of a body carrying `voipToken` (an older
+ *  daemon that rejects fields it doesn't know) is sent again without it.
+ *  The next registration tries the field again (K2: on every register). */
+async function postRegistration(scope: ServerScope, body: Record<string, unknown>): Promise<string> {
+  try {
+    return await postPush(scope, "/cli/push/register-device", body);
+  } catch (e) {
+    if (!(VOIP_TOKEN_FIELD in body) || !isFieldRefusal(e)) throw e;
+    delete body[VOIP_TOKEN_FIELD];
+    return postPush(scope, "/cli/push/register-device", body);
+  }
 }
 
 /** Remember a reply's `badgeKey` for a server that is still saved. */
@@ -380,7 +411,7 @@ async function registerOn(scope: ServerScope, reg: DeviceReg): Promise<string | 
     }
     const body = await registrationBody(scope, sealed ? { ...reg, deviceId: sealed.deviceId } : plain);
     if (sealed) body.e2e = sealed.field;
-    const text = await postPush(scope, "/cli/push/register-device", body);
+    const text = await postRegistration(scope, body);
     if (sealed) await noteSealedReply(scope, reg, sealed, text);
     learnFromReply(scope.id, text);
     const sent = typeof body.previews === "boolean" ? body.previews : undefined;
@@ -585,6 +616,14 @@ export function registerAllSignedIn(): Promise<void> {
     }
   })();
   return allRun;
+}
+
+/** Register everywhere again now, after any run already going (one that
+ *  started before a change would send the old body). Never throws. */
+export async function reregisterAllSignedIn(): Promise<void> {
+  const running = allRun;
+  if (running) await running;
+  await registerAllSignedIn();
 }
 
 /** Foreground re-register: a registration missed at launch (a server
@@ -1085,6 +1124,10 @@ export async function attachPushNavigation(
     }),
     addPluginListener(PLUGIN, "tokenRefresh", () => {
       // Vendor rotated the token — re-upsert (same deviceId) everywhere.
+      void registerAllSignedIn();
+    }),
+    addPluginListener(PLUGIN, "voipToken", () => {
+      // PushKit's token came (first launch) or changed: send it everywhere.
       void registerAllSignedIn();
     }),
   ]).catch(() => []);

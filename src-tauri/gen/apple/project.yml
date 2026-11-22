@@ -178,6 +178,9 @@ targets:
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2PushReplay.swift
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2PushSealed.swift
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2PushInbox.swift
+      # A DM call's VoIP ring (K2VoipRing): a ring CallKit already shows rings
+      # quietly here, and a done push ends the CallKit ring in the app.
+      - path: ../../tauri-plugin-k2-push/ios/Sources/K2VoipRing.swift
       # The call ringtone in the extension's bundle too: the NSE checks it's
       # there before naming it (iOS plays it from the app's bundle).
       - path: K2Sounds/k2-ring.caf
