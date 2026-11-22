@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>4.3.2</string>
 	<key>CFBundleVersion</key>
-	<string>202611221416</string>
+	<string>202611221443</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
