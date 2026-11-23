@@ -431,3 +431,53 @@ describe("the field's padding over its text (Riley 2026-10-31)", () => {
     expect(two.style.paddingTop).toBe("3px");
   });
 });
+
+describe("GlassComposer: no focus highlight on the message box", () => {
+  it("focused, the field keeps its resting look: same classes and inline style, the caret the only cue", () => {
+    renderComposer();
+    const field = screen.getByTestId("composer-field");
+    const ta = screen.getByTestId("composer-input") as HTMLTextAreaElement;
+    const rest = { cls: field.className, style: field.getAttribute("style") };
+    ta.focus();
+    expect(document.activeElement).toBe(ta);
+    expect(field.className).toBe(rest.cls);
+    expect(field.getAttribute("style")).toBe(rest.style);
+    // The textarea draws no outline or ring of its own.
+    expect(ta.className).toContain("outline-none");
+    expect(ta.className).not.toMatch(/(^|\s)(focus|focus-visible|focus-within):/);
+    expect(field.className).not.toMatch(/(^|\s)(focus|focus-visible|focus-within):/);
+  });
+
+  it("the stylesheets have no focus rule on the box, its tile or its textarea, and never hide the caret", async () => {
+    // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
+    const { readFileSync, readdirSync } = await import("fs");
+    const sheets = [
+      "src/styles/index.css",
+      ...(readdirSync("src/zen") as string[]).filter((f) => f.endsWith(".css")).map((f) => `src/zen/${f}`),
+    ];
+    for (const path of sheets) {
+      const css = (readFileSync(path, "utf8") as string).replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const selector = m[1];
+        const focusy = /:focus|:has\([^)]*:focus/.test(selector);
+        if (focusy) {
+          expect(selector, `${path}: ${selector.trim()}`).not.toMatch(
+            /\.k2-tile|data-composer-field|zen-reply-bar|composer-field|textarea/
+          );
+        }
+        // The bar's :focus-within rules move its bottom inset only (the keyboard's gap).
+        if (focusy && /composer-bar|mchat-bar/.test(selector)) {
+          const props = m[2]
+            .split(";")
+            .map((d) => d.split(":")[0].trim())
+            .filter(Boolean);
+          expect(
+            props.every((p) => p === "padding-bottom" || p === "transition"),
+            `${path}: ${selector.trim()}`
+          ).toBe(true);
+        }
+        if (/composer|k2-tile/.test(selector)) expect(m[2]).not.toMatch(/caret-color:\s*transparent/);
+      }
+    }
+  });
+});

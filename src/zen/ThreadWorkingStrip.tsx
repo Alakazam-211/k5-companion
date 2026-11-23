@@ -52,6 +52,10 @@ const TONE: Record<ThreadStripTone, string> = {
   unverifiable: "var(--color-text-muted)",
 };
 
+/** The strip's main line ("Working…", "Thinking…") in its solid colour:
+ *  the palette's primary text. The reply bar's words take the same. */
+export const STRIP_STEP_INK = "var(--color-text-primary)";
+
 /** Slide / fade length (ms); the CSS uses the same. */
 export const DRAWER_MS = 200;
 /** The slide's curves and the tile's grow/shrink curve, as in
@@ -447,7 +451,7 @@ export function ThreadWorkingStrip({
                 <span
                   data-testid="thread-strip-step-full"
                   className="flex items-baseline gap-2 min-w-0 leading-[19px]"
-                  style={{ color: "var(--color-text-primary)", fontSize: zenTextPx(14) }}
+                  style={{ color: STRIP_STEP_INK, fontSize: zenTextPx(14) }}
                 >
                   <span
                     className={`flex-1 min-w-0 whitespace-normal break-words ${
@@ -506,7 +510,7 @@ export function ThreadWorkingStrip({
                       ? "var(--color-status-warn-text)"
                       : display.tone === "stopped" || display.tone === "unverifiable"
                         ? "var(--color-text-muted)"
-                        : "var(--color-text-primary)",
+                        : STRIP_STEP_INK,
                 }}
               >
                 <StepBody step={display.step} />

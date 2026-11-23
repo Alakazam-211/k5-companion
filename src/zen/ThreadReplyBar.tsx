@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { COMPOSER_DRAWER_INSET_PX } from "./GlassComposer";
 import { ReplyIcon } from "./icons";
-import { JUMP_PILL_FILL } from "./JumpPill";
 import { threadReplyFirstLine, threadReplyQuote, type ThreadReplyTarget } from "./threadReply";
+import { STRIP_STEP_INK } from "./ThreadWorkingStrip";
 
 // The Thread's reply bar: what the next send replies to, standing on the
 // composer — K2 desktop's (570a5a2ea0, ThreadReplyBar.tsx; the owner
@@ -16,9 +16,11 @@ import { threadReplyFirstLine, threadReplyQuote, type ThreadReplyTarget } from "
 //   the ear's room under it), so it comes down with the ear.
 // - What: "Replying to <name>:" (or "…part of…"), the quoted message's
 //   first line in whole words, then "…", and ×.
-// - Glass: the Jump to bottom pill's (JumpPill: zen-glass, its scrim, rim
-//   and ink), every word in the ink. Reduced transparency: the solid tile
-//   (index.css `.zen-reply-bar`).
+// - Glass: the message box's own tile (`k2-tile`, as GlassComposer's
+//   field: its fill, sheen, shadow and edge, in every palette), opaque, at
+//   the pill's size, radius, padding and type. Every word in the working
+//   strip's main-line colour (STRIP_STEP_INK: "Working…", "Thinking…"),
+//   the name in 600, the quote in 400.
 // - ×: 24px to the eye; its hit area reaches 44 × 44 (negative margins, so
 //   the bar stays 32px tall).
 //
@@ -99,13 +101,13 @@ export function ThreadReplyBar({ target, onCancel }: { target: ThreadReplyTarget
       <div
         data-testid="reply-chip"
         data-reply-part={target.part ? "" : undefined}
-        className="zen-glass zen-glass-pill zen-jump-pill zen-reply-bar flex items-center gap-1.5 min-w-0 text-[13px] whitespace-nowrap"
+        className="k2-tile zen-reply-bar rounded-full flex items-center gap-1.5 min-w-0 text-[13px] whitespace-nowrap"
         role="note"
         aria-label={`${who}: ${line}`}
         style={{
           minHeight: THREAD_REPLY_BAR_H,
           padding: `0 4px 0 ${PAD_X}px`,
-          ...JUMP_PILL_FILL,
+          color: STRIP_STEP_INK,
           lineHeight: "16px",
         }}
         onKeyDown={(e) => {
@@ -119,7 +121,7 @@ export function ThreadReplyBar({ target, onCancel }: { target: ThreadReplyTarget
         <span data-reply-chip-who="" className="min-w-0 truncate font-semibold" style={{ flex: "0 1 auto", maxWidth: "55%" }}>
           {who}:
         </span>
-        <span data-reply-chip-text="" ref={fitted.ref} className="min-w-0 overflow-hidden" style={{ flex: "1 1 0" }}>
+        <span data-reply-chip-text="" ref={fitted.ref} className="min-w-0 overflow-hidden font-normal" style={{ flex: "1 1 0" }}>
           {fitted.text}
         </span>
         <button

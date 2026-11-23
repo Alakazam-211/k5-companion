@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // The Thread's reply bar, as K2 desktop's (570a5a2ea0): on the activity
-// ear's own edges, the Jump to bottom pill's glass, "Replying to <name>:"
-// and the quoted first line in whole words, and a named × whose tap target
-// is finger-sized though it looks 24px.
+// ear's own edges, the message box's own glass, "Replying to <name>:"
+// and the quoted first line in whole words (in the working strip's
+// main-line colour), and a named × whose tap target is finger-sized though
+// it looks 24px.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
@@ -13,8 +14,9 @@ import {
   ThreadReplyBar,
   fitReplyWords,
 } from "./ThreadReplyBar";
-import { COMPOSER_DRAWER_INSET_PX } from "./GlassComposer";
-import { JUMP_PILL_FILL } from "./JumpPill";
+import { COMPOSER_DRAWER_INSET_PX, GlassComposer } from "./GlassComposer";
+import { STRIP_STEP_INK } from "./ThreadWorkingStrip";
+import { PALETTES, themeVars } from "../theme/palettes";
 import type { ThreadReplyTarget } from "./threadReply";
 
 afterEach(cleanup);
@@ -121,39 +123,67 @@ describe("reply bar: on the ear", () => {
   });
 });
 
-describe("reply bar: the pill's glass", () => {
-  it("the Jump to bottom pill's classes, fill, height, padding and type; every word in its ink", () => {
+describe("reply bar: the message box's glass", () => {
+  it("the box's own tile (no frost), at the pill's height, padding, radius and type", () => {
     const { bar } = mount();
-    for (const c of ["zen-glass", "zen-glass-pill", "zen-jump-pill", "zen-reply-bar", "text-[13px]"]) {
-      expect(bar.classList.contains(c)).toBe(true);
+    for (const c of ["k2-tile", "zen-reply-bar", "rounded-full", "text-[13px]"]) {
+      expect(bar.classList.contains(c), c).toBe(true);
     }
-    expect(bar.style.getPropertyValue("background-color")).toBe(JUMP_PILL_FILL.backgroundColor);
-    expect(bar.style.getPropertyValue("background-image")).toBe(JUMP_PILL_FILL.backgroundImage);
-    expect(bar.style.getPropertyValue("color")).toBe(JUMP_PILL_FILL.color);
+    // The composer's field wears the same tile class.
+    render(<GlassComposer value="" onChange={() => {}} onSubmit={() => {}} canSend sendReady={false} />);
+    expect(screen.getByTestId("composer-field").classList.contains("k2-tile")).toBe(true);
+    // No Jump pill frost, scrim or blur of its own.
+    for (const c of ["zen-glass", "zen-glass-pill", "zen-jump-pill"]) {
+      expect(bar.classList.contains(c), c).toBe(false);
+    }
+    expect(bar.style.backgroundColor).toBe("");
+    expect(bar.style.backgroundImage).toBe("");
     expect(THREAD_REPLY_BAR_H).toBe(32);
     expect(bar.style.minHeight).toBe("32px");
     expect(bar.style.padding).toBe("0px 4px 0px 14px");
-    // No muted grey anywhere inside: the words and × take the pill's ink.
-    for (const el of Array.from(bar.querySelectorAll<HTMLElement>("*"))) {
-      expect(el.getAttribute("style") ?? "").not.toContain("text-muted");
-      expect(el.className.toString()).not.toContain("text-muted");
-    }
-    const x = screen.getByRole("button", { name: "Cancel the reply" });
-    expect(x.style.color).toBe("inherit");
   });
 
-  it("index.css: reduced transparency drops the blur for the solid tile", async () => {
+  it("every word in the working strip's main-line colour: the name in 600, the quote in 400", () => {
+    const { bar } = mount();
+    expect(STRIP_STEP_INK).toBe("var(--color-text-primary)");
+    expect(bar.style.color).toBe(STRIP_STEP_INK);
+    const who = bar.querySelector<HTMLElement>("[data-reply-chip-who]")!;
+    const text = bar.querySelector<HTMLElement>("[data-reply-chip-text]")!;
+    expect(who.className).toContain("font-semibold");
+    expect(text.className).toContain("font-normal");
+    // Nothing inside picks another colour: the words and × inherit.
+    for (const el of Array.from(bar.querySelectorAll<HTMLElement>("*"))) {
+      expect(el.getAttribute("style") ?? "").not.toMatch(/color:\s*var\(--(color-text-muted|jump-pill-ink)/);
+      expect(el.className.toString()).not.toContain("text-muted");
+    }
+    expect(screen.getByRole("button", { name: "Cancel the reply" }).style.color).toBe("inherit");
+  });
+
+  it("the strip's token resolves to the measured colour in every palette", () => {
+    const want: Record<string, string> = {
+      obsidian: "rgb(255,255,255)",
+      yellow: "rgb(234,230,222)",
+      veil: "rgb(0,0,0)",
+    };
+    const name = /^var\((--[\w-]+)\)$/.exec(STRIP_STEP_INK)![1];
+    for (const p of PALETTES) {
+      const v = themeVars(p.id, null)[name];
+      expect(rgb(v), p.id).toBe(want[p.id]);
+    }
+  });
+
+  it("index.css: no reduced-transparency or frost rule of its own (the tile is opaque)", async () => {
     // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
     const { readFileSync } = await import("fs");
     const css = readFileSync("src/styles/index.css", "utf8") as string;
-    const at = css.indexOf("  .zen-glass.zen-reply-bar {");
-    expect(at).toBeGreaterThan(-1);
-    const media = css.lastIndexOf("@media", at);
-    expect(css.slice(media, at)).toContain("@media (prefers-reduced-transparency: reduce) {");
-    const rule = css.slice(at, css.indexOf("}", at));
-    expect(rule).toContain("backdrop-filter: none;");
-    expect(rule).toContain("background: var(--tile-fill) !important;");
-    expect(rule).toContain("border-color: var(--color-border);");
-    expect(rule).toContain("color: var(--color-text-primary) !important;");
+    expect(css).not.toContain(".zen-glass.zen-reply-bar");
+    expect(css).not.toMatch(/\.zen-reply-bar\s*\{[^}]*backdrop-filter/);
   });
 });
+
+/** `#rrggbb` → `rgb(r,g,b)`. */
+function rgb(hex: string): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return hex;
+  return `rgb(${m.slice(1).map((h) => parseInt(h, 16)).join(",")})`;
+}

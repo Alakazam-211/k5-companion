@@ -4,7 +4,9 @@
 //
 //   /preview/theme.html?palette=obsidian|veil|yellow&accent=<hex|yellow>&screen=thread|home|settings|themes|home-chat|home-chat-channel|home-chat-menu|home-chat-members
 //
-// Extras: `jump=1` scrolls the Thread up so the jump pill shows; `chrome=0`
+// Extras: `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
+// picks Reply on the Thread's newest agent message so the reply bar shows
+// over the composer (focused, as after a real Reply); `chrome=0`
 // hides the fake status bar and home indicator. Open it at 393×852 (device
 // mode) or use scripts/theme-shots.mjs. `window.__previewReady` turns true
 // once the screen has settled.
@@ -30,6 +32,7 @@ const palette: PaletteId = paletteById(params.get("palette"))?.id ?? "obsidian";
 const accent = parseAccentChoice(params.get("accent"));
 const screen: PreviewScreen = PREVIEW_SCREENS.find((s) => s === params.get("screen")) ?? "thread";
 const jump = params.get("jump") === "1";
+const reply = params.get("reply") === "1";
 const chrome = params.get("chrome") !== "0";
 
 // iPhone 15/16 Pro insets (portrait): the status bar and the home indicator.
@@ -172,6 +175,14 @@ function Settle({ children }: { children: ReactNode }) {
             await new Promise((r) => window.setTimeout(r, 50));
             document.querySelector<HTMLElement>("[data-testid=menu-reply]")?.click();
           }
+        }
+        // Thread: hold the newest agent message and pick Reply.
+        if (screen === "thread" && reply) {
+          const bubbles = document.querySelectorAll<HTMLElement>("[data-message-hold]");
+          const theirs = Array.from(bubbles).filter((b) => !b.closest("[data-mine]"));
+          theirs[theirs.length - 1]?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+          await new Promise((r) => window.setTimeout(r, 50));
+          document.querySelector<HTMLElement>("[data-testid=menu-reply]")?.click();
         }
         if (screen === "home-chat-members") {
           document.querySelector<HTMLElement>("[data-testid=home-chat-title-button]")?.click();
