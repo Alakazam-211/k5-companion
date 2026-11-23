@@ -430,6 +430,10 @@ export interface HomeChatSummaryRow {
   /** A DM's (or group DM's) other members' seen positions; null when the
    *  answer has none (no read receipts on the server, or a channel). */
   seen?: HomeChatSeen[] | null;
+  /** A DM's members, the viewer included, in Sew's order (read receipts:
+   *  the Seen line's order and "everyone"). Null while Sew can't be
+   *  reached (never a guess); absent without read receipts or for a channel. */
+  memberIds?: string[] | null;
 }
 
 export type HomeChatSummaryLink = "live" | "connecting" | "unavailable";
@@ -460,6 +464,7 @@ export function parseHomeChatSummaryRow(v: unknown): HomeChatSummaryRow | null {
     inviteOnly: !dm && typeof r.inviteOnly === "boolean" ? r.inviteOnly : null,
     // Never for a channel, whatever the answer says.
     ...(dm && Array.isArray(r.seen) ? { seen: parseHomeChatSeenList(r.seen) } : {}),
+    ...(dm && parseHomeChatMemberIds(r.memberIds) !== undefined ? { memberIds: parseHomeChatMemberIds(r.memberIds) } : {}),
   };
 }
 
@@ -700,6 +705,16 @@ export interface HomeChatPage {
   /** A DM's other members' seen positions (read receipts); absent when
    *  the answer carries none. */
   seen?: HomeChatSeen[];
+  /** A DM's members in Sew's order (see HomeChatSummaryRow.memberIds). */
+  memberIds?: string[] | null;
+}
+
+/** A DM's `memberIds`: the ids in order (junk dropped), null when the
+ *  answer says null, undefined when it says nothing. */
+export function parseHomeChatMemberIds(v: unknown): string[] | null | undefined {
+  if (v === null) return null;
+  if (!Array.isArray(v)) return undefined;
+  return v.map(idOf).filter((x): x is string => x !== null);
 }
 
 /** A Sew page (`{items, has_more}`, or a bare array) → oldest first. */
@@ -715,7 +730,12 @@ export function parseHomeChatPageBody(conv: string | null, page: unknown): HomeC
 export function parseHomeChatPage(v: unknown): HomeChatPage {
   const o = obj(v) ?? {};
   const page = parseHomeChatPageBody(idOf(o.conv), o.page);
-  return Array.isArray(o.seen) ? { ...page, seen: parseHomeChatSeenList(o.seen) } : page;
+  const memberIds = parseHomeChatMemberIds(o.memberIds);
+  return {
+    ...page,
+    ...(Array.isArray(o.seen) ? { seen: parseHomeChatSeenList(o.seen) } : {}),
+    ...(memberIds !== undefined ? { memberIds } : {}),
+  };
 }
 
 /** One entry of Sew's channel changes feed (`messages?since=`). Sew's

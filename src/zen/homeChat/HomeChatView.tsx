@@ -124,7 +124,7 @@ import {
   toggleHomeChatReaction,
 } from "./homeChatActions";
 import { HomeChatCallLine, HomeChatMessageRow, HomeChatSeenSheet, type HomeChatRowActions } from "./HomeChatMessageRow";
-import { applyHomeChatReceiptFrame, refreshHomeChatSeen, seenOf, useHomeChatReceipts } from "./homeChatReceipts";
+import { applyHomeChatReceiptFrame, membersOf, refreshHomeChatSeen, seenOf, useHomeChatReceipts } from "./homeChatReceipts";
 import { isGroupDm, receiptsShown, seenLines, type SeenLine } from "./homeChatSeen";
 import { EmojiSheet, QUICK_ROW_PX, QuickReactionRow } from "./HomeChatReactions";
 import { HomeChatTyping } from "./HomeChatTyping";
@@ -790,14 +790,22 @@ export function HomeChatView({
   const receiptsOn = useServerFeature(scope, HOME_CHAT_READ_RECEIPTS_FEATURE);
   const seen = useHomeChatReceipts((s) => seenOf(s, serverId, conv));
   const receiptSettings = useHomeChatReceipts((s) => s.settings[serverId]);
-  const seenGroup = useMemo(() => dm && isGroupDm(messages, me, seen), [dm, messages, me, seen]);
+  // The DM's members (K2's memberIds, Sew's order): the Seen line's order,
+  // "everyone", and whether it's a group. Without them, a guess from who's
+  // been seen or has posted (never "everyone").
+  const members = useHomeChatReceipts((s) => membersOf(s, serverId, conv));
+  const seenOthers = useMemo(() => (members && me ? members.filter((id) => id !== me) : null), [members, me]);
+  const seenGroup = useMemo(
+    () => dm && (seenOthers ? seenOthers.length > 1 : isGroupDm(messages, me, seen)),
+    [dm, seenOthers, messages, me, seen]
+  );
   const seenNameOf = useCallback((id: string) => names.get(id) ?? "Someone", [names]);
   const seenAt = useMemo(
     () =>
       dm && receiptsOn && receiptsShown(receiptSettings)
-        ? seenLines(messages, me, seen, { group: seenGroup, nameOf: seenNameOf })
+        ? seenLines(messages, me, seen, { group: seenGroup, nameOf: seenNameOf, others: seenOthers })
         : null,
-    [dm, receiptsOn, receiptSettings, messages, me, seen, seenGroup, seenNameOf]
+    [dm, receiptsOn, receiptSettings, messages, me, seen, seenGroup, seenNameOf, seenOthers]
   );
   const [seenSheet, setSeenSheet] = useState<SeenLine | null>(null);
   const openSeen = useCallback((line: SeenLine) => setSeenSheet(line), []);

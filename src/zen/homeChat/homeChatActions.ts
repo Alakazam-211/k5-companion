@@ -159,7 +159,7 @@ export async function loadHomeChatNewest(scope: ServerScope, conv: string): Prom
       st().patchConv(key, { error: refusalText(delta) });
       return;
     }
-    noteHomeChatPageSeen(scope, conv, delta.seen);
+    noteHomeChatPageSeen(scope, conv, delta.seen, delta.memberIds);
     if (delta.messages.length < HOME_CHAT_DELTA) {
       st().mergeMessages(key, delta.messages);
       st().patchConv(key, { loaded: true, error: null });
@@ -172,7 +172,7 @@ export async function loadHomeChatNewest(scope: ServerScope, conv: string): Prom
     st().patchConv(key, { error: refusalText(page) });
     return;
   }
-  noteHomeChatPageSeen(scope, conv, page.seen);
+  noteHomeChatPageSeen(scope, conv, page.seen, page.memberIds);
   const cur = st().convs[key] ?? EMPTY_CONV;
   const keep = newest ? cur.messages.filter(isOptimistic) : cur.messages;
   st().patchConv(key, { messages: [], hasMore: page.hasMore, loaded: true, error: null });
@@ -192,7 +192,7 @@ export async function loadHomeChatOlder(scope: ServerScope, conv: string): Promi
     st().patchConv(key, { loadingOlder: false, error: refusalText(page) });
     return null;
   }
-  noteHomeChatPageSeen(scope, conv, page.seen);
+  noteHomeChatPageSeen(scope, conv, page.seen, page.memberIds);
   st().mergeMessages(key, page.messages);
   st().patchConv(key, { loadingOlder: false, hasMore: page.hasMore, error: null });
   return st().convs[key]?.messages ?? null;

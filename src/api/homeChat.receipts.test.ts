@@ -78,6 +78,21 @@ describe("parsers", () => {
     expect(parseHomeChatPage({ conv: "11", page: [] }).seen).toBeUndefined();
   });
 
+  it("memberIds: DM rows and messages keep Sew's order; null kept; a channel never; absent absent", () => {
+    const s = parseHomeChatSummary({
+      convs: [
+        { conv: "11", kind: "dm", memberIds: ["303", "100", 202, "", {}] },
+        { conv: "12", kind: "dm", memberIds: null },
+        { conv: "13", kind: "dm" },
+        { conv: "14", kind: "channel", memberIds: ["1", "2"] },
+      ],
+    });
+    expect(s.convs.map((c) => c.memberIds)).toEqual([["303", "100", "202"], null, undefined, undefined]);
+    expect(parseHomeChatPage({ conv: "11", page: { items: [] }, memberIds: ["2", "1"] }).memberIds).toEqual(["2", "1"]);
+    expect(parseHomeChatPage({ conv: "11", page: { items: [] }, memberIds: null }).memberIds).toBeNull();
+    expect("memberIds" in parseHomeChatPage({ conv: "11", page: { items: [] } })).toBe(false);
+  });
+
   it("settings: active is never true unless both halves are", () => {
     expect(parseHomeChatReadReceipts({ share: false, installEnabled: true, active: false })).toEqual({ share: false, installEnabled: true, active: false });
     expect(parseHomeChatReadReceipts({ share: true, installEnabled: false, active: true })?.active).toBe(false);

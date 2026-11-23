@@ -36,9 +36,27 @@ interface ReceiptsState {
   seen: Record<string, readonly HomeChatSeen[]>;
   /** serverId → the person's setting (null: the server doesn't know yet). */
   settings: Record<string, HomeChatReadReceipts | null>;
+  /** convKey → the DM's members in Sew's order, the viewer included (the
+   *  last list K2 sent; a null from K2 keeps it, never a guess). */
+  members: Record<string, readonly string[]>;
 }
 
-export const useHomeChatReceipts = create<ReceiptsState>(() => ({ seen: {}, settings: {} }));
+export const useHomeChatReceipts = create<ReceiptsState>(() => ({ seen: {}, settings: {}, members: {} }));
+
+/** A DM's members, or null when none are held. */
+export function membersOf(s: ReceiptsState, serverId: string, conv: string | null): readonly string[] | null {
+  return (conv && s.members[convKey(serverId, conv)]) || null;
+}
+
+function putMembers(serverId: string, conv: string, ids: readonly string[] | null | undefined): void {
+  if (!ids) return;
+  const key = convKey(serverId, conv);
+  useHomeChatReceipts.setState((s) => {
+    const had = s.members[key];
+    if (had && had.length === ids.length && had.every((x, i) => x === ids[i])) return s;
+    return { members: { ...s.members, [key]: ids } };
+  });
+}
 
 const NO_SEEN: readonly HomeChatSeen[] = Object.freeze([]) as readonly HomeChatSeen[];
 
@@ -71,9 +89,15 @@ export function noteHomeChatReceiptSettings(serverId: string, r: HomeChatReadRec
 }
 
 /** A messages answer's `seen` for `conv` (absent: nothing changes). */
-export function noteHomeChatPageSeen(scope: ServerScope, conv: string, seen: readonly HomeChatSeen[] | undefined): void {
-  if (!seen || !homeChatReadReceiptsOn(scope)) return;
-  putSeen(scope.id, conv, seen);
+export function noteHomeChatPageSeen(
+  scope: ServerScope,
+  conv: string,
+  seen: readonly HomeChatSeen[] | undefined,
+  memberIds?: readonly string[] | null
+): void {
+  if (!homeChatReadReceiptsOn(scope)) return;
+  putMembers(scope.id, conv, memberIds);
+  if (seen) putSeen(scope.id, conv, seen);
 }
 
 /** A summary answer: each DM row's `seen` and the setting. */
@@ -81,7 +105,9 @@ export function noteHomeChatSummaryReceipts(scope: ServerScope, summary: Pick<Ho
   if (!homeChatReadReceiptsOn(scope)) return;
   if (summary.readReceipts !== undefined) noteHomeChatReceiptSettings(scope.id, summary.readReceipts);
   for (const row of summary.convs) {
-    if (row.kind === "dm" && row.seen) putSeen(scope.id, row.conv, row.seen);
+    if (row.kind !== "dm") continue;
+    putMembers(scope.id, row.conv, row.memberIds);
+    if (row.seen) putSeen(scope.id, row.conv, row.seen);
   }
 }
 
@@ -168,5 +194,5 @@ export async function setHomeChatShareReceipts(scope: ServerScope, share: boolea
 export function __resetHomeChatReceiptsForTests(): void {
   seenInflight.clear();
   setGen.clear();
-  useHomeChatReceipts.setState({ seen: {}, settings: {} });
+  useHomeChatReceipts.setState({ seen: {}, settings: {}, members: {} });
 }
