@@ -19,7 +19,7 @@
 
 ## Shared pieces (keep the two apps the same)
 
-- **The conversation id:** one string per target, the same on both platforms. Proposed: `<serverId>|agent|<agent address>`, `<serverId>|dm|<conversationId>`, `<serverId>|channel|<conversationId>`. For a Voice & Chat login, the agent target is its `vc:` conversation address from `/cli/shared`.
+- **The conversation id:** one string per target, the same on both platforms. `<serverId>|agent|<agent address>`, `<serverId>|dm|<conversationId>`, `<serverId>|channel|<conversationId>` (iOS: `src/lib/shareTargets.ts`, `shareConversationId`). For a Voice & Chat login, the agent target is the agent's address too, not its `vc:` conversation address, because the shared post route takes the agent's address.
 - **Sending** (the routes the app already uses):
   - an agent Thread: `POST /cli/thread/post` (the phone's `src/api/client.ts:826`); files first through `POST /cli/fs/upload-binary` into the workspace (`client.ts:696`), then the post names the path;
   - a Voice & Chat login's shared agent: `POST /cli/shared/thread/post {agent, text, clientMsgId}` (no attachments for that role; 2000 characters max, one post per 10 s);
