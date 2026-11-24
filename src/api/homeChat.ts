@@ -27,6 +27,7 @@ import {
   clientRefusal,
   homeChatNoChatLine,
   isSewId,
+  myPermsOf,
   obj,
   parseHomeChatAddResults,
   parseHomeChatChannels,
@@ -53,6 +54,7 @@ import {
   type HomeChatFlags,
   type HomeChatMembers,
   type HomeChatMessage,
+  type HomeChatMyPerms,
   type HomeChatNotify,
   type HomeChatNotifyChoice,
   type HomeChatPage,
@@ -77,6 +79,7 @@ import {
   type SewCallId,
 } from "./homeChatCallsPure";
 import { isValidNonce } from "./homeChatHelpers";
+import { noteHomeChatPerms } from "./homeChatPerms";
 
 // ─── The one request path ───
 
@@ -177,7 +180,10 @@ export async function fetchHomeChatChannels(
     query.after = opts.after;
   }
   const r = await call(scope, "/cli/home-chat/channels", { query });
-  return r.ok ? ok(parseHomeChatChannels(r.body)) : r;
+  if (!r.ok) return r;
+  const page = parseHomeChatChannels(r.body);
+  for (const c of page.channels) if ("myPerms" in c) noteHomeChatPerms(scope.id, c.conv, c.myPerms ?? null);
+  return ok(page);
 }
 
 /** `GET /cli/home-chat/summary?convs=a,b` (all when empty): unread and
@@ -188,7 +194,10 @@ export async function fetchHomeChatSummary(
 ): Promise<HomeChatResult<HomeChatSummary>> {
   const list = convs.filter(isSewId);
   const r = await call(scope, "/cli/home-chat/summary", { query: list.length ? { convs: list.join(",") } : undefined });
-  return r.ok ? ok(parseHomeChatSummary(r.body)) : r;
+  if (!r.ok) return r;
+  const summary = parseHomeChatSummary(r.body);
+  for (const row of summary.convs) if ("myPerms" in row) noteHomeChatPerms(scope.id, row.conv, row.myPerms ?? null);
+  return ok(summary);
 }
 
 /** Messages per page: 1–100, default 50. */
@@ -218,7 +227,10 @@ export async function fetchHomeChatMessages(
     query.after = opts.after;
   }
   const r = await call(scope, "/cli/home-chat/messages", { query, priority: "user" });
-  return r.ok ? ok(parseHomeChatPage(r.body)) : r;
+  if (!r.ok) return r;
+  const page = parseHomeChatPage(r.body);
+  if ("myPerms" in page) noteHomeChatPerms(scope.id, page.conv ?? conv, page.myPerms ?? null);
+  return ok(page);
 }
 
 /** `GET /cli/home-chat/messages?conv&since=<seq>`: the changes since a
@@ -275,7 +287,7 @@ export async function fetchHomeChatMembers(
 export async function openHomeChatDm(
   scope: ServerScope,
   ext: string
-): Promise<HomeChatResult<{ conv: string; created: boolean }>> {
+): Promise<HomeChatResult<{ conv: string; created: boolean; myPerms?: HomeChatMyPerms }>> {
   const target = ext.trim();
   if (!target) return clientRefusal("usage", "name the person: ext");
   const r = await call(scope, "/cli/home-chat/dm", { method: "POST", body: { ext: target }, priority: "user" });
@@ -283,7 +295,9 @@ export async function openHomeChatDm(
   const o = obj(r.body);
   const conv = typeof o?.conv === "string" || typeof o?.conv === "number" ? String(o.conv) : "";
   if (!isSewId(conv)) return clientRefusal("bad_response", "the server answered no conversation for that DM");
-  return ok({ conv, created: o?.created === true });
+  const perms = myPermsOf(o);
+  if ("myPerms" in perms) noteHomeChatPerms(scope.id, conv, perms.myPerms ?? null);
+  return ok({ conv, created: o?.created === true, ...perms });
 }
 
 /** Most files on one message (`too_many_files` past it). */

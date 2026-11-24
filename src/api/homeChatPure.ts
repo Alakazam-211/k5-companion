@@ -285,6 +285,21 @@ export function parseHomeChatPeople(v: unknown): HomeChatPeople {
 
 // ─── Channels (§2.4, §2.6) ───
 
+/** Sew's `my_perms` as K2 passes it (`myPerms`): a decimal-string bitset,
+ *  null when the field is there but unreadable. Read with
+ *  `canAttachFiles`. */
+export type HomeChatMyPerms = string | null;
+
+/** `{myPerms}` when the answer carries the field, `{}` when it doesn't
+ *  (absent: show the ＋ and let an error decide). */
+export function myPermsOf(r: Record<string, unknown> | null | undefined): { myPerms?: HomeChatMyPerms } {
+  if (!r || !("myPerms" in r)) return {};
+  const v = r.myPerms;
+  if (typeof v === "string" && /^\d+$/.test(v.trim())) return { myPerms: v.trim() };
+  if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return { myPerms: String(v) };
+  return { myPerms: null };
+}
+
 export interface HomeChatChannel {
   conv: string;
   name: string;
@@ -296,6 +311,8 @@ export interface HomeChatChannel {
   /** Made from Home (K2's ledger knows it). */
   home: boolean;
   allowAgents: boolean;
+  /** This viewer's permissions there (absent: not sent). */
+  myPerms?: HomeChatMyPerms;
 }
 
 export interface HomeChatChannelsPage {
@@ -317,6 +334,7 @@ export function parseHomeChatChannel(v: unknown): HomeChatChannel | null {
     archived: r.archived === true,
     home: r.home === true,
     allowAgents: r.allowAgents === true,
+    ...myPermsOf(r),
   };
 }
 
@@ -472,6 +490,8 @@ export interface HomeChatSummaryRow {
    *  the Seen line's order and "everyone"). Null while Sew can't be
    *  reached (never a guess); absent without read receipts or for a channel. */
   memberIds?: string[] | null;
+  /** This viewer's permissions there (absent: not sent). */
+  myPerms?: HomeChatMyPerms;
 }
 
 export type HomeChatSummaryLink = "live" | "connecting" | "unavailable";
@@ -503,6 +523,7 @@ export function parseHomeChatSummaryRow(v: unknown): HomeChatSummaryRow | null {
     // Never for a channel, whatever the answer says.
     ...(dm && Array.isArray(r.seen) ? { seen: parseHomeChatSeenList(r.seen) } : {}),
     ...(dm && parseHomeChatMemberIds(r.memberIds) !== undefined ? { memberIds: parseHomeChatMemberIds(r.memberIds) } : {}),
+    ...myPermsOf(r),
   };
 }
 
@@ -845,6 +866,9 @@ export interface HomeChatPage {
   seen?: HomeChatSeen[];
   /** A DM's members in Sew's order (see HomeChatSummaryRow.memberIds). */
   memberIds?: string[] | null;
+  /** This viewer's permissions in the conversation (beside page and conv;
+   *  absent: not sent). */
+  myPerms?: HomeChatMyPerms;
 }
 
 /** A DM's `memberIds`: the ids in order (junk dropped), null when the
@@ -873,6 +897,7 @@ export function parseHomeChatPage(v: unknown): HomeChatPage {
     ...page,
     ...(Array.isArray(o.seen) ? { seen: parseHomeChatSeenList(o.seen) } : {}),
     ...(memberIds !== undefined ? { memberIds } : {}),
+    ...myPermsOf(o),
   };
 }
 

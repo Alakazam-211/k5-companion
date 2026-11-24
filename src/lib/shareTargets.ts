@@ -86,6 +86,9 @@ export interface ShareConversation {
   uploadDir?: string | null;
   conv?: string;
   ext?: string | null;
+  /** A DM or channel where this login may not add files (its `myPerms`
+   *  lack ATTACH_FILES); absent when files may go or it isn't known. */
+  filesAllowed?: false;
 }
 
 export interface ShareSnapshot {
@@ -118,6 +121,8 @@ export interface ShareDmSource {
   hasPicture?: boolean;
   color?: string | null;
   lastAt?: number | null;
+  /** canAttachFiles(myPerms): false when files may not go there. */
+  filesAllowed?: boolean | null;
 }
 
 export interface ShareChannelSource {
@@ -125,6 +130,7 @@ export interface ShareChannelSource {
   conv: string;
   name: string;
   lastAt?: number | null;
+  filesAllowed?: boolean | null;
 }
 
 export interface ShareInputs {
@@ -203,6 +209,7 @@ export function buildShareSnapshot(input: ShareInputs): ShareSnapshot {
       lastAt: newest(d.lastAt, input.sentAt[id]),
       conv: d.conv,
       ext: d.ext,
+      ...(d.filesAllowed === false ? { filesAllowed: false as const } : {}),
     });
   }
   for (const c of input.channels) {
@@ -219,6 +226,7 @@ export function buildShareSnapshot(input: ShareInputs): ShareSnapshot {
       initials: skinInitials(name),
       lastAt: newest(c.lastAt, input.sentAt[id]),
       conv: c.conv,
+      ...(c.filesAllowed === false ? { filesAllowed: false as const } : {}),
     });
   }
   const conversations = [...out.values()]

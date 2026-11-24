@@ -10,7 +10,8 @@
 
 import type { ComponentType } from "react";
 import { create } from "zustand";
-import type { HomeChatMembers, HomeChatMessage, HomeChatPeople } from "../../api/homeChatPure";
+import { canAttachFiles, type HomeChatMembers, type HomeChatMessage, type HomeChatMyPerms, type HomeChatPeople } from "../../api/homeChatPure";
+import { onHomeChatPerms } from "../../api/homeChatPerms";
 import {
   isOptimistic,
   mergeHomeChatMessages,
@@ -70,6 +71,12 @@ interface HomeChatStore {
    *  composer shows no ＋ for it. */
   noFiles: Record<string, string>;
   setNoFiles: (key: string, why: string | null) => void;
+  /** convKey → this viewer's permissions there (`myPerms`), once an answer
+   *  or a `perms` frame said. Absent: not known (the ＋ shows). */
+  perms: Record<string, HomeChatMyPerms>;
+  /** Keep a conversation's `myPerms`; when they allow files, a ＋ hidden by
+   *  an earlier files-denied refusal comes back. */
+  setPerms: (key: string, myPerms: HomeChatMyPerms) => void;
   openChat: (target: HomeChatTarget) => void;
   closeChat: () => void;
   patchConv: (key: string, patch: Partial<ConvState>) => void;
@@ -96,6 +103,19 @@ export const useHomeChatStore = create<HomeChatStore>((set) => ({
   dms: {},
   channels: {},
   noFiles: {},
+  perms: {},
+  setPerms: (key, myPerms) =>
+    set((s) => {
+      const clear = canAttachFiles(myPerms) === true && key in s.noFiles;
+      if (s.perms[key] === myPerms && !clear) return s;
+      const out: Partial<HomeChatStore> = { perms: { ...s.perms, [key]: myPerms } };
+      if (clear) {
+        const next = { ...s.noFiles };
+        delete next[key];
+        out.noFiles = next;
+      }
+      return out;
+    }),
   setNoFiles: (key, why) =>
     set((s) => {
       if (why === null) {
@@ -282,6 +302,10 @@ export function setHomeChatCallHooks(hooks: HomeChatCallHooks): void {
 
 /** Tests and the preview: forget everything. */
 export function resetHomeChatStore(): void {
-  useHomeChatStore.setState({ open: null, convs: {}, sends: {}, typing: {}, people: {}, dms: {}, channels: {}, noFiles: {} });
+  useHomeChatStore.setState({ open: null, convs: {}, sends: {}, typing: {}, people: {}, dms: {}, channels: {}, noFiles: {}, perms: {} });
   goneListeners.clear();
 }
+
+// Every answer and frame that carries `myPerms` lands here, per server and
+// conversation (api/homeChatPerms.ts).
+onHomeChatPerms(({ serverId, conv, myPerms }) => useHomeChatStore.getState().setPerms(convKey(serverId, conv), myPerms));

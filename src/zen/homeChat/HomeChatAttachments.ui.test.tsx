@@ -4,7 +4,7 @@
 // agent chat's; a message's pictures inline vs file tiles with Download and
 // the "not scanned" note; a placeholder while media is pending.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { HomeChatAttachment, HomeChatMessage } from "../../api/homeChatPure";
 import type { ServerScope } from "../../api/scope";
 
@@ -31,6 +31,7 @@ import { __resetHomeChatActionsForTests } from "./homeChatActions";
 import { convKey, type HomeChatTarget } from "./homeChatModel";
 import { useServersStore } from "../../stores/servers";
 import { noteBootStatus } from "../../api/scope";
+import { noteHomeChatPerms } from "../../api/homeChatPerms";
 
 const DM: HomeChatTarget = { serverId: "s1", kind: "dm", conversationId: "9", title: "Ana", ext: "k2:connect:ana" };
 const KEY = convKey("s1", "9");
@@ -85,6 +86,52 @@ describe("the gate", () => {
     useHomeChatStore.getState().setNoFiles(KEY, "You can't send files in this conversation.");
     render(<HomeChatView target={DM} onBack={() => {}} />);
     expect(screen.queryByTestId("home-chat-composer-attach")).toBeNull();
+  });
+});
+
+describe("the conversation's own permissions (myPerms, ATTACH_FILES = 64)", () => {
+  const plus = () => screen.queryByTestId("home-chat-composer-attach");
+  beforeEach(() => {
+    noteBootStatus("s1", { features: ["home-chat-v1", "home-chat-attachments-v1"] });
+    seed();
+  });
+
+  it.each([
+    ["absent (not sent)", undefined, true],
+    ["unreadable", null, true],
+    ["with 64", "68", true],
+    ["without 64", "4", false],
+    ["none at all", "0", false],
+  ] as const)("%s", (_label, perms, shown) => {
+    if (perms !== undefined) noteHomeChatPerms("s1", "9", perms);
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    expect(!!plus()).toBe(shown);
+  });
+
+  it("a perms frame flips it live, both ways", () => {
+    noteHomeChatPerms("s1", "9", "68");
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    expect(plus()).toBeTruthy();
+    act(() => noteHomeChatPerms("s1", "9", "4"));
+    expect(plus()).toBeNull();
+    act(() => noteHomeChatPerms("s1", "9", "68"));
+    expect(plus()).toBeTruthy();
+  });
+
+  it("files allowed again clears a ＋ hidden by a files-denied refusal", () => {
+    useHomeChatStore.getState().setNoFiles(KEY, "You can't send files in this conversation.");
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    expect(plus()).toBeNull();
+    act(() => noteHomeChatPerms("s1", "9", "68"));
+    expect(plus()).toBeTruthy();
+    expect(useHomeChatStore.getState().noFiles[KEY]).toBeUndefined();
+  });
+
+  it("another conversation's permissions don't touch this one", () => {
+    noteHomeChatPerms("s1", "10", "4");
+    noteHomeChatPerms("s2", "9", "4");
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    expect(plus()).toBeTruthy();
   });
 });
 

@@ -97,6 +97,9 @@ public enum K2ShareTargets {
     public var conv: String?
     /// A DM: the other person's ext, to open the DM again if it moved.
     public var ext: String?
+    /// A DM or channel: false when this login may not add files there
+    /// (its `myPerms` lack ATTACH_FILES); nil when they may or it isn't known.
+    public var filesAllowed: Bool?
   }
 
   public struct Snapshot: Codable, Equatable {

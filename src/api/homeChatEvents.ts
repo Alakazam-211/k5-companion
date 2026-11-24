@@ -52,6 +52,7 @@ import {
   arr,
   idOf,
   isSewId,
+  myPermsOf,
   obj,
   parseHomeChatAttachments,
   parseHomeChatFlags,
@@ -62,11 +63,13 @@ import {
   type HomeChatAttachment,
   type HomeChatFlags,
   type HomeChatMessage,
+  type HomeChatMyPerms,
   type HomeChatNotifyFrame,
   type HomeChatReadReceipts,
 } from "./homeChatPure";
 import { parseCall, parseHelloCall, parseRing, type HomeChatCall, type HomeChatRing } from "./homeChatCallsPure";
 import { noteHomeChatLink, onHomeChatGate, refreshHomeChatGate } from "./homeChat";
+import { noteHomeChatPerms } from "./homeChatPerms";
 
 export const HOME_CHAT_EVENTS_PATH = "/cli/home-chat/events";
 /** Pauses before each reconnect; the last repeats. */
@@ -119,7 +122,8 @@ export type HomeChatFrame =
   | ({ type: "notify" } & HomeChatNotifyFrame)
   /** `seenId` null: the member stopped sharing (drop them). */
   | { type: "dm_seen"; conv: string; memberId: string; seenId: string | null; seenAt: string | null }
-  | ({ type: "read_receipts" } & HomeChatReadReceipts);
+  | ({ type: "read_receipts" } & HomeChatReadReceipts)
+  | { type: "perms"; conv: string; myPerms: HomeChatMyPerms };
 
 /** A reaction frame's emoji: Sew's `{kind: "unicode", value}`, or a string. */
 function emojiOf(v: unknown): string | null {
@@ -214,6 +218,10 @@ export function parseHomeChatFrame(data: unknown): HomeChatFrame | null {
     case "read_receipts": {
       const r = parseHomeChatReadReceipts(v);
       return r ? { type: "read_receipts", ...r } : null;
+    }
+    case "perms": {
+      if (!conv || !("myPerms" in v)) return null;
+      return { type: "perms", conv, myPerms: myPermsOf(v).myPerms ?? null };
     }
     default:
       return null;
@@ -443,6 +451,8 @@ function dialNow(hub: Hub): WebSocket | "failed" | null {
     if (!f) return;
     if (f.type === "hello") noteHomeChatLink(hub.scope, { flags: f.flags, chat: f.chat });
     else if (f.type === "status") noteHomeChatLink(hub.scope, { chat: f.chat });
+    // This viewer's permissions changed there (a summary_changed follows).
+    else if (f.type === "perms") noteHomeChatPerms(hub.scope.id, f.conv, f.myPerms);
     for (const s of [...hub.subs]) {
       try {
         s.onFrame(f);
