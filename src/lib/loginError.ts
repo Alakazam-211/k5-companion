@@ -1,4 +1,5 @@
 import { apiErrorText } from "./apiError";
+import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "./tempPassword";
 
 /** 401 = credentials. 403 = not a password problem. Do not collapse them. */
 /** /cli/auth/login 401: wrong credentials OR a temporary per-username lock. */
@@ -25,6 +26,11 @@ export function loginErrorFromStatus(
 ): { kind: LoginFailKind; error: string; webOff?: true } | null {
   if (status === 429) {
     return { kind: "network", error: loginRateLimitText(retryAfter) };
+  }
+  if (status !== 401 && saysPasswordChangeRequired(bodyText)) {
+    // A refusal that names a temporary password, not a sign-in the phone
+    // can finish: say what works.
+    return { kind: "forbidden", error: TEMP_PASSWORD_HELP };
   }
   if (status === 401) {
     // K2 answers a locked username (3 misses → 15 min) with the same 401

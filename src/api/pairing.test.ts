@@ -16,6 +16,7 @@ import {
   phoneName,
   requestPairCode,
 } from "./pairing";
+import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 
 const CODE = "K2P-ABCDE-FGH12-34567-89XYZ";
 
@@ -238,5 +239,25 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
 
     scoped.mockResolvedValueOnce({ ok: false, status: 401, text: JSON.stringify({ ok: false, error: { code: "password_invalid" } }) });
     expect(await requestPairCode({ id: "s1" } as never, "nope")).toMatchObject({ ok: false, kind: "password" });
+  });
+
+  it("pair-code refused 409 password_change_required: TEMP_PASSWORD_HELP, not a generic refusal", async () => {
+    scoped.mockReset();
+    scoped.mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      text: JSON.stringify({ ok: false, error: { code: "password_change_required", hint: "set a new password first" } }),
+    });
+    expect(await requestPairCode({ id: "s1" } as never, "temp")).toEqual({ ok: false, kind: "other", error: TEMP_PASSWORD_HELP });
+    scoped.mockResolvedValueOnce({ ok: false, status: 403, text: JSON.stringify({ error: "password_change_required" }) });
+    expect(await requestPairCode({ id: "s1" } as never, "temp")).toMatchObject({ error: TEMP_PASSWORD_HELP });
+  });
+
+  it("a 403 password_change_required on pair is must-change too, never a raw code", async () => {
+    fetchMock.mockResolvedValueOnce(res(403, { ok: false, error: { code: "password_change_required" } }));
+    expect(await pairDevice("https://riley.k2.dev", CODE, { id: "d", name: "iPhone" })).toMatchObject({
+      ok: false,
+      kind: "must-change",
+    });
   });
 });

@@ -21,6 +21,10 @@
 //                 login is locked (3 misses → 15 min), on purpose the same
 //             403 {"error":"password_fixed","message":…}: only the owner or
 //                 an Admin sets this login's password
+//           Any 403, a 404/405 (no such route), a not-allowed code, a
+//           409 password_change_required or a 5xx means the phone can't
+//           change it: TEMP_PASSWORD_HELP (lib/tempPassword.ts) says what
+//           works instead.
 //
 // K2 0.46.16 (`companion-password-ticket-v1` in `/boot-status` features,
 // K2 m_5qzyH1xo0I). Without the feature everything above stays as it is.
@@ -49,6 +53,7 @@
 
 import { netFetch as tauriFetch } from "../lib/netStats";
 import { apiErrorText } from "../lib/apiError";
+import { isNotAllowedCode, saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 
 /** Wire shape of `GET /cli/users/policy`. */
 export interface PasswordPolicy {
@@ -85,7 +90,6 @@ export const SET_PASSWORD_COPY = {
   mismatch: "New passwords do not match.",
   badCurrent: "Temporary password incorrect, or too many attempts. Try again later.",
   weakFallback: "New password does not meet the requirements.",
-  fixed: "This login's password is fixed: only the server's owner or an Admin changes it.",
   matchRule: "Both new passwords match",
   // K2 0.46.16 (`companion-password-ticket-v1`): the answers told apart.
   wrongCurrent: "Temporary password incorrect.",
@@ -254,9 +258,11 @@ export type ChangePasswordResult =
        *  pre-0.46.16 server: wrong OR locked; 0.46.16: current_password_wrong).
        *  ended: 0.46.16 401 `unauthorized`, the session or ticket is gone.
        *  locked: 0.46.16 423. unchanged: 0.46.16 400 password_unchanged.
-       *  fixed: 403 password_fixed. unreachable: no answer (maybe sent).
-       *  server: anything else. */
-      kind: "weak" | "bad-current" | "ended" | "locked" | "unchanged" | "fixed" | "unreachable" | "server";
+       *  blocked: the phone can't change it here (no route: 404/405; a 403,
+       *  a not-allowed code, password_change_required again, or a 5xx);
+       *  `error` is TEMP_PASSWORD_HELP. unreachable: no answer (maybe
+       *  sent). server: anything else. */
+      kind: "weak" | "bad-current" | "ended" | "locked" | "unchanged" | "blocked" | "unreachable" | "server";
       error: string;
       /** `locked`: seconds until the server takes another try. */
       retryAfterSecs?: number;
@@ -292,6 +298,15 @@ function errorCode(text: string): string {
     /* not JSON */
   }
   return "";
+}
+
+/** The server won't let this login set its password from the phone, for a
+ *  reason that isn't what the person typed: no such route (404/405), a
+ *  403, a not-allowed code, password_change_required, or a 5xx. */
+function cantChangeHere(status: number, code: string, text: string): boolean {
+  if (status === 403 || status === 404 || status === 405 || status >= 500) return true;
+  if (isNotAllowedCode(code)) return true;
+  return status === 409 && saysPasswordChangeRequired(text);
 }
 
 /** The daemon's default lock (3 misses → 15 min), when a 423 names none. */
@@ -350,6 +365,7 @@ export async function changeServerPassword(
     text = "";
   }
   const code = errorCode(text);
+  if (cantChangeHere(res.status, code, text)) return { ok: false, kind: "blocked", error: TEMP_PASSWORD_HELP };
   if (opts.ticketContract) {
     if (res.status === 423 || code === "locked") {
       const secs = retryAfterOf(text, res.headers?.get?.("retry-after"), DEFAULT_LOCK_SECS)!;
@@ -374,16 +390,6 @@ export async function changeServerPassword(
     return { ok: false, kind: "weak", error };
   }
   if (res.status === 401) return { ok: false, kind: "bad-current", error: SET_PASSWORD_COPY.badCurrent };
-  if (res.status === 403 && /password_fixed/.test(text)) {
-    let error: string = SET_PASSWORD_COPY.fixed;
-    try {
-      const m = (JSON.parse(text) as { message?: unknown })?.message;
-      if (typeof m === "string" && m.trim()) error = m;
-    } catch {
-      /* keep ours */
-    }
-    return { ok: false, kind: "fixed", error };
-  }
   return {
     ok: false,
     kind: "server",
@@ -399,9 +405,10 @@ export type PasswordTicketResult =
   | {
       ok: false;
       /** bad-current: 401 password_invalid. locked: 423 (or a timed 429).
-       *  refused: 403 / an untimed 429 / 400. unreachable: no answer.
-       *  server: anything else. */
-      kind: "bad-current" | "locked" | "refused" | "unreachable" | "server";
+       *  blocked: no ticket from here (403, 404/405, a not-allowed code, a
+       *  5xx); `error` is TEMP_PASSWORD_HELP. refused: an untimed 429 / 400.
+       *  unreachable: no answer. server: anything else. */
+      kind: "bad-current" | "locked" | "blocked" | "refused" | "unreachable" | "server";
       error: string;
       retryAfterSecs?: number;
     };
@@ -462,7 +469,8 @@ export async function requestPasswordTicket(
     if (secs) return { ok: false, kind: "locked", error: lockedText(secs), retryAfterSecs: secs };
     return { ok: false, kind: "refused", error: RATE_TEXT };
   }
-  if (res.status === 403 || res.status === 400) {
+  if (cantChangeHere(res.status, code, text)) return { ok: false, kind: "blocked", error: TEMP_PASSWORD_HELP };
+  if (res.status === 400) {
     return {
       ok: false,
       kind: "refused",

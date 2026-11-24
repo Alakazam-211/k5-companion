@@ -42,6 +42,7 @@ import {
   type PasswordPolicy,
 } from "../api/changePassword";
 import { bootInfoFor, clearMustChange } from "../api/scope";
+import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { commitPasswordSession, loginToServer, revokeSession } from "../stores/servers";
 import { pool } from "./multi/pool";
 
@@ -154,6 +155,14 @@ async function changedBefore(input: SetNewPasswordInput): Promise<SetPasswordOut
   return finish(target, sessions, after.token);
 }
 
+/** A sign-in with the temporary password refused for a reason that isn't
+ *  the password: a 403 (web access off, not allowed), no such route, or a
+ *  5xx. No answer, and a rate limit, keep their own words. */
+function cantSignInHere(login: { kind: string; status?: number }): boolean {
+  if (login.kind === "forbidden" || login.kind === "not-found") return true;
+  return typeof login.status === "number" && login.status >= 500;
+}
+
 /** Servers before K2 0.46.16: a 401 is a wrong password, a lock, or a dead
  *  session alike, so a held session is never trusted (sign in fresh). */
 async function setBeforeTicketContract(input: SetNewPasswordInput): Promise<SetPasswordOutcome & { sent?: boolean }> {
@@ -171,6 +180,9 @@ async function setBeforeTicketContract(input: SetNewPasswordInput): Promise<SetP
         if (done) return done;
         return { ok: false, field: "current", error: SET_PASSWORD_COPY.badCurrent };
       }
+      // No session to change it with, and the server offers no ticket:
+      // the step can't go on from here.
+      if (cantSignInHere(login)) return { ok: false, field: "form", error: TEMP_PASSWORD_HELP };
       return { ok: false, field: "form", error: login.error };
     }
     sessions.adopt(login.token);
@@ -302,11 +314,7 @@ async function signInWithNew(
   }
   if (login.mustChangePassword) {
     revokeSession(target.url, login.token);
-    return {
-      ok: false,
-      field: "signin",
-      error: "The server still asks for a new password. Ask the server's owner for help.",
-    };
+    return { ok: false, field: "signin", error: TEMP_PASSWORD_HELP };
   }
   return finish(target, sessions, login.token);
 }

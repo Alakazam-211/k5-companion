@@ -34,6 +34,7 @@ import { netFetch as tauriFetch } from "../lib/netStats";
 import { withNetRetry } from "../lib/netRetry";
 import { apiErrorText } from "../lib/apiError";
 import { k2DevApexLabel } from "../lib/loginUrl";
+import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import type { ServerScope } from "./scope";
 import { scopedFetch } from "./scopedFetch";
 
@@ -184,7 +185,8 @@ export type PairCheck =
 export const MUST_CHANGE_TEXT = "This login has a temporary password. Set your own password first.";
 
 function isMustChange(status: number, text: string): boolean {
-  return status === 409 && pairErrorCode(text) === "password_change_required";
+  // 409 is the contract; a 403 with the same code means the same thing.
+  return (status === 409 || status === 403) && pairErrorCode(text) === "password_change_required";
 }
 
 /** K2 0.46.16 (`companion-password-ticket-v1`): the 409 names the login
@@ -307,6 +309,9 @@ export async function requestPairCode(
     if (!r.ok) {
       const code = pairErrorCode(r.text);
       if (code === "password_invalid") return { ok: false, kind: "password", error: "That password isn't right." };
+      // A temporary password can't mint a code; this screen has no way to
+      // replace it, so say what works.
+      if (saysPasswordChangeRequired(r.text)) return { ok: false, kind: "other", error: TEMP_PASSWORD_HELP };
       if (r.status === 429) return { ok: false, kind: "other", error: RATE_TEXT };
       if (r.status === 404) return { ok: false, kind: "other", error: OLD_SERVER_TEXT };
       return { ok: false, kind: "other", error: apiErrorText(r.text, `Could not get a pairing code (HTTP ${r.status})`) };

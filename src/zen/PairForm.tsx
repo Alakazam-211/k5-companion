@@ -5,6 +5,7 @@ import { duplicateServer, hostLabel, normalizeServerUrl, useServersStore } from 
 import { tryHostKey } from "../lib/hostKey";
 import { pairServer, type PairStep } from "./pairFlow";
 import { SetPasswordStep } from "./SetPasswordStep";
+import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 
 /** "Pair with a code" (K2 0.46.4 `companion-pairing-v1`), inside
  *  OverlayAddServer. Two steps: the code (typed, pasted, scanned, or from a
@@ -18,6 +19,7 @@ export function PairForm({
   initialServerUrl,
   initialCode,
   notice: initialNotice = null,
+  passwordSet = false,
   activate,
   onPaired,
   onDone,
@@ -29,6 +31,8 @@ export function PairForm({
   initialCode?: string | null;
   /** A line above the form ("Password set. Now pair this phone…"). */
   notice?: string | null;
+  /** A new password was just set for this login (the sheet's step). */
+  passwordSet?: boolean;
   activate: boolean;
   /** Awaited as the last step (the agents reload) before "Paired". */
   onPaired: (id: string) => void | Promise<void>;
@@ -57,6 +61,9 @@ export function PairForm({
   // K2 0.46.16: the ticket route the must-change 409 named.
   const [ticketPath, setTicketPath] = useState<string | null>(null);
   const autoChecked = useRef(false);
+  // The password was set here (or just before), yet the server still says
+  // it must change: the step would only come round again.
+  const changedHere = useRef(passwordSet);
 
   const url = serverUrl.trim() ? normalizeServerUrl(serverUrl) : "";
   const normalized = normalizePairCode(code);
@@ -73,6 +80,14 @@ export function PairForm({
    *  0.46.16 names the login (shown, not asked) and the ticket route, and
    *  after the password is set the same code is checked again. */
   const toPassword = (detail?: { user?: string; ticketPath?: string }) => {
+    if (changedHere.current) {
+      setProgress(null);
+      setStep("enter");
+      setNotice(null);
+      setError(TEMP_PASSWORD_HELP);
+      onPhase?.("idle");
+      return;
+    }
     if (detail?.user) setLogin(detail.user);
     setTicketPath(detail?.ticketPath ?? null);
     setError(null);
@@ -239,6 +254,7 @@ export function PairForm({
         onPairNext={(text) => {
           // K2 0.46.16: the password is set; the same code is checked
           // again, and the confirm (server + login) asks before pairing.
+          changedHere.current = true;
           setStep("enter");
           onPhase?.("idle");
           setNotice(text);

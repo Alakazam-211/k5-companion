@@ -289,6 +289,7 @@ export function OverlayAddServer({
             initialServerUrl={pairLink?.serverUrl ?? pairNext?.url ?? (editing ? null : initialServerUrl)}
             initialCode={pairLink?.code ?? null}
             notice={pairNext?.notice ?? null}
+            passwordSet={pairNext !== null}
             activate={activate}
             onPaired={finish}
             onDone={() => onSaved?.()}

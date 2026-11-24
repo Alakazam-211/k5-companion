@@ -23,6 +23,7 @@ import {
   SET_PASSWORD_COPY,
   type PasswordPolicy,
 } from "./changePassword";
+import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 
 const ALL: PasswordPolicy = { minLength: 10, requireSpecial: true, requireNumber: true, requireUppercase: true };
 
@@ -158,13 +159,49 @@ describe("changeServerPassword", () => {
     });
   });
 
-  it("403 password_fixed: the server's message", async () => {
-    fetchMock.mockResolvedValue(
-      resp(403, { error: "password_fixed", message: "This login's password is fixed: only the server's owner or an Admin changes it." })
-    );
+  it("a refusal that isn't the person's input: TEMP_PASSWORD_HELP", async () => {
+    for (const [status, body] of [
+      [403, { error: "password_fixed", message: "This login's password is fixed." }],
+      [403, { error: "forbidden" }],
+      [403, { ok: false, error: { code: "owner_only", hint: "only the owner" } }],
+      [409, { ok: false, error: { code: "password_change_required" } }],
+      [422, { ok: false, error: { code: "not_allowed" } }],
+      [404, ""],
+      [405, ""],
+      [500, { error: { code: "boom", hint: "the store is busy" } }],
+      [502, "<html>bad gateway</html>"],
+    ] as const) {
+      fetchMock.mockResolvedValue(resp(status, body));
+      expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b")).toEqual({
+        ok: false,
+        kind: "blocked",
+        error: TEMP_PASSWORD_HELP,
+      });
+    }
+  });
+
+  it("the person's own input keeps its words, never TEMP_PASSWORD_HELP", async () => {
+    fetchMock.mockResolvedValue(resp(400, { error: "Password must be at least 8 characters." }));
     expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b")).toMatchObject({
-      kind: "fixed",
-      error: "This login's password is fixed: only the server's owner or an Admin changes it.",
+      kind: "weak",
+      error: "Password must be at least 8 characters.",
+    });
+    fetchMock.mockResolvedValue(resp(401, { error: "unauthorized" }));
+    const wrong = (await changeServerPassword("https://box.k2.dev", "t", "a", "b")) as { error: string };
+    expect(wrong).toMatchObject({ kind: "bad-current" });
+    expect(wrong.error).not.toBe(TEMP_PASSWORD_HELP);
+    fetchMock.mockResolvedValue(resp(400, { error: "password_unchanged" }));
+    expect(await changeServerPassword("https://box.k2.dev", "t", "a", "a", { ticketContract: true })).toMatchObject({
+      kind: "unchanged",
+    });
+    fetchMock.mockResolvedValue(resp(423, { error: "locked", retryAfterSecs: 60 }));
+    expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b", { ticketContract: true })).toMatchObject({
+      kind: "locked",
+    });
+    fetchMock.mockResolvedValue(resp(401, { error: "current_password_wrong" }));
+    expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b", { ticketContract: true })).toMatchObject({
+      kind: "bad-current",
+      error: "Temporary password incorrect.",
     });
   });
 
@@ -179,10 +216,10 @@ describe("changeServerPassword", () => {
   });
 
   it("other errors: the daemon's text", async () => {
-    fetchMock.mockResolvedValue(resp(500, { error: { code: "boom", hint: "the store is busy" } }));
+    fetchMock.mockResolvedValue(resp(409, { error: { code: "conflict", hint: "try again" } }));
     expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b")).toMatchObject({
       kind: "server",
-      error: "the store is busy",
+      error: "try again",
     });
   });
 });
@@ -309,7 +346,24 @@ describe("requestPasswordTicket", () => {
     expect(await requestPasswordTicket("https://box.k2.dev", "ada", "x")).toMatchObject({ kind: "locked", retryAfterSecs: 900 });
   });
 
-  it("429, 403 and 400 are refusals; 429 with Retry-After counts down", async () => {
+  it("no ticket from here (403, no route, a 5xx): TEMP_PASSWORD_HELP", async () => {
+    for (const [status, body] of [
+      [403, { ok: false, error: { code: "device_pairing_not_from_browser", hint: "use the K2 app" } }],
+      [403, { ok: false, error: { code: "owner_only" } }],
+      [404, ""],
+      [405, ""],
+      [500, ""],
+    ] as const) {
+      fetchMock.mockResolvedValueOnce(resp(status, body));
+      expect(await requestPasswordTicket("https://box.k2.dev", "ada", "x")).toEqual({
+        ok: false,
+        kind: "blocked",
+        error: TEMP_PASSWORD_HELP,
+      });
+    }
+  });
+
+  it("429 and 400 are refusals; 429 with Retry-After counts down", async () => {
     fetchMock.mockResolvedValueOnce(resp(429, { ok: false, error: { code: "rate_limited" } }));
     expect(await requestPasswordTicket("https://box.k2.dev", "ada", "x")).toEqual({
       ok: false,
@@ -318,10 +372,6 @@ describe("requestPasswordTicket", () => {
     });
     fetchMock.mockResolvedValueOnce(resp(429, { ok: false, error: { code: "rate_limited" } }, { "retry-after": "30" }));
     expect(await requestPasswordTicket("https://box.k2.dev", "ada", "x")).toMatchObject({ kind: "locked", retryAfterSecs: 30 });
-    fetchMock.mockResolvedValueOnce(
-      resp(403, { ok: false, error: { code: "device_pairing_not_from_browser", hint: "use the K2 app" } })
-    );
-    expect(await requestPasswordTicket("https://box.k2.dev", "ada", "x")).toMatchObject({ kind: "refused" });
     fetchMock.mockResolvedValueOnce(resp(400, { ok: false, error: { code: "usage", hint: "username and password are required" } }));
     expect(await requestPasswordTicket("https://box.k2.dev", "", "x")).toMatchObject({ kind: "refused" });
   });
@@ -392,7 +442,26 @@ describe("changeServerPassword under the 0.46.16 contract", () => {
       error: "Password must include a number.",
     });
     fetchMock.mockResolvedValue(resp(403, { error: "password_fixed", message: "Fixed." }));
-    expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b", v2)).toMatchObject({ kind: "fixed", error: "Fixed." });
+    expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b", v2)).toMatchObject({
+      kind: "blocked",
+      error: TEMP_PASSWORD_HELP,
+    });
+  });
+
+  it("a refusal that isn't the person's input is TEMP_PASSWORD_HELP under the contract too", async () => {
+    for (const [status, body] of [
+      [403, { error: { code: "owner_only" } }],
+      [409, { error: { code: "password_change_required" } }],
+      [503, ""],
+      [404, ""],
+    ] as const) {
+      fetchMock.mockResolvedValue(resp(status, body));
+      expect(await changeServerPassword("https://box.k2.dev", "t", "a", "b", v2)).toEqual({
+        ok: false,
+        kind: "blocked",
+        error: TEMP_PASSWORD_HELP,
+      });
+    }
   });
 
   it("without the contract a 401 still reads the old way, whatever its body", async () => {

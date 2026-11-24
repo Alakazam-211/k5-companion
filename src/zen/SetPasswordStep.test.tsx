@@ -20,6 +20,7 @@ import { blankEntry, pool } from "./multi/pool";
 import { resolveRowStatus, rowFailure } from "./multi/rowStatus";
 import { OverlayAddServer } from "./OverlayAddServer";
 import { useZenStore } from "./zenStore";
+import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 
 const TEMP = "Temp-pass-0001";
 const NEW = "Brand-new-pass-42";
@@ -721,5 +722,147 @@ describe("with companion-password-ticket-v1: a pairing code on a web-off box", (
       `Bearer k2pct_${"1".padStart(64, "0")}`,
       `Bearer k2pct_${"2".padStart(64, "0")}`,
     ]);
+  });
+});
+
+// ─── Where the step can't take the person forward ───
+
+describe("when the step can't finish, TEMP_PASSWORD_HELP", () => {
+  const errorText = () => screen.getByTestId("set-password-error").textContent;
+
+  async function fillAndSubmit(current?: string) {
+    if (current !== undefined) type("set-password-current", current);
+    type("set-password-new", NEW);
+    type("set-password-confirm", NEW);
+    await submit();
+  }
+
+  it("a sign-in answers mustChangePassword, but the server has no change route (404 / 405)", async () => {
+    for (const status of [404, 405]) {
+      cleanup();
+      render(<OverlayAddServer onCancel={() => {}} />);
+      await signInWithTemp();
+      srv.changeAnswer = { status, body: "" };
+      await fillAndSubmit();
+      expect(errorText()).toBe(TEMP_PASSWORD_HELP);
+      expect(calls("/cli/auth/device/password-ticket")).toHaveLength(0);
+      expect(useServersStore.getState().servers).toEqual([]);
+    }
+  });
+
+  it("the change is refused for a reason that isn't the person's input", async () => {
+    const refusals: Answer[] = [
+      { status: 403, body: { ok: false, error: { code: "owner_only", hint: "only the owner can do that" } } },
+      { status: 403, body: { error: "password_fixed", message: "This login's password is fixed." } },
+      { status: 422, body: { ok: false, error: { code: "not_allowed" } } },
+      { status: 409, body: { ok: false, error: { code: "password_change_required" } } },
+      { status: 500, body: { error: "internal error" } },
+    ];
+    render(<OverlayAddServer onCancel={() => {}} />);
+    await signInWithTemp();
+    type("set-password-new", NEW);
+    type("set-password-confirm", NEW);
+    for (const answer of refusals) {
+      srv.changeAnswer = answer;
+      await submit();
+      expect(errorText()).toBe(TEMP_PASSWORD_HELP);
+    }
+  });
+
+  it("wrong-password and rule errors keep their own words", async () => {
+    render(<OverlayAddServer onCancel={() => {}} />);
+    await signInWithTemp();
+    type("set-password-new", NEW);
+    type("set-password-confirm", NEW);
+    srv.changeAnswer = { status: 400, body: { error: "Password must include a special character." } };
+    await submit();
+    expect(errorText()).toBe("Password must include a special character.");
+    srv.changeAnswer = { status: 401, body: { error: "unauthorized" } };
+    await submit();
+    expect(errorText()).toBe("Temporary password incorrect, or too many attempts. Try again later.");
+    expect(errorText()).not.toBe(TEMP_PASSWORD_HELP);
+    // The form stays for another try.
+    expect(screen.getByTestId("set-password")).not.toBeNull();
+  });
+
+  it("a rule failure under the ticket contract keeps its words too", async () => {
+    srv.v2 = true;
+    render(<OverlayAddServer onCancel={() => {}} />);
+    await signInWithTemp();
+    await waitFor(() => expect(document.querySelector('[data-rule="different"]')).not.toBeNull());
+    type("set-password-new", TEMP);
+    type("set-password-confirm", TEMP);
+    await submit();
+    expect(errorText()).toBe("Choose a password different from your temporary one.");
+    type("set-password-new", NEW);
+    type("set-password-confirm", NEW);
+    srv.changeAnswer = { status: 401, body: { error: "current_password_wrong" } };
+    await submit();
+    expect(errorText()).toBe("Temporary password incorrect.");
+  });
+
+  it("a pairing code refused 409, and the server has no change route", async () => {
+    srv.pairCheck = { status: 409, body: { ok: false, error: { code: "password_change_required" } } };
+    srv.changeAnswer = { status: 404, body: "" };
+    render(
+      <OverlayAddServer
+        pairLink={{ serverUrl: "https://box.k2.dev", code: "K2P-ABCDE-FGH12-34567-89XYZ" }}
+        onCancel={() => {}}
+        onSaved={() => {}}
+      />
+    );
+    await screen.findByTestId("set-password");
+    type("set-password-username", "ada");
+    await fillAndSubmit(TEMP);
+    expect(errorText()).toBe(TEMP_PASSWORD_HELP);
+  });
+
+  it("a pairing code refused 409 on a web-off box with no ticket: no session to change it with", async () => {
+    srv.webOff = true;
+    srv.pairCheck = { status: 409, body: { ok: false, error: { code: "password_change_required" } } };
+    render(
+      <OverlayAddServer
+        pairLink={{ serverUrl: "https://box.k2.dev", code: "K2P-ABCDE-FGH12-34567-89XYZ" }}
+        onCancel={() => {}}
+        onSaved={() => {}}
+      />
+    );
+    await screen.findByTestId("set-password");
+    type("set-password-username", "ada");
+    await fillAndSubmit(TEMP);
+    expect(errorText()).toBe(TEMP_PASSWORD_HELP);
+    expect(calls("/cli/auth/change-password")).toHaveLength(0);
+  });
+
+  it("the password changed, yet the new sign-in still says it must change", async () => {
+    render(<OverlayAddServer onCancel={() => {}} />);
+    await signInWithTemp();
+    // The server takes the change but keeps the login on a temporary password.
+    srv.password = NEW;
+    srv.changeAnswer = { status: 200, body: { success: true } };
+    await fillAndSubmit();
+    expect(errorText()).toBe(TEMP_PASSWORD_HELP);
+    expect(useServersStore.getState().servers).toEqual([]);
+  });
+
+  it("the same code still refused after the password was set: the help, not the step again", async () => {
+    srv.v2 = true;
+    srv.webOff = true;
+    srv.pairV2 = true;
+    render(
+      <OverlayAddServer
+        pairLink={{ serverUrl: "https://box.k2.dev", code: "K2P-ABCDE-FGH12-34567-89XYZ" }}
+        onCancel={() => {}}
+        onSaved={() => {}}
+      />
+    );
+    await screen.findByTestId("set-password");
+    await waitFor(() => expect(document.querySelector('[data-rule="different"]')).not.toBeNull());
+    // The change answers 200 but the login stays must-change.
+    srv.changeAnswer = { status: 200, body: { success: true } };
+    await fillAndSubmit(TEMP);
+    await waitFor(() => expect(screen.getByTestId("pair-error").textContent).toBe(TEMP_PASSWORD_HELP));
+    expect(screen.queryByTestId("set-password")).toBeNull();
+    expect(screen.queryByTestId("pair-notice")).toBeNull();
   });
 });

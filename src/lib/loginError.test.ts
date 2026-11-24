@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LOGIN_401_TEXT, loginErrorFromStatus } from "./loginError";
+import { TEMP_PASSWORD_HELP } from "./tempPassword";
 
 const EDGE = "edge-404";
 
@@ -50,5 +51,13 @@ describe("login 429 (K2 per-IP limit)", () => {
     // "Set your new password" reads this to send the person to pairing.
     expect(r?.webOff).toBe(true);
     expect(loginErrorFromStatus(403, '{"error":"nope"}', true, "edge 404")?.webOff).toBeUndefined();
+  });
+
+  it("a refusal naming password_change_required says what works, not a generic Login failed", () => {
+    const body = JSON.stringify({ ok: false, error: { code: "password_change_required" } });
+    expect(loginErrorFromStatus(403, body, true, EDGE)).toEqual({ kind: "forbidden", error: TEMP_PASSWORD_HELP });
+    expect(loginErrorFromStatus(409, body, true, EDGE)?.error).toBe(TEMP_PASSWORD_HELP);
+    // A wrong password stays the 401 sentence.
+    expect(loginErrorFromStatus(401, body, true, EDGE)?.error).toBe(LOGIN_401_TEXT);
   });
 });
