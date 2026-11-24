@@ -231,14 +231,15 @@ describe("attachments_updated", () => {
   });
 });
 
-describe("files denied (Sew's own code passes through on a 403)", () => {
-  it("any 403, or the older missing_permission code, means files aren't allowed here", async () => {
+describe("files denied: only the known code, never any 403", () => {
+  it("the files-denied code hides the +; other 403s keep the server's words", async () => {
     const { filesDenied } = await import("./homeChatAttach");
-    expect(filesDenied({ status: 403, code: "MISSING_PERMISSIONS" })).toBe(true);
-    expect(filesDenied({ status: 403, code: "" })).toBe(true);
+    expect(filesDenied({ status: 403, code: "missing_permission" })).toBe(true);
     expect(filesDenied({ status: 400, code: "missing_permission" })).toBe(true);
+    // Not a member any more, can't post, a session problem: not "files".
+    expect(filesDenied({ status: 403, code: "not_a_member" })).toBe(false);
+    expect(filesDenied({ status: 403, code: "" })).toBe(false);
     expect(filesDenied({ status: 413, code: "too_large" })).toBe(false);
-    expect(filesDenied({ status: 429, code: "rate_limited" })).toBe(false);
     expect(filesDenied({ status: null, code: "usage" })).toBe(false);
   });
 });

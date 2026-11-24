@@ -60,13 +60,16 @@ export function uploadRefusalText(r: HomeChatRefusal, filename: string): string 
 /** A conversation where this login may not add files. */
 export const FILES_NOT_ALLOWED = "You can't send files in this conversation.";
 
-/** Is this refusal "you may not add files here"? Sew's own code for a
- *  missing ATTACH_FILES passes through K2 unchanged (any 403 on an upload
- *  or a send with files), and older drafts named it `missing_permission`.
- *  K2's login gate (an expired token) never reaches here: scopedFetch
- *  revives and replays it first. */
+/** The codes that mean "this login may not add files here" (a missing
+ *  ATTACH_FILES). Sew's own code passes through K2 unchanged; the older
+ *  draft named it `missing_permission`. Add Sew's code here once known.
+ *  Any other 403 (not a member any more, can't post, a session problem)
+ *  is NOT this: it shows the server's own words and leaves the + alone. */
+export const FILES_DENIED_CODES: ReadonlySet<string> = new Set(["missing_permission"]);
+
+/** Is this refusal "you may not add files here"? Only by its code. */
 export function filesDenied(r: { status?: number | null; code?: string | null }): boolean {
-  return r.code === "missing_permission" || r.status === 403;
+  return !!r.code && FILES_DENIED_CODES.has(r.code);
 }
 
 /** What a failed upload says back to the send: its words, the code, and
