@@ -1713,10 +1713,10 @@ Packages
 @napi-rs/canvas-win32-arm64-msvc 0.1.100 (npm): MIT
 @napi-rs/canvas-win32-x64-msvc 0.1.100 (npm): MIT
 @noble/hashes 1.8.0 (npm): MIT
-@sew/client 0.8.2 (npm): MIT OR Apache-2.0
-@sew/e2ee 0.8.2 (npm): MIT OR Apache-2.0
-@sew/noise 0.8.2 (npm): MIT OR Apache-2.0
-@sew/voice 0.8.2 (npm): MIT OR Apache-2.0
+@sew/client 0.11.4 (npm): MIT OR Apache-2.0
+@sew/e2ee 0.11.4 (npm): MIT OR Apache-2.0
+@sew/noise 0.11.4 (npm): MIT OR Apache-2.0
+@sew/voice 0.11.4 (npm): MIT OR Apache-2.0
 @shikijs/core 4.0.2 (npm): MIT
 @shikijs/engine-javascript 4.0.2 (npm): MIT
 @shikijs/engine-oniguruma 4.0.2 (npm): MIT
@@ -2347,13 +2347,13 @@ serialize-to-javascript-impl 0.1.2 (crate): MIT OR Apache-2.0
 servo_arc 0.4.3 (crate): MIT OR Apache-2.0
 set-cookie-parser 2.7.3 (npm): MIT
 setimmediate 1.0.5 (npm): MIT
-sew-call-client 0.9.3 (crate): MIT OR Apache-2.0
-sew-e2ee 0.11.3 (crate): MIT OR Apache-2.0
-sew-lk-compat 0.11.3 (crate): Apache-2.0
-sew-lkproto 0.11.3 (crate): Apache-2.0
-sew-mls-crypto 0.11.3 (crate): MIT OR Apache-2.0
-sew-noise 0.11.3 (crate): MIT OR Apache-2.0
-sew-proto 0.11.3 (crate): MIT OR Apache-2.0
+sew-call-client 0.9.4 (crate): MIT OR Apache-2.0
+sew-e2ee 0.11.4 (crate): MIT OR Apache-2.0
+sew-lk-compat 0.11.4 (crate): Apache-2.0
+sew-lkproto 0.11.4 (crate): Apache-2.0
+sew-mls-crypto 0.11.4 (crate): MIT OR Apache-2.0
+sew-noise 0.11.4 (crate): MIT OR Apache-2.0
+sew-proto 0.11.4 (crate): MIT OR Apache-2.0
 sew-str0m 0.25.6 (crate): MIT OR Apache-2.0
 sew-str0m-is 0.12.3 (crate): MIT OR Apache-2.0
 sha1 0.10.7 (crate): MIT OR Apache-2.0
@@ -2409,7 +2409,7 @@ tauri-macros 2.6.3 (crate): Apache-2.0 OR MIT
 tauri-plugin 2.6.3 (crate): Apache-2.0 OR MIT
 tauri-plugin-fs 2.5.0 (crate): Apache-2.0 OR MIT
 tauri-plugin-http 2.5.8 (crate): Apache-2.0 OR MIT
-tauri-plugin-sew-voice 0.9.3 (crate): MIT OR Apache-2.0
+tauri-plugin-sew-voice 0.9.4 (crate): MIT OR Apache-2.0
 tauri-plugin-store 2.4.2 (crate): Apache-2.0 OR MIT
 tauri-runtime 2.11.3 (crate): Apache-2.0 OR MIT
 tauri-runtime-wry 2.11.4 (crate): Apache-2.0 OR MIT
@@ -2824,7 +2824,7 @@ Apache License
    limitations under the License.
 
 ========================================================================
-Licence text for: @chevrotain/types 11.1.2, @livekit/protocol 1.50.4, @sew/client 0.8.2, @sew/e2ee 0.8.2, @sew/noise 0.8.2, @sew/voice 0.8.2, audioadapter 5.0.0, audioadapter-buffers 5.2.0, audioadapter-sample 5.2.0, cmov 0.5.4, cpal 0.18.2, ctutils 0.4.8, dimpl 0.9.0, dompurify 3.4.17, encoding_rs 0.8.35, flagset 0.4.7, iri-string 0.7.12, lru-slab 0.1.2, quinn 0.11.9, quinn-proto 0.11.14, quinn-udp 0.5.14, rustls-platform-verifier 0.6.2, serdect 0.4.3, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, sew-call-client 0.9.3, sew-e2ee 0.11.3, sew-lk-compat 0.11.3, sew-lkproto 0.11.3, sew-mls-crypto 0.11.3, sew-noise 0.11.3, sew-proto 0.11.3, sew-str0m 0.25.6, sew-str0m-is 0.12.3, tauri-plugin-sew-voice 0.9.3, tinyvec 1.11.0, utf8_iter 1.0.4, zeroize 1.9.1, zeroize_derive 1.5.0
+Licence text for: @chevrotain/types 11.1.2, @livekit/protocol 1.50.4, @sew/client 0.11.4, @sew/e2ee 0.11.4, @sew/noise 0.11.4, @sew/voice 0.11.4, audioadapter 5.0.0, audioadapter-buffers 5.2.0, audioadapter-sample 5.2.0, cmov 0.5.4, cpal 0.18.2, ctutils 0.4.8, dimpl 0.9.0, dompurify 3.4.17, encoding_rs 0.8.35, flagset 0.4.7, iri-string 0.7.12, lru-slab 0.1.2, quinn 0.11.9, quinn-proto 0.11.14, quinn-udp 0.5.14, rustls-platform-verifier 0.6.2, serdect 0.4.3, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, sew-call-client 0.9.4, sew-e2ee 0.11.4, sew-lk-compat 0.11.4, sew-lkproto 0.11.4, sew-mls-crypto 0.11.4, sew-noise 0.11.4, sew-proto 0.11.4, sew-str0m 0.25.6, sew-str0m-is 0.12.3, tauri-plugin-sew-voice 0.9.4, tinyvec 1.11.0, utf8_iter 1.0.4, zeroize 1.9.1, zeroize_derive 1.5.0
 ========================================================================
 
 Apache License
@@ -3339,7 +3339,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ========================================================================
-Licence text for: @sew/client 0.8.2, @sew/e2ee 0.8.2, @sew/noise 0.8.2, @sew/voice 0.8.2, sew-call-client 0.9.3, sew-e2ee 0.11.3, sew-mls-crypto 0.11.3, sew-noise 0.11.3, sew-proto 0.11.3, tauri-plugin-sew-voice 0.9.3
+Licence text for: @sew/client 0.11.4, @sew/e2ee 0.11.4, @sew/noise 0.11.4, @sew/voice 0.11.4, sew-call-client 0.9.4, sew-e2ee 0.11.4, sew-mls-crypto 0.11.4, sew-noise 0.11.4, sew-proto 0.11.4, tauri-plugin-sew-voice 0.9.4
 ========================================================================
 
 MIT License
@@ -3365,7 +3365,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-Licence text for: @sew/client 0.8.2
+Licence text for: @sew/client 0.11.4
 ========================================================================
 
 # @sew/client: notices
@@ -3382,7 +3382,7 @@ dialect) and the wire types generated from the Sew core's `sew-proto` schema (Al
 MIT OR Apache-2.0). The package has no runtime dependencies.
 
 ========================================================================
-Licence text for: @sew/e2ee 0.8.2
+Licence text for: @sew/e2ee 0.11.4
 ========================================================================
 
 @sew/e2ee
@@ -3397,14 +3397,14 @@ Third-party code in this package:
 - e2ee.worker.js is livekit-client 2.22.3's own E2EE worker (LiveKit, Apache-2.0), kept as
   its own file and under the Apache License, Version 2.0 only; e2ee.worker.js.LICENSE.txt says so.
   It bundles @bufbuild/protobuf 1.10.1, @livekit/mutex 1.1.1, events 3.3.0, loglevel 1.9.2, tslib 2.8.1.
-- sew_e2ee_wasm_bg.wasm links 125 third-party Rust crates, built from the Sew core at
-  2275837ba0e4ec252a95dd4dfe637545b4f97b1b. Their licences: Apache-2.0, BSD-2-Clause, BSD-3-Clause, MIT, Unicode-3.0, Unlicense.
+- sew_e2ee_wasm_bg.wasm links 134 third-party Rust crates, built from the Sew core at
+  6cd5e23f62f2757e33b7b3b12f75ea2919cbbe91. Their licences: Apache-2.0, BSD-2-Clause, BSD-3-Clause, MIT, Unicode-3.0, Unlicense.
 
 notices/THIRD_PARTY_NOTICES.txt names each of them with its licence and its full licence and
 notice texts. An App that serves this package serves them too (@sew/bff's sew-notices).
 
 ========================================================================
-Licence text for: @sew/noise 0.8.2
+Licence text for: @sew/noise 0.11.4
 ========================================================================
 
 @sew/noise
@@ -3456,7 +3456,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================
-Licence text for: @sew/voice 0.8.2
+Licence text for: @sew/voice 0.11.4
 ========================================================================
 
 # @sew/voice: notices
@@ -3465,8 +3465,9 @@ Licence text for: @sew/voice 0.8.2
 (LICENSE-MIT) or the Apache License, Version 2.0 (LICENSE-APACHE), at your option
 (SPDX: MIT OR Apache-2.0).
 
-The third-party code in this package's `dist/` is the icon paths of the last section (Lucide,
-ISC; Feather, MIT). The first section names the noise filter it loads, which is not bundled.
+The third-party code in this package's `dist/` is the icon paths of the Lucide section (Lucide,
+ISC; Feather, MIT) and the tile zoom copied from K2 (MIT, the last section). The first section
+names the noise filter it loads, which is not bundled.
 
 ## @sew/noise (0.7.1)
 
@@ -3474,7 +3475,7 @@ Not bundled here: `src/mic-processor.ts` (the `enhanced` microphone mode) loads 
 `@sew/noise` package (a dependency, its own tarball) lazily: nnnoiseless
 0.5.2, the pure-Rust port of RNNoise (by Jean-Marc Valin, Mozilla and the Xiph.Org Foundation;
 both BSD-3-Clause), built to WebAssembly in the Sew core (`crates/sew-noise-wasm`, commit
-2275837b, the 0.8.2 vendoring) and vendored, as built, under `vendor/sew-noise/2275837b/` (`tools.lock` row
+0489d7a5, the 0.9.2 vendoring) and vendored, as built, under `vendor/sew-noise/0489d7a5/` (`tools.lock` row
 `sew-noise`). That package carries its own `NOTICE` (Alakazam Labs, MIT OR Apache-2.0, and nnnoiseless's
 BSD-3-Clause text) and `notices/THIRD_PARTY_NOTICES.txt` (every crate compiled into
 `sew_noise_wasm_bg.wasm`, with its licence texts); an App's `sew-notices` output carries both
@@ -3546,6 +3547,35 @@ the same text. The other drawings in `src/icons.tsx` are Alakazam Labs' own (K2 
     The MIT License (MIT) (for the icons listed above)
 
     Copyright (c) 2013-present Cole Bemis
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+## K2 (MIT)
+
+`src/share-zoom.ts` (a video tile's zoom: the view, its limits, the wheel, keys and double-click)
+and its unit tests are copied from K2 (https://github.com/Alakazam-211/K2,
+`src/renderer/lib/voice/share-zoom.ts` at commit 83524203c7), MIT. Each file keeps K2's origin
+header; the changes are listed there. The App notices list it (`source k2-share-zoom@83524203c7`).
+
+    MIT License
+
+    Copyright (c) 2025-2026 Alakazam Labs
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -22145,7 +22175,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Licence text for: sew-call-client 0.9.3
+Licence text for: sew-call-client 0.9.4
 ========================================================================
 
 sew-call-client
@@ -22175,7 +22205,7 @@ tag 0.25.0 (https://github.com/algesten/str0m/blob/0.25.0/LICENSE-MIT.txt).
 Not affiliated with or endorsed by LiveKit, Inc.
 
 ========================================================================
-Licence text for: sew-e2ee 0.11.3
+Licence text for: sew-e2ee 0.11.4
 ========================================================================
 
 sew-e2ee
@@ -22192,7 +22222,7 @@ and openmls_basic_credential (parts of OpenMLS, MIT) and carries OpenMLS's MIT l
 its own NOTICE file, which a binary that includes sew-mls-crypto must carry.
 
 ========================================================================
-Licence text for: sew-lk-compat 0.11.3
+Licence text for: sew-lk-compat 0.11.4
 ========================================================================
 
 sew-lk-compat
@@ -22227,7 +22257,7 @@ Alakazam Labs' own. No livekit/rust-sdks code is used. This crate is not affilia
 endorsed by LiveKit, Inc.
 
 ========================================================================
-Licence text for: sew-lkproto 0.11.3
+Licence text for: sew-lkproto 0.11.4
 ========================================================================
 
 sew-lkproto
@@ -22255,7 +22285,7 @@ limitations under the License.
 This crate is not affiliated with or endorsed by LiveKit, Inc.
 
 ========================================================================
-Licence text for: sew-mls-crypto 0.11.3
+Licence text for: sew-mls-crypto 0.11.4
 ========================================================================
 
 sew-mls-crypto
@@ -22301,7 +22331,7 @@ HPKE is done by the hpke crate (rozbb/rust-hpke, MIT OR Apache-2.0); no code of 
 (MPL-2.0) is used or derived from.
 
 ========================================================================
-Licence text for: sew-noise 0.11.3
+Licence text for: sew-noise 0.11.4
 ========================================================================
 
 sew-noise
@@ -22361,7 +22391,7 @@ NOTICE (which marks the converted archive as converted by Alakazam Labs) and the
 Apache-2.0 texts; PROVENANCE.md says where they come from.
 
 ========================================================================
-Licence text for: sew-proto 0.11.3
+Licence text for: sew-proto 0.11.4
 ========================================================================
 
 sew-proto
@@ -23190,7 +23220,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ========================================================================
-Licence text for: tauri-plugin-sew-voice 0.9.3
+Licence text for: tauri-plugin-sew-voice 0.9.4
 ========================================================================
 
 tauri-plugin-sew-voice
