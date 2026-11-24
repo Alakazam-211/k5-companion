@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
   homeChatGateNow: vi.fn(() => ({ files: null as null | Record<string, unknown> })),
 }));
 vi.mock("../../api/homeChat", () => ({ ...api, HOME_CHAT_PAGE_DEFAULT: 50, HOME_CHAT_PAGE_MAX: 100 }));
-const up = vi.hoisted(() => ({ uploadHomeChatFile: vi.fn(), abortHomeChatUpload: vi.fn(async () => ({ ok: true })) }));
+const up = vi.hoisted(() => ({ uploadHomeChatFile: vi.fn(), abortHomeChatUpload: vi.fn(async (_scope: unknown, _id: string) => ({ ok: true })) }));
 vi.mock("../../api/homeChatUploads", async (orig) => ({ ...(await orig<typeof import("../../api/homeChatUploads")>()), ...up }));
 
 import { applyHomeChatFrame, dropHomeChatSend, retryHomeChatSend, sendHomeChat, __resetHomeChatActionsForTests } from "./homeChatActions";
@@ -31,7 +31,7 @@ const messages = () => useHomeChatStore.getState().convs[KEY]?.messages ?? [];
 
 /** uploadHomeChatFile answering `u-<name>` and saying it was created. */
 function uploadsOk() {
-  up.uploadHomeChatFile.mockImplementation(async (_s, _c, f: File, name: string, o: { onCreated?: (id: string) => void }) => {
+  up.uploadHomeChatFile.mockImplementation(async (_s, _c, _f: File, name: string, o: { onCreated?: (id: string) => void }) => {
     o.onCreated?.(`u-${name}`);
     return { ok: true, id: `u-${name}` };
   });
@@ -79,7 +79,7 @@ describe("sending files", () => {
   });
 
   it("a Retry keeps its nonce and its finished uploads, and resumes the one that was cut", async () => {
-    up.uploadHomeChatFile.mockImplementation(async (_s, _c, f: File, name: string, o: { onCreated?: (id: string) => void }) => {
+    up.uploadHomeChatFile.mockImplementation(async (_s, _c, _f: File, name: string, o: { onCreated?: (id: string) => void }) => {
       o.onCreated?.(`u-${name}`);
       return name === "b.png" ? clientRefusal("network", "lost") : { ok: true, id: `u-${name}` };
     });
