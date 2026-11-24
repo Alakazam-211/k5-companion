@@ -169,6 +169,28 @@ describe("the snapshot", () => {
   });
 });
 
+describe("files per conversation (myPerms)", () => {
+  it("a DM or channel whose myPerms lack ATTACH_FILES says filesAllowed: false; allowed or unknown says nothing", () => {
+    const snap = buildShareSnapshot(
+      inputs({
+        dms: [
+          { serverId: "s1", conv: "42", ext: "k2:connect:ana", name: "Ana", filesAllowed: false },
+          { serverId: "s1", conv: "43", ext: "k2:connect:ben", name: "Ben", filesAllowed: true },
+        ],
+        channels: [
+          { serverId: "s1", conv: "7", name: "general", filesAllowed: false },
+          { serverId: "s1", conv: "8", name: "random", filesAllowed: null },
+        ],
+      })
+    );
+    const by = new Map(snap.conversations.map((c) => [c.id, c] as const));
+    expect(by.get("s1|dm|42")?.filesAllowed).toBe(false);
+    expect(by.get("s1|channel|7")?.filesAllowed).toBe(false);
+    expect(by.get("s1|dm|43")).not.toHaveProperty("filesAllowed");
+    expect(by.get("s1|channel|8")).not.toHaveProperty("filesAllowed");
+  });
+});
+
 describe("a send", () => {
   it("donates an outgoing message for an agent, with its picture key", () => {
     __setShareIosForTests(true);

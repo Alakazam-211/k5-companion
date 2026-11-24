@@ -393,7 +393,12 @@ final class ComposeViewController: UIViewController, UITextViewDelegate {
           canSend: hasText || !files.isEmpty, buttonTitle: "Send")
       }
     case .dm, .channel:
-      if dropping && server?.homeChatFiles == true {
+      if dropping && conversation.filesAllowed == false {
+        notes.append(
+          "You can't send files in this conversation."
+            + (hasText ? " You can send the text and links only." : ""))
+        files = []
+      } else if dropping && server?.homeChatFiles == true {
         // This server takes files in DMs and channels: they go with the
         // words, at most ten on one message.
         if files.count > ShareSendJob.homeChatFilesMax {
@@ -403,8 +408,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate {
         return Plan(
           text: text, files: files, notice: notes.isEmpty ? nil : notes.joined(separator: "\n"),
           canSend: hasText || !files.isEmpty, buttonTitle: "Send")
-      }
-      if dropping {
+      } else if dropping {
         notes.append(
           "Photos and files can't go to DMs and channels on this server yet."
             + (hasText ? " You can send the text and links only, or pick an agent to send the files." : " Pick an agent to send them."))

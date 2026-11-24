@@ -53,6 +53,7 @@ import {
   HOME_CHAT_ATTACHMENTS_FEATURE,
   HOME_CHAT_READ_RECEIPTS_FEATURE,
   attachmentsLine,
+  canAttachFiles,
   homeChatMentionsMe,
   homeChatNoChatLine,
   type HomeChatMessage,
@@ -668,7 +669,11 @@ export function HomeChatView({
   }, [key]);
   const filesFeature = useServerFeature(scope, HOME_CHAT_ATTACHMENTS_FEATURE);
   const filesRefused = useHomeChatStore((s) => (key ? (s.noFiles[key] ?? null) : null));
-  const canAttach = filesFeature && !filesRefused && !readOnly && !!conv && !gateOff;
+  // The conversation's own permissions (`myPerms`, bit 64): false hides the
+  // ＋ outright; not sent (null) shows it and lets an error decide.
+  const myPerms = useHomeChatStore((s) => (key && key in s.perms ? s.perms[key] : undefined));
+  const permsAllow = myPerms === undefined ? null : canAttachFiles(myPerms);
+  const canAttach = filesFeature && permsAllow !== false && !filesRefused && !readOnly && !!conv && !gateOff;
   useEffect(() => {
     if (!canAttach) setAttachments([]);
   }, [canAttach]);

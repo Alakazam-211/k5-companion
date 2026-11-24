@@ -24,7 +24,7 @@ import { useHomeChatRowsStore } from "./homeChat/homeChatRowsStore";
 import { useHomeChatStore } from "./homeChat/homeChatStore";
 import { convKey, personColor } from "./homeChat/homeChatModel";
 import type { StubAgent } from "./stubData";
-import type { HomeChatPerson } from "../api/homeChatPure";
+import { canAttachFiles, type HomeChatPerson } from "../api/homeChatPure";
 
 // The share sheet's snapshot (lib/shareTargets.ts), kept current from the
 // app's own stores: the saved servers with a login, each server's agents
@@ -107,6 +107,10 @@ export function collectShareInputs(now = Date.now()): ShareInputs {
     const personByExt = new Map(people.map((p) => [p.ext.toLowerCase(), p] as const));
     const channelNames = new Map((st.channels ?? []).map((c) => [c.conv, c.name] as const));
     for (const row of st.summary.convs) {
+      // The row's own myPerms, else what the store last heard (a frame).
+      const key = convKey(s.id, row.conv);
+      const perms = "myPerms" in row ? row.myPerms : key in chat.perms ? chat.perms[key] : undefined;
+      const filesAllowed = perms === undefined ? null : canAttachFiles(perms);
       if (row.kind === "dm") {
         const ext = row.with;
         const p = ext ? personByExt.get(ext.toLowerCase()) : undefined;
@@ -120,11 +124,12 @@ export function collectShareInputs(now = Date.now()): ShareInputs {
           hasPicture: !!p.pictureRev,
           color: personColor(p.username || p.displayName),
           lastAt: row.lastAtMs,
+          filesAllowed,
         });
       } else {
         const name = channelNames.get(row.conv) ?? chat.channels[convKey(s.id, row.conv)]?.name ?? "";
         if (!name) continue;
-        channels.push({ serverId: s.id, conv: row.conv, name, lastAt: row.lastAtMs });
+        channels.push({ serverId: s.id, conv: row.conv, name, lastAt: row.lastAtMs, filesAllowed });
       }
     }
   }
