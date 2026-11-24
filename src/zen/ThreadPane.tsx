@@ -26,7 +26,7 @@ import {
 } from "./threadSearch";
 import { useThreadSearch, type ThreadSearchMatch } from "./threadSearchStore";
 import { otherSenderCount, senderLabel, senderPicture, THREAD_PICTURE_GAP, THREAD_PICTURE_PX, useThreadPicturesOn, type SenderPicture } from "./threadPictures";
-import { getThreadActivity, uploadFsBinary } from "../api/client";
+import { getThreadActivity } from "../api/client";
 import { ChatMessageBody } from "../components/ChatMessage";
 import { asErrorText } from "../lib/apiError";
 import { copyPlainText } from "../lib/clipboard";
@@ -34,7 +34,6 @@ import {
   MAX_UPLOAD_BYTES,
   attachmentSendBody,
   workspaceRelative,
-  fileToBase64,
   uploadDirOf,
   uploadFilename,
   workspaceHandleOf,
@@ -158,6 +157,8 @@ import { ApprovalCard } from "./ApprovalCard";
 import { ThreadImagesContext, type ThreadImagesSource } from "./ThreadImages";
 import { FEATURE_THREAD_IMAGES, attachmentOpenable, isImageAttachment } from "../api/threadAttachmentPure";
 import { AttachmentSheet, type OpenAttachment } from "./AttachmentSheet";
+import { AttachChips } from "./AttachChips";
+import { addAttachments, agentAttachUpload, uploadAttachments, type AttachLimits } from "./attachFlow";
 import { createFoldHost, FoldContext, MessageFold, type FoldHost } from "./MessageFold";
 import { sameMessage } from "./threadCacheMerge";
 import { HomeChatTyping } from "./homeChat/HomeChatTyping";
@@ -193,6 +194,9 @@ import {
   type WindowRange,
 } from "./threadWindow";
 import type { ThreadAttachment } from "../api/threadAttachmentPure";
+
+/** An agent's uploads: one request a file, 50 MB at most. */
+const AGENT_ATTACH_LIMITS: AttachLimits = { maxBytes: MAX_UPLOAD_BYTES, maxLabel: "50 MB" };
 
 /** No workspace folder to upload into (no usable path / no PoC yet). */
 const ATTACH_UNAVAILABLE = "Files need this chat's workspace folder.";
@@ -2227,17 +2231,8 @@ export function ThreadPane({
     }
     setAttachError(null);
     setAttachments((prev) => {
-      const next = [...prev];
-      for (const f of files) {
-        if (f.size > MAX_UPLOAD_BYTES) {
-          setAttachError(`"${uploadFilename(f)}" is too large (50 MB max)`);
-          continue;
-        }
-        if (next.some((x) => x.name === f.name && x.size === f.size && x.type === f.type)) {
-          continue;
-        }
-        next.push(f);
-      }
+      const { next, error } = addAttachments(prev, files, AGENT_ATTACH_LIMITS);
+      if (error) setAttachError(error);
       return next;
     });
   }
@@ -2320,41 +2315,30 @@ export function ThreadPane({
     store().patchOutgoing(localId, { status: "sending", error: null });
     const failed = (error: string) =>
       store().patchOutgoing(localId, { status: "failed", error });
-    const paths = [...entry.paths];
+    let paths: (string | null)[] = [...entry.paths];
     if (entry.files.length) {
       if (!entry.attachWorkspace || !entry.attachDir) {
         failed(ATTACH_UNAVAILABLE);
         return;
       }
-      for (let i = 0; i < entry.files.length; i++) {
-        if (paths[i]) continue;
-        // Uploads outlived the room: never upload to another server.
-        const s = store();
-        if (threadRoomKey(zenScope().id, s.threadGroupId, s.threadAddr) !== entry.roomKey) {
-          failed("Not sent");
-          return;
+      const up = await uploadAttachments(
+        entry.files,
+        paths,
+        agentAttachUpload(zenScope(), entry.attachWorkspace, entry.attachDir),
+        {
+          // Uploads outlived the room: never upload to another server.
+          before: () => {
+            const s = store();
+            return threadRoomKey(zenScope().id, s.threadGroupId, s.threadAddr) !== entry.roomKey ? "Not sent" : null;
+          },
+          onUploaded: (_, refs) => store().patchOutgoing(localId, { paths: refs }),
         }
-        const f = entry.files[i];
-        const filename = uploadFilename(f);
-        try {
-          const r = await uploadFsBinary(
-            zenScope(),
-            entry.attachWorkspace,
-            entry.attachDir,
-            filename,
-            await fileToBase64(f)
-          );
-          if (!r.ok || !r.data?.path) {
-            failed(r.error || `Could not upload ${filename}`);
-            return;
-          }
-          paths[i] = r.data.path;
-        } catch (e) {
-          failed(e instanceof Error ? e.message : `Could not upload ${filename}`);
-          return;
-        }
-        store().patchOutgoing(localId, { paths: [...paths] });
+      );
+      if (!up.ok) {
+        failed(up.error);
+        return;
       }
+      paths = up.refs;
     }
     const uploaded = paths.filter((p): p is string => !!p);
     // K2 0.46.3: a Thread on a server with `thread-attachments-v1` takes
@@ -3375,28 +3359,11 @@ export function ThreadPane({
                 ))}
               </div>
             ) : null}
-            {attachments.length ? (
-              <div
-                ref={chipsRef}
-                className="flex flex-wrap gap-1.5 mb-1.5"
-                data-testid="attach-chips"
-              >
-                {attachments.map((f, i) => (
-                  <button
-                    key={`${f.name}-${i}`}
-                    type="button"
-                    data-testid="attach-chip"
-                    className="text-[12px] px-2 py-1 rounded-full bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
-                    onClick={() =>
-                      setAttachments((prev) => prev.filter((_, j) => j !== i))
-                    }
-                    aria-label={`Remove ${uploadFilename(f)}`}
-                  >
-                    {uploadFilename(f)} ×
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            <AttachChips
+              files={attachments}
+              chipsRef={chipsRef}
+              onRemove={(i) => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+            />
             {/* Last above the field: it stands on the activity ear (the
                 composer keeps the ear's room under it) and comes down
                 with it. */}

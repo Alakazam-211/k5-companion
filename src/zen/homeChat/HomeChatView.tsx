@@ -33,6 +33,10 @@
 //   - a message that mentions you (only the server says: Sew's `mentions`
 //     and `mentions_me`) gets a quiet accent ring; mention tokens in the
 //     words draw in the accent (components/chat/chatMentions);
+//   - files (`home-chat-attachments-v1` only): the agent chat's ＋, pickers,
+//     chips and send motion (zen/attachFlow.ts); only the upload target
+//     differs (homeChatAttach.ts). No ＋ without the feature, in a
+//     read-only chat, or where a send was refused `missing_permission`;
 //   - pushes (K2 0.46.16 `home-chat-push-v1` only): while the chat is on
 //     screen and the app in front, the viewing lease on the events socket
 //     (the daemon holds this chat's pushes) and the native side's "on
@@ -46,7 +50,9 @@ import { subscribeHomeChat, type HomeChatEventsSend } from "../../api/homeChatEv
 import { createViewingLease, type ViewingLease } from "../../api/homeChatViewing";
 import { REPLY_JUMP_MAX_PAGES, isOptimistic, typingMembers } from "../../api/homeChatHelpers";
 import {
+  HOME_CHAT_ATTACHMENTS_FEATURE,
   HOME_CHAT_READ_RECEIPTS_FEATURE,
+  attachmentsLine,
   homeChatMentionsMe,
   homeChatNoChatLine,
   type HomeChatMessage,
@@ -124,6 +130,11 @@ import {
   toggleHomeChatReaction,
 } from "./homeChatActions";
 import { HomeChatCallLine, HomeChatMessageRow, HomeChatSeenSheet, type HomeChatRowActions } from "./HomeChatMessageRow";
+import { HomeChatImageSheet, type OpenHomeChatImage } from "./HomeChatImageSheet";
+import { homeChatAttachLimits } from "./homeChatAttach";
+import { AttachChips } from "../AttachChips";
+import { addAttachments } from "../attachFlow";
+import { fontPxOf } from "../../kit/mobileChat/sendFly";
 import { applyHomeChatReceiptFrame, membersOf, refreshHomeChatSeen, seenOf, useHomeChatReceipts } from "./homeChatReceipts";
 import { isGroupDm, receiptsShown, seenLines, type SeenLine } from "./homeChatSeen";
 import { EmojiSheet, QUICK_ROW_PX, QuickReactionRow } from "./HomeChatReactions";
@@ -646,6 +657,37 @@ export function HomeChatView({
   const draftKey = homeChatDraftKey(serverId, conv);
   const draftApi = useRef<DraftApi | null>(null);
   const [draftBlank, setDraftBlank] = useState(() => !composerDraftOf(draftKey).trim());
+  // Files for the next message (the agent chat's chips), this chat only.
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const [openImage, setOpenImage] = useState<OpenHomeChatImage | null>(null);
+  useLayoutEffect(() => {
+    setAttachments([]);
+    setAttachError(null);
+  }, [key]);
+  const filesFeature = useServerFeature(scope, HOME_CHAT_ATTACHMENTS_FEATURE);
+  const filesRefused = useHomeChatStore((s) => (key ? (s.noFiles[key] ?? null) : null));
+  const canAttach = filesFeature && !filesRefused && !readOnly && !!conv && !gateOff;
+  useEffect(() => {
+    if (!canAttach) setAttachments([]);
+  }, [canAttach]);
+  const queueFiles = (files: File[]) => {
+    if (!files.length || !canAttach) return;
+    setAttachError(null);
+    let gateFiles = null;
+    try {
+      gateFiles = homeChatGateNow(scope)?.files ?? null;
+    } catch {
+      gateFiles = null;
+    }
+    const limits = homeChatAttachLimits(gateFiles);
+    setAttachments((prev) => {
+      const { next, error: why } = addAttachments(prev, files, limits);
+      if (why) setAttachError(why);
+      return next;
+    });
+  };
   // Typing: the box's input, at most one `typing` per 8 s.
   useEffect(() => {
     const field = composerRef.current;
@@ -664,16 +706,27 @@ export function HomeChatView({
   const onSend = () => {
     if (!conv || readOnly) return;
     const text = (draftApi.current?.get() ?? "").trim();
-    if (!text) return;
+    const files = canAttach ? attachments : [];
+    if (!text && !files.length) return;
     const replyTo = reply?.id ?? null;
-    // Where the text sits now, before it is cleared (the FLIP "first"),
-    // and the newest row's top (after the new row is in, how far it moved).
-    const source = flySourceOfField(composerRef.current);
+    // Where the text sits now, before it is cleared (the FLIP "first"): the
+    // field's words, or the chips when there are none (the agent chat's
+    // rule); and the newest row's top (after the new row is in, how far
+    // it moved).
+    const chipsFont = fontPxOf(chipsRef.current?.firstElementChild);
+    const chipsRect = text ? null : rectOf(chipsRef.current);
+    const source: FlySource | null = text
+      ? flySourceOfField(composerRef.current)
+      : chipsRect
+        ? { rect: chipsRect, fontPx: Number.isFinite(chipsFont) ? chipsFont : 17 }
+        : null;
     const drawn = rowsNow();
     const lastRow = drawn.length ? drawn[drawn.length - 1] : null;
     const lastRect = rectOf(lastRow);
     const anchor = lastRow && lastRect ? { el: lastRow, top: lastRect.top } : null;
     draftApi.current?.set("");
+    setAttachments([]);
+    setAttachError(null);
     setReply(null);
     setError(null);
     setJumpMiss(null);
@@ -683,7 +736,7 @@ export function HomeChatView({
     void sendHomeChat(
       scope,
       conv,
-      { text, replyTo },
+      { text, replyTo, ...(files.length ? { files } : {}) },
       {
         // Only a bubble this send just added flies (a "Not sent" one of
         // the same words is already on screen: it just goes Sending…).
@@ -694,6 +747,12 @@ export function HomeChatView({
     ).then((ok) => {
       if (ok) return;
       // Found by its words on this server: a DM Sew lost may have moved.
+      if (files.length) {
+        // Its own words (a file too large, files not allowed here).
+        const s = queued.nonce ? findHomeChatSend(serverId, { nonce: queued.nonce }) : null;
+        if (s?.status === "failed" && s.error) setError(s.error);
+        return;
+      }
       setError(sendFailedNote(findHomeChatSend(serverId, { text })));
     });
     if (!queued.nonce) return;
@@ -705,6 +764,8 @@ export function HomeChatView({
     setFly({ nonce: queued.nonce, source: canFly ? source : null, fade: !canFly, anchor: canFly ? anchor : null });
   };
 
+  const attachmentsRef = useRef<File[]>(attachments);
+  attachmentsRef.current = attachments;
   const actions = useMemo<HomeChatRowActions>(
     () => ({
       toggleReaction: react,
@@ -720,13 +781,16 @@ export function HomeChatView({
         });
       },
       edit: (nonce) => {
-        if (!conv || (draftApi.current?.get() ?? "").trim()) return;
-        const p = dropHomeChatSend(serverId, conv, nonce);
+        if (!conv || (draftApi.current?.get() ?? "").trim() || attachmentsRef.current.length) return;
+        const p = dropHomeChatSend(serverId, conv, nonce, scope);
         if (!p) return;
         draftApi.current?.set(p.text);
+        if (p.files?.length) setAttachments([...p.files]);
         setError(null);
         composerRef.current?.focus({ preventScroll: true });
       },
+      scope,
+      openImage: (a) => setOpenImage({ scope, file: a }),
     }),
     [react, scope, jump, conv, serverId]
   );
@@ -745,7 +809,7 @@ export function HomeChatView({
                 label: "Reply",
                 icon: <ReplyIcon size={18} strokeWidth={1.75} />,
                 onSelect: () => {
-                  setReply({ id: held.id, from: authorName(held.authorId, me, names), text: held.body });
+                  setReply({ id: held.id, from: authorName(held.authorId, me, names), text: held.body || attachmentsLine(held.attachments ?? []) });
                   composerRef.current?.focus({ preventScroll: true });
                 },
               },
@@ -841,7 +905,7 @@ export function HomeChatView({
   const failedToOpen: string | null =
     convError ?? (state.error && !state.loaded && messages.length === 0 ? state.error : null);
   const placeholder = dm ? `Message ${title}` : `Message ${inviteOnly ? "" : "#"}${title}`;
-  const composerNote = error ?? (state.error && state.loaded ? state.error : null);
+  const composerNote = attachError ?? error ?? (state.error && state.loaded ? state.error : null);
 
   return (
     <div
@@ -1102,14 +1166,18 @@ export function HomeChatView({
               draftKey={draftKey}
               apiRef={draftApi}
               onBlankChange={setDraftBlank}
-              hasAttachments={false}
+              hasAttachments={canAttach && attachments.length > 0}
               inFlight={false}
               onSubmit={onSend}
               placeholder={placeholder}
               ariaLabel={placeholder}
               canSend={!!conv && !gateOff}
               disabled={!conv || gateOff}
-              attach={false}
+              // The agent chat's ＋ (camera, photo library, files), only
+              // where this server and conversation take files.
+              attach={canAttach}
+              onAttach={canAttach ? queueFiles : undefined}
+              onAttachError={setAttachError}
               textareaRef={composerRef}
               smoothClear
               testIdPrefix={COMPOSER_PREFIX}
@@ -1143,6 +1211,13 @@ export function HomeChatView({
                 <p className="text-[11px] leading-snug break-words mb-1.5" style={{ color: "var(--color-status-warn-text)" }} role="alert" data-testid="home-chat-note">
                   {composerNote}
                 </p>
+              ) : null}
+              {canAttach ? (
+                <AttachChips
+                  files={attachments}
+                  chipsRef={chipsRef}
+                  onRemove={(i) => setAttachments((prev) => prev.filter((_, j) => j !== i))}
+                />
               ) : null}
               {reply ? (
                 <div className="flex items-center gap-1.5 mb-1.5 text-[12px] min-w-0" style={{ color: "var(--color-text-muted)" }} data-testid="home-chat-reply-chip">
@@ -1213,6 +1288,7 @@ export function HomeChatView({
           }}
         />
       ) : null}
+      {openImage ? <HomeChatImageSheet key={`${openImage.scope.id}|${openImage.file.id}`} open={openImage} onClose={() => setOpenImage(null)} /> : null}
       {seenSheet ? <HomeChatSeenSheet line={seenSheet} nameOf={seenNameOf} onClose={() => setSeenSheet(null)} /> : null}
       {membersOpen && conv && !dm ? (
         <HomeChatMembersSheet

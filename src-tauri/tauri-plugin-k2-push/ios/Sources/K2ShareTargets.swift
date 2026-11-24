@@ -64,6 +64,10 @@ public enum K2ShareTargets {
     public var attachments: Bool?
     /// `post-idempotency-v1`: a post may carry a `clientMsgId`.
     public var clientMsgId: Bool?
+    /// `home-chat-attachments-v1`: photos and files go to DMs and channels
+    /// (the chunked `/cli/home-chat/uploads/*` routes, then `attachments`
+    /// on the send).
+    public var homeChatFiles: Bool?
 
     public var isVoiceChat: Bool { role == "voice_chat" }
   }

@@ -1,5 +1,6 @@
 import { FEATURE_POST_IDEMPOTENCY, scopeFor } from "../api/scope";
 import { FEATURE_THREAD_ATTACHMENTS } from "../api/threadAttachmentPure";
+import { HOME_CHAT_ATTACHMENTS_FEATURE } from "../api/homeChatPure";
 import { serverRole } from "../api/serverRole";
 import { hostLabel, onServerForget, useServersStore } from "../stores/servers";
 import {
@@ -48,10 +49,12 @@ export function collectShareInputs(now = Date.now()): ShareInputs {
   const shareServers: ShareServer[] = signedIn.map((s) => {
     let attachments = false;
     let clientMsgId = false;
+    let homeChatFiles = false;
     try {
       const scope = scopeFor(s.id);
       attachments = scope.supports(FEATURE_THREAD_ATTACHMENTS);
       clientMsgId = scope.supports(FEATURE_POST_IDEMPOTENCY);
+      homeChatFiles = scope.supports(HOME_CHAT_ATTACHMENTS_FEATURE);
     } catch {
       /* a server going away: no features */
     }
@@ -62,6 +65,7 @@ export function collectShareInputs(now = Date.now()): ShareInputs {
       role: serverRole(s.id, s.username),
       attachments,
       clientMsgId,
+      homeChatFiles,
     };
   });
 

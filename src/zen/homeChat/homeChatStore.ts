@@ -48,6 +48,8 @@ export interface SendState {
   error: string | null;
   /** A failure a retry can't fix (an archived channel): no Retry. */
   final?: boolean;
+  /** Its files going up: the share of their bytes sent (0–1). */
+  progress?: number | null;
 }
 
 interface HomeChatStore {
@@ -64,6 +66,10 @@ interface HomeChatStore {
   dms: Record<string, string>;
   /** convKey → a channel's facts (name, open, creator, people). */
   channels: Record<string, HomeChatMembers>;
+  /** convKey → why files can't go there (403 `missing_permission`): the
+   *  composer shows no ＋ for it. */
+  noFiles: Record<string, string>;
+  setNoFiles: (key: string, why: string | null) => void;
   openChat: (target: HomeChatTarget) => void;
   closeChat: () => void;
   patchConv: (key: string, patch: Partial<ConvState>) => void;
@@ -89,6 +95,17 @@ export const useHomeChatStore = create<HomeChatStore>((set) => ({
   people: {},
   dms: {},
   channels: {},
+  noFiles: {},
+  setNoFiles: (key, why) =>
+    set((s) => {
+      if (why === null) {
+        if (!(key in s.noFiles)) return s;
+        const next = { ...s.noFiles };
+        delete next[key];
+        return { noFiles: next };
+      }
+      return s.noFiles[key] === why ? s : { noFiles: { ...s.noFiles, [key]: why } };
+    }),
   openChat: (target) => set({ open: { ...target } }),
   closeChat: () => set((s) => (s.open ? { open: null } : s)),
   patchConv: (key, patch) =>
@@ -265,6 +282,6 @@ export function setHomeChatCallHooks(hooks: HomeChatCallHooks): void {
 
 /** Tests and the preview: forget everything. */
 export function resetHomeChatStore(): void {
-  useHomeChatStore.setState({ open: null, convs: {}, sends: {}, typing: {}, people: {}, dms: {}, channels: {} });
+  useHomeChatStore.setState({ open: null, convs: {}, sends: {}, typing: {}, people: {}, dms: {}, channels: {}, noFiles: {} });
   goneListeners.clear();
 }

@@ -46,7 +46,7 @@ import {
   type ShareServer,
 } from "./shareTargets";
 
-const S1: ShareServer = { id: "s1", url: "https://box.k2.dev", label: "Box", role: null, attachments: true, clientMsgId: true };
+const S1: ShareServer = { id: "s1", url: "https://box.k2.dev", label: "Box", role: null, attachments: true, clientMsgId: true, homeChatFiles: true };
 const S2: ShareServer = { id: "s2", url: "https://other.example.com", label: "other.example.com", role: "voice_chat", attachments: false, clientMsgId: false };
 
 function inputs(over: Partial<ShareInputs> = {}): ShareInputs {
@@ -114,7 +114,7 @@ describe("the snapshot", () => {
     );
     const json = JSON.stringify(snap);
     expect(json).not.toMatch(/t1|t2|token/i);
-    expect(Object.keys(snap.servers[0]).sort()).toEqual(["attachments", "clientMsgId", "id", "label", "role", "url"]);
+    expect(Object.keys(snap.servers[0]).sort()).toEqual(["attachments", "clientMsgId", "homeChatFiles", "id", "label", "role", "url"]);
   });
 
   it("a Voice & Chat login's agents take no files", () => {

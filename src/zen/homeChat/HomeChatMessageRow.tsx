@@ -20,11 +20,15 @@
 // breathes, and delivered it brightens (useDeliverBrighten).
 // The hold menu (React, Reply, Copy) is the view's: a bubble carries
 // MESSAGE_HOLD_ATTR and `useMessageHold` on the list does the rest.
+// Files (`home-chat-attachments-v1`) draw under the bubble
+// (HomeChatAttachments); a message of files only has no bubble, and its
+// files take the bubble's part in the send motion.
 
 import { memo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useBackHandler } from "../../lib/androidBack";
-import type { HomeChatMessage } from "../../api/homeChatPure";
+import type { HomeChatAttachment, HomeChatMessage } from "../../api/homeChatPure";
+import type { ServerScope } from "../../api/scope";
 import { callRecordLine } from "../../api/homeChatCallsPure";
 import { ChatMessageBody } from "../../components/ChatMessage";
 import { ChatMentionsMine } from "../../components/chat/chatMentions";
@@ -40,6 +44,7 @@ import { quoteText, type HomeChatFace, type ReplyPreview } from "./homeChatModel
 import { ReactionChips } from "./HomeChatReactions";
 import type { SeenLine } from "./homeChatSeen";
 import { PersonAvatar } from "./HomeChatGlyphs";
+import { HomeChatAttachments } from "./HomeChatAttachments";
 import "../chatBubbles.css";
 import "../../kit/mobileChat/sendFly.css";
 import "./homeChat.css";
@@ -74,10 +79,15 @@ export interface HomeChatRowActions {
   jump: (msgId: string) => void;
   retry: (nonce: string) => void;
   edit: (nonce: string) => void;
+  /** The chat's server (its files' bytes come from there). */
+  scope?: ServerScope;
+  /** A picture under a message was tapped. */
+  openImage?: (a: HomeChatAttachment, pictures: readonly HomeChatAttachment[]) => void;
 }
 
-/** A send's state on its optimistic bubble. */
-export type RowSend = { status: "sending" | "failed"; error: string | null; final?: boolean } | null;
+/** A send's state on its optimistic bubble (`progress`: its files' share
+ *  sent, 0–1, while they go up). */
+export type RowSend = { status: "sending" | "failed"; error: string | null; final?: boolean; progress?: number | null } | null;
 
 function QuoteStrip({ preview, onJump }: { preview: ReplyPreview; onJump: () => void }) {
   const q = quoteText(preview);
@@ -183,11 +193,39 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
       </div>
     );
   }
-  const holdable = !optimistic && Boolean(m.body.trim());
+  const files = m.attachments ?? [];
+  const words = Boolean(m.body.trim()) || Boolean(m.replyTo && reply);
+  // Files only: no bubble; the files take its part (fly, breathe, hold).
+  const filesOnly = files.length > 0 && !words;
+  const holdable = !optimistic && (Boolean(m.body.trim()) || files.length > 0);
   const tail = run.last ? (mine ? "mine" : "theirs") : null;
   const failed = send?.status === "failed";
   const nonce = optimistic ? m.id.slice(1) : null;
-  const bubble = (
+  const filesBlock =
+    files.length && actions.scope ? (
+      <HomeChatAttachments
+        scope={actions.scope}
+        attachments={files}
+        nonce={m.nonce}
+        mine={mine}
+        hasBubble={!filesOnly}
+        sent={!optimistic}
+        onOpenImage={actions.openImage}
+      />
+    ) : null;
+  const bubble = filesOnly ? (
+    <div
+      ref={bubbleRef}
+      className={`relative min-w-0 max-w-full${fadeIn ? " zen-bubble-fade" : breathing ? " zen-bubble-breathe" : ""}${held ? " zen-outlined" : ""}`}
+      data-testid="home-chat-files-only"
+      data-fly-target={flying ? "true" : undefined}
+      {...{ [MESSAGE_HOLD_ATTR]: holdable ? m.id : undefined }}
+      aria-haspopup={holdable ? "menu" : undefined}
+      style={{ visibility: flying ? "hidden" : undefined, ...NO_SELECT, borderRadius: 16, opacity: pending ? SENDING_OPACITY : 1 }}
+    >
+      {filesBlock}
+    </div>
+  ) : (
     <div
       ref={bubbleRef}
       className={`relative px-3 py-2 leading-snug break-words min-w-0 max-w-full${tail ? " zen-tail" : ""}${fadeIn ? " zen-bubble-fade" : breathing ? " zen-bubble-breathe" : ""}${held ? " zen-outlined" : mention && !mine ? " k2-hc-mention" : ""}`}
@@ -219,6 +257,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
       </div>
     </div>
   );
+  const under = filesOnly ? null : filesBlock;
   return (
     <div
       data-home-chat-msg={m.id}
@@ -258,6 +297,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
       ) : (
         bubble
       )}
+      {under}
       <ReactionChips
         reactions={m.reactions}
         mine={mine}
@@ -301,7 +341,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
               ) : null}
             </>
           ) : pending ? (
-            "Sending…"
+            send?.progress != null && send.progress < 1 ? `Sending… ${Math.floor(send.progress * 100)}%` : "Sending…"
           ) : (
             mountainTime(m.createdAtMs)
           )}

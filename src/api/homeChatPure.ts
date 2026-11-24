@@ -37,6 +37,10 @@ export const HOME_CHAT_PUSH_FEATURE = "home-chat-push-v1" as const;
  *  sends nothing new and draws no Seen line. */
 export const HOME_CHAT_READ_RECEIPTS_FEATURE = "home-chat-read-receipts-v1" as const;
 
+/** Files in DMs and channels: listed whenever `home-chat-v1` is. Without
+ *  it the composer shows no ＋ and nothing is uploaded. */
+export const HOME_CHAT_ATTACHMENTS_FEATURE = "home-chat-attachments-v1" as const;
+
 /** Does this server list read receipts now (its boot memory)? Every read
  *  receipt call and Seen line asks first. */
 export function homeChatReadReceiptsOn(scope: { supports: (feature: typeof HOME_CHAT_READ_RECEIPTS_FEATURE) => boolean }): boolean {
@@ -133,6 +137,38 @@ export interface HomeChatStatus {
   flags: HomeChatFlags;
   /** Null when the daemon holds no Sew session for this person yet. */
   chat: HomeChatLinkState | (string & {}) | null;
+  /** The file limits (`home-chat-attachments-v1`); absent when the answer
+   *  has none. */
+  files?: HomeChatFileLimits;
+}
+
+/** `status.files`: what a client checks before it creates an upload.
+ *  `maxBytes` is null until Sew is ready (the server still refuses). */
+export interface HomeChatFileLimits {
+  maxBytes: number | null;
+  perMessage: number;
+  chunkBytes: number;
+  maxRequestBytes: number;
+}
+
+/** The contract's defaults, used when a field is missing. */
+export const HOME_CHAT_FILES_PER_MESSAGE = 10;
+export const HOME_CHAT_CHUNK_BYTES = 1_048_576;
+export const HOME_CHAT_MAX_REQUEST_BYTES = 8_388_608;
+
+function posInt(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : null;
+}
+
+export function parseHomeChatFileLimits(v: unknown): HomeChatFileLimits | null {
+  const o = obj(v);
+  if (!o) return null;
+  return {
+    maxBytes: posInt(o.maxBytes),
+    perMessage: posInt(o.perMessage) ?? HOME_CHAT_FILES_PER_MESSAGE,
+    chunkBytes: posInt(o.chunkBytes) ?? HOME_CHAT_CHUNK_BYTES,
+    maxRequestBytes: posInt(o.maxRequestBytes) ?? HOME_CHAT_MAX_REQUEST_BYTES,
+  };
 }
 
 /** Only known flags, each `=== true`; anything else is false. */
@@ -147,11 +183,13 @@ export function parseHomeChatFlags(v: unknown): HomeChatFlags {
 export function parseHomeChatStatus(v: unknown): HomeChatStatus | null {
   const o = obj(v);
   if (!o || typeof o.on !== "boolean") return null;
+  const files = parseHomeChatFileLimits(o.files);
   return {
     on: o.on,
     reason: o.on ? null : strOrNull(o.reason),
     flags: parseHomeChatFlags(o.flags),
     chat: strOrNull(o.chat),
+    ...(files ? { files } : {}),
   };
 }
 
@@ -589,6 +627,104 @@ export interface HomeChatMessage {
    *  viewer (directly, or through a role, group or everyone). Absent when
    *  the server doesn't say. */
   mentionsMe?: boolean;
+  /** Its files (`home-chat-attachments-v1`), in display order; absent
+   *  when it has none. */
+  attachments?: HomeChatAttachment[];
+}
+
+/** One file on a message: Sew's object, its URLs daemon paths
+ *  (`/cli/home-chat/file?id=…[&v=…]`) present only when that variant
+ *  exists. Never a Sew URL, and they never expire. */
+export interface HomeChatAttachment {
+  id: string;
+  filename: string;
+  /** Lowercased, parameters dropped; "" when unknown. */
+  contentType: string;
+  size: number;
+  /** Sew's kind (`image`, `video`, `audio`, `file`, …). */
+  kind: string;
+  width: number | null;
+  height: number | null;
+  /** Sew may show it inline (the phone still checks the type). */
+  inline: boolean;
+  animated: boolean;
+  /** Its thumbnail or preview is still being made: a placeholder. */
+  mediaPending: boolean;
+  url: string | null;
+  thumbnailUrl: string | null;
+  previewUrl: string | null;
+  posterUrl: string | null;
+  /** An unsent copy only: the picked file's own picture (an object URL). */
+  localUrl?: string;
+}
+
+/** A daemon path, or null (never a full URL to somewhere else). */
+function daemonPath(v: unknown): string | null {
+  return typeof v === "string" && v.startsWith("/cli/home-chat/file") ? v : null;
+}
+
+export function parseHomeChatAttachment(v: unknown): HomeChatAttachment | null {
+  const a = obj(v);
+  const id = a ? idOf(a.id) : null;
+  if (!a || !id) return null;
+  const dim = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.floor(x) : null);
+  return {
+    id,
+    filename: str(a.filename) || "file",
+    contentType: str(a.content_type).toLowerCase().split(";")[0].trim(),
+    size: typeof a.size === "number" && Number.isFinite(a.size) && a.size >= 0 ? Math.floor(a.size) : 0,
+    kind: str(a.kind),
+    width: dim(a.width),
+    height: dim(a.height),
+    inline: a.inline === true,
+    animated: a.animated === true,
+    mediaPending: a.media_pending === true,
+    url: daemonPath(a.url),
+    thumbnailUrl: daemonPath(a.thumbnail_url),
+    previewUrl: daemonPath(a.preview_url),
+    posterUrl: daemonPath(a.poster_url),
+  };
+}
+
+export function parseHomeChatAttachments(v: unknown): HomeChatAttachment[] {
+  return arr(v)
+    .map(parseHomeChatAttachment)
+    .filter((a): a is HomeChatAttachment => a !== null);
+}
+
+/** The image types a client draws inline (K2 serves only these inline;
+ *  every other type is a file tile, never rendered). */
+export const HOME_CHAT_INLINE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+export function isInlineImageType(contentType: string): boolean {
+  return HOME_CHAT_INLINE_TYPES.includes(contentType.toLowerCase().split(";")[0].trim());
+}
+
+/** How a message draws a file:
+ *  - `pending`: a safe image whose media is still being made (a placeholder);
+ *  - `image`: a safe image type with a thumbnail or preview (inline);
+ *  - `file`: everything else (name, size, Download), including a safe
+ *    image with no variant (`no_variant`). */
+export type HomeChatAttachmentLook = "pending" | "image" | "file";
+
+export function homeChatAttachmentLook(
+  a: Pick<HomeChatAttachment, "contentType" | "mediaPending" | "thumbnailUrl" | "previewUrl" | "localUrl">
+): HomeChatAttachmentLook {
+  // The phone's own copy of a picked picture (an unsent message).
+  if (a.localUrl) return "image";
+  if (!isInlineImageType(a.contentType)) return "file";
+  if (a.mediaPending) return "pending";
+  return a.thumbnailUrl || a.previewUrl ? "image" : "file";
+}
+
+/** A message's files in a line ("Photo", "2 photos", "File: report.pdf",
+ *  "3 files"), for a message with no words: a reply's quote, a label. */
+export function attachmentsLine(list: readonly Pick<HomeChatAttachment, "filename" | "contentType">[]): string {
+  if (!list.length) return "";
+  const images = list.filter((a) => a.contentType.startsWith("image/")).length;
+  if (images === list.length) return images === 1 ? "Photo" : `${images} photos`;
+  if (list.length === 1) return `File: ${list[0].filename}`;
+  return `${list.length} files`;
 }
 
 /** Sew's `message.mentions`: member ids, role and group ids, and the group
@@ -673,6 +809,7 @@ export function parseHomeChatMessage(v: unknown): HomeChatMessage | null {
   const deleted = m.deleted_at !== undefined && m.deleted_at !== null;
   const editedAtMs = msOf(m.edited_at);
   const mentions = deleted ? null : parseHomeChatMentions(m.mentions);
+  const attachments = deleted ? [] : parseHomeChatAttachments(m.attachments);
   return {
     id,
     conv,
@@ -694,6 +831,7 @@ export function parseHomeChatMessage(v: unknown): HomeChatMessage | null {
     // Only when Sew named someone (absent otherwise).
     ...(mentions ? { mentions } : {}),
     ...(!deleted && typeof m.mentions_me === "boolean" ? { mentionsMe: m.mentions_me } : {}),
+    ...(attachments.length ? { attachments } : {}),
   };
 }
 
@@ -897,6 +1035,13 @@ const CODE_KIND: Record<string, HomeChatRefusalKind> = {
   usage: "usage",
   method_not_allowed: "usage",
   too_large: "usage",
+  // home-chat-attachments-v1.
+  chunk_too_large: "usage",
+  too_many_files: "usage",
+  upload_not_found: "not_found",
+  file_not_found: "not_found",
+  no_variant: "not_found",
+  rate_limited: "retry",
   origin_not_listed: "usage",
   internal: "server",
   sew_error: "server",

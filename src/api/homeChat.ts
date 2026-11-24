@@ -49,6 +49,7 @@ import {
   type HomeChatChannelsPage,
   type HomeChatCreated,
   type HomeChatDelta,
+  type HomeChatFileLimits,
   type HomeChatFlags,
   type HomeChatMembers,
   type HomeChatMessage,
@@ -81,23 +82,36 @@ import { isValidNonce } from "./homeChatHelpers";
 
 type Q = Record<string, string>;
 
-interface CallOpts {
+export interface HomeChatCallOpts {
   method?: "GET" | "POST";
   query?: Q;
   body?: Record<string, unknown>;
+  /** A raw body sent as it is (an upload's bytes), instead of `body`. */
+  bytes?: Uint8Array;
+  headers?: Record<string, string>;
   priority?: HttpPriority;
   timeoutMs?: number;
 }
+type CallOpts = HomeChatCallOpts;
 
 /** One request on `scope`; the parsed JSON body or a refusal. A refusal
  *  that says chat is off or unusable closes the gate too. */
+export async function homeChatCall(
+  scope: ServerScope,
+  path: string,
+  opts: HomeChatCallOpts = {}
+): Promise<{ ok: true; body: unknown } | HomeChatRefusal> {
+  return call(scope, path, opts);
+}
+
 async function call(scope: ServerScope, path: string, opts: CallOpts = {}): Promise<{ ok: true; body: unknown } | HomeChatRefusal> {
   let out;
   try {
     out = await scopedFetch(scope, path, {
       method: opts.method ?? "GET",
       query: opts.query,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      body: opts.bytes ?? (opts.body ? JSON.stringify(opts.body) : undefined),
+      ...(opts.headers ? { headers: opts.headers } : {}),
       priority: opts.priority ?? "background",
       timeoutMs: opts.timeoutMs ?? 15_000,
     });
@@ -272,22 +286,31 @@ export async function openHomeChatDm(
   return ok({ conv, created: o?.created === true });
 }
 
-/** `POST /cli/home-chat/send {conv, text, nonce, replyTo?}`. Always with a
- *  nonce (`nonceForSend`): a retry reuses it and never posts twice.
- *  `message` is null when the answer's message didn't parse (the send
- *  still landed). */
+/** Most files on one message (`too_many_files` past it). */
+export const HOME_CHAT_SEND_FILES_MAX = 10;
+
+/** `POST /cli/home-chat/send {conv, text, nonce, replyTo?, attachments?}`.
+ *  Always with a nonce (`nonceForSend`): a retry reuses it (and the same
+ *  upload ids) and never posts twice. `attachments` are finished upload
+ *  ids in display order (1–10; `text` may then be empty), sent only when
+ *  there are some (the body takes exactly the listed keys). `message` is
+ *  null when the answer's message didn't parse (the send still landed). */
 export async function sendHomeChatMessage(
   scope: ServerScope,
-  send: { conv: string; text: string; nonce: string; replyTo?: string | null }
+  send: { conv: string; text: string; nonce: string; replyTo?: string | null; attachments?: readonly string[] }
 ): Promise<HomeChatResult<{ message: HomeChatMessage | null }>> {
   if (!isSewId(send.conv)) return badId("conv");
-  if (!send.text.trim()) return clientRefusal("usage", "text is empty");
+  const files = send.attachments ?? [];
+  if (!send.text.trim() && files.length === 0) return clientRefusal("usage", "text is empty");
+  if (files.length > HOME_CHAT_SEND_FILES_MAX) return clientRefusal("usage", `at most ${HOME_CHAT_SEND_FILES_MAX} files`);
+  if (files.some((id) => typeof id !== "string" || !id.trim())) return clientRefusal("usage", "an upload id is empty");
   if (!isValidNonce(send.nonce)) return clientRefusal("usage", "nonce is 1-64 characters");
   const body: Record<string, unknown> = { conv: send.conv, text: send.text, nonce: send.nonce };
   if (send.replyTo) {
     if (!isSewId(send.replyTo)) return badId("replyTo");
     body.replyTo = send.replyTo;
   }
+  if (files.length) body.attachments = [...files];
   const r = await call(scope, "/cli/home-chat/send", { method: "POST", body, priority: "user" });
   return r.ok ? ok({ message: parseHomeChatMessage(obj(r.body)?.message) }) : r;
 }
@@ -649,6 +672,8 @@ export interface HomeChatGate {
   /** The desktop's picker line for a server with no usable chat; null
    *  while offered or unknown. */
   pickerLine: string | null;
+  /** `status.files` (`home-chat-attachments-v1`); null when not known. */
+  files: HomeChatFileLimits | null;
 }
 
 interface GateEntry {
@@ -693,6 +718,7 @@ function gateOf(feature: boolean, e: GateEntry | undefined): HomeChatGate {
     checkedAt: e?.checkedAt ?? null,
     refusal: e?.refusal ?? null,
     pickerLine: status && !status.on ? homeChatNoChatLine(reason) : null,
+    files: status?.files ?? null,
   };
 }
 

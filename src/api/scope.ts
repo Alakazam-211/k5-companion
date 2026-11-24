@@ -170,6 +170,12 @@ export const DAEMON_FEATURES = [
   // Read by the Thread's system rows (zen/systemNotice); absent → every
   // post stays a bubble.
   "thread-system-notice-v1",
+  // K2: files in Home chat DMs and channels (`/cli/home-chat/uploads/*`,
+  // `attachments` on send, `/cli/home-chat/file`, `attachments_updated`
+  // frames). Listed whenever `home-chat-v1` is. Read by the Home chat
+  // composer's ＋ (zen/homeChat) and the share sheet's snapshot; absent →
+  // no ＋ and no upload calls.
+  "home-chat-attachments-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];

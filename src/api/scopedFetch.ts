@@ -35,14 +35,22 @@ export interface RawResponse {
   via?: string;
   /** The `ETag` header, only when the answer has one (picture routes). */
   etag?: string;
+  /** The body as bytes, only for a `binary` request (`text` is then the
+   *  body decoded only when the answer is not ok, for its refusal). */
+  bytes?: Uint8Array;
+  /** `Content-Range`, only when the answer has one (a ranged read). */
+  contentRange?: string;
 }
 
 export interface ScopedFetchOptions {
   method?: string;
   /** Query params, appended with `&` when `path` already has a `?`. */
   query?: Record<string, string>;
-  /** Raw body (already serialised). */
-  body?: string;
+  /** Raw body: serialised text, or bytes sent as they are (the HTTP
+   *  plugin sends them with their exact Content-Length, never chunked). */
+  body?: string | Uint8Array;
+  /** Read the answer as bytes (`RawResponse.bytes`), not text. */
+  binary?: boolean;
   timeoutMs?: number;
   /** Revive + replay once on a stale-session rejection. Default true. */
   revive?: boolean;
@@ -127,7 +135,7 @@ export async function scopedFetch(
             tauriFetch(url, {
               method: opts.method || "GET",
               headers: { ...cliAuthHeaders(token), ...opts.headers },
-              body: opts.body || undefined,
+              body: typeof opts.body === "string" ? opts.body || undefined : opts.body,
               ...(abort ? { signal: abort.signal } : {}),
             }),
             new Promise<never>((_, reject) => {
@@ -155,13 +163,27 @@ export async function scopedFetch(
       const header = (name: string) => res.headers?.get?.(name) ?? "";
       const via = [header("server"), header("cf-ray") ? "cloudflare" : ""].filter(Boolean).join(", ");
       const etag = header("etag");
+      const contentRange = header("content-range");
+      const extra = { ...(etag ? { etag } : {}), ...(contentRange ? { contentRange } : {}) };
+      if (opts.binary) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        return {
+          status: res.status,
+          ok: res.ok,
+          text: res.ok ? "" : new TextDecoder().decode(bytes),
+          bytes,
+          contentType: header("content-type"),
+          via,
+          ...extra,
+        };
+      }
       return {
         status: res.status,
         ok: res.ok,
         text: await res.text(),
         contentType: header("content-type"),
         via,
-        ...(etag ? { etag } : {}),
+        ...extra,
       };
     }, opts.priority ?? priorityOf(path));
 

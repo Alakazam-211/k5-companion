@@ -9,7 +9,7 @@
 //     deletes.
 // No timers, no I/O: every function takes `now` and returns new state.
 
-import { compareSewIds, type HomeChatMessage, type HomeChatReaction } from "./homeChatPure";
+import { compareSewIds, type HomeChatAttachment, type HomeChatMessage, type HomeChatReaction } from "./homeChatPure";
 
 // ─── Typing ───
 
@@ -122,6 +122,11 @@ export interface PendingSend {
   text: string;
   replyTo: string | null;
   nonce: string;
+  /** Its files (memory only), in the order picked. */
+  files?: readonly File[];
+  /** Per file: its upload once made (a Retry resumes it), `done` once
+   *  every byte is in. The send names the done ids, in order. */
+  uploads?: readonly ({ id: string; done: boolean } | null)[];
 }
 
 /** The nonce for sending `text` in `conv`: the kept one when this is a
@@ -135,7 +140,15 @@ export function nonceForSend(
   make: () => string = newNonce
 ): PendingSend {
   const replyTo = send.replyTo ?? null;
-  if (kept && kept.conv === send.conv && kept.text === send.text && kept.replyTo === replyTo && isValidNonce(kept.nonce)) {
+  // A send with files is never the retry of another (its uploads are its own).
+  if (
+    kept &&
+    !kept.files?.length &&
+    kept.conv === send.conv &&
+    kept.text === send.text &&
+    kept.replyTo === replyTo &&
+    isValidNonce(kept.nonce)
+  ) {
     return kept;
   }
   const made: string = make();
@@ -144,8 +157,15 @@ export function nonceForSend(
 }
 
 /** The optimistic copy of a pending send, drawn until the server's
- *  message (same nonce) replaces it. Its id sorts after every real one. */
-export function optimisticMessage(p: PendingSend, authorId: string, now: number): HomeChatMessage {
+ *  message (same nonce) replaces it. Its id sorts after every real one.
+ *  `localUrls` are its pictures' own previews (by file), when made. */
+export function optimisticMessage(
+  p: PendingSend,
+  authorId: string,
+  now: number,
+  localUrls: readonly (string | null)[] = []
+): HomeChatMessage {
+  const attachments = (p.files ?? []).map((f, i) => localAttachment(p.nonce, f, i, localUrls[i] ?? null));
   return {
     id: `~${p.nonce}`,
     conv: p.conv,
@@ -160,6 +180,28 @@ export function optimisticMessage(p: PendingSend, authorId: string, now: number)
     deleted: false,
     nonce: p.nonce,
     call: null,
+    ...(attachments.length ? { attachments } : {}),
+  };
+}
+
+/** A picked file as an unsent message draws it. */
+export function localAttachment(nonce: string, f: File, i: number, localUrl: string | null): HomeChatAttachment {
+  return {
+    id: `~${nonce}-${i}`,
+    filename: f.name || "file",
+    contentType: (f.type || "").toLowerCase(),
+    size: f.size,
+    kind: (f.type || "").startsWith("image/") ? "image" : "file",
+    width: null,
+    height: null,
+    inline: false,
+    animated: false,
+    mediaPending: false,
+    url: null,
+    thumbnailUrl: null,
+    previewUrl: null,
+    posterUrl: null,
+    ...(localUrl ? { localUrl } : {}),
   };
 }
 
@@ -236,10 +278,26 @@ export function toggleReaction(
   };
 }
 
+/** An `attachments_updated` frame: that message's whole list replaced
+ *  (none left: the field goes). The same array when it isn't held. */
+export function applyAttachmentsFrame(
+  messages: readonly HomeChatMessage[],
+  f: { msg: string; attachments: readonly HomeChatAttachment[] }
+): HomeChatMessage[] {
+  if (!messages.some((m) => m.id === f.msg)) return messages as HomeChatMessage[];
+  return messages.map((m) => {
+    if (m.id !== f.msg) return m;
+    const next = { ...m };
+    if (f.attachments.length) next.attachments = [...f.attachments];
+    else delete next.attachments;
+    return next;
+  });
+}
+
 /** A `deleted` frame: the message keeps its place with no words. */
 export function markDeleted(messages: readonly HomeChatMessage[], id: string): HomeChatMessage[] {
   if (!messages.some((m) => m.id === id)) return messages as HomeChatMessage[];
-  return messages.map((m) => (m.id === id ? { ...m, deleted: true, body: "", reactions: [] } : m));
+  return messages.map((m) => (m.id === id ? { ...m, deleted: true, body: "", reactions: [], attachments: undefined } : m));
 }
 
 /** The picker's quick row (§2.9). Unicode only. */

@@ -16,6 +16,11 @@
 //     sends, the open view, the draft and the mappings); `send_in_progress`
 //     → wait 1 s, then 2 s, same nonce; `channel_archived` → Not sent with
 //     no Retry, and the channel reads as archived (read-only);
+//   - files (`home-chat-attachments-v1`): uploaded before the send, in the
+//     order picked (homeChatAttach.ts, the shared attach flow), then named
+//     by id on the send; a Retry resumes its uploads and keeps its nonce;
+//     a send dropped (Edit) or refused for good aborts its uploads; 403
+//     `missing_permission` hides the ＋ for that conversation;
 //   - typing: at most one `typing` per conversation every 8 s;
 //   - reactions: the chip toggles at once; a refusal puts it back;
 //   - frames: merged by id; a member's message clears their typing name.
@@ -34,11 +39,25 @@ import {
   HOME_CHAT_PAGE_MAX,
 } from "../../api/homeChat";
 import type { HomeChatFrame } from "../../api/homeChatEvents";
+import { homeChatGateNow } from "../../api/homeChat";
+import { uploadAttachments } from "../attachFlow";
+import {
+  FILES_NOT_ALLOWED,
+  abortSendUploads,
+  homeChatAttachLimits,
+  homeChatAttachUpload,
+  localPreviews,
+  releaseLocalPreviews,
+  LOCAL_PREVIEW_KEEP_MS,
+  withUpload,
+} from "./homeChatAttach";
 import type { HomeChatMessage, HomeChatRefusal } from "../../api/homeChatPure";
 import {
+  applyAttachmentsFrame,
   applyReactionFrame,
   isOptimistic,
   markDeleted,
+  newNonce,
   nonceForSend,
   optimisticMessage,
   toggleReaction,
@@ -206,7 +225,7 @@ export async function loadHomeChatOlder(scope: ServerScope, conv: string): Promi
 export async function sendHomeChat(
   scope: ServerScope,
   conv: string,
-  send: { text: string; replyTo?: string | null },
+  send: { text: string; replyTo?: string | null; files?: readonly File[] },
   opts: {
     /** Called synchronously, in the caller's own handler, once the send
      *  is in the store: its nonce (the row's key), and `fresh` when this
@@ -216,13 +235,19 @@ export async function sendHomeChat(
   } = {}
 ): Promise<boolean> {
   const text = send.text.trim();
-  if (!text) return false;
+  const files = send.files ?? [];
+  if (!text && !files.length) return false;
   const key = convKey(scope.id, conv);
+  // A send with files is its own (its uploads are its own): a new nonce.
   // A failed copy of the same words (and reply) goes again with its nonce.
-  const kept = Object.values(st().sends[key] ?? {}).find(
-    (s) => s.status === "failed" && s.pending.text === text && s.pending.replyTo === (send.replyTo ?? null)
-  );
-  const pending = nonceForSend(kept?.pending ?? null, { conv, text, replyTo: send.replyTo ?? null });
+  const kept = files.length
+    ? null
+    : Object.values(st().sends[key] ?? {}).find(
+        (s) => s.status === "failed" && !s.pending.files?.length && s.pending.text === text && s.pending.replyTo === (send.replyTo ?? null)
+      );
+  const pending: PendingSend = files.length
+    ? { conv, text, replyTo: send.replyTo ?? null, nonce: newNonce(), files: [...files], uploads: files.map(() => null) }
+    : nonceForSend(kept?.pending ?? null, { conv, text, replyTo: send.replyTo ?? null });
   typingSent = typingForget(typingSent, conv);
   return deliver(scope, key, pending, opts.onQueued);
 }
@@ -277,8 +302,16 @@ export function moveHomeChatConv(serverId: string, from: string, to: string, ext
 /** One send, sent again with the SAME nonce while the server says the
  *  first is still in flight (`send_in_progress`; idempotent per nonce). */
 async function postSend(scope: ServerScope, pending: PendingSend, stillWanted: () => boolean) {
+  // The finished uploads, in the order picked (a send with files only).
+  const ids = (pending.uploads ?? []).filter((u): u is { id: string; done: boolean } => !!u?.done).map((u) => u.id);
   const once = () =>
-    sendHomeChatMessage(scope, { conv: pending.conv, text: pending.text, nonce: pending.nonce, replyTo: pending.replyTo });
+    sendHomeChatMessage(scope, {
+      conv: pending.conv,
+      text: pending.text,
+      nonce: pending.nonce,
+      replyTo: pending.replyTo,
+      ...(pending.files?.length ? { attachments: ids } : {}),
+    });
   let r = await once();
   for (const ms of SEND_IN_PROGRESS_BACKOFF_MS) {
     if (r.ok || r.code !== "send_in_progress" || !stillWanted()) break;
@@ -323,13 +356,58 @@ export function homeChatShareSend(serverId: string, conv: string): ShareSend | n
   };
 }
 
-/** Take a "Not sent" bubble back (its words go into the box). */
-export function dropHomeChatSend(serverId: string, conv: string, nonce: string): PendingSend | null {
+/** Take a "Not sent" bubble back (its words and files go into the box).
+ *  Its uploads are aborted (the box's next send makes its own). */
+export function dropHomeChatSend(serverId: string, conv: string, nonce: string, scope?: ServerScope): PendingSend | null {
   const key = convKey(serverId, conv);
   const s = st().sends[key]?.[nonce] ?? null;
   st().setSend(key, nonce, null);
   st().mapMessages(key, (list) => list.filter((m) => m.id !== `~${nonce}`));
+  if (s?.pending.files?.length) {
+    if (scope) abortSendUploads(scope, s.pending);
+    releaseLocalPreviews(nonce);
+  }
   return s?.pending ?? null;
+}
+
+/** Upload what a send's files have left, into its conversation. The send
+ *  as it now stands (its uploads), and the finished ids in order. */
+async function uploadSendFiles(
+  scope: ServerScope,
+  key: string,
+  start: PendingSend,
+  wanted: () => boolean
+): Promise<{ ok: true; pending: PendingSend; ids: string[] } | { ok: false; pending: PendingSend; error: string; code?: string; final?: boolean }> {
+  let cur = start;
+  const files = cur.files ?? [];
+  const save = (p: PendingSend, progress?: number) => {
+    cur = p;
+    const s = st().sends[key]?.[p.nonce];
+    if (s) st().setSend(key, p.nonce, { ...s, pending: p, ...(progress !== undefined ? { progress } : {}) });
+  };
+  let gateFiles = null;
+  try {
+    gateFiles = homeChatGateNow(scope)?.files ?? null;
+  } catch {
+    gateFiles = null;
+  }
+  const r = await uploadAttachments(
+    files,
+    (cur.uploads ?? []).map((u) => (u?.done ? u.id : null)),
+    homeChatAttachUpload(scope, cur.conv, {
+      limits: homeChatAttachLimits(gateFiles),
+      existing: (i) => cur.uploads?.[i]?.id ?? null,
+      onCreated: (i, id) => save(withUpload(cur, i, { id, done: false })),
+      cancelled: () => !wanted(),
+    }),
+    {
+      before: () => (wanted() ? null : "Not sent"),
+      onUploaded: (i, refs) => save(withUpload(cur, i, { id: refs[i] as string, done: true })),
+      onProgress: (p) => save(cur, p.fraction),
+    }
+  );
+  if (r.ok) return { ok: true, pending: cur, ids: r.refs };
+  return { ok: false, pending: cur, error: r.error, code: r.code, final: r.final };
 }
 
 async function deliver(
@@ -339,13 +417,32 @@ async function deliver(
   onQueued?: (nonce: string, fresh: boolean) => void
 ): Promise<boolean> {
   const me = namesOn(scope.id).me ?? "";
-  st().setSend(key, pending.nonce, { pending, status: "sending", error: null });
+  const hasFiles = !!pending.files?.length;
+  st().setSend(key, pending.nonce, { pending, status: "sending", error: null, ...(hasFiles ? { progress: 0 } : {}) });
   const held = st().convs[key]?.messages.find((m) => m.id === `~${pending.nonce}`);
-  if (!held) st().mergeMessages(key, [optimisticMessage(pending, me, Date.now())]);
+  if (!held) {
+    const urls = hasFiles ? localPreviews(pending.nonce, pending.files ?? []) : [];
+    st().mergeMessages(key, [optimisticMessage(pending, me, Date.now(), urls)]);
+  }
   // Before any await: the caller's commit has the row in it.
   onQueued?.(pending.nonce, !held);
   // Dropped (Edit) while it waited: stop sending it.
   const wanted = () => !!st().sends[key]?.[pending.nonce];
+
+  /** Upload the files; false (the send's state set) when it can't go. */
+  const filesUp = async (): Promise<boolean> => {
+    if (!pending.files?.length) return true;
+    const up = await uploadSendFiles(scope, key, pending, wanted);
+    pending = up.pending;
+    if (up.ok) {
+      pending = { ...pending, uploads: up.ids.map((id) => ({ id, done: true })) };
+      return true;
+    }
+    if (!wanted()) return false;
+    failForGood(scope, key, pending, up.code, up.error, up.final === true);
+    return false;
+  };
+  if (!(await filesUp())) return false;
   let r = await postSend(scope, pending, wanted);
 
   if (!r.ok && r.code === "conversation_gone") {
@@ -359,9 +456,15 @@ async function deliver(
     }
     if (again.conv !== pending.conv) {
       moveHomeChatConv(scope.id, pending.conv, again.conv, ext);
-      // The reply's original was in the old conversation.
+      // The reply's original was in the old conversation; so were the
+      // uploads (each belongs to one conversation): they go up again.
+      if (pending.files?.length) {
+        abortSendUploads(scope, pending);
+        pending = { ...pending, uploads: pending.files.map(() => null) };
+      }
       pending = { ...pending, conv: again.conv, replyTo: null };
       key = convKey(scope.id, again.conv);
+      if (pending.files?.length && !(await filesUp())) return false;
     } else if (ext) {
       st().noteDm(scope.id, ext, again.conv);
     }
@@ -376,14 +479,20 @@ async function deliver(
   if (!r.ok) {
     if (!wanted()) return false;
     if (r.code === "channel_archived") {
-      st().setSend(key, pending.nonce, { pending, status: "failed", error: CHANNEL_ARCHIVED_TEXT, final: true });
-      noteArchived(scope, pending.conv);
+      failForGood(scope, key, pending, r.code, CHANNEL_ARCHIVED_TEXT, true);
+      return false;
+    }
+    if (pending.files?.length && (r.code === "missing_permission" || r.code === "too_many_files")) {
+      failForGood(scope, key, pending, r.code, r.code === "missing_permission" ? FILES_NOT_ALLOWED : refusalText(r), true);
       return false;
     }
     st().setSend(key, pending.nonce, { pending, status: "failed", error: refusalText(r) });
     return false;
   }
   st().setSend(key, pending.nonce, null);
+  // The server's copy draws its own pictures; the local ones stay a while
+  // as its placeholder.
+  if (pending.files?.length) releaseLocalPreviews(pending.nonce, LOCAL_PREVIEW_KEEP_MS);
   // iOS share sheet: this DM or channel is a recent conversation.
   const share = homeChatShareSend(scope.id, pending.conv);
   if (share) noteShareSend(share);
@@ -392,6 +501,27 @@ async function deliver(
   // stands in until the frame comes.
   if (r.message) st().mergeMessages(key, [{ ...r.message, nonce: r.message.nonce ?? pending.nonce }]);
   return true;
+}
+
+/** A send that can't go however often it's tried: "Not sent" with no
+ *  Retry when `final`, its uploads aborted; an archived channel goes
+ *  read-only, a `missing_permission` hides the ＋ here. */
+function failForGood(
+  scope: ServerScope,
+  key: string,
+  pending: PendingSend,
+  code: string | undefined,
+  error: string,
+  final: boolean
+): void {
+  if (code === "missing_permission") st().setNoFiles(key, FILES_NOT_ALLOWED);
+  if (code === "channel_archived") noteArchived(scope, pending.conv);
+  if (final || code === "channel_archived" || code === "missing_permission") {
+    abortSendUploads(scope, pending);
+    pending = { ...pending, uploads: (pending.files ?? []).map(() => null) };
+  }
+  const isFinal = final || code === "channel_archived" || code === "missing_permission";
+  st().setSend(key, pending.nonce, { pending, status: "failed", error, ...(isFinal ? { final: true } : {}) });
 }
 
 /** A send found the channel archived: the view goes read-only until the
@@ -465,6 +595,9 @@ export function applyHomeChatFrame(serverId: string, f: HomeChatFrame, now = Dat
     }
     case "deleted":
       st().mapMessages(convKey(serverId, f.conv), (list) => markDeleted(list, f.id));
+      break;
+    case "attachments_updated":
+      st().mapMessages(convKey(serverId, f.conv), (list) => applyAttachmentsFrame(list, f));
       break;
     case "reaction":
       st().mapMessages(convKey(serverId, f.conv), (list) => applyReactionFrame(list, f));

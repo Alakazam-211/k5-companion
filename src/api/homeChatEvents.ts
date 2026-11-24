@@ -17,7 +17,10 @@
 //     (`home-chat-read-receipts-v1`) `hello.readReceipts`, `dm_seen {conv,
 //     memberId, seenId, seenAt}` (null `seenId`: that member stopped
 //     sharing) and `read_receipts {share, installEnabled, active}` (a
-//     `summary_changed` follows). Unknown frames are dropped.
+//     `summary_changed` follows), and (`home-chat-attachments-v1`)
+//     `attachments_updated {conv, msg, threadRoot, attachments}` (a
+//     thumbnail landed or a file went: the message's whole list is
+//     replaced). Unknown frames are dropped.
 //   - The one thing the phone sends up (0.46.16): the viewing lease,
 //     `{"t":"viewing","conv","visible"}` (api/homeChatViewing.ts), through
 //     the `send` that `onLink` hands over while the socket is open.
@@ -50,11 +53,13 @@ import {
   idOf,
   isSewId,
   obj,
+  parseHomeChatAttachments,
   parseHomeChatFlags,
   parseHomeChatMessage,
   parseHomeChatNotifyFrame,
   parseHomeChatReadReceipts,
   strOrNull,
+  type HomeChatAttachment,
   type HomeChatFlags,
   type HomeChatMessage,
   type HomeChatNotifyFrame,
@@ -92,6 +97,7 @@ export type HomeChatFrame =
   | { type: "message"; conv: string; message: HomeChatMessage }
   | { type: "message_updated"; conv: string; message: HomeChatMessage }
   | { type: "deleted"; conv: string; id: string }
+  | { type: "attachments_updated"; conv: string; msg: string; threadRoot: string | null; attachments: HomeChatAttachment[] }
   | { type: "read"; conv: string }
   | {
       type: "reaction";
@@ -162,6 +168,11 @@ export function parseHomeChatFrame(data: unknown): HomeChatFrame | null {
     case "deleted": {
       const id = idOf(v.id);
       return conv && id ? { type: "deleted", conv, id } : null;
+    }
+    case "attachments_updated": {
+      const msg = idOf(v.msg);
+      if (!conv || !msg || !Array.isArray(v.attachments)) return null;
+      return { type: "attachments_updated", conv, msg, threadRoot: idOf(v.threadRoot), attachments: parseHomeChatAttachments(v.attachments) };
     }
     case "read":
       return conv ? { type: "read", conv } : null;

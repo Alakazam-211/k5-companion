@@ -1,5 +1,7 @@
-// Image thumbnails for Thread attachments (K2 0.46.3 `thread-images-v1`),
-// kept on the device so a reopened chat draws its pictures at once.
+// Image thumbnails for Thread attachments (K2 0.46.3 `thread-images-v1`)
+// and Home chat files (`home-chat-attachments-v1`, keyed by attachment id
+// and variant: zen/homeChat/homeChatThumbs.ts), kept on the device so a
+// reopened chat draws its pictures at once.
 //
 // Key (K2): (server, path, live modifiedAt, live size). A message's
 // attachment in state `ok` carries the live values; `changed` means they
@@ -20,6 +22,8 @@ export type CachedThumb = {
   /** ms since epoch: LRU order. */
   savedAt: number;
   bytes: number;
+  /** The answer's ETag, to ask again with If-None-Match (Home chat). */
+  etag?: string;
 };
 
 type ThumbMeta = Pick<CachedThumb, "key" | "serverId" | "savedAt" | "bytes">;

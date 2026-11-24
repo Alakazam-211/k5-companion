@@ -67,6 +67,8 @@ export interface ShareServer {
   attachments: boolean;
   /** `post-idempotency-v1`. */
   clientMsgId: boolean;
+  /** `home-chat-attachments-v1`: photos and files go to DMs and channels. */
+  homeChatFiles?: boolean;
 }
 
 export interface ShareConversation {

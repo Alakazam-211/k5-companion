@@ -45,7 +45,8 @@ holds.
 
 - `servers`: each saved server with a login: `id`, `url`, `label`, `role`
   (`voice_chat` or null), `attachments` (`thread-attachments-v1`),
-  `clientMsgId` (`post-idempotency-v1`).
+  `clientMsgId` (`post-idempotency-v1`), `homeChatFiles`
+  (`home-chat-attachments-v1`; absent in older snapshots, read as false).
 - `conversations`: at most 50, newest first: `id`, `kind`, `server`,
   `title`, `avatarKey` (the avatar cache key the notification extension
   reads), `color`, `initials`, `lastAt`; an agent also `addr`, `workspace`
@@ -62,14 +63,27 @@ person's own last send from this phone. No message text and no tokens.
 |---|---|---|
 | Agent | `POST /cli/fs/upload-binary` per file, then `POST /cli/thread/post {addr, text, via: "compose", attachments?, clientMsgId?}` | Text, links, up to 10 photos and 5 files. Files go as attachments on a server with `thread-attachments-v1`, else as paths in the text, as the app does |
 | Voice & Chat login's agent | `POST /cli/shared/thread/post {agent, text, via: "compose", clientMsgId?}` | Text and links only, 2000 characters at most. Photos and files: "This server only takes text from your login" |
-| DM or channel | `POST /cli/home-chat/send {conv, text, nonce}` | Text and links only. Home chat has no file upload yet: the sheet says so and offers to send the text only |
+| DM or channel | Files: per file `POST /cli/home-chat/uploads/create`, then `POST /cli/home-chat/uploads/data?id=` in pieces; then `POST /cli/home-chat/send {conv, text, nonce, attachments?}` | Text, links, and on a server with `home-chat-attachments-v1` up to 10 photos and files on one message (the first 10 when more are shared; text may be empty). On a server without it, the sheet says files can't go there and offers to send the text only |
 
 The note comes first, then the shared text and links. Images over 4096 px,
 or in a format other than JPEG, PNG or GIF (HEIC), are redrawn as JPEG at
-0.85. Uploads stream from disk (the JSON body is written in chunks). A
-retry reuses the same `clientMsgId` / `nonce` and the paths of files already
-uploaded. On failure the sheet says why and keeps the draft; on success it
-donates the conversation and closes.
+0.85; a HEIC, HEIF or AVIF shared as a file is redrawn the same way before
+it goes to a DM or channel (the chat server makes no thumbnails for them).
+Uploads stream from disk: an agent's JSON body is written in chunks; a DM's
+or channel's file goes up in raw pieces read from the file a piece at a
+time (`Content-Range: bytes a-b/total` from the upload's `committed`, four
+1 MiB chunks per request at most, never over `maxRequestBytes`, an exact
+Content-Length). After a cut (no network, 429, 503, 409, 416 or one of
+Sew's range refusals) the sheet waits 1, 2, 4, 8 s, asks
+`GET /cli/home-chat/uploads/status?id=` and goes on from `committed`, never
+from zero; an expired upload (`upload_not_found`) is made again once. An
+upload refused for good (too large, not allowed, archived channel) is
+aborted (`POST /cli/home-chat/uploads/abort {id}`). Uploads belong to the
+login, not the device, so one the sheet made could be resumed by the app.
+A retry reuses the same `clientMsgId` / `nonce`, the paths of files already
+uploaded, and the Home chat uploads made (resumed by status). On failure
+the sheet says why and keeps the draft; on success it donates the
+conversation and closes.
 
 ## Login tokens
 
