@@ -2828,7 +2828,8 @@ export function ThreadPane({
   const pictureCache = useRef(new Map<string, SenderPicture>());
   const picturesOn = useThreadPicturesOn(
     `${zenServer}\n${groupId || agentId || ""}`,
-    otherSenderCount(rows.map(({ m }) => m))
+    // A K2 notice is no sender (it draws no picture).
+    otherSenderCount(rows.filter(({ m, out }) => out || !drawnNotice(m, noticesOn)).map(({ m }) => m))
   );
   // One object per sender and look, so memoized rows don't re-render.
   const pictureFor = (from: string): SenderPicture => {
