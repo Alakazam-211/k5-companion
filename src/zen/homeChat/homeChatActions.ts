@@ -20,7 +20,7 @@
 //     order picked (homeChatAttach.ts, the shared attach flow), then named
 //     by id on the send; a Retry resumes its uploads and keeps its nonce;
 //     a send dropped (Edit) or refused for good aborts its uploads; 403
-//     `missing_permission` hides the ＋ for that conversation;
+//     a files-denied refusal (filesDenied) hides the ＋ for that conversation;
 //   - typing: at most one `typing` per conversation every 8 s;
 //   - reactions: the chip toggles at once; a refusal puts it back;
 //   - frames: merged by id; a member's message clears their typing name.
@@ -42,8 +42,9 @@ import type { HomeChatFrame } from "../../api/homeChatEvents";
 import { homeChatGateNow } from "../../api/homeChat";
 import { uploadAttachments } from "../attachFlow";
 import {
-  FILES_NOT_ALLOWED,
   filesDenied,
+  filesDeniedText,
+  isArchivedRefusal,
   abortSendUploads,
   homeChatAttachLimits,
   homeChatAttachUpload,
@@ -86,7 +87,7 @@ export function refusalText(r: HomeChatRefusal): string {
   const hint = r.hint.trim();
   if (r.kind === "network" || r.kind === "not_connected") return "Can't reach the server";
   if (r.kind === "off") return "Chat is off on this server";
-  if (r.code === "channel_archived") return CHANNEL_ARCHIVED_TEXT;
+  if (isArchivedRefusal(r)) return CHANNEL_ARCHIVED_TEXT;
   if (r.code === "conversation_gone") return "This chat is gone";
   if (r.code === "send_in_progress") return "Still sending on the server";
   return hint || r.code;
@@ -480,13 +481,13 @@ async function deliver(
 
   if (!r.ok) {
     if (!wanted()) return false;
-    if (r.code === "channel_archived") {
-      failForGood(scope, key, pending, r.code, CHANNEL_ARCHIVED_TEXT, true);
+    if (isArchivedRefusal(r)) {
+      failForGood(scope, key, pending, "channel_archived", CHANNEL_ARCHIVED_TEXT, true);
       return false;
     }
     if (pending.files?.length && (filesDenied(r) || r.code === "too_many_files")) {
       const denied = filesDenied(r);
-      failForGood(scope, key, pending, denied ? "missing_permission" : r.code, denied ? FILES_NOT_ALLOWED : refusalText(r), true);
+      failForGood(scope, key, pending, denied ? "files_denied" : r.code, denied ? filesDeniedText(r) : refusalText(r), true);
       return false;
     }
     st().setSend(key, pending.nonce, { pending, status: "failed", error: refusalText(r) });
@@ -508,7 +509,7 @@ async function deliver(
 
 /** A send that can't go however often it's tried: "Not sent" with no
  *  Retry when `final`, its uploads aborted; an archived channel goes
- *  read-only, a `missing_permission` hides the ＋ here. */
+ *  read-only, a files-denied refusal (`files_denied`) hides the ＋ here. */
 function failForGood(
   scope: ServerScope,
   key: string,
@@ -517,13 +518,13 @@ function failForGood(
   error: string,
   final: boolean
 ): void {
-  if (code === "missing_permission") st().setNoFiles(key, FILES_NOT_ALLOWED);
+  if (code === "files_denied") st().setNoFiles(key, error);
   if (code === "channel_archived") noteArchived(scope, pending.conv);
-  if (final || code === "channel_archived" || code === "missing_permission") {
+  if (final || code === "channel_archived" || code === "files_denied") {
     abortSendUploads(scope, pending);
     pending = { ...pending, uploads: (pending.files ?? []).map(() => null) };
   }
-  const isFinal = final || code === "channel_archived" || code === "missing_permission";
+  const isFinal = final || code === "channel_archived" || code === "files_denied";
   st().setSend(key, pending.nonce, { pending, status: "failed", error, ...(isFinal ? { final: true } : {}) });
 }
 

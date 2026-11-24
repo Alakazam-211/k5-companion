@@ -16,7 +16,15 @@
 // kept per send until the server's copy has had time to draw its own).
 
 import type { ServerScope } from "../../api/scope";
-import { HOME_CHAT_FILES_PER_MESSAGE, type HomeChatFileLimits, type HomeChatRefusal } from "../../api/homeChatPure";
+import {
+  HOME_CHAT_FILES_PER_MESSAGE,
+  filesDenied,
+  isArchivedRefusal,
+  type HomeChatFileLimits,
+  type HomeChatRefusal,
+} from "../../api/homeChatPure";
+
+export { filesDenied, isArchivedRefusal };
 import { abortHomeChatUpload, uploadFailsForGood, uploadHomeChatFile } from "../../api/homeChatUploads";
 import { formatAttachmentSize } from "../../api/threadAttachmentPure";
 import type { PendingSend } from "../../api/homeChatHelpers";
@@ -37,6 +45,8 @@ export function homeChatAttachLimits(files: HomeChatFileLimits | null | undefine
 /** The words for an upload's refusal. */
 export function uploadRefusalText(r: HomeChatRefusal, filename: string): string {
   if (r.kind === "network" || r.kind === "not_connected") return "Can't reach the server";
+  if (filesDenied(r)) return filesDeniedText(r);
+  if (isArchivedRefusal(r)) return "This channel is archived.";
   switch (r.code) {
     case "too_large": {
       const max = typeof r.details?.max === "number" ? formatAttachmentSize(r.details.max as number) : "";
@@ -44,8 +54,6 @@ export function uploadRefusalText(r: HomeChatRefusal, filename: string): string 
     }
     case "too_many_files":
       return `Up to ${HOME_CHAT_FILES_PER_MESSAGE} files on one message`;
-    case "missing_permission":
-      return FILES_NOT_ALLOWED;
     case "channel_archived":
       return "This channel is archived.";
     case "rate_limited":
@@ -60,16 +68,12 @@ export function uploadRefusalText(r: HomeChatRefusal, filename: string): string 
 /** A conversation where this login may not add files. */
 export const FILES_NOT_ALLOWED = "You can't send files in this conversation.";
 
-/** The codes that mean "this login may not add files here" (a missing
- *  ATTACH_FILES). Sew's own code passes through K2 unchanged; the older
- *  draft named it `missing_permission`. Add Sew's code here once known.
- *  Any other 403 (not a member any more, can't post, a session problem)
- *  is NOT this: it shows the server's own words and leaves the + alone. */
-export const FILES_DENIED_CODES: ReadonlySet<string> = new Set(["missing_permission"]);
+/** An App Space with uploads off (422 `uploads_disabled`). */
+export const FILES_OFF_IN_SPACE = "Files are off in this Space.";
 
-/** Is this refusal "you may not add files here"? Only by its code. */
-export function filesDenied(r: { status?: number | null; code?: string | null }): boolean {
-  return !!r.code && FILES_DENIED_CODES.has(r.code);
+/** The words for a files-denied refusal (see `filesDenied`). */
+export function filesDeniedText(r: Pick<HomeChatRefusal, "code">): string {
+  return r.code === "uploads_disabled" ? FILES_OFF_IN_SPACE : FILES_NOT_ALLOWED;
 }
 
 /** What a failed upload says back to the send: its words, the code, and
@@ -111,11 +115,14 @@ export function homeChatAttachUpload(
     });
     if (r.ok) return { ok: true, ref: r.id };
     const denied = filesDenied(r);
+    const archived = isArchivedRefusal(r);
     const fail: HomeChatUploadFailure = {
       ok: false,
-      error: denied ? FILES_NOT_ALLOWED : uploadRefusalText(r, filename),
-      code: denied ? "missing_permission" : r.code,
-      final: denied || uploadFailsForGood(r),
+      error: uploadRefusalText(r, filename),
+      // Normalised for the send: "files_denied" hides the + here,
+      // "channel_archived" makes the chat read-only.
+      code: denied ? "files_denied" : archived ? "channel_archived" : r.code,
+      final: denied || archived || uploadFailsForGood(r),
     };
     return fail;
   };

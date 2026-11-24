@@ -1070,6 +1070,41 @@ export function reasonFromHint(hint: string): string | null {
  *  `{ok:false, code, hint, error:{code, hint, details}, details}` (voice
  *  `routes.rs` `refuse`), the older `{error: "…"}` / `{error: {code, hint}}`,
  *  or a body that isn't JSON at all. */
+/** Sew's permission bits in `details.missing` (the WHOLE missing bitset,
+ *  as a decimal string): ATTACH_FILES and the send bit (a member missing
+ *  both gets e.g. "65"). */
+const ATTACH_FILES_BIT = 64n;
+const SEND_MESSAGES_BIT = 1n;
+
+/** `details.missing` as a bitset, or null when absent or not a whole number. */
+function missingBits(details: Record<string, unknown> | undefined): bigint | null {
+  const v = details?.missing;
+  if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
+  if (typeof v === "string" && /^\d+$/.test(v.trim())) return BigInt(v.trim());
+  return null;
+}
+
+/** "This login may not add files here": a 403 `missing_permission` whose
+ *  `details.missing` has ATTACH_FILES (bit 6), or 422 `uploads_disabled`
+ *  (an App Space with uploads off). A `missing_permission` for anything
+ *  else (can't post at all, join the channel first) is NOT this. Never
+ *  matched on the human text. */
+export function filesDenied(r: Pick<HomeChatRefusal, "code" | "details">): boolean {
+  if (r.code === "uploads_disabled") return true;
+  if (r.code !== "missing_permission") return false;
+  const m = missingBits(r.details);
+  // Files only: missing ATTACH_FILES but not the send bit. Missing both
+  // means they can't post at all: the server's own words, not this.
+  return m !== null && (m & ATTACH_FILES_BIT) !== 0n && (m & SEND_MESSAGES_BIT) === 0n;
+}
+
+/** An archived channel: the older `channel_archived` code, or 422
+ *  `invalid_state` with reason `channel_archived`. */
+export function isArchivedRefusal(r: Pick<HomeChatRefusal, "code" | "reason" | "details">): boolean {
+  if (r.code === "channel_archived") return true;
+  return r.code === "invalid_state" && (r.reason === "channel_archived" || r.details?.reason === "channel_archived");
+}
+
 export function parseHomeChatRefusal(status: number, text: string): HomeChatRefusal {
   let body: Record<string, unknown> | null = null;
   try {

@@ -231,15 +231,32 @@ describe("attachments_updated", () => {
   });
 });
 
-describe("files denied: only the known code, never any 403", () => {
-  it("the files-denied code hides the +; other 403s keep the server's words", async () => {
-    const { filesDenied } = await import("./homeChatAttach");
-    expect(filesDenied({ status: 403, code: "missing_permission" })).toBe(true);
-    expect(filesDenied({ status: 400, code: "missing_permission" })).toBe(true);
-    // Not a member any more, can't post, a session problem: not "files".
-    expect(filesDenied({ status: 403, code: "not_a_member" })).toBe(false);
-    expect(filesDenied({ status: 403, code: "" })).toBe(false);
-    expect(filesDenied({ status: 413, code: "too_large" })).toBe(false);
-    expect(filesDenied({ status: null, code: "usage" })).toBe(false);
+describe("files denied: Sew's missing bitset, never the human text", () => {
+  it("hides the + only for ATTACH_FILES without the send bit, or uploads_disabled", async () => {
+    const { filesDenied, filesDeniedText, isArchivedRefusal } = await import("./homeChatAttach");
+    const mp = (missing: unknown) => ({ code: "missing_permission", details: { missing } });
+    // Files only: bit 64 set, send bit clear.
+    expect(filesDenied(mp("64"))).toBe(true);
+    expect(filesDenied(mp(64))).toBe(true);
+    // Both missing ("65"): they can't post at all, so the server's words.
+    expect(filesDenied(mp("65"))).toBe(false);
+    // Can't post only, or join-the-channel-first (no bit 64).
+    expect(filesDenied(mp("1"))).toBe(false);
+    expect(filesDenied({ code: "missing_permission", details: {} })).toBe(false);
+    expect(filesDenied(mp("nope"))).toBe(false);
+    // A bitset bigger than a JS number stays exact.
+    expect(filesDenied(mp("18446744073709551680"))).toBe(true); // 2^64 + 64
+    // An App Space with uploads off.
+    expect(filesDenied({ code: "uploads_disabled" })).toBe(true);
+    expect(filesDeniedText({ code: "uploads_disabled" })).toBe("Files are off in this Space.");
+    expect(filesDeniedText({ code: "missing_permission" })).toBe("You can't send files in this conversation.");
+    // Not files: a missing channel, too large.
+    expect(filesDenied({ code: "not_found" })).toBe(false);
+    expect(filesDenied({ code: "too_large", details: { max: 10 } })).toBe(false);
+    // Archived: the old code, or 422 invalid_state with that reason.
+    expect(isArchivedRefusal({ code: "channel_archived" })).toBe(true);
+    expect(isArchivedRefusal({ code: "invalid_state", reason: "channel_archived" })).toBe(true);
+    expect(isArchivedRefusal({ code: "invalid_state", details: { reason: "channel_archived" } })).toBe(true);
+    expect(isArchivedRefusal({ code: "invalid_state", reason: "other" })).toBe(false);
   });
 });

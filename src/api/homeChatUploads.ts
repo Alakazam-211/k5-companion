@@ -25,6 +25,8 @@ import {
   HOME_CHAT_CHUNK_BYTES,
   HOME_CHAT_MAX_REQUEST_BYTES,
   clientRefusal,
+  filesDenied,
+  isArchivedRefusal,
   isSewId,
   obj,
   str,
@@ -162,7 +164,9 @@ export async function abortHomeChatUpload(scope: ServerScope, id: string): Promi
  *  server's "try again", or one of Sew's range refusals passed through. */
 export function resumable(r: HomeChatRefusal): boolean {
   if (r.kind === "network" || r.kind === "retry") return true;
-  if (r.status === 416 || r.status === 409) return r.code !== "channel_archived";
+  // Never worth resuming: the chat is archived or files aren't allowed.
+  if (isArchivedRefusal(r) || filesDenied(r)) return false;
+  if (r.status === 416 || r.status === 409) return true;
   return !!r.details && "sew" in r.details && r.code !== "chunk_too_large" && r.code !== "too_large";
 }
 
