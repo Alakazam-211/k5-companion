@@ -25,6 +25,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The small icon FCM uses when it shows a notification itself
+             (app in the background); K2FirebaseMessagingService uses the
+             same drawable for the ones it builds. -->
+        <meta-data
+          android:name="com.google.firebase.messaging.default_notification_icon"
+          android:resource="@drawable/ic_notification" />
+
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"

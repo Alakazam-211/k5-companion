@@ -15,9 +15,10 @@ set -euo pipefail
 #
 # What it does:
 #   1. Validates the Android toolchain (JDK, SDK, NDK, rust targets).
-#   2. Regenerates all icons from app-icon.png (cargo tauri icon).
+#   2. Checks the K5 icon set is in src-tauri/icons/android (the brand set's
+#      files as they are; tauri icon would drop its monochrome layer and colours).
 #   3. Ensures gen/android exists (inits if missing).
-#   4. Force-copies the fresh mipmaps over gen/android's res/ (the actual fix).
+#   4. Force-copies its mipmaps and notification icons over gen/android's res/.
 #   5. Builds the release AAB.
 #
 # Signing: configure your Play UPLOAD keystore in src-tauri/gen/android per the
@@ -31,7 +32,6 @@ cd "$PROJECT_DIR"
 
 [ -f "$PROJECT_DIR/.env.local" ] && source "$PROJECT_DIR/.env.local"
 
-ICON_SRC="$PROJECT_DIR/app-icon.png"
 ANDROID_ICONS="$PROJECT_DIR/src-tauri/icons/android"
 GEN_RES="$PROJECT_DIR/src-tauri/gen/android/app/src/main/res"
 
@@ -57,11 +57,9 @@ for t in aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64
 done
 echo "✓ toolchain: SDK=$ANDROID_HOME  NDK=$(basename "$NDK_HOME")  JDK=$JAVA_HOME"
 
-# ─── 2. Regenerate icons from the source of truth ───
-[ -f "$ICON_SRC" ] || { echo "✗ $ICON_SRC missing"; exit 1; }
-echo "─── Regenerating icons from app-icon.png ───"
-cargo tauri icon "$ICON_SRC" >/dev/null
-echo "✓ src-tauri/icons refreshed"
+# ─── 2. The icon set (the brand set's files, kept as they are) ───
+[ -f "$ANDROID_ICONS/mipmap-anydpi-v26/ic_launcher.xml" ] || { echo "✗ $ANDROID_ICONS has no icon set"; exit 1; }
+echo "✓ icon set: src-tauri/icons/android"
 
 # ─── 3. Ensure the Android project exists ───
 if [ ! -d "$PROJECT_DIR/src-tauri/gen/android" ]; then
@@ -71,7 +69,7 @@ fi
 
 # ─── 4. THE FIX: force-copy fresh launcher icons into the Android project ───
 echo "─── Force-refreshing launcher icons in gen/android ───"
-for d in "$ANDROID_ICONS"/mipmap-*; do
+for d in "$ANDROID_ICONS"/mipmap-* "$ANDROID_ICONS"/drawable-*; do
   name="$(basename "$d")"
   mkdir -p "$GEN_RES/$name"
   cp -f "$d"/* "$GEN_RES/$name/"
@@ -81,9 +79,6 @@ if [ -f "$ANDROID_ICONS/values/ic_launcher_background.xml" ]; then
   mkdir -p "$GEN_RES/values"
   cp -f "$ANDROID_ICONS/values/ic_launcher_background.xml" "$GEN_RES/values/"
 fi
-# tauri icon writes a white adaptive background; the K5 icon's is its cream.
-sed -i.bak -E 's|(<color name="ic_launcher_background">)[^<]*|\1#F7F5E9|' "$GEN_RES/values/ic_launcher_background.xml"
-rm -f "$GEN_RES/values/ic_launcher_background.xml.bak"
 echo "✓ launcher icons in the AAB will match src-tauri/icons/android (current K5 icon)"
 
 # ─── 5. Build the release AAB ───

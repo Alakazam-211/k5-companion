@@ -50,7 +50,7 @@ class K2FirebaseMessagingService : FirebaseMessagingService() {
       )
 
       val built = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setSmallIcon(applicationInfo.icon)
+        .setSmallIcon(smallIcon())
         .setContentTitle(notification.title ?: "K5")
         .setContentText(notification.body ?: "")
         .setAutoCancel(true)
@@ -60,6 +60,14 @@ class K2FirebaseMessagingService : FirebaseMessagingService() {
     } catch (_: Throwable) {
       // Display is best-effort; never crash the process for a push.
     }
+  }
+
+  // The app's monochrome notification icon (ic_notification in the app
+  // module's drawable folders, which this library can't name at compile
+  // time), else the launcher icon.
+  private fun smallIcon(): Int {
+    val id = resources.getIdentifier("ic_notification", "drawable", packageName)
+    return if (id != 0) id else applicationInfo.icon
   }
 
   private fun ensureChannel() {
