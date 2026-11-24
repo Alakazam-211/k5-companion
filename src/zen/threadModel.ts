@@ -130,7 +130,30 @@ export type ThreadMessage = {
    *  that lists the feature (`drawnNotice`); elsewhere `text` keeps the
    *  bubble, words and all. */
   systemNotice?: SystemNotice;
+  /** `thread-reply-to-v1`: the message or card this one replies to
+   *  (`doc.replyTo`). The jump prefers it over the header's `#N`. */
+  replyTo?: ThreadReplyRef;
 };
+
+/** `doc.replyTo`: the target's seq in this Thread, and its id when the
+ *  target is a card (any kind but `text`). */
+export type ThreadReplyRef = { seq: number; cardId?: string };
+
+/** `doc.replyTo`, read defensively: a whole seq above 0 (a number, or the
+ *  digits as a string), else null. */
+export function parseReplyRef(raw: unknown): ThreadReplyRef | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as { seq?: unknown; cardId?: unknown };
+  const seq =
+    typeof r.seq === "number"
+      ? r.seq
+      : typeof r.seq === "string" && /^#?\d{1,15}$/.test(r.seq.trim())
+        ? Number(r.seq.trim().replace(/^#/, ""))
+        : NaN;
+  if (!Number.isSafeInteger(seq) || seq <= 0) return null;
+  const cardId = typeof r.cardId === "string" && r.cardId.trim() ? r.cardId.trim() : null;
+  return cardId ? { seq, cardId } : { seq };
+}
 
 /** What a deleted message shows, in the chat and as a list preview. */
 export const DELETED_TEXT = "Message deleted";
@@ -488,6 +511,9 @@ export function normaliseThreadItem(
   if (approval) m.approval = approval;
   const notice = parseSystemNotice(doc);
   if (notice) m.systemNotice = notice;
+  // On the doc in reads, deltas and frames; beside it in a post's answer.
+  const replyTo = parseReplyRef((doc as { replyTo?: unknown }).replyTo) ?? parseReplyRef((raw as { replyTo?: unknown }).replyTo);
+  if (replyTo) m.replyTo = replyTo;
   return m;
 }
 

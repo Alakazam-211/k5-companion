@@ -1,4 +1,5 @@
 import type { ThreadMessage } from "./threadModel";
+import { dedentReplyWords, parseThreadReply, threadReplyWords } from "./threadReply";
 
 /** A Thread send the user tapped but the server has not confirmed yet
  *  (iMessage-style optimistic bubble). Lives beside `thread`, never in
@@ -38,6 +39,13 @@ export type OutgoingMessage = {
    *  limits (`agent_busy`, `rate_limited`, `daily_limit`, `too_large`…):
    *  the words go back into the composer (api/shared, zen/sharedChat). */
   sharedCode?: string;
+  /** A reply to a whole message: its seq. `text` keeps the reply's text
+   *  (the bubble draws its quote strip from it); a server with
+   *  `thread-reply-to-v1` is sent the words and this seq instead. */
+  replyTo?: number;
+  /** The replied-to message was not found (or was deleted) when posted:
+   *  `text` is the words alone now, and they go back into the composer. */
+  replyGone?: true;
 };
 
 /** The room an outgoing message belongs to: server + project group or addr. */
@@ -79,10 +87,19 @@ export function landedId(o: OutgoingMessage, thread: ThreadMessage[]): string | 
   const body = (o.body || "").trim();
   if (!body) return null;
   const before = new Set(o.beforeIds);
-  const hit = thread.find(
-    (m) => m.mine && !before.has(m.id) && (m.text || "").trim() === body
-  );
+  const hit = thread.find((m) => m.mine && !before.has(m.id) && sentAs(m, body, o.replyTo));
   return hit ? hit.id : null;
+}
+
+/** Is `m` the server's copy of a send of `body`? The same text, or (a
+ *  `replyTo` send) a reply to the same seq whose words are the same: the
+ *  server wrote its own header and quote, and indented the words. */
+export function sentAs(m: ThreadMessage, body: string, replyTo?: number | null): boolean {
+  const text = (m.text || "").trim();
+  if (text === body.trim()) return true;
+  if (!replyTo || m.replyTo?.seq !== replyTo) return false;
+  const got = parseThreadReply(text);
+  return !!got && dedentReplyWords(got.rest).trim() === threadReplyWords(body);
 }
 
 /** Has this send already shown up in the server's thread? */

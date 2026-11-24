@@ -26,7 +26,7 @@ import {
 } from "./threadSearch";
 import { useThreadSearch, type ThreadSearchMatch } from "./threadSearchStore";
 import { otherSenderCount, senderLabel, senderPicture, THREAD_PICTURE_GAP, THREAD_PICTURE_PX, useThreadPicturesOn, type SenderPicture } from "./threadPictures";
-import { getThreadActivity } from "../api/client";
+import { getThread, getThreadActivity } from "../api/client";
 import { ChatMessageBody } from "../components/ChatMessage";
 import { asErrorText } from "../lib/apiError";
 import { copyPlainText } from "../lib/clipboard";
@@ -76,6 +76,7 @@ import { BookmarkPlusIcon, ReplyIcon } from "./icons";
 import { formatThreadReply, parseThreadReply, type ThreadReplyTarget } from "./threadReply";
 import { ThreadMessageBody, ThreadReplyJumpContext } from "./ThreadMessageBody";
 import { FileLinkProvider, scopeFileLinkTransport, type FileLinkOpen } from "../components/chat/fileLinks";
+import { ThreadRefProvider, type ThreadRefProbe } from "../components/chat/threadRefs";
 import { MESSAGE_HOLD_ATTR, useMessageHold, useMessageSelection } from "./stash/useMessageHold";
 import { StashButton } from "./stash/StashButton";
 import { StashSheet } from "./stash/StashSheet";
@@ -553,6 +554,7 @@ const Bubble = memo(function Bubble({
             // A reply's quote strip stays above the fold.
             <ThreadMessageBody
               text={m.text}
+              replyTo={m.replyTo}
               partial={m.partial}
               style={bubbleBodyStyle()}
               wrapBody={(body) => (
@@ -1190,8 +1192,26 @@ export function ThreadPane({
   // checked with this room's own server, against the Thread's workspace.
   const fileLinkTransport = useMemo(() => scopeFileLinkTransport(roomScope), [roomScope]);
   const openFileLink = useCallback<FileLinkOpen>((answer) => openFileFromPath(answer.path), [openFileFromPath]);
-  // A reply's quote strip: jump to the quoted message (older pages load).
+  // A reply's quote strip, and a `#N` link: jump to that message (older
+  // pages load: threadFocus).
   const jumpToReply = useCallback((seq: number) => useZenStore.setState({ threadFocusSeq: seq }), []);
+  // `#N` links (components/chat/threadRefs): the seqs in memory, and one
+  // read for a seq older than them all while there is more history.
+  const threadSeqs = useMemo(
+    () => thread.map((m) => m.seq).filter((s): s is number => typeof s === "number" && s > 0),
+    [thread]
+  );
+  const threadRefKey = `${roomScope.id}\n${threadAddr || ""}\n${conversationId || ""}`;
+  const threadRefProbe = useMemo<ThreadRefProbe | null>(() => {
+    if (groupId || !threadAddr) return null;
+    const scope = roomScope;
+    const addr = threadAddr;
+    return async (seq: number) => {
+      const r = await getThread(scope, addr, 1, seq + 1);
+      if (!r.ok || !r.data || !Array.isArray(r.data.items)) throw new Error(r.error || "no answer");
+      return r.data.items.some((it) => (it.seq ?? it.doc?.seq) === seq);
+    };
+  }, [roomScope, threadAddr, groupId]);
   const attachDir = groupId ? uploadDirOf(poc?.path) : uploadDirOf(agent?.path);
   const placeholder = composerPlaceholder(
     (threadGroupId || "").trim()
@@ -1947,6 +1967,19 @@ export function ThreadPane({
     }
   }, [sharedRoom, outgoing, thread]);
 
+  // The replied-to message was gone when the reply was posted: its words
+  // (no reply) go back into an empty field and the bubble goes; the label
+  // says "That message is gone" (sendError). With words in the field the
+  // bubble stays, holding the words alone.
+  useEffect(() => {
+    for (const o of outgoing) {
+      if (o.status !== "failed" || !o.replyGone) continue;
+      if ((draftApi.current?.get() ?? "").trim() || o.files.length) continue;
+      draftApi.current?.set(o.text);
+      useZenStore.getState().dropOutgoing(o.localId);
+    }
+  }, [outgoing]);
+
   useEffect(() => {
     if (source !== "live" && source !== "error") return;
     if (sharedRoom) {
@@ -2405,11 +2438,15 @@ export function ThreadPane({
     setAttachError(null);
     const reply = replyTo;
     setReplyTo(null);
+    const asReply = !!reply && !!text.trim();
     const localId = st.queueOutgoing({
-      text: reply && text.trim() ? formatThreadReply(reply, text) : text.trim(),
+      text: asReply && reply ? formatThreadReply(reply, text) : text.trim(),
       files,
       attachWorkspace: files.length ? attachWorkspace : null,
       attachDir: files.length ? attachDir : null,
+      // A whole-message reply can go as `replyTo` (thread-reply-to-v1); a
+      // reply to part of a message stays in the text format.
+      ...(asReply && reply && !reply.part && reply.seq > 0 ? { replyTo: reply.seq } : {}),
     });
     // "Recent agents first": this phone spoke to this agent just now.
     // Project chats are not rows in the Agents or Home lists.
@@ -2946,6 +2983,14 @@ export function ThreadPane({
     <FoldContext.Provider value={foldHost}>
     <FileLinkProvider workspace={attachWorkspace} transport={fileLinkTransport} open={openFileLink}>
     <ThreadReplyJumpContext.Provider value={jumpToReply}>
+    <ThreadRefProvider
+      threadKey={threadRefKey}
+      seqs={threadSeqs}
+      hasMore={hasMore}
+      probe={threadRefProbe}
+      jump={jumpToReply}
+      off={!!groupId || !threadAddr}
+    >
     <div
       ref={rootRef}
       className="zen-thread-pane mchat-pane relative flex flex-col flex-1 min-h-0 min-w-0 overflow-x-hidden"
@@ -3392,6 +3437,7 @@ export function ThreadPane({
         />
       ) : null}
     </div>
+    </ThreadRefProvider>
     </ThreadReplyJumpContext.Provider>
     </FileLinkProvider>
     </FoldContext.Provider>

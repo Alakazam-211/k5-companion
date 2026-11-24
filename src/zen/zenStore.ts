@@ -159,9 +159,17 @@ import {
   newClientMsgId,
   newLocalId,
   rememberLanded,
+  sentAs,
   threadRoomKey,
   type OutgoingMessage,
 } from "./outbox";
+import {
+  FEATURE_THREAD_REPLY_TO,
+  REPLY_GONE_CODES,
+  REPLY_GONE_TEXT,
+  threadPostReply,
+  threadReplyWords,
+} from "./threadReply";
 import {
   EMPTY_ACTIVITY,
   NO_CHAT_SESSIONS,
@@ -315,6 +323,8 @@ type ZenState = {
     files?: File[];
     attachWorkspace?: string | null;
     attachDir?: string | null;
+    /** A whole-message reply: the replied-to seq (`OutgoingMessage.replyTo`). */
+    replyTo?: number;
   }) => string;
   patchOutgoing: (localId: string, patch: Partial<OutgoingMessage>) => void;
   dropOutgoing: (localId: string) => void;
@@ -2371,7 +2381,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     }
   },
 
-  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null }) => {
+  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null, replyTo }) => {
     const s = get();
     const localId = newLocalId();
     const entry: OutgoingMessage = {
@@ -2389,6 +2399,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       body: null,
       serverId: null,
       clientMsgId: newClientMsgId(),
+      ...(replyTo && replyTo > 0 ? { replyTo } : {}),
     };
     set({ outbox: [...s.outbox, entry] });
     return localId;
@@ -2552,15 +2563,37 @@ export const useZenStore = create<ZenState>((set, get) => ({
       const held = sharedPreSendNotice(trimmed, sharedPostAt(scope.id), sharedPostWaitCode(scope.id), Date.now(), agentName());
       if (held) return sharedFail(held.code, sharedPostAt(scope.id) - Date.now(), held.notice);
     }
+    // K2 0.46.18 `thread-reply-to-v1`: a whole-message reply posts its
+    // words and `replyTo`; the server writes the header and quote. A part
+    // reply, or a server without the feature: the reply's text as typed.
+    // (A Voice & Chat only login's route reads the reply off the text.)
+    const replySeq = get().outbox.find((o) => o.localId === id)?.replyTo;
+    const post = threadPostReply(trimmed, replySeq, !sharedRoom && scope.supports(FEATURE_THREAD_REPLY_TO));
+    // The replied-to message is gone: its words go back to the composer
+    // without the reply (ThreadPane), and the bubble says why.
+    const replyGone = (): boolean => {
+      const entry = get().outbox.find((o) => o.localId === id);
+      const words = threadReplyWords(entry?.text ?? trimmed);
+      get().patchOutgoing(id, { text: words, body: words, replyTo: undefined, replyGone: true, sharedCode: undefined });
+      return fail(id, REPLY_GONE_TEXT);
+    };
     set({ sending: true, sendError: null });
     try {
-      const posted = clientMsgId
-        ? await postThread(scope, addr as string, trimmed, attachments, clientMsgId)
-        : attachments
-          ? await postThread(scope, addr as string, trimmed, attachments)
-          : await postThread(scope, addr as string, trimmed);
+      const postOnce = (asReply: boolean) =>
+        asReply && post.replyTo
+          ? postThread(scope, addr as string, post.text, attachments, clientMsgId, post.replyTo)
+          : clientMsgId
+            ? postThread(scope, addr as string, trimmed, attachments, clientMsgId)
+            : attachments
+              ? postThread(scope, addr as string, trimmed, attachments)
+              : postThread(scope, addr as string, trimmed);
+      let posted = await postOnce(true);
+      // A Thread that takes no `replyTo` (a ticket's discussion answers
+      // `usage`, nothing stored): the reply's text format instead.
+      if (!posted.ok && post.replyTo && posted.code === "usage") posted = await postOnce(false);
       noteSend(posted);
       if (!posted.ok) {
+        if (posted.code && REPLY_GONE_CODES.has(posted.code)) return replyGone();
         if (sharedRoom) return sharedFail(posted.code, posted.retryAfterMs, posted.error || "send failed");
         return fail(id, posted.error || "send failed");
       }
@@ -2605,7 +2638,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const onWire = postedId
         ? items.find((m) => m.id === postedId)
-        : items.find((m) => m.text === trimmed && !before.includes(m.id));
+        : items.find((m) => !before.includes(m.id) && sentAs(m, trimmed, post.replyTo));
       if (!onWire) {
         return fail(id, "sent but not on the wire");
       }

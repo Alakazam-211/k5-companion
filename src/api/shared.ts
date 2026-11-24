@@ -499,13 +499,16 @@ export type SharedPost = {
   /** The person's words, or the phone's reply text (`sharedPostText`). */
   text: string;
   clientMsgId?: string;
+  /** The replied-to seq when `text` is the words alone (thread-reply-to-v1
+   *  sends); without it, a reply is read off the text. */
+  replyTo?: number;
 };
 
 /** `POST /cli/shared/thread/post`. Over the cap or inside a known wait,
  *  nothing is sent: the answer says why (`too_large`, `rate_limited`,
  *  `daily_limit`). */
 export async function postSharedThread(scope: ServerScope, p: SharedPost): Promise<SharedResponse<ThreadItem>> {
-  const { text, replyTo } = sharedPostText(p.text);
+  const { text, replyTo } = p.replyTo && p.replyTo > 0 ? { text: p.text.trim(), replyTo: p.replyTo } : sharedPostText(p.text);
   if (!text) return { ok: false, status: 400, error: "text is required", code: "usage" };
   if (Array.from(text).length > SHARED_TEXT_MAX) {
     return { ok: false, status: 400, error: `a post is at most ${SHARED_TEXT_MAX} characters`, code: "too_large" };

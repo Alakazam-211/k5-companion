@@ -59,7 +59,9 @@ export function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
     !!a.unsupportedCard === !!b.unsupportedCard &&
     // A notice's button going done (Send again pressed) is a change.
     JSON.stringify(a.systemNotice ?? null) === JSON.stringify(b.systemNotice ?? null) &&
-    attachmentsKey(a.files) === attachmentsKey(b.files)
+    attachmentsKey(a.files) === attachmentsKey(b.files) &&
+    (a.replyTo?.seq ?? null) === (b.replyTo?.seq ?? null) &&
+    (a.replyTo?.cardId ?? null) === (b.replyTo?.cardId ?? null)
   );
 }
 

@@ -758,6 +758,9 @@ export type ThreadDoc = {
   deleted?: boolean;
   deletedAt?: number;
   deletedBy?: string;
+  /** `thread-reply-to-v1`: what this post replies to (parsed by
+   *  threadModel's `parseReplyRef`). */
+  replyTo?: unknown;
 };
 
 export type ThreadItem = ThreadDoc & {
@@ -822,12 +825,22 @@ export const postThread = (
   text: string,
   attachments?: readonly string[],
   /** K2 0.46.8 `post-idempotency-v1` (the caller checks the feature). */
-  clientMsgId?: string
+  clientMsgId?: string,
+  /** K2 0.46.18 `thread-reply-to-v1` (the caller checks the feature): the
+   *  replied-to seq. `text` is then the words alone; the server writes the
+   *  header and quote. */
+  replyTo?: number
 ): Promise<ApiResponse<ThreadItem> & { code?: string; retryAfterMs?: number | null }> =>
   // A Voice & Chat only login posts as itself through its own route: the
-  // words (a reply goes as `replyTo`), no files (api/shared.ts).
+  // words (a reply goes as `replyTo`, read off the reply text), no files
+  // (api/shared.ts).
   isVoiceChatScope(scope)
-    ? postSharedThread(scope, { agent: addr, text, ...(clientMsgId ? { clientMsgId } : {}) })
+    ? postSharedThread(scope, {
+        agent: addr,
+        text,
+        ...(clientMsgId ? { clientMsgId } : {}),
+        ...(replyTo && replyTo > 0 ? { replyTo } : {}),
+      })
     : request<ThreadItem>(scope, "/cli/thread/post",
     {
       addr,
@@ -835,6 +848,7 @@ export const postThread = (
       via: "compose",
       ...(attachments?.length ? { attachments: attachments.map((path) => ({ path })) } : {}),
       ...(clientMsgId ? { clientMsgId } : {}),
+      ...(replyTo && replyTo > 0 ? { replyTo } : {}),
     },
     { method: "POST" }
   );

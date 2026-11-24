@@ -11,7 +11,9 @@
 //   - Fenced code gets a Copy button (./chat/chatCopy).
 //   - Under a FileLinkProvider (the Thread), paths the server confirms are
 //     file links (./chat/fileLinks); under a ChatMentionsProvider (Home
-//     chat), mention tokens are drawn (./chat/chatMentions).
+//     chat), mention tokens are drawn (./chat/chatMentions); under a
+//     ThreadRefProvider (an agent's Thread), a `#N` that names one of its
+//     messages is a link to it (./chat/threadRefs).
 //   - Emoji presentation is pinned in prose after parsing
 //     (./chat/rehypeEmojiPresentation); a copy of a selection takes the
 //     added selectors back out (`onBodyCopy`).
@@ -27,6 +29,7 @@ import { ChatCodeBlock, ChatLink } from "./chat/chatCopy";
 import { ChatImageLink, rehypeChatImages } from "./chat/chatImages";
 import { FileLink, rehypeFileLinks, useFileLinkPrefixes } from "./chat/fileLinks";
 import { rehypeChatMentions, useChatMentions } from "./chat/chatMentions";
+import { ThreadRef, rehypeThreadRefs, useThreadRefsOn } from "./chat/threadRefs";
 import { rehypeEmojiPresentation } from "./chat/rehypeEmojiPresentation";
 import { stripPresentation } from "../shared/emoji-presentation";
 
@@ -53,6 +56,10 @@ function ChatSpan(props: Record<string, unknown> & { children?: ReactNode }) {
         {children}
       </ChatImageLink>
     );
+  }
+  const threadRef = rest["data-thread-ref-seq"];
+  if (typeof threadRef === "string" && /^\d+$/.test(threadRef)) {
+    return <ThreadRef seq={Number(threadRef)}>{children}</ThreadRef>;
   }
   const candidate = rest["data-k2-file-candidate"];
   if (typeof candidate === "string") {
@@ -105,17 +112,20 @@ export const ChatMessageBody = memo(function ChatMessageBody({
 }) {
   const fileLinks = useFileLinkPrefixes();
   const mentions = useChatMentions();
-  // Images, then file links (an image's source may be a workspace path) and
-  // mention tokens, then emoji, so that step can leave a path's text as sent.
+  const threadRefs = useThreadRefsOn();
+  // Images, then file links (an image's source may be a workspace path),
+  // mention tokens and `#N` references (never inside the ones before), then
+  // emoji, so that step can leave a path's text as sent.
   const rehypePlugins = useMemo<Options["rehypePlugins"]>(() => {
-    if (!fileLinks.enabled && !mentions) return REHYPE_PLUGINS;
+    if (!fileLinks.enabled && !mentions && !threadRefs) return REHYPE_PLUGINS;
     return [
       rehypeChatImages,
       ...(fileLinks.enabled ? [[rehypeFileLinks, { prefixes: fileLinks.prefixes }] as const] : []),
       ...(mentions ? [[rehypeChatMentions, mentions] as const] : []),
+      ...(threadRefs ? [rehypeThreadRefs] : []),
       rehypeEmojiPresentation,
     ] as Options["rehypePlugins"];
-  }, [fileLinks.enabled, fileLinks.prefixes, mentions]);
+  }, [fileLinks.enabled, fileLinks.prefixes, mentions, threadRefs]);
   const body = useMemo(
     () => (
       <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={COMPONENTS}>

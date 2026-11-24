@@ -1452,6 +1452,25 @@ html, body, #root {
   top: -20px;
   bottom: -8px;
 }
+/* A `#N` that names a message of this Thread (components/chat/threadRefs):
+   underlined at the text's own size; its tap area is at least 44pt square
+   (the ::before), centred on the number. */
+.thread-ref-link {
+  position: relative;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.thread-ref-link::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
 .thread-reply-line::before {
   content: attr(data-reply-quote-line);
   display: block;

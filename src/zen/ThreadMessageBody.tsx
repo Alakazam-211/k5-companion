@@ -4,6 +4,7 @@ import { presentEmoji } from "../shared/emoji-presentation";
 import { ReplyIcon } from "./icons";
 import { useFittedLine } from "./ThreadReplyBar";
 import { parseThreadReply, threadReplyFirstLine, type ParsedThreadReply } from "./threadReply";
+import type { ThreadReplyRef } from "./threadModel";
 
 // A Thread message's words (thread rendering spec §6). A reply (`↩ #N
 // name:` + quote, the desktop's wire format) is read off the raw text first
@@ -14,8 +15,10 @@ import { parseThreadReply, threadReplyFirstLine, type ParsedThreadReply } from "
 //   - a 2px bar in the text colour, at 0.82em of the bubble's text size
 //     (so it follows Settings → Text Size).
 // Tapping the strip jumps to the quoted message (loading older pages if it
-// isn't loaded: ThreadPane's focus seq). Its hit area is at least 44pt
-// (`.thread-reply-strip::before` in index.css), while it draws small.
+// isn't loaded: ThreadPane's focus seq): the doc's `replyTo.seq` (K2
+// thread-reply-to-v1) when it has one, else the header's `#N`. Its hit
+// area is at least 44pt (`.thread-reply-strip::before` in index.css),
+// while it draws small.
 
 /** Jump to the quoted message by its seq; ThreadPane provides it. */
 export const ThreadReplyJumpContext = createContext<((seq: number) => void) | null>(null);
@@ -95,8 +98,11 @@ export function ThreadMessageBody({
   partial,
   style,
   wrapBody,
+  replyTo,
 }: {
   text: string;
+  /** The doc's `replyTo`: the jump's target over the header's `#N`. */
+  replyTo?: ThreadReplyRef | null;
   /** Cut short to fit its push: the rest comes with the server's copy. */
   partial?: boolean;
   /** The markdown body's style (ThreadPane's `bubbleBodyStyle()`). */
@@ -104,7 +110,12 @@ export function ThreadMessageBody({
   /** Wraps the words (not the strip): the bubble's fold. */
   wrapBody?: (body: ReactNode) => ReactNode;
 }) {
-  const reply = useMemo(() => parseThreadReply(text), [text]);
+  const parsed = useMemo(() => parseThreadReply(text), [text]);
+  const replySeq = replyTo?.seq ?? 0;
+  const reply = useMemo(
+    () => (parsed && replySeq > 0 && parsed.seq !== replySeq ? { ...parsed, seq: replySeq } : parsed),
+    [parsed, replySeq]
+  );
   const words = reply ? reply.rest : text;
   const shown = partial ? `${words.trimEnd()}…` : words;
   const body = shown.trim() ? <ChatMessageBody text={shown} className="!p-0" style={style} /> : null;

@@ -176,6 +176,11 @@ export const DAEMON_FEATURES = [
   // composer's ＋ (zen/homeChat) and the share sheet's snapshot; absent →
   // no ＋ and no upload calls.
   "home-chat-attachments-v1",
+  // K2 0.46.18: `POST /cli/thread/post` takes `replyTo` (the target's seq)
+  // and writes the reply header itself; every doc carries `replyTo {seq,
+  // cardId?}`. Read by zenStore's sends (zen/threadReply); absent → a reply
+  // goes in the text format, and the jump reads the header's `#N`.
+  "thread-reply-to-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];

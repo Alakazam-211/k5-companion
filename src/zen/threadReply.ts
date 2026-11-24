@@ -104,3 +104,65 @@ export function parseThreadReply(body: string): ParsedThreadReply | null {
 export function threadReplyFirstLine(text: string): string {
   return text.split("\n").find((l) => l.trim())?.trim() ?? "";
 }
+
+// ── thread-reply-to-v1 (K2 0.46.18) ──────────────────────────────────────
+//
+// On a server that lists `thread-reply-to-v1`, a whole-message reply posts
+// only the person's words plus `replyTo: N`, and the server writes the
+// header and quote itself (each line of the words indented two spaces). A
+// reply to part of a message keeps the text format above, with no
+// `replyTo`, until the contract can carry a part.
+
+export const FEATURE_THREAD_REPLY_TO = "thread-reply-to-v1" as const;
+
+/** The post's error codes when the replied-to message can't be found. */
+export const REPLY_GONE_CODES: ReadonlySet<string> = new Set(["reply_not_found", "reply_deleted"]);
+
+/** What the composer says when the replied-to message is gone. */
+export const REPLY_GONE_TEXT = "That message is gone";
+
+/** `text` with any leading reply-header lines taken off (the server
+ *  refuses words that start with `↩` while `replyTo` is set). */
+export function stripReplyHeaderLines(text: string): string {
+  let t = text.replace(/\r\n?/g, "\n").trim();
+  while (t.startsWith(THREAD_REPLY_MARK)) {
+    const nl = t.indexOf("\n");
+    t = nl < 0 ? "" : t.slice(nl + 1).trim();
+  }
+  return t;
+}
+
+/** The person's own words of a reply's text: after the header, the quote
+ *  and the blank line. Text that is no reply comes back as it is (with any
+ *  stray header line taken off). */
+export function threadReplyWords(text: string): string {
+  const reply = parseThreadReply(text.trim());
+  return stripReplyHeaderLines(reply ? reply.rest : text);
+}
+
+/** A server-written reply's words without the two-space lead K2 puts on
+ *  each line (only when every non-blank line has it). */
+export function dedentReplyWords(rest: string): string {
+  const lines = rest.split("\n");
+  if (!lines.some((l) => l.trim()) || !lines.every((l) => !l.trim() || l.startsWith("  "))) return rest;
+  return lines.map((l) => (l.startsWith("  ") ? l.slice(2) : l)).join("\n");
+}
+
+/** What `POST /cli/thread/post` sends for `text`, a reply to `replySeq`
+ *  (0 / undefined: no reply, or a part-reply). With `replyToOn` (the
+ *  server lists the feature) a whole-message reply goes as its words and
+ *  `replyTo`; otherwise, or with no words left, the text as typed. */
+export function threadPostReply(
+  text: string,
+  replySeq: number | null | undefined,
+  replyToOn: boolean
+): { text: string; replyTo?: number } {
+  const t = text.trim();
+  if (!replyToOn || !replySeq || replySeq <= 0) return { text: t };
+  const reply = parseThreadReply(t);
+  // Only the whole-message reply this send was made as.
+  if (!reply || reply.part || reply.seq !== replySeq) return { text: t };
+  const words = stripReplyHeaderLines(reply.rest);
+  if (!words) return { text: t };
+  return { text: words, replyTo: replySeq };
+}
