@@ -148,6 +148,24 @@ describe("the app's own name is K5", () => {
     expect(left).toEqual([]);
   });
 
+  it("spells the Connect name and the desktop's pairing page only in lib/brand.ts", async () => {
+    const brand = await import("./lib/brand");
+    // The desktop's page follows the server's product (K5 Companion, or K2
+    // Companion on an older desktop): only lib/brand writes either.
+    const names = [brand.CONNECT_NAME, brand.desktopCompanionPage("K5"), brand.desktopCompanionPage("K2")];
+    const files = [
+      ...walk(path.join(ROOT, "src"), (f) => /\.(ts|tsx)$/.test(f) && !/\.test\.|[\\/]test[\\/]/.test(f)),
+      ...walk(path.join(ROOT, "src-tauri"), (f) => /\.(swift|kt|rs)$/.test(f) && !/[\\/](target|gen[\\/]android[\\/]app[\\/]build)[\\/]/.test(f)),
+    ];
+    const spelled = files
+      .filter((f) => rel(f) !== "src/lib/brand.ts")
+      .flatMap((f) => {
+        const text: string = fs.readFileSync(f, "utf8");
+        return names.filter((n) => text.includes(n)).map((n) => `${rel(f)}: ${n}`);
+      });
+    expect(spelled).toEqual([]);
+  });
+
   it("names the archive and IPA after PRODUCT_NAME in the release scripts", () => {
     for (const f of ["scripts/release.sh", "scripts/ios-remote-build.sh"]) {
       const sh: string = fs.readFileSync(path.join(ROOT, f), "utf8");

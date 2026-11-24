@@ -6,7 +6,7 @@ import { tryHostKey } from "../lib/hostKey";
 import { pairServer, type PairStep } from "./pairFlow";
 import { SetPasswordStep } from "./SetPasswordStep";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
-import { APP_NAME, CONNECT_NAME, appSettingsPath } from "../lib/brand";
+import { APP_NAME, CONNECT_NAME, appSettingsPath, desktopCompanionPage } from "../lib/brand";
 import { productNameForServer } from "../api/scope";
 
 /** "Pair with a code" (K2 0.46.4 `companion-pairing-v1`), inside
@@ -434,7 +434,7 @@ export function PairForm({
     >
       {noticeLine}
       <p className="text-[13px]" style={{ color: "var(--color-text-muted)" }}>
-        On your computer, open {product} Settings → K2 Companion and choose Pair a phone (or your profile → Your phones). Then scan its QR code or type the code.
+        On your computer, open {product} Settings → {desktopCompanionPage(product)} and choose Pair a phone (or your profile → Your phones). Then scan its QR code or type the code.
       </p>
       {qrScannerAvailable() ? (
         <button
