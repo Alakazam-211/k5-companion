@@ -3,6 +3,7 @@ import type { ProjectGroupMessage } from "../api/projectGroups";
 import { parseThreadAttachments, type ThreadAttachment } from "../api/threadAttachmentPure";
 import { parsePermissionCard, type PermissionCardModel } from "./permissionCardModel";
 import { approvalCardOf, type ApprovalCardModel } from "./approvals";
+import { parseSystemNotice, type SystemNotice } from "./systemNotice";
 
 export type ThreadChoice = {
   prompt: string;
@@ -124,6 +125,11 @@ export type ThreadMessage = {
    *  without its card, a kind it doesn't know): a small "open it in the K2
    *  desktop app" card shows under any words it has (cardFallback). */
   unsupportedCard?: true;
+  /** K2 0.46.15 (`thread-system-notice-v1`): K2's own notice (the system
+   *  stamp and `systemNotice`). Drawn as a system row only on a server
+   *  that lists the feature (`drawnNotice`); elsewhere `text` keeps the
+   *  bubble, words and all. */
+  systemNotice?: SystemNotice;
 };
 
 /** What a deleted message shows, in the chat and as a list preview. */
@@ -480,6 +486,8 @@ export function normaliseThreadItem(
   if (offer) m.stashOffer = offer;
   const approval = approvalCardOf(doc as Parameters<typeof approvalCardOf>[0]);
   if (approval) m.approval = approval;
+  const notice = parseSystemNotice(doc);
+  if (notice) m.systemNotice = notice;
   return m;
 }
 

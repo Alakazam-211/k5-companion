@@ -1,4 +1,4 @@
-import { apiErrorText } from "../lib/apiError";
+import { apiErrorCode, apiErrorText } from "../lib/apiError";
 import { NOT_CONNECTED, scopedFetch } from "./scopedFetch";
 import { pictureRequest, type PictureAnswer } from "./pictureRequest";
 import {
@@ -30,6 +30,9 @@ export interface ApiResponse<T = unknown> {
   error?: string;
   /** HTTP status of a non-2xx answer (absent on network errors). */
   status?: number;
+  /** The daemon's error code of a non-2xx answer (`{error:{code}}`), when
+   *  it sent one. */
+  code?: string;
   /** A 2xx answer's status, content type and server, for a "could not
    *  read" notice (`serverRows`). */
   meta?: { status: number; contentType: string; via: string };
@@ -222,10 +225,12 @@ async function httpRequest<T>(
     if (!out.ok) {
       // Daemon bodies are `{error:"..."}` or `{error:{code,hint}}`. The
       // object form is not a React child — stringify before it reaches JSX.
+      const code = apiErrorCode(out.text);
       return {
         ok: false,
         error: apiErrorText(out.text, `HTTP ${out.status}`),
         status: out.status,
+        ...(code ? { code } : null),
       };
     }
     const data = JSON.parse(out.text) as T;
@@ -947,6 +952,13 @@ export const voidThreadCard = (scope: ServerScope, addr: string, id: string, rea
     { addr, id, ...(reason ? { reason } : {}) },
     { method: "POST" }
   );
+
+/** A K2 notice's button (thread-system-notice-v1): `POST /cli/<route>`
+ *  with the body the notice carries, on the Thread's own server. Send
+ *  again is `thread/resend` with `{thread, doc}`; a refusal says why in
+ *  its 409 code (`already_resent`, `source_deleted`, `not_resendable`). */
+export const postNoticeAction = (scope: ServerScope, route: string, body: Record<string, unknown>) =>
+  request<{ ok?: boolean; doneAt?: number | null }>(scope, `/cli/${route}`, body, { method: "POST" });
 
 /** Probe whether THIS origin registered the companion k1 grid upgrade.
  *  `{gridProto:["k1"]}` + a companion token → companion grid WS.
