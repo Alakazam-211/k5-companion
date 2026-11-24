@@ -5,7 +5,7 @@
 
 /** Where "Set your new password" can't take the person forward. */
 export const TEMP_PASSWORD_HELP =
-  "This password is temporary. Sign in on the desktop and choose a new one, or pair with the QR code in Settings, Network, Companion.";
+  "This password is temporary. Sign in on the desktop and choose a new one, then pair from Settings → Network → Companion with a QR code.";
 
 /** A server body that says the login must change its password first. */
 export function saysPasswordChangeRequired(text: string): boolean {
