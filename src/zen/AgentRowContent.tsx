@@ -204,13 +204,12 @@ function AgentRowContentInner({
             {unread?.muted ? <MutedGlyph /> : null}
             {serverChip ? (
               <span
-                className="zen-glass zen-glass-pill shrink-0 truncate"
+                className="zen-glass zen-glass-pill shrink-0 truncate k2-server-chip"
                 style={{
                   minWidth: 32,
                   maxWidth: 96,
                   padding: "1px 8px",
                   fontSize: zenTextPx(12),
-                  color: "var(--color-text-secondary)",
                   fontWeight: 400,
                 }}
                 data-testid="row-server-chip"

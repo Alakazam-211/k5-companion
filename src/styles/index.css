@@ -452,6 +452,13 @@ html, body, #root {
 .zen-glass-round {
   border-radius: 16px;
 }
+/* The server tag on agent tiles and rows ("z3mbpM5"): brighter than the
+   muted secondary ink, which read too dim on the glass pill, but still a
+   step under the agent's name. Secondary ink where color-mix is missing. */
+.k2-server-chip {
+  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-text-primary) 82%, transparent);
+}
 .zen-glass-field {
   border-radius: 22px;
 }
