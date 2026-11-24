@@ -43,6 +43,7 @@ import { homeChatGateNow } from "../../api/homeChat";
 import { uploadAttachments } from "../attachFlow";
 import {
   FILES_NOT_ALLOWED,
+  filesDenied,
   abortSendUploads,
   homeChatAttachLimits,
   homeChatAttachUpload,
@@ -483,8 +484,9 @@ async function deliver(
       failForGood(scope, key, pending, r.code, CHANNEL_ARCHIVED_TEXT, true);
       return false;
     }
-    if (pending.files?.length && (r.code === "missing_permission" || r.code === "too_many_files")) {
-      failForGood(scope, key, pending, r.code, r.code === "missing_permission" ? FILES_NOT_ALLOWED : refusalText(r), true);
+    if (pending.files?.length && (filesDenied(r) || r.code === "too_many_files")) {
+      const denied = filesDenied(r);
+      failForGood(scope, key, pending, denied ? "missing_permission" : r.code, denied ? FILES_NOT_ALLOWED : refusalText(r), true);
       return false;
     }
     st().setSend(key, pending.nonce, { pending, status: "failed", error: refusalText(r) });
