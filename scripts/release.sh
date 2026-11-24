@@ -307,6 +307,7 @@ remote_build() {
   job_json="$(k2 compute run "$node" --dirty --detach --json \
     --mem 8G --cpus 7 --needs node@22 --cache ios-tools --stall-timeout off \
     --tag "ios-build:${VERSION}-${BUILD_NUMBER}" \
+    ${K2_IOS_QUEUE_TIMEOUT:+--queue-timeout "$K2_IOS_QUEUE_TIMEOUT"} \
     --artifact k2-ios-build.tgz --artifact k2-ios-build.log \
     ${VOICE_CRYPTO:+--env VOICE_CRYPTO=1} \
     -- bash scripts/ios-remote-build.sh)" || {
