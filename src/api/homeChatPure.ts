@@ -1066,45 +1066,63 @@ export function reasonFromHint(hint: string): string | null {
   return null;
 }
 
-/** Map a non-2xx answer: K2's refusal shape
- *  `{ok:false, code, hint, error:{code, hint, details}, details}` (voice
- *  `routes.rs` `refuse`), the older `{error: "…"}` / `{error: {code, hint}}`,
- *  or a body that isn't JSON at all. */
-/** Sew's permission bits in `details.missing` (the WHOLE missing bitset,
- *  as a decimal string): ATTACH_FILES and the send bit (a member missing
- *  both gets e.g. "65"). */
-const ATTACH_FILES_BIT = 64n;
-const SEND_MESSAGES_BIT = 1n;
+/** A field of Sew's refusal details: at the top level of K2's `details`
+ *  (0.46.18+), else where older daemons wrapped Sew's error,
+ *  `details.sew.details`. */
+export function sewDetail(details: Record<string, unknown> | undefined, key: string): unknown {
+  if (details && details[key] !== undefined) return details[key];
+  const sew = obj(details?.sew);
+  return obj(sew?.details)?.[key];
+}
 
-/** `details.missing` as a bitset, or null when absent or not a whole number. */
+/** Sew's permission bits (`missing` and `my_perms`, decimal-string
+ *  bitsets): SEND_MESSAGES 4, SEND_IN_THREADS 8, CREATE_THREADS 16,
+ *  ATTACH_FILES 64. */
+export const SEW_SEND_MESSAGES = 4n;
+export const SEW_ATTACH_FILES = 64n;
+
+/** `missing` as a bitset, or null when absent or not a whole number. */
 function missingBits(details: Record<string, unknown> | undefined): bigint | null {
-  const v = details?.missing;
+  const v = sewDetail(details, "missing");
   if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
   if (typeof v === "string" && /^\d+$/.test(v.trim())) return BigInt(v.trim());
   return null;
 }
 
-/** "This login may not add files here": a 403 `missing_permission` whose
- *  `details.missing` has ATTACH_FILES (bit 6), or 422 `uploads_disabled`
- *  (an App Space with uploads off). A `missing_permission` for anything
- *  else (can't post at all, join the channel first) is NOT this. Never
- *  matched on the human text. */
+/** "This login may not add files here" (a top-level post): a 403
+ *  `missing_permission` whose missing bitset has ATTACH_FILES and NOT
+ *  SEND_MESSAGES, or 422 `uploads_disabled` (an App Space with uploads
+ *  off). Missing the send bit too means they can't post at all: the
+ *  server's own words, not this. The fallback to `my_perms` (see
+ *  `canAttachFiles`). Never matched on the human text. */
 export function filesDenied(r: Pick<HomeChatRefusal, "code" | "details">): boolean {
   if (r.code === "uploads_disabled") return true;
   if (r.code !== "missing_permission") return false;
   const m = missingBits(r.details);
-  // Files only: missing ATTACH_FILES but not the send bit. Missing both
-  // means they can't post at all: the server's own words, not this.
-  return m !== null && (m & ATTACH_FILES_BIT) !== 0n && (m & SEND_MESSAGES_BIT) === 0n;
+  return m !== null && (m & SEW_ATTACH_FILES) !== 0n && (m & SEW_SEND_MESSAGES) === 0n;
+}
+
+/** May this viewer add files, from the conversation's `my_perms` (a
+ *  decimal-string bitset)? null when the server didn't send it (then the
+ *  + shows and an error decides). */
+export function canAttachFiles(myPerms: unknown): boolean | null {
+  let p: bigint | null = null;
+  if (typeof myPerms === "number" && Number.isSafeInteger(myPerms) && myPerms >= 0) p = BigInt(myPerms);
+  else if (typeof myPerms === "string" && /^\d+$/.test(myPerms.trim())) p = BigInt(myPerms.trim());
+  return p === null ? null : (p & SEW_ATTACH_FILES) !== 0n;
 }
 
 /** An archived channel: the older `channel_archived` code, or 422
  *  `invalid_state` with reason `channel_archived`. */
 export function isArchivedRefusal(r: Pick<HomeChatRefusal, "code" | "reason" | "details">): boolean {
   if (r.code === "channel_archived") return true;
-  return r.code === "invalid_state" && (r.reason === "channel_archived" || r.details?.reason === "channel_archived");
+  return r.code === "invalid_state" && (r.reason === "channel_archived" || sewDetail(r.details, "reason") === "channel_archived");
 }
 
+/** Map a non-2xx answer: K2's refusal shape
+ *  `{ok:false, code, hint, error:{code, hint, details}, details}` (voice
+ *  `routes.rs` `refuse`), the older `{error: "…"}` / `{error: {code, hint}}`,
+ *  or a body that isn't JSON at all. */
 export function parseHomeChatRefusal(status: number, text: string): HomeChatRefusal {
   let body: Record<string, unknown> | null = null;
   try {

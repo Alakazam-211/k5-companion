@@ -235,15 +235,20 @@ describe("files denied: Sew's missing bitset, never the human text", () => {
   it("hides the + only for ATTACH_FILES without the send bit, or uploads_disabled", async () => {
     const { filesDenied, filesDeniedText, isArchivedRefusal } = await import("./homeChatAttach");
     const mp = (missing: unknown) => ({ code: "missing_permission", details: { missing } });
-    // Files only: bit 64 set, send bit clear.
+    // Files only: ATTACH_FILES (64) set, SEND_MESSAGES (4) clear.
     expect(filesDenied(mp("64"))).toBe(true);
     expect(filesDenied(mp(64))).toBe(true);
-    // Both missing ("65"): they can't post at all, so the server's words.
-    expect(filesDenied(mp("65"))).toBe(false);
-    // Can't post only, or join-the-channel-first (no bit 64).
-    expect(filesDenied(mp("1"))).toBe(false);
+    // Other bits beside 64 that aren't the send bit don't matter.
+    expect(filesDenied(mp("80"))).toBe(true); // 64 + CREATE_THREADS 16
+    // Both missing ("68" = 64 + 4): they can't post at all, so the server's words.
+    expect(filesDenied(mp("68"))).toBe(false);
+    // Can't post only (4), or join-the-channel-first (no bit 64).
+    expect(filesDenied(mp("4"))).toBe(false);
     expect(filesDenied({ code: "missing_permission", details: {} })).toBe(false);
     expect(filesDenied(mp("nope"))).toBe(false);
+    // Older daemons wrap Sew's error: details.sew.details.missing.
+    expect(filesDenied({ code: "missing_permission", details: { sew: { details: { missing: "64" } } } })).toBe(true);
+    expect(filesDenied({ code: "missing_permission", details: { sew: { details: { missing: "68" } } } })).toBe(false);
     // A bitset bigger than a JS number stays exact.
     expect(filesDenied(mp("18446744073709551680"))).toBe(true); // 2^64 + 64
     // An App Space with uploads off.
@@ -258,5 +263,15 @@ describe("files denied: Sew's missing bitset, never the human text", () => {
     expect(isArchivedRefusal({ code: "invalid_state", reason: "channel_archived" })).toBe(true);
     expect(isArchivedRefusal({ code: "invalid_state", details: { reason: "channel_archived" } })).toBe(true);
     expect(isArchivedRefusal({ code: "invalid_state", reason: "other" })).toBe(false);
+    expect(isArchivedRefusal({ code: "invalid_state", details: { sew: { details: { reason: "channel_archived" } } } })).toBe(true);
+  });
+
+  it("my_perms: the + shows only with ATTACH_FILES; unknown means show it", async () => {
+    const { canAttachFiles } = await import("../../api/homeChatPure");
+    expect(canAttachFiles("64")).toBe(true);
+    expect(canAttachFiles("2147483647")).toBe(true);
+    expect(canAttachFiles("4")).toBe(false);
+    expect(canAttachFiles(undefined)).toBeNull();
+    expect(canAttachFiles("x")).toBeNull();
   });
 });
