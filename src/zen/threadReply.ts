@@ -109,9 +109,13 @@ export function threadReplyFirstLine(text: string): string {
 //
 // On a server that lists `thread-reply-to-v1`, a whole-message reply posts
 // only the person's words plus `replyTo: N`, and the server writes the
-// header and quote itself (each line of the words indented two spaces). A
-// reply to part of a message keeps the text format above, with no
-// `replyTo`, until the contract can carry a part.
+// header and quote itself (each line of the words indented two spaces).
+// Rev 2: a reply to part of a message adds `replyQuote` (the selected
+// words); K2 squashes whitespace on both sides and takes it only when it
+// is a substring of the target's quotable words as stored (raw markdown),
+// else 400 `reply_quote_not_in_target`. The phone checks first
+// (`quoteInTarget`); a selection that isn't there (say, across rendered
+// markdown) keeps the text format above, with no `replyTo`.
 
 export const FEATURE_THREAD_REPLY_TO = "thread-reply-to-v1" as const;
 
@@ -148,21 +152,85 @@ export function dedentReplyWords(rest: string): string {
   return lines.map((l) => (l.startsWith("  ") ? l.slice(2) : l)).join("\n");
 }
 
+/** The post's error code when `replyQuote` isn't in the target. */
+export const REPLY_QUOTE_NOT_IN_TARGET = "reply_quote_not_in_target";
+
+/** K2's squash: every run of whitespace (spaces, line breaks) one space,
+ *  trimmed. */
+export function squashQuote(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** What a target looks like to the quote check. */
+export type QuoteTarget = {
+  text: string;
+  kind?: string;
+  choice?: { prompt?: string | null } | null;
+  secret?: { name: string; prompt?: string | null } | null;
+};
+
+/** A target's quotable words, as K2 reads them from the stored doc: a
+ *  choice card's question, a secret card's prompt (else "Secret NAME"),
+ *  else the message's own words (a reply's words without its header and
+ *  quote). Raw markdown, as stored. */
+export function quotableWords(m: QuoteTarget): string {
+  const prompt = m.choice?.prompt?.trim();
+  if (m.kind === "choice" && prompt) return m.choice?.prompt ?? "";
+  if (m.kind === "secret" && m.secret) {
+    return m.secret.prompt?.trim() ? m.secret.prompt : `Secret ${m.secret.name}`;
+  }
+  if (m.text.startsWith(`${THREAD_REPLY_MARK} `)) {
+    const reply = parseThreadReply(m.text);
+    if (reply) return reply.rest;
+  }
+  return m.text;
+}
+
+/** Would K2 take `selection` as a part quote of `m`? Squashed, it must be
+ *  a non-empty substring of the squashed quotable words. */
+export function quoteInTarget(selection: string, m: QuoteTarget): boolean {
+  const q = squashQuote(selection);
+  return !!q && squashQuote(quotableWords(m)).includes(q);
+}
+
+/** What a reply's post sends. */
+export type ThreadPostBody = { text: string; replyTo?: number; replyQuote?: string };
+
 /** What `POST /cli/thread/post` sends for `text`, a reply to `replySeq`
- *  (0 / undefined: no reply, or a part-reply). With `replyToOn` (the
- *  server lists the feature) a whole-message reply goes as its words and
- *  `replyTo`; otherwise, or with no words left, the text as typed. */
+ *  (0 / undefined: no reply). With `replyToOn` (the server lists the
+ *  feature) a whole-message reply goes as its words and `replyTo`, and a
+ *  part reply as its words, `replyTo` and `replyQuote` (only with a
+ *  `quote` that passed `quoteInTarget`); otherwise, or with no words left,
+ *  the text as typed. */
 export function threadPostReply(
   text: string,
   replySeq: number | null | undefined,
-  replyToOn: boolean
-): { text: string; replyTo?: number } {
+  replyToOn: boolean,
+  quote?: string | null
+): ThreadPostBody {
   const t = text.trim();
   if (!replyToOn || !replySeq || replySeq <= 0) return { text: t };
   const reply = parseThreadReply(t);
-  // Only the whole-message reply this send was made as.
-  if (!reply || reply.part || reply.seq !== replySeq) return { text: t };
+  // Only the reply this send was made as.
+  if (!reply || reply.seq !== replySeq) return { text: t };
+  const q = quote?.trim() ?? "";
+  if (reply.part && !q) return { text: t };
   const words = stripReplyHeaderLines(reply.rest);
   if (!words) return { text: t };
-  return { text: words, replyTo: replySeq };
+  return reply.part ? { text: words, replyTo: replySeq, replyQuote: q } : { text: words, replyTo: replySeq };
+}
+
+/** How a reply can go as `replyTo` (thread-reply-to-v1): a whole-message
+ *  reply by its seq; a part reply also with its selection, only when the
+ *  selection is in the target's quotable words as stored (a selection
+ *  across rendered markdown isn't: it stays in the text format). */
+export function replyFields(
+  reply: ThreadReplyTarget | null,
+  thread: readonly (QuoteTarget & { id: string; seq: number | null })[]
+): { replyTo?: number; replyQuote?: string } {
+  if (!reply || reply.seq <= 0) return {};
+  if (!reply.part) return { replyTo: reply.seq };
+  const target = thread.find((m) => m.id === reply.id) ?? thread.find((m) => m.seq === reply.seq);
+  if (!target || target.seq !== reply.seq || !quoteInTarget(reply.text, target)) return {};
+  return { replyTo: reply.seq, replyQuote: reply.text };
 }

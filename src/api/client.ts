@@ -829,17 +829,21 @@ export const postThread = (
   /** K2 0.46.18 `thread-reply-to-v1` (the caller checks the feature): the
    *  replied-to seq. `text` is then the words alone; the server writes the
    *  header and quote. */
-  replyTo?: number
-): Promise<ApiResponse<ThreadItem> & { code?: string; retryAfterMs?: number | null }> =>
+  replyTo?: number,
+  /** Rev 2: the selected words of a reply to part of the message (sent
+   *  only with `replyTo`). */
+  replyQuote?: string
+): Promise<ApiResponse<ThreadItem> & { code?: string; retryAfterMs?: number | null }> => {
+  const reply = replyTo && replyTo > 0 ? { replyTo, ...(replyQuote?.trim() ? { replyQuote } : {}) } : {};
   // A Voice & Chat only login posts as itself through its own route: the
   // words (a reply goes as `replyTo`, read off the reply text), no files
   // (api/shared.ts).
-  isVoiceChatScope(scope)
+  return isVoiceChatScope(scope)
     ? postSharedThread(scope, {
         agent: addr,
         text,
         ...(clientMsgId ? { clientMsgId } : {}),
-        ...(replyTo && replyTo > 0 ? { replyTo } : {}),
+        ...reply,
       })
     : request<ThreadItem>(scope, "/cli/thread/post",
     {
@@ -848,10 +852,11 @@ export const postThread = (
       via: "compose",
       ...(attachments?.length ? { attachments: attachments.map((path) => ({ path })) } : {}),
       ...(clientMsgId ? { clientMsgId } : {}),
-      ...(replyTo && replyTo > 0 ? { replyTo } : {}),
+      ...reply,
     },
     { method: "POST" }
   );
+};
 
 // Pre-0.45 servers have neither activity route. Per server (by id, MS8 /
 // MA2): a server whose `/boot-status` listed features without

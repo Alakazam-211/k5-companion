@@ -73,7 +73,7 @@ import { CardFallback, SecretCard } from "./SecretCard";
 import { ThreadSystemNoticeRow, type NoticeTerminal } from "./ThreadSystemNotice";
 import { FEATURE_THREAD_SYSTEM_NOTICE, drawnNotice } from "./systemNotice";
 import { BookmarkPlusIcon, ReplyIcon } from "./icons";
-import { formatThreadReply, parseThreadReply, type ThreadReplyTarget } from "./threadReply";
+import { formatThreadReply, parseThreadReply, replyFields, type ThreadReplyTarget } from "./threadReply";
 import { ThreadMessageBody, ThreadReplyJumpContext } from "./ThreadMessageBody";
 import { FileLinkProvider, scopeFileLinkTransport, type FileLinkOpen } from "../components/chat/fileLinks";
 import { ThreadRefProvider, type ThreadRefProbe } from "../components/chat/threadRefs";
@@ -2444,9 +2444,7 @@ export function ThreadPane({
       files,
       attachWorkspace: files.length ? attachWorkspace : null,
       attachDir: files.length ? attachDir : null,
-      // A whole-message reply can go as `replyTo` (thread-reply-to-v1); a
-      // reply to part of a message stays in the text format.
-      ...(asReply && reply && !reply.part && reply.seq > 0 ? { replyTo: reply.seq } : {}),
+      ...replyFields(reply && asReply ? reply : null, st.thread),
     });
     // "Recent agents first": this phone spoke to this agent just now.
     // Project chats are not rows in the Agents or Home lists.

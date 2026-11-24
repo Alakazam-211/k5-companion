@@ -136,14 +136,16 @@ export type ThreadMessage = {
 };
 
 /** `doc.replyTo`: the target's seq in this Thread, and its id when the
- *  target is a card (any kind but `text`). */
-export type ThreadReplyRef = { seq: number; cardId?: string };
+ *  target is a card (any kind but `text`). A reply to part of it (rev 2)
+ *  has `part: true` and the selected words as K2 stored them (`quote`,
+ *  whitespace squashed). */
+export type ThreadReplyRef = { seq: number; cardId?: string; part?: true; quote?: string };
 
 /** `doc.replyTo`, read defensively: a whole seq above 0 (a number, or the
  *  digits as a string), else null. */
 export function parseReplyRef(raw: unknown): ThreadReplyRef | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const r = raw as { seq?: unknown; cardId?: unknown };
+  const r = raw as { seq?: unknown; cardId?: unknown; part?: unknown; quote?: unknown };
   const seq =
     typeof r.seq === "number"
       ? r.seq
@@ -152,7 +154,13 @@ export function parseReplyRef(raw: unknown): ThreadReplyRef | null {
         : NaN;
   if (!Number.isSafeInteger(seq) || seq <= 0) return null;
   const cardId = typeof r.cardId === "string" && r.cardId.trim() ? r.cardId.trim() : null;
-  return cardId ? { seq, cardId } : { seq };
+  const out: ThreadReplyRef = cardId ? { seq, cardId } : { seq };
+  if (r.part === true) {
+    out.part = true;
+    const quote = typeof r.quote === "string" ? r.quote.trim() : "";
+    if (quote) out.quote = quote;
+  }
+  return out;
 }
 
 /** What a deleted message shows, in the chat and as a list preview. */

@@ -40,6 +40,8 @@ export const ThreadReplyStrip = memo(function ThreadReplyStrip({
   const line = threadReplyFirstLine(reply.quote);
   const fitted = useFittedLine(line);
   const canJump = !!jump && reply.seq > 0;
+  // Read aloud, a part reply says so ("part of").
+  const said = reply.part ? `Reply to part of ${reply.from}` : `Reply to ${reply.from}`;
   const go = () => {
     if (canJump && jump) jump(reply.seq);
   };
@@ -48,10 +50,11 @@ export const ThreadReplyStrip = memo(function ThreadReplyStrip({
       className="thread-reply-strip flex items-center gap-1.5 min-w-0"
       data-thread-reply-quote=""
       data-reply-seq={reply.seq > 0 ? reply.seq : undefined}
+      data-reply-part={reply.part ? "true" : undefined}
       data-testid="reply-quote"
       role={canJump ? "button" : undefined}
       tabIndex={canJump ? 0 : undefined}
-      aria-label={canJump ? `Reply to ${reply.from}: ${line}. Show the original` : undefined}
+      aria-label={canJump ? `${said}: ${line}. Show the original` : undefined}
       onClick={
         canJump
           ? (e) => {
@@ -112,10 +115,19 @@ export function ThreadMessageBody({
 }) {
   const parsed = useMemo(() => parseThreadReply(text), [text]);
   const replySeq = replyTo?.seq ?? 0;
-  const reply = useMemo(
-    () => (parsed && replySeq > 0 && parsed.seq !== replySeq ? { ...parsed, seq: replySeq } : parsed),
-    [parsed, replySeq]
-  );
+  const replyPart = replyTo?.part === true;
+  const replyQuote = replyTo?.quote ?? "";
+  // The doc's replyTo wins: its seq, a part reply (rev 2) and its quote.
+  const reply = useMemo(() => {
+    if (!parsed || replySeq <= 0) return parsed;
+    if (parsed.seq === replySeq && (!replyPart || parsed.part) && !replyQuote) return parsed;
+    return {
+      ...parsed,
+      seq: replySeq,
+      part: parsed.part || replyPart,
+      quote: replyPart && replyQuote ? replyQuote : parsed.quote,
+    };
+  }, [parsed, replySeq, replyPart, replyQuote]);
   const words = reply ? reply.rest : text;
   const shown = partial ? `${words.trimEnd()}…` : words;
   const body = shown.trim() ? <ChatMessageBody text={shown} className="!p-0" style={style} /> : null;

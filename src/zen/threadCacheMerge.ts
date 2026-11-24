@@ -61,7 +61,9 @@ export function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
     JSON.stringify(a.systemNotice ?? null) === JSON.stringify(b.systemNotice ?? null) &&
     attachmentsKey(a.files) === attachmentsKey(b.files) &&
     (a.replyTo?.seq ?? null) === (b.replyTo?.seq ?? null) &&
-    (a.replyTo?.cardId ?? null) === (b.replyTo?.cardId ?? null)
+    (a.replyTo?.cardId ?? null) === (b.replyTo?.cardId ?? null) &&
+    !!a.replyTo?.part === !!b.replyTo?.part &&
+    (a.replyTo?.quote ?? null) === (b.replyTo?.quote ?? null)
   );
 }
 

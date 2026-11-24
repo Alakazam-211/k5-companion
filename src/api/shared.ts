@@ -8,7 +8,7 @@
 //        GET /cli/thread's answer (thread-delta-v1 shape) for THIS login's
 //        own conversation with the agent, plus `activity`, `conversationId`
 //        and `conversationAddress`. Attachments are stripped.
-//   POST /cli/shared/thread/post {agent, text, clientMsgId?, via?:"compose", replyTo?}
+//   POST /cli/shared/thread/post {agent, text, clientMsgId?, via?:"compose", replyTo?, replyQuote?}
 //        at most 2000 characters; one post per 10 s and 200 a UTC day per
 //        login; 429 `agent_busy` while the agent is still on this person's
 //        last message. Unknown body fields are refused (400 `usage`).
@@ -502,6 +502,9 @@ export type SharedPost = {
   /** The replied-to seq when `text` is the words alone (thread-reply-to-v1
    *  sends); without it, a reply is read off the text. */
   replyTo?: number;
+  /** Rev 2: the selected words of a reply to part of the message (only
+   *  with `replyTo`). */
+  replyQuote?: string;
 };
 
 /** `POST /cli/shared/thread/post`. Over the cap or inside a known wait,
@@ -518,6 +521,7 @@ export async function postSharedThread(scope: ServerScope, p: SharedPost): Promi
   const body: Record<string, unknown> = { agent: p.agent, text, via: "compose" };
   if (p.clientMsgId) body.clientMsgId = p.clientMsgId;
   if (replyTo) body.replyTo = replyTo;
+  if (replyTo && p.replyTo && p.replyQuote?.trim()) body.replyQuote = p.replyQuote;
   const got = await call(scope, SHARED_POST_PATH, { method: "POST", body });
   if ("failed" in got) return got.failed;
   if (!got.raw.ok) return refused(scope, got.raw, "post", p.agent);

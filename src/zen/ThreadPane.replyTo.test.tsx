@@ -127,9 +127,7 @@ describe("posting a reply", () => {
     expect(vi.mocked(postThread).mock.calls[0].slice(1)).toEqual(["aspen", "↩ #42 aspen:\n> Ship it?\n> All green.\n\nYes, ship it."]);
   });
 
-  it("a reply to part of a message stays text, with no replyTo, even with the feature", async () => {
-    useZenStore.setState({ thread: [agentMsg("m1", 42, "Ship it? All green.")] });
-    render(<ThreadPane />);
+  async function replyToSelection() {
     const body = screen.getByTestId("thread-bubble").querySelector("[data-bubble-body]")!;
     const text = (function first(n: Node): Node {
       return n.nodeType === 3 ? n : first(n.firstChild!);
@@ -144,11 +142,45 @@ describe("posting a reply", () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     fireEvent.click(screen.getByTestId("selection-reply"));
+  }
+
+  it("a reply to part of a message (rev 2): the words, replyTo and replyQuote; the bubble's strip is the part", async () => {
+    useZenStore.setState({ thread: [agentMsg("m1", 42, "Ship it? All green.")] });
+    render(<ThreadPane />);
+    await replyToSelection();
+    type("Yes.");
+    fireEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(postThread).toHaveBeenCalled());
+    expect(vi.mocked(postThread).mock.calls[0].slice(1)).toEqual(["aspen", "Yes.", undefined, undefined, 42, "Ship it?"]);
+    expect(useZenStore.getState().outbox[0]).toMatchObject({ replyTo: 42, replyQuote: "Ship it?" });
+    const strip = screen.getByTestId("reply-quote");
+    expect(strip.textContent).toBe("aspen (part): Ship it?");
+    expect(strip.getAttribute("data-reply-part")).toBe("true");
+  });
+
+  it("without the feature a part reply stays text", async () => {
+    setup(null);
+    useZenStore.setState({ thread: [agentMsg("m1", 42, "Ship it? All green.")] });
+    render(<ThreadPane />);
+    await replyToSelection();
     type("Yes.");
     fireEvent.click(screen.getByTestId("composer-send"));
     await waitFor(() => expect(postThread).toHaveBeenCalled());
     expect(vi.mocked(postThread).mock.calls[0].slice(1)).toEqual(["aspen", "↩ part of #42 aspen:\n> Ship it?\n\nYes."]);
-    expect(useZenStore.getState().outbox[0]?.replyTo).toBeUndefined();
+  });
+
+  it("400 reply_quote_not_in_target anyway: once more in the text format", async () => {
+    vi.mocked(postThread)
+      .mockResolvedValueOnce({ ok: false, status: 400, error: "not in #42", code: "reply_quote_not_in_target" } as never)
+      .mockReturnValue(new Promise(() => {}));
+    useZenStore.setState({ thread: [agentMsg("m1", 42, "Ship it? All green.")] });
+    render(<ThreadPane />);
+    await replyToSelection();
+    type("Yes.");
+    fireEvent.click(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(postThread).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(postThread).mock.calls[0].slice(1)).toEqual(["aspen", "Yes.", undefined, undefined, 42, "Ship it?"]);
+    expect(vi.mocked(postThread).mock.calls[1].slice(1)).toEqual(["aspen", "↩ part of #42 aspen:\n> Ship it?\n\nYes."]);
   });
 
   it.each(["reply_not_found", "reply_deleted"])("%s: \"That message is gone\", the words back in the field, no reply", async (code) => {
@@ -215,6 +247,25 @@ describe("a live frame", () => {
       doc: { id: "m3", seq: 43, from: "aspen", body: "↩ #42 aspen:\n> Ship it?\n\n  Done.", created_at: 1_760_000_100, replyTo: { seq: 42, cardId: "c-1" } },
     } as never);
     expect(useZenStore.getState().thread.find((m) => m.id === "m3")?.replyTo).toEqual({ seq: 42, cardId: "c-1" });
+  });
+});
+
+describe("a part reply's strip", () => {
+  it("replyTo.part draws the part, with the stored quote", () => {
+    useZenStore.setState({
+      thread: [
+        agentMsg("m1", 42, "Ship it? All green."),
+        agentMsg("m2", 43, "↩ part of #42 aspen:\n> All green.\n\n  Good.", {
+          mine: true,
+          from: "bob",
+          replyTo: { seq: 42, part: true, quote: "All green." },
+        }),
+      ],
+    });
+    render(<ThreadPane />);
+    const strip = screen.getByTestId("reply-quote");
+    expect(strip.textContent).toBe("aspen (part): All green.");
+    expect(strip.getAttribute("aria-label")).toBe("Reply to part of aspen: All green.. Show the original");
   });
 });
 

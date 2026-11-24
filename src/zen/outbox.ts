@@ -39,10 +39,15 @@ export type OutgoingMessage = {
    *  limits (`agent_busy`, `rate_limited`, `daily_limit`, `too_large`…):
    *  the words go back into the composer (api/shared, zen/sharedChat). */
   sharedCode?: string;
-  /** A reply to a whole message: its seq. `text` keeps the reply's text
+  /** A reply: the replied-to seq (a part reply only with `replyQuote`).
+   *  `text` keeps the reply's text
    *  (the bubble draws its quote strip from it); a server with
    *  `thread-reply-to-v1` is sent the words and this seq instead. */
   replyTo?: number;
+  /** A reply to part of the message: the selected words, once the phone
+   *  checked they are in the target's quotable words (`quoteInTarget`).
+   *  Sent as `replyQuote` beside `replyTo` (rev 2). */
+  replyQuote?: string;
   /** The replied-to message was not found (or was deleted) when posted:
    *  `text` is the words alone now, and they go back into the composer. */
   replyGone?: true;

@@ -7,7 +7,7 @@ vi.mock("./zenScope", async () => (await import("../test/zenScopeMock")).zenScop
 
 import type { ThreadItem } from "../api/client";
 import type { CatchupResult, CatchupThreadEntry } from "../api/threadCatchup";
-import { sharedItem } from "../api/shared";
+import { sharedItem, sharedPostText } from "../api/shared";
 import { fakeScope } from "../test/fakeScope";
 import { createChatCache, type ChatCache } from "./chatCache";
 import { memoryBackend } from "./chatCacheBackend";
@@ -19,6 +19,10 @@ import { normaliseThreadItem, parseReplyRef, type ThreadMessage } from "./thread
 import {
   dedentReplyWords,
   formatThreadReply,
+  quotableWords,
+  quoteInTarget,
+  replyFields,
+  squashQuote,
   stripReplyHeaderLines,
   threadPostReply,
   threadReplyWords,
@@ -213,6 +217,74 @@ describe("what a reply posts", () => {
     expect(dedentReplyWords("Yes.\n  indented")).toBe("Yes.\n  indented");
     expect(threadReplyWords(typed)).toBe("Yes, ship it.");
     expect(threadReplyWords("plain")).toBe("plain");
+  });
+});
+
+describe("rev 2: replies to part of a message", () => {
+  it("parses part and quote on replyTo (part only when true)", () => {
+    expect(parseReplyRef({ seq: 42, part: true, quote: " the words " })).toEqual({ seq: 42, part: true, quote: "the words" });
+    expect(parseReplyRef({ seq: 42, cardId: "c", part: true, quote: "q" })).toEqual({ seq: 42, cardId: "c", part: true, quote: "q" });
+    expect(parseReplyRef({ seq: 42, part: true })).toEqual({ seq: 42, part: true });
+    expect(parseReplyRef({ seq: 42, part: "yes", quote: "q" })).toEqual({ seq: 42 });
+    expect(parseReplyRef({ seq: 42, quote: "q" })).toEqual({ seq: 42 });
+    const m = normaliseThreadItem(replyItem(43, { seq: 42, part: true, quote: "Ship it?" }), "bob");
+    expect(m?.replyTo).toEqual({ seq: 42, part: true, quote: "Ship it?" });
+    const a = msg(43, { replyTo: { seq: 42, part: true, quote: "a" } });
+    expect(sameMessage(a, { ...a, replyTo: { seq: 42, part: true, quote: "b" } })).toBe(false);
+    expect(sameMessage(a, { ...a, replyTo: { seq: 42 } })).toBe(false);
+  });
+
+  it("squash: runs of spaces and line breaks one space, trimmed", () => {
+    expect(squashQuote("  Ship\n\n it?\t now ")).toBe("Ship it? now");
+    expect(squashQuote(" \n ")).toBe("");
+  });
+
+  it("the selection must be in the target's quotable words, as stored (raw markdown)", () => {
+    const m = { text: "Ship **it** now?\nAll\n\ngreen.", kind: "text" };
+    expect(quoteInTarget("now?  All green.", m)).toBe(true);
+    expect(quoteInTarget("now?\nAll\ngreen.", m)).toBe(true);
+    expect(quoteInTarget("**it** now", m)).toBe(true);
+    // Drawn as "Ship it now?": not the stored words.
+    expect(quoteInTarget("Ship it now", m)).toBe(false);
+    expect(quoteInTarget("  ", m)).toBe(false);
+    expect(quoteInTarget("red", m)).toBe(false);
+  });
+
+  it("quotable words: a reply's own words, a choice's question, a secret's prompt or name", () => {
+    expect(quotableWords({ text: "↩ #3 sales:\n> ship?\n\n  yes\n  today" })).toBe("  yes\n  today");
+    expect(quoteInTarget("yes today", { text: "↩ #3 sales:\n> ship?\n\n  yes\n  today" })).toBe(true);
+    expect(quoteInTarget("ship?", { text: "↩ #3 sales:\n> ship?\n\n  yes" })).toBe(false);
+    expect(quotableWords({ text: "body", kind: "choice", choice: { prompt: "Ship 4.2.3?" } })).toBe("Ship 4.2.3?");
+    expect(quotableWords({ text: "body", kind: "choice", choice: { prompt: " " } })).toBe("body");
+    expect(quotableWords({ text: "", kind: "secret", secret: { name: "STRIPE", prompt: "Paste the key" } })).toBe("Paste the key");
+    expect(quotableWords({ text: "", kind: "secret", secret: { name: "STRIPE", prompt: null } })).toBe("Secret STRIPE");
+  });
+
+  it("which fields a reply is queued with", () => {
+    const thread = [msg(42, { text: "Ship **it** now? All green." })];
+    expect(replyFields({ id: "m42", seq: 42, from: "aspen", text: "anything", part: false }, thread)).toEqual({ replyTo: 42 });
+    expect(replyFields({ id: "m42", seq: 42, from: "aspen", text: "All green.", part: true }, thread)).toEqual({ replyTo: 42, replyQuote: "All green." });
+    // A selection across rendered markdown: the text format.
+    expect(replyFields({ id: "m42", seq: 42, from: "aspen", text: "Ship it now", part: true }, thread)).toEqual({});
+    // The target isn't loaded: the text format.
+    expect(replyFields({ id: "m9", seq: 9, from: "aspen", text: "x", part: true }, thread)).toEqual({});
+    expect(replyFields({ id: "m42", seq: 0, from: "aspen", text: "x", part: false }, thread)).toEqual({});
+    expect(replyFields(null, thread)).toEqual({});
+  });
+
+  it("the post: words, replyTo and replyQuote, no header; no quote → text", () => {
+    const part = formatThreadReply({ id: "m42", seq: 42, from: "aspen", text: "All green.", part: true }, "Good.");
+    expect(threadPostReply(part, 42, true, "All green.")).toEqual({ text: "Good.", replyTo: 42, replyQuote: "All green." });
+    expect(threadPostReply(part, 42, true, " ")).toEqual({ text: part });
+    expect(threadPostReply(part, 42, false, "All green.")).toEqual({ text: part });
+    // A whole reply never carries a quote.
+    const whole = formatThreadReply({ id: "m42", seq: 42, from: "aspen", text: "All green.", part: false }, "Good.");
+    expect(threadPostReply(whole, 42, true, "All green.")).toEqual({ text: "Good.", replyTo: 42 });
+  });
+
+  it("the Voice & Chat route's fallback: a part reply's text goes as a whole reply", () => {
+    const part = formatThreadReply({ id: "m42", seq: 42, from: "aspen", text: "All green.", part: true }, "Good.");
+    expect(sharedPostText(part)).toEqual({ text: "Good.", replyTo: 42 });
   });
 });
 

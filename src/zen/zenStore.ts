@@ -167,6 +167,7 @@ import {
   FEATURE_THREAD_REPLY_TO,
   REPLY_GONE_CODES,
   REPLY_GONE_TEXT,
+  REPLY_QUOTE_NOT_IN_TARGET,
   threadPostReply,
   threadReplyWords,
 } from "./threadReply";
@@ -323,8 +324,10 @@ type ZenState = {
     files?: File[];
     attachWorkspace?: string | null;
     attachDir?: string | null;
-    /** A whole-message reply: the replied-to seq (`OutgoingMessage.replyTo`). */
+    /** A reply: the replied-to seq (`OutgoingMessage.replyTo`). */
     replyTo?: number;
+    /** A part reply's checked selection (`OutgoingMessage.replyQuote`). */
+    replyQuote?: string;
   }) => string;
   patchOutgoing: (localId: string, patch: Partial<OutgoingMessage>) => void;
   dropOutgoing: (localId: string) => void;
@@ -2381,7 +2384,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     }
   },
 
-  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null, replyTo }) => {
+  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null, replyTo, replyQuote }) => {
     const s = get();
     const localId = newLocalId();
     const entry: OutgoingMessage = {
@@ -2400,6 +2403,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       serverId: null,
       clientMsgId: newClientMsgId(),
       ...(replyTo && replyTo > 0 ? { replyTo } : {}),
+      ...(replyTo && replyTo > 0 && replyQuote?.trim() ? { replyQuote } : {}),
     };
     set({ outbox: [...s.outbox, entry] });
     return localId;
@@ -2564,33 +2568,45 @@ export const useZenStore = create<ZenState>((set, get) => ({
       if (held) return sharedFail(held.code, sharedPostAt(scope.id) - Date.now(), held.notice);
     }
     // K2 0.46.18 `thread-reply-to-v1`: a whole-message reply posts its
-    // words and `replyTo`; the server writes the header and quote. A part
-    // reply, or a server without the feature: the reply's text as typed.
-    // (A Voice & Chat only login's route reads the reply off the text.)
-    const replySeq = get().outbox.find((o) => o.localId === id)?.replyTo;
-    const post = threadPostReply(trimmed, replySeq, !sharedRoom && scope.supports(FEATURE_THREAD_REPLY_TO));
+    // words and `replyTo`, a part reply also its checked selection
+    // (`replyQuote`); the server writes the header and quote. A server
+    // without the feature, or a part reply whose selection isn't in the
+    // target: the reply's text as typed (a Voice & Chat only login's route
+    // reads it off the text, as a whole reply).
+    const queued = get().outbox.find((o) => o.localId === id);
+    const post = threadPostReply(trimmed, queued?.replyTo, scope.supports(FEATURE_THREAD_REPLY_TO), queued?.replyQuote);
     // The replied-to message is gone: its words go back to the composer
     // without the reply (ThreadPane), and the bubble says why.
     const replyGone = (): boolean => {
       const entry = get().outbox.find((o) => o.localId === id);
       const words = threadReplyWords(entry?.text ?? trimmed);
-      get().patchOutgoing(id, { text: words, body: words, replyTo: undefined, replyGone: true, sharedCode: undefined });
+      get().patchOutgoing(id, { text: words, body: words, replyTo: undefined, replyQuote: undefined, replyGone: true, sharedCode: undefined });
       return fail(id, REPLY_GONE_TEXT);
     };
     set({ sending: true, sendError: null });
     try {
-      const postOnce = (asReply: boolean) =>
-        asReply && post.replyTo
-          ? postThread(scope, addr as string, post.text, attachments, clientMsgId, post.replyTo)
+      // "reply": as `post` says; "whole": the words and `replyTo` alone;
+      // "text": the reply's text as typed.
+      const postOnce = (as: "reply" | "whole" | "text") =>
+        as !== "text" && post.replyTo
+          ? as === "reply" && post.replyQuote
+            ? postThread(scope, addr as string, post.text, attachments, clientMsgId, post.replyTo, post.replyQuote)
+            : postThread(scope, addr as string, post.text, attachments, clientMsgId, post.replyTo)
           : clientMsgId
             ? postThread(scope, addr as string, trimmed, attachments, clientMsgId)
             : attachments
               ? postThread(scope, addr as string, trimmed, attachments)
               : postThread(scope, addr as string, trimmed);
-      let posted = await postOnce(true);
+      let posted = await postOnce("reply");
+      // The selection wasn't in the target after all (nothing stored):
+      // once more as the text format, or as a whole reply on the Voice &
+      // Chat route (it refuses header text).
+      if (!posted.ok && post.replyQuote && posted.code === REPLY_QUOTE_NOT_IN_TARGET) {
+        posted = await postOnce(sharedRoom ? "whole" : "text");
+      }
       // A Thread that takes no `replyTo` (a ticket's discussion answers
       // `usage`, nothing stored): the reply's text format instead.
-      if (!posted.ok && post.replyTo && posted.code === "usage") posted = await postOnce(false);
+      if (!posted.ok && post.replyTo && posted.code === "usage") posted = await postOnce("text");
       noteSend(posted);
       if (!posted.ok) {
         if (posted.code && REPLY_GONE_CODES.has(posted.code)) return replyGone();
