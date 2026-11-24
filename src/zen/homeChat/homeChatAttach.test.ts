@@ -127,15 +127,27 @@ describe("sending files", () => {
     expect(messages()).toHaveLength(0);
   });
 
-  it("missing_permission is for good: Not sent with no Retry, uploads aborted, no ＋ here", async () => {
+  it("missing ATTACH_FILES (64) is for good: Not sent with no Retry, uploads aborted, no ＋ here", async () => {
     up.uploadHomeChatFile.mockImplementation(async (_s, _c, _f, _n, o: { onCreated?: (id: string) => void }) => {
       o.onCreated?.("u-1");
-      return parseHomeChatRefusal(403, JSON.stringify({ code: "missing_permission", hint: "no ATTACH_FILES" }));
+      return parseHomeChatRefusal(
+        403,
+        JSON.stringify({ code: "missing_permission", hint: "no ATTACH_FILES", details: { missing: "64" } })
+      );
     });
     expect(await sendHomeChat(scope, "9", { text: "", files: [file("a.png")] })).toBe(false);
     expect(sends()[0]).toMatchObject({ status: "failed", final: true, error: FILES_NOT_ALLOWED });
     expect(up.abortHomeChatUpload).toHaveBeenCalledWith(scope, "u-1");
     expect(useHomeChatStore.getState().noFiles[KEY]).toBe(FILES_NOT_ALLOWED);
+  });
+
+  it("missing_permission that isn't files (can't post: 4 too) keeps the server's words and the ＋", async () => {
+    up.uploadHomeChatFile.mockImplementation(async () =>
+      parseHomeChatRefusal(403, JSON.stringify({ code: "missing_permission", hint: "You can't post here.", details: { missing: "68" } }))
+    );
+    expect(await sendHomeChat(scope, "9", { text: "", files: [file("a.png")] })).toBe(false);
+    expect(sends()[0]).toMatchObject({ status: "failed", error: "You can't post here." });
+    expect(useHomeChatStore.getState().noFiles[KEY]).toBeUndefined();
   });
 
   it("channel_archived on the send is for good and aborts the uploads", async () => {
