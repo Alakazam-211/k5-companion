@@ -442,7 +442,8 @@ async function deliver(
     failForGood(scope, key, pending, up.code, up.error, up.final === true);
     return false;
   };
-  if (!(await filesUp())) return false;
+  // Without files the send goes in this same tick (no await before it).
+  if (pending.files?.length && !(await filesUp())) return false;
   let r = await postSend(scope, pending, wanted);
 
   if (!r.ok && r.code === "conversation_gone") {

@@ -673,7 +673,7 @@ export interface HomeChatGate {
    *  while offered or unknown. */
   pickerLine: string | null;
   /** `status.files` (`home-chat-attachments-v1`); null when not known. */
-  files: HomeChatFileLimits | null;
+  files?: HomeChatFileLimits | null;
 }
 
 interface GateEntry {

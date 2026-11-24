@@ -6,7 +6,7 @@
 // HC_THUMB_RECHECK_MS. Drawn from blob URLs the caller revokes.
 
 import type { ServerScope } from "../../api/scope";
-import { fetchHomeChatFile, homeChatFilePath, type HomeChatFileVariant } from "../../api/homeChatFiles";
+import { fetchHomeChatFile, type HomeChatFileVariant } from "../../api/homeChatFiles";
 import type { HomeChatAttachment } from "../../api/homeChatPure";
 import { decodeBase64 } from "../files/fileBytes";
 import { thumbCache, type CachedThumb } from "../thumbCache";
