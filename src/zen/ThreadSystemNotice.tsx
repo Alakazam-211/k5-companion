@@ -55,13 +55,17 @@ export const SYSTEM_NOTICE_TONE: Record<SystemNoticeKind, { ink: string; edge: s
   delivery: {
     ink: "var(--color-status-warn-text)",
     edge: "color-mix(in srgb, var(--color-status-warn-text) 35%, transparent)",
-    fill: "var(--color-status-warn-soft)",
+    // A wash of the warning colour, not the opaque `-soft` tint: that one is
+    // pale on every palette, so warning-coloured words on it vanish on dark.
+    fill: "color-mix(in srgb, var(--color-status-warn-text) 16%, transparent)",
     rule: "color-mix(in srgb, var(--color-status-warn-text) 45%, transparent)",
   },
   action: {
     ink: "var(--color-accent-text)",
     edge: "color-mix(in srgb, var(--color-accent) 35%, transparent)",
-    fill: "var(--color-accent-soft)",
+    // A wash of the accent, not `--color-accent-soft` (an opaque pale
+    // tint: accent words on it were unreadable on the dark palettes).
+    fill: "color-mix(in srgb, var(--color-accent) 16%, transparent)",
     rule: "color-mix(in srgb, var(--color-accent) 45%, transparent)",
   },
 };
