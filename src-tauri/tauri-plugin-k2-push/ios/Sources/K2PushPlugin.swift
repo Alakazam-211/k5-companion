@@ -257,6 +257,9 @@ class K2PushPlugin: Plugin {
   ///     "authorized" | "provisional" | "ephemeral" ("unknown" otherwise).
   ///   `{op: "openSettings"}` → `{ok}`: this app's notification settings
   ///     in iOS Settings (iOS 16+; the app's own Settings page before).
+  ///   `{op: "openAppSettings"}` → `{ok}`: this app's own page in iOS
+  ///     Settings (`openSettingsURLString`), where Siri's "Learn from this
+  ///     App" lives (the share intro card).
   ///   `{op: "homeChatViewing", server, conv}` → `{ok}`: the Home chat on
   ///     screen (empty: none), for the foreground banner (K2 0.46.16).
   @objc public func notificationOp(_ invoke: Invoke) {
@@ -290,6 +293,14 @@ class K2PushPlugin: Plugin {
         var raw = UIApplication.openSettingsURLString
         if #available(iOS 16.0, *) { raw = UIApplication.openNotificationSettingsURLString }
         guard let url = URL(string: raw) else {
+          invoke.resolve(["ok": false])
+          return
+        }
+        UIApplication.shared.open(url, options: [:]) { ok in invoke.resolve(["ok": ok]) }
+      }
+    case "openAppSettings":
+      DispatchQueue.main.async {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
           invoke.resolve(["ok": false])
           return
         }

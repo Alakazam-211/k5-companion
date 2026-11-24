@@ -22,6 +22,7 @@ import { DmCallLayer } from "./zen/calls/DmCallLayer";
 import { startDmCallWatch } from "./zen/calls/dmCallWatch";
 import { syncCallRing } from "./zen/calls/callRing";
 import { PushOnboardHost } from "./zen/PushOnboardPrompt";
+import { ShareIntroHost } from "./zen/ShareIntroPrompt";
 import { startShareTargets } from "./zen/shareTargetsWiring";
 
 /** Cold-start home is always the overlay. Zero stored servers still
@@ -144,6 +145,8 @@ function AppLayout() {
       {/* 4.3.0: "Would you like push notifications from your agents?",
           once, after the first screen settles (lib/pushOnboard.ts). */}
       <PushOnboardHost />
+      {/* "Share to K2 from any app?", once on iOS (lib/shareIntro.ts). */}
+      <ShareIntroHost />
       <div className="flex-1 overflow-hidden">
         <Routes>
           {/* No server required so the overlay can offer Add server. */}

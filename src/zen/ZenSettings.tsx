@@ -17,6 +17,7 @@ import { RowChevron } from "./RowChevron";
 import { BackArrowButton } from "./BackArrowButton";
 import { approverKeyStatus, openApproverKeys } from "./approvals";
 import { isIosWebView } from "../lib/nativePicker";
+import { ShareIntroSheet } from "./ShareIntroSheet";
 
 const MUTED = "var(--color-text-muted)";
 const HAIRLINE = "0.5px solid var(--color-wash-2)";
@@ -39,6 +40,7 @@ export function ZenSettings({ onClose }: { onClose: () => void }) {
   const swipeRef = useSwipeBack(onClose, { enabled: onTop });
   const [notices, setNotices] = useState(false);
   const [themes, setThemes] = useState(false);
+  const [shareIntro, setShareIntro] = useState(false);
   return (
     <div
       ref={swipeRef}
@@ -136,6 +138,18 @@ export function ZenSettings({ onClose }: { onClose: () => void }) {
           <ValueRow label="Version" value={ABOUT.version} divider />
           <ValueRow label="Engine" value={ABOUT.engine} divider />
           <ValueRow label="Terminal" value={ABOUT.terminal} divider />
+          {isIosWebView() ? (
+            <button
+              type="button"
+              className="w-full flex items-center justify-between text-[17px] text-left"
+              style={{ minHeight: 44, padding: "11px 16px", borderTop: HAIRLINE }}
+              data-testid="settings-share-intro"
+              onClick={() => setShareIntro(true)}
+            >
+              <span>Share from other apps</span>
+              <RowChevron />
+            </button>
+          ) : null}
           <button
             type="button"
             className="w-full flex items-center justify-between text-[17px] text-left"
@@ -150,6 +164,7 @@ export function ZenSettings({ onClose }: { onClose: () => void }) {
       </div>
       {notices ? <AcknowledgementsPage onBack={() => setNotices(false)} /> : null}
       {themes ? <ThemesPage onBack={() => setThemes(false)} /> : null}
+      {shareIntro ? <ShareIntroSheet onClose={() => setShareIntro(false)} /> : null}
     </div>
   );
 }
