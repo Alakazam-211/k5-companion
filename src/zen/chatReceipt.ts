@@ -71,6 +71,8 @@ export type ReceiptInput = {
   confirmed: boolean;
   /** Server time of the message (Unix s or ms). */
   at: number | null;
+  /** K2's own notice row: never the agent picking a message up. */
+  notice?: boolean;
 };
 
 /** The row that carries the receipt: the newest confirmed outgoing one. */
@@ -105,6 +107,6 @@ export function receiptFor(
   const r = rows[index];
   if (!r || !r.mine || !r.confirmed) return null;
   if (!opts.readSignals) return "delivered";
-  for (let i = index + 1; i < rows.length; i++) if (!rows[i].mine) return "read";
+  for (let i = index + 1; i < rows.length; i++) if (!rows[i].mine && !rows[i].notice) return "read";
   return readByTurn(r.at, opts.turn) ? "read" : "delivered";
 }

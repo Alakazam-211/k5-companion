@@ -57,6 +57,8 @@ export function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
     // A secret card's status, reference and closing (names only, never a value).
     JSON.stringify(a.secret ?? null) === JSON.stringify(b.secret ?? null) &&
     !!a.unsupportedCard === !!b.unsupportedCard &&
+    // A notice's button going done (Send again pressed) is a change.
+    JSON.stringify(a.systemNotice ?? null) === JSON.stringify(b.systemNotice ?? null) &&
     attachmentsKey(a.files) === attachmentsKey(b.files)
   );
 }

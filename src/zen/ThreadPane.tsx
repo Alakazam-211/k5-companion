@@ -71,6 +71,8 @@ import {
 } from "./threadModel";
 import { CardDismiss } from "./CardDismiss";
 import { CardFallback, SecretCard } from "./SecretCard";
+import { ThreadSystemNoticeRow, type NoticeTerminal } from "./ThreadSystemNotice";
+import { FEATURE_THREAD_SYSTEM_NOTICE, drawnNotice } from "./systemNotice";
 import { BookmarkPlusIcon, ReplyIcon } from "./icons";
 import { formatThreadReply, parseThreadReply, type ThreadReplyTarget } from "./threadReply";
 import { ThreadMessageBody, ThreadReplyJumpContext } from "./ThreadMessageBody";
@@ -287,15 +289,18 @@ const SELECTABLE: CSSProperties = { userSelect: "text", WebkitUserSelect: "text"
  *  0.46.13). A question card is its question (owner 2026-11-15: reply to
  *  cards too), a stash offer what it saves; a permission card draws its own
  *  headline and a secret is never quoted, so they have none. "" = no menu. */
-export function messageMenuText(m: ThreadMessage): string {
+export function messageMenuText(m: ThreadMessage, noticesOn = false): string {
   if (m.deleted || m.kind === "secret") return "";
+  // K2's own notice: its words without the "K2: " lead.
+  const notice = drawnNotice(m, noticesOn);
+  if (notice) return notice.text;
   if (m.choice) return m.choice.permission ? "" : m.choice.prompt || m.text;
   if (m.stashOffer) return stashOfferText(m.stashOffer);
   return m.text;
 }
 
-export function messageHoldable(m: ThreadMessage, out: OutgoingMessage | null): boolean {
-  return !out && Boolean(messageMenuText(m).trim());
+export function messageHoldable(m: ThreadMessage, out: OutgoingMessage | null, noticesOn = false): boolean {
+  return !out && Boolean(messageMenuText(m, noticesOn).trim());
 }
 
 /** What a `stash.offer` saves: exactly what its card shows. */
@@ -647,6 +652,8 @@ const ThreadRow = memo(function ThreadRow({
   pictureOn,
   picture,
   fromLabel,
+  noticesOn = false,
+  terminal,
 }: {
   rowKey: string;
   /** A thread message (in the render window), not an outgoing send. */
@@ -689,7 +696,30 @@ const ThreadRow = memo(function ThreadRow({
   /** The sender's name above the run (senderLabel): an agent's display
    *  name, not its handle. Falls back to `m.from`. */
   fromLabel?: string;
+  /** This Thread's server lists `thread-system-notice-v1`: K2's own
+   *  notices draw as system rows. */
+  noticesOn?: boolean;
+  /** Where a notice's Open its terminal goes (stable per chat). */
+  terminal?: NoticeTerminal;
 }) {
+  const notice = out ? null : drawnNotice(m, noticesOn);
+  if (notice && terminal) {
+    // K2's own notice: a row across the column, not the agent's bubble.
+    // No picture, name, time line or receipt; the hold menu has no Reply.
+    return (
+      <div
+        data-thread-msg=""
+        data-thread-system-row=""
+        data-row-key={rowKey}
+        data-win-row={windowed ? "" : undefined}
+        data-seq={m.seq ?? undefined}
+        data-highlight={highlighted ? "true" : undefined}
+        className={`flex flex-col self-stretch items-center min-w-0 my-1.5${spaced ? " mt-2.5" : ""}`}
+      >
+        <ThreadSystemNoticeRow notice={notice} holdId={m.id} terminal={terminal} outlined={highlighted} />
+      </div>
+    );
+  }
   if (m.deleted) {
     // K2 0.46.13 tombstone: one muted line on the sender's side. No
     // bubble (so no hold menu), name, time, receipt or files.
@@ -1054,6 +1084,7 @@ export function ThreadPane({
   roomBanner = null,
   roomQueuesInput = false,
   onComposerInput,
+  onOpenTerminal,
 }: {
   viewportHeight?: number;
   /** The keyboard is moving (iOS, useViewport().motion): the composer
@@ -1076,6 +1107,9 @@ export function ThreadPane({
   roomQueuesInput?: boolean;
   /** A send in this room (the keep-alive's idle clock, MS24). */
   onComposerInput?: () => void;
+  /** Opens this chat's agent's terminal (the header's Terminal button's
+   *  path), for a K2 notice's Open its terminal. Absent: no terminal here. */
+  onOpenTerminal?: () => void;
 } = {}) {
   const thread = useZenStore((s) => s.thread);
   const source = useZenStore((s) => s.threadSource);
@@ -1297,6 +1331,9 @@ export function ThreadPane({
   // for it, above the field (the desktop's selection actions).
   const msgSel = useMessageSelection(scrollerRef);
   const selectedMessage = msgSel.sel ? thread.find((m) => m.id === msgSel.sel?.id) ?? null : null;
+  // K2's own notices draw as system rows on a server that posts them.
+  const noticesOn = !groupId && roomScope.supports(FEATURE_THREAD_SYSTEM_NOTICE);
+  const selectedNotice = selectedMessage ? drawnNotice(selectedMessage, noticesOn) != null : false;
   // Every row above the field: the working drawer then gets its own room
   // above them, instead of sliding over them (the owner's screenshot: the
   // selection bar under "Thinking…"; the reconnecting banner too).
@@ -1403,11 +1440,13 @@ export function ThreadPane({
       });
   };
   const heldMessage = msgHold.menu ? thread.find((m) => m.id === msgHold.menu?.id) ?? null : null;
-  const heldText = heldMessage ? messageMenuText(heldMessage) : "";
+  const heldText = heldMessage ? messageMenuText(heldMessage, noticesOn) : "";
+  const heldNotice = heldMessage ? drawnNotice(heldMessage, noticesOn) != null : false;
   const holdEntries: AgentMenuEntry[] = heldMessage
     ? [
         // A Thread reply (the desktop's format); project chats come later, as on the desktop.
-        ...(!threadGroupId && canSend
+        // K2's own notice takes no reply (as on the desktop).
+        ...(!threadGroupId && canSend && !heldNotice
           ? [
               {
                 key: "reply",
@@ -2651,6 +2690,19 @@ export function ThreadPane({
     [answerChoice]
   );
   const onRetryRow = useCallback((id: string) => handlers.current.onRetry(id), []);
+  // A K2 notice's Open its terminal: this chat's agent, through the
+  // header's path; none for a Voice & Chat only login (no terminals).
+  const openTerminalRef = useRef(onOpenTerminal);
+  openTerminalRef.current = onOpenTerminal;
+  const hasTerminal = !!onOpenTerminal;
+  const noticeTerminal = useMemo<NoticeTerminal>(
+    () => ({
+      addr: threadAddr || "",
+      open: hasTerminal ? () => openTerminalRef.current?.() : null,
+      none: sharedRoom,
+    }),
+    [threadAddr, hasTerminal, sharedRoom]
+  );
   const onStashOfferRow = useCallback((m: ThreadMessage) => handlers.current.onStashOffer(m), []);
   const onRestoreRow = useCallback((o: OutgoingMessage) => handlers.current.onRestore(o), []);
   const onOpenFileRow = useCallback(
@@ -2762,7 +2814,14 @@ export function ThreadPane({
   // iMessage runs (tails, tighter spacing, one meta line per run) and the
   // one "Delivered" / "Read" receipt (chatReceipt.ts). A send still flying
   // in (or fading in) is not confirmed yet: the label moves once it lands.
-  const runInputs = rows.map(({ m }) => ({ mine: m.mine, from: m.from, at: m.at, deleted: !!m.deleted }));
+  // A K2 notice stands alone like a deleted line: it ends a run and draws
+  // no picture.
+  const runInputs = rows.map(({ m, out }) => ({
+    mine: m.mine,
+    from: m.from,
+    at: m.at,
+    deleted: !!m.deleted || (!out && drawnNotice(m, noticesOn) != null),
+  }));
   const runs = chatRuns(runInputs);
   // The sender's picture: on the last bubble of each of someone else's runs.
   const pictureAt = pictureRows(runInputs, runs);
@@ -2789,10 +2848,10 @@ export function ThreadPane({
     const texts = thread.map((m, i) => {
       const key = rowKeys.get(m.id) ?? (m.id || `seq-${m.seq ?? i}`);
       seqByKey.set(key, m.seq);
-      return { id: key, text: markdownSearchText(m.text) };
+      return { id: key, text: markdownSearchText(drawnNotice(m, noticesOn)?.text ?? m.text) };
     });
     return findThreadMatches(texts, searchQuery).map((x) => ({ ...x, seq: seqByKey.get(x.id) ?? null }));
-  }, [searchOpen, searchQuery, thread, rowKeys]);
+  }, [searchOpen, searchQuery, thread, rowKeys, noticesOn]);
   const searchMoreToLoad = searchOpen && searchableQuery(searchQuery) && hasMore;
   useEffect(() => {
     useThreadSearch.getState().publish(searchMatches, searchMoreToLoad);
@@ -2838,6 +2897,8 @@ export function ThreadPane({
     mine: m.mine,
     confirmed: !out && !m.pending && !m.failed && !m.deleted && key !== fly?.localId,
     at: m.at,
+    // A K2 notice (say, "didn't take the message") is not the agent reading it.
+    notice: !out && drawnNotice(m, noticesOn) != null,
   }));
   const receiptIdx = receiptRow(receiptRows);
   // Agent Threads only: a project chat has no one reader to say "Read".
@@ -3128,6 +3189,8 @@ export function ThreadPane({
                     onRestore={onRestoreRow}
                     onOpenFile={onOpenFileRow}
                     onStashOffer={onStashOfferRow}
+                    noticesOn={noticesOn}
+                    terminal={noticeTerminal}
                   />
                 );
               })}
@@ -3290,7 +3353,7 @@ export function ThreadPane({
                 </span>
                 {(
                   [
-                    ...(!threadGroupId && canSend ? [["reply", "Reply", onReplySelection] as const] : []),
+                    ...(!threadGroupId && canSend && !selectedNotice ? [["reply", "Reply", onReplySelection] as const] : []),
                     ["copy", "Copy", onCopySelection] as const,
                     ["stash", "Save to stash", onStashSelection] as const,
                   ] as const

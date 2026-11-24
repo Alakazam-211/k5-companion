@@ -287,6 +287,52 @@ export function Zen() {
       state: ctx ? { agent: ctx } : undefined,
     });
   };
+  /** The header's Terminal button (and a K2 notice's Open its terminal):
+   *  this agent's live terminal, its host started first when it has none,
+   *  else the Sessions drawer. */
+  const openThreadTerminal = () => {
+    if (terminalWaking) return;
+    rememberZenThread(agentId, roomServerId());
+    setStartError(null);
+    const go = async () => {
+      let tid: string | null = null;
+      if (agent) {
+        const host = await useZenStore
+          .getState()
+          .ensureSidecarHost(agent);
+        tid = host.terminalId ?? null;
+      }
+      // The room's own server's sessions (MS23): a room on
+      // another server never looks in the active one's list.
+      let sessions: GlobalSession[];
+      if (roomServerId()) {
+        const r = await getAllSessions(zen);
+        sessions = r.ok && Array.isArray(r.data) ? r.data : [];
+      } else {
+        await useWorkspacesStore.getState().fetchAllSessions();
+        sessions = useWorkspacesStore.getState().allSessions;
+      }
+      if (!tid) tid = terminalIdForAgent(agent, sessions);
+      if (!tid && agent) {
+        // The main agent isn't running: start it, as a
+        // message would, then open its terminal.
+        setTerminalWaking(true);
+        const woke = await useZenStore.getState().ensureMainHost(agent);
+        setTerminalWaking(false);
+        if (woke.ok) tid = woke.terminalId ?? null;
+        else setStartError(woke.error || "Could not start the agent");
+      }
+      if (!tid) {
+        // No live terminal: the Sessions drawer lists this
+        // agent's sessions (and New session).
+        dismissFiles();
+        setSessionsOpen(true);
+        return;
+      }
+      openTerminal(tid, sidecarTitle);
+    };
+    void go();
+  };
   // ?thread= paints the thread on first frame (no chats-list flash). After
   // Back, ignore that query until it is stripped, or closeChat leaves an em dash.
   const [ignoreThreadQuery, setIgnoreThreadQuery] = useState(false);
@@ -870,47 +916,7 @@ export function Zen() {
                 aria-busy={terminalWaking || undefined}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (terminalWaking) return;
-                  rememberZenThread(agentId, roomServerId());
-                  setStartError(null);
-                  const go = async () => {
-                    let tid: string | null = null;
-                    if (agent) {
-                      const host = await useZenStore
-                        .getState()
-                        .ensureSidecarHost(agent);
-                      tid = host.terminalId ?? null;
-                    }
-                    // The room's own server's sessions (MS23): a room on
-                    // another server never looks in the active one's list.
-                    let sessions: GlobalSession[];
-                    if (roomServerId()) {
-                      const r = await getAllSessions(zen);
-                      sessions = r.ok && Array.isArray(r.data) ? r.data : [];
-                    } else {
-                      await useWorkspacesStore.getState().fetchAllSessions();
-                      sessions = useWorkspacesStore.getState().allSessions;
-                    }
-                    if (!tid) tid = terminalIdForAgent(agent, sessions);
-                    if (!tid && agent) {
-                      // The main agent isn't running: start it, as a
-                      // message would, then open its terminal.
-                      setTerminalWaking(true);
-                      const woke = await useZenStore.getState().ensureMainHost(agent);
-                      setTerminalWaking(false);
-                      if (woke.ok) tid = woke.terminalId ?? null;
-                      else setStartError(woke.error || "Could not start the agent");
-                    }
-                    if (!tid) {
-                      // No live terminal: the Sessions drawer lists this
-                      // agent's sessions (and New session).
-                      dismissFiles();
-                      setSessionsOpen(true);
-                      return;
-                    }
-                    openTerminal(tid, sidecarTitle);
-                  };
-                  void go();
+                  openThreadTerminal();
                 }}
               >
                 {terminalWaking ? (
@@ -991,6 +997,7 @@ export function Zen() {
               }
               roomQueuesInput={room.failure?.queuesInput === true}
               onComposerInput={noteRoomInput}
+              onOpenTerminal={groupChat || sharedChat ? undefined : openThreadTerminal}
             />
           </PaneErrorBoundary>
           {/* Chatter (with the workspace's heartbeats), the page right of

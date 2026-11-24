@@ -164,6 +164,12 @@ export const DAEMON_FEATURES = [
   // while Sew has `dm_read_receipts`. Read by zen/homeChat/homeChatReceipts;
   // absent → no new calls and no Seen line.
   "home-chat-read-receipts-v1",
+  // K2 0.46.15: K2's own Thread lines carry `author {kind: "system",
+  // login: "k2"}` and `systemNotice {kind, code, actions?}`, and
+  // `POST /cli/thread/resend` sends a delivery notice's message again.
+  // Read by the Thread's system rows (zen/systemNotice); absent → every
+  // post stays a bubble.
+  "thread-system-notice-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
