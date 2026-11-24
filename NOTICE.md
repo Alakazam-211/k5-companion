@@ -33,6 +33,7 @@ assets below. `npm run gen:notices` regenerates it.
 | Sew's call kit and client packages | `vendor/sew-kit/` | MIT OR Apache-2.0 |
 | Sew's native voice crates | Cargo git dependency (`sew-crates`) | MIT OR Apache-2.0; `sew-lk-compat` and `sew-lkproto` are Apache-2.0, with code ported from or generated from LiveKit (Apache-2.0, Copyright LiveKit, Inc.) |
 | kessel-audio, kessel-frame-ring, kessel-video | Cargo dependencies | MIT OR Apache-2.0 |
+| Emoji presentation lists (code points derived from the Unicode Character Database, © Unicode, Inc.) | `src/shared/thread-emoji-lists.json` | Unicode License v3 (https://www.unicode.org/license.txt; the text is in the app's Acknowledgements, `public/acknowledgements.txt`) |
 | Gradle wrapper | `src-tauri/gen/android/gradlew*` | Apache-2.0 |
 
 MPL-2.0 packages (`cssparser`, `cssparser-macros`, `selectors`,
