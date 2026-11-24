@@ -19,6 +19,8 @@ vi.mock("../stores/servers", () => ({
 }));
 
 import { switchToPairing } from "./pairFlow";
+import { pairDevice } from "../api/pairing";
+import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 
 describe("switchToPairing", () => {
   it("reports code → pair → leave → save", async () => {
@@ -26,5 +28,10 @@ describe("switchToPairing", () => {
     const r = await switchToPairing("a", "pw", (s) => steps.push(s));
     expect(r).toEqual({ ok: true, id: "a", username: "riley" });
     expect(steps).toEqual(["code", "pair", "leave", "save"]);
+  });
+
+  it("a login with a temporary password: TEMP_PASSWORD_HELP (this screen has no step to set one)", async () => {
+    vi.mocked(pairDevice).mockResolvedValueOnce({ ok: false, kind: "must-change", error: "x" } as never);
+    expect(await switchToPairing("a", "pw")).toEqual({ ok: false, error: TEMP_PASSWORD_HELP });
   });
 });

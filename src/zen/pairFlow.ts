@@ -8,6 +8,7 @@
 import { requestPairCode, pairDevice, phoneName } from "../api/pairing";
 import { scopeFor } from "../api/scope";
 import { getDeviceId } from "../lib/push";
+import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { commitPairedSession, useServersStore } from "../stores/servers";
 
 /** This install's device for the pairing body: the push deviceId (stable
@@ -78,5 +79,8 @@ export async function switchToPairing(
   onStep?.("code");
   const code = await requestPairCode(scopeFor(serverId), password);
   if (!code.ok) return { ok: false, error: code.error, wrongPassword: code.kind === "password" };
-  return pairServer({ serverUrl: server.url, code: code.code, replaceId: serverId, activate: false, onStep });
+  const paired = await pairServer({ serverUrl: server.url, code: code.code, replaceId: serverId, activate: false, onStep });
+  // This screen has no "Set your new password" step: say what works.
+  if (!paired.ok && paired.mustChange) return { ok: false, error: TEMP_PASSWORD_HELP };
+  return paired;
 }

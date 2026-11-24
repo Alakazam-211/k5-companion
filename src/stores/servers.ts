@@ -529,7 +529,14 @@ export type LoginResult =
   | { ok: true; token: string; mustChangePassword: boolean }
   /** `webOff`: a 403 `web_client_disabled` (the box has web access off;
    *  this phone signs in there by pairing). */
-  | { ok: false; kind: "auth" | "forbidden" | "network" | "not-found"; error: string; webOff?: true };
+  | {
+      ok: false;
+      kind: "auth" | "forbidden" | "network" | "not-found";
+      error: string;
+      webOff?: true;
+      /** The HTTP status when the server answered (none for no answer). */
+      status?: number;
+    };
 
 /**
  * `POST /cli/auth/login {username,password}` against a server. Rides
@@ -569,8 +576,8 @@ export async function loginToServer(
         LOGIN_404_K2DEV_MESSAGE,
         res.headers?.get?.("retry-after") ?? null
       );
-      if (fail) return { ok: false, ...fail };
-      return { ok: false, kind: "network", error: `Login failed (HTTP ${res.status})` };
+      if (fail) return { ok: false, ...fail, status: res.status };
+      return { ok: false, kind: "network", error: `Login failed (HTTP ${res.status})`, status: res.status };
     }
     const data = (await res.json()) as { token?: string; mustChangePassword?: unknown };
     if (!data?.token) {
