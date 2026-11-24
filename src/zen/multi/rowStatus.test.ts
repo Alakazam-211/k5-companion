@@ -132,9 +132,9 @@ describe("resolveRowStatus — fold order (desktop home-status)", () => {
     const s = resolveRowStatus({ ...base, entry });
     expect(s.kind).toBe("too-old");
     expect(s.appTooOld).toBe(true);
-    expect(s.detail).toBe("Box B needs a newer K2 app. Update K2 to use it.");
+    expect(s.detail).toBe("Box B needs a newer K5 app. Update K5 to use it.");
     const f = rowFailure(s, entry, "Box B", 0);
-    expect([f?.copy, f?.action]).toEqual(["Update the K2 app", null]);
+    expect([f?.copy, f?.action]).toEqual(["Update the K5 app", null]);
     expect(kind({ entry: probe({ boot: { ...probe({}).boot!, protocol: 1, protocolMin: 1 } }) })).toBe("live");
   });
 

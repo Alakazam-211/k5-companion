@@ -51,7 +51,7 @@ class K2FirebaseMessagingService : FirebaseMessagingService() {
 
       val built = NotificationCompat.Builder(this, CHANNEL_ID)
         .setSmallIcon(applicationInfo.icon)
-        .setContentTitle(notification.title ?: "K2")
+        .setContentTitle(notification.title ?: "K5")
         .setContentText(notification.body ?: "")
         .setAutoCancel(true)
         .setContentIntent(contentIntent)
@@ -67,7 +67,7 @@ class K2FirebaseMessagingService : FirebaseMessagingService() {
     val manager = getSystemService(NotificationManager::class.java) ?: return
     if (manager.getNotificationChannel(CHANNEL_ID) != null) return
     manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_ID, "K2 notifications", NotificationManager.IMPORTANCE_DEFAULT)
+      NotificationChannel(CHANNEL_ID, "K5 notifications", NotificationManager.IMPORTANCE_DEFAULT)
     )
   }
 }

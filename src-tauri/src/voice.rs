@@ -211,7 +211,7 @@ pub fn plugin(native: &Native) -> tauri::plugin::TauriPlugin<Wry> {
     // Noise removal (feature `dfn3`): at start the plugin checks
     // DeepFilterNet3's weights (their pinned sha256, on a thread of its own)
     // at its default place, `dfn3/dfn3_ll.nnef.tar` in the app's resource
-    // directory (iOS: K2.app/assets/dfn3/), where tauri.ios.conf.json
+    // directory (iOS: K5.app/assets/dfn3/), where tauri.ios.conf.json
     // bundles src-tauri/resources/dfn3/ (scripts/fetch-dfn3.sh). Since
     // plugin 0.8.1 the model (about 40 MB) is loaded only when a call first
     // needs it: that call starts on the OS's processing alone
@@ -531,7 +531,7 @@ pub fn recording_body(req: &RecordingRequest) -> Result<(&'static str, Value), P
         (RecordingControl::Start, _) => Ok(("recording/start", json!({ "room": req.room }))),
         (RecordingControl::Stop, Some(id)) => Ok(("recording/stop", json!({ "recordingId": id.to_string() }))),
         (RecordingControl::Stop, None) => Err(refused("no_recording", "there is no recording to stop")),
-        _ => Err(refused(RECORDING_UNSUPPORTED, "this K2 doesn't know that recording action")),
+        _ => Err(refused(RECORDING_UNSUPPORTED, "this K5 doesn't know that recording action")),
     }
 }
 
@@ -2042,17 +2042,17 @@ fn recording_notice(r: &RecordingInfo, waiting: Waiting) -> Option<Notice> {
         Waiting::InCall => (
             "Recording started",
             // K2's rooms: OK or leave (K2 0.46.11), never "don't record me".
-            format!("{what} is recording {call}. Open K2 to say OK or leave the call. You aren't recorded until you say OK."),
+            format!("{what} is recording {call}. Open K5 to say OK or leave the call. You aren't recorded until you say OK."),
         ),
         Waiting::Join => (
             "This room is recorded",
-            format!("{what} is recording {call}. Open K2 to say OK and join, or not join."),
+            format!("{what} is recording {call}. Open K5 to say OK and join, or not join."),
         ),
         Waiting::Rejoin => (
             "Recording started",
             format!(
-                "{what} started recording {call} while you were reconnecting. Open K2 to answer, \
-                 or K2 leaves the call in {} seconds.",
+                "{what} started recording {call} while you were reconnecting. Open K5 to answer, \
+                 or K5 leaves the call in {} seconds.",
                 HELD_REJOIN_WAIT.as_secs()
             ),
         ),
@@ -2178,9 +2178,9 @@ impl CallLog {
 
     /// The log as text, oldest first, under a header.
     pub fn text(&self, version: &str) -> String {
-        let mut out = format!("K2 call log (K2 {}, iOS). Times are UTC.\n", code(version));
+        let mut out = format!("K5 call log (K5 {}, iOS). Times are UTC.\n", code(version));
         if self.lines.is_empty() {
-            out.push_str("No call events since K2 started.\n");
+            out.push_str("No call events since K5 started.\n");
         }
         for l in &self.lines {
             out.push_str(l);
@@ -2843,7 +2843,7 @@ mod tests {
         }
         let text = log.text("4.2.0");
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines[0], "K2 call log (K2 4.2.0, iOS). Times are UTC.");
+        assert_eq!(lines[0], "K5 call log (K5 4.2.0, iOS). Times are UTC.");
         assert_eq!(lines.len(), CALL_LOG_LINES + 1);
         assert_eq!(lines[1], "1970-01-01 00:00:00.000 line 5");
         // A recording line that didn't change isn't repeated.

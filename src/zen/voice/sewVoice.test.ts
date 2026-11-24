@@ -134,12 +134,12 @@ describe("Sew's native engine, from the webview", () => {
   it("Send call log shares Rust's text as a file", async () => {
     const share = vi.fn(async () => undefined);
     Object.assign(navigator, { share, canShare: () => true });
-    invoke.mockResolvedValue("K2 call log (K2 4.2.0, iOS). Times are UTC.\n");
+    invoke.mockResolvedValue("K5 call log (K5 4.2.0, iOS). Times are UTC.\n");
     await expect(shareCallLog()).resolves.toBe("shared");
     expect(invoke).toHaveBeenCalledWith("voice_call_log");
     const files = (share.mock.calls[0] as unknown as [{ files: File[] }])[0].files;
-    expect(files[0].name).toBe("K2 call log.txt");
-    expect(await files[0].text()).toContain("K2 call log");
+    expect(files[0].name).toBe("K5 call log.txt");
+    expect(await files[0].text()).toContain("K5 call log");
     invoke.mockRejectedValue(new Error("no command"));
     await expect(shareCallLog()).resolves.toBe("failed");
   });

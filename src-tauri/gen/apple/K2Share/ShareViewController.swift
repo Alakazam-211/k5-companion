@@ -32,7 +32,7 @@ final class ShareViewController: UIViewController {
     view.addSubview(nav.view)
     nav.didMove(toParent: self)
 
-    let loading = MessageViewController(title: "K2", message: "Getting ready…", spinner: true)
+    let loading = MessageViewController(title: "K5", message: "Getting ready…", spinner: true)
     loading.onClose = { [weak self] in self?.cancel() }
     nav.setViewControllers([loading], animated: false)
 
@@ -49,8 +49,8 @@ final class ShareViewController: UIViewController {
     guard let payload = payload else { return }
     guard let snap = snapshot, !snap.servers.isEmpty else {
       let empty = MessageViewController(
-        title: "K2",
-        message: "Open K2 and sign in first. Your agents, people and channels show up here after that.",
+        title: "K5",
+        message: "Open K5 and sign in first. Your agents, people and channels show up here after that.",
         spinner: false)
       empty.onClose = { [weak self] in self?.cancel() }
       nav.setViewControllers([empty], animated: false)
@@ -234,7 +234,7 @@ final class PickerViewController: UITableViewController, UISearchResultsUpdating
     let l = UILabel()
     l.text =
       noSearch
-      ? "Nothing to send to yet. Open K2 and open a chat; it shows up here after that."
+      ? "Nothing to send to yet. Open K5 and open a chat; it shows up here after that."
       : "No match."
     l.numberOfLines = 0
     l.textAlignment = .center
@@ -385,7 +385,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate {
       if dropping && (conversation.workspace ?? "").isEmpty {
         notes.append(
           "Files can't go to this agent from here"
-            + (hasText ? ". You can send the text and links only, or open K2 to attach them." : ". Open K2 to attach them."))
+            + (hasText ? ". You can send the text and links only, or open K5 to attach them." : ". Open K5 to attach them."))
         files = []
       } else {
         return Plan(
@@ -627,7 +627,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate {
     sendButton.title = p.buttonTitle
     sendButton.isEnabled = p.canSend && !sending && server != nil
     if server == nil {
-      notice.text = "This server isn't saved in K2 any more."
+      notice.text = "This server isn't saved in K5 any more."
       notice.isHidden = false
     }
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ─── K2 iOS Release Script ───
+# ─── K5 iOS Release Script ───
 # Usage: ./scripts/release.sh [--no-upload] [--size-report] <version>
 # Example: ./scripts/release.sh 3.1.0
 #
@@ -93,6 +93,9 @@ BROADCAST_INFO_PLIST="$PROJECT_DIR/src-tauri/gen/apple/K2Broadcast/Info.plist"
 # Share Extension (the share sheet). Same rule.
 SHARE_INFO_PLIST="$PROJECT_DIR/src-tauri/gen/apple/K2Share/Info.plist"
 ARCHIVE_PATH="$PROJECT_DIR/src-tauri/gen/apple/build/k2so-companion_iOS.xcarchive"
+# The app bundle and IPA are named after PRODUCT_NAME (gen/apple/project.yml)
+# and tauri.conf.json productName; keep the three in step.
+APP_NAME="K5"
 EXPORT_DIR="$PROJECT_DIR/src-tauri/gen/apple/build/appstore"
 EXPORT_PLIST="$PROJECT_DIR/src-tauri/gen/apple/build/AppStoreExport.plist"
 # The export-compliance declaration lives in three files: the XcodeGen
@@ -222,7 +225,7 @@ trap on_exit EXIT
 
 echo ""
 echo "═══════════════════════════════════════"
-echo "  K2 iOS Release"
+echo "  K5 iOS Release"
 echo "  Version: $VERSION"
 echo "  Build:   $BUILD_NUMBER"
 [ -n "$NO_UPLOAD" ] && echo "  Mode:    dry run (--no-upload)"
@@ -421,20 +424,20 @@ fi
 echo "  ✓ Archive built"
 # The weights must be in the app, unaltered (tauri.ios.conf.json bundles
 # src-tauri/resources/dfn3/ as assets/dfn3/, the plugin's default place).
-if ! "$SCRIPT_DIR/fetch-dfn3.sh" --verify "$ARCHIVE_PATH/Products/Applications/K2.app/assets/dfn3"; then
+if ! "$SCRIPT_DIR/fetch-dfn3.sh" --verify "$ARCHIVE_PATH/Products/Applications/${APP_NAME}.app/assets/dfn3"; then
   echo "Error: the archived app lacks verified DeepFilterNet3 weights (assets/dfn3)."
   exit 1
 fi
 if [ -n "${VOICE_CRYPTO:-}" ] && [ -n "${EXPORT_COMPLIANCE_CODE:-}" ]; then
   # The flag must reach the binary: tauri merges Info.ios.plist on build.
-  ARCHIVED_ITS="$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$ARCHIVE_PATH/Products/Applications/K2.app/Info.plist" 2>/dev/null || true)"
+  ARCHIVED_ITS="$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$ARCHIVE_PATH/Products/Applications/${APP_NAME}.app/Info.plist" 2>/dev/null || true)"
   if [ "$ARCHIVED_ITS" != "true" ]; then
     echo "Error: VOICE_CRYPTO=1 but the archived Info.plist says ITSAppUsesNonExemptEncryption=${ARCHIVED_ITS:-missing}"
     exit 1
   fi
   echo "  ✓ Archive declares ITSAppUsesNonExemptEncryption true"
   if [ -n "${EXPORT_COMPLIANCE_CODE:-}" ]; then
-    ARCHIVED_CODE="$(/usr/libexec/PlistBuddy -c 'Print :ITSEncryptionExportComplianceCode' "$ARCHIVE_PATH/Products/Applications/K2.app/Info.plist" 2>/dev/null || true)"
+    ARCHIVED_CODE="$(/usr/libexec/PlistBuddy -c 'Print :ITSEncryptionExportComplianceCode' "$ARCHIVE_PATH/Products/Applications/${APP_NAME}.app/Info.plist" 2>/dev/null || true)"
     if [ "$ARCHIVED_CODE" != "$EXPORT_COMPLIANCE_CODE" ]; then
       echo "Error: the archived Info.plist has no ITSEncryptionExportComplianceCode $EXPORT_COMPLIANCE_CODE"
       exit 1
@@ -485,7 +488,7 @@ fi
 # them. Light: codesign only.
 if [ -n "$REMOTE_BUILD" ]; then
   echo "→ Signing the remote archive ad hoc with the entitlements files..."
-  ARCHIVED_APP="$ARCHIVE_PATH/Products/Applications/K2.app"
+  ARCHIVED_APP="$ARCHIVE_PATH/Products/Applications/${APP_NAME}.app"
   APPLE_DIR="$PROJECT_DIR/src-tauri/gen/apple"
   for PAIR in \
     "PlugIns/K2NotificationService.appex|$APPLE_DIR/K2NotificationService/K2NotificationService.entitlements" \
@@ -537,7 +540,7 @@ xcodebuild -exportArchive \
   2>&1 | tee /tmp/k2-export.log | tail -8
 # Full export output (incl. signing/provisioning errors) is in /tmp/k2-export.log
 
-IPA_PATH="$EXPORT_DIR/K2.ipa"
+IPA_PATH="$EXPORT_DIR/${APP_NAME}.ipa"
 if [ ! -f "$IPA_PATH" ]; then
   echo "Error: IPA not found at $IPA_PATH"
   exit 1
@@ -558,7 +561,7 @@ unzip -q "$IPA_PATH" -d "$ENT_DIR"
 ent_of() { codesign -d --entitlements - --xml "$1" 2>/dev/null | plutil -convert json -o - - 2>/dev/null; }
 ent_get() { printf '%s' "$1" | plutil -extract "$2" raw -o - - 2>/dev/null || true; }
 ENT_FAIL=""
-for BUNDLE in "K2.app" "K2.app/PlugIns/K2NotificationService.appex" "K2.app/PlugIns/K2Broadcast.appex" "K2.app/PlugIns/K2Share.appex"; do
+for BUNDLE in "${APP_NAME}.app" "${APP_NAME}.app/PlugIns/K2NotificationService.appex" "${APP_NAME}.app/PlugIns/K2Broadcast.appex" "${APP_NAME}.app/PlugIns/K2Share.appex"; do
   B="$ENT_DIR/Payload/$BUNDLE"
   SIGNER="$(codesign -dvv "$B" 2>&1 || true)"
   if ! printf '%s\n' "$SIGNER" | grep '^Authority=Apple Distribution: ' >/dev/null; then
@@ -572,14 +575,14 @@ for BUNDLE in "K2.app" "K2.app/PlugIns/K2NotificationService.appex" "K2.app/Plug
     || { echo "  ✗ $BUNDLE lacks the App Group"; ENT_FAIL=1; }
   [ "$(ent_get "$E" get-task-allow)" = "false" ] || { echo "  ✗ $BUNDLE get-task-allow is not false"; ENT_FAIL=1; }
 done
-E="$(ent_of "$ENT_DIR/Payload/K2.app")"
-[ "$(ent_get "$E" aps-environment)" = "production" ] || { echo "  ✗ K2.app aps-environment is not production"; ENT_FAIL=1; }
+E="$(ent_of "$ENT_DIR/Payload/${APP_NAME}.app")"
+[ "$(ent_get "$E" aps-environment)" = "production" ] || { echo "  ✗ ${APP_NAME}.app aps-environment is not production"; ENT_FAIL=1; }
 [ "$(ent_get "$E" 'com\.apple\.developer\.usernotifications\.communication')" = "true" ] \
-  || { echo "  ✗ K2.app lacks Communication Notifications"; ENT_FAIL=1; }
+  || { echo "  ✗ ${APP_NAME}.app lacks Communication Notifications"; ENT_FAIL=1; }
 [ "$(ent_get "$E" 'com\.apple\.developer\.usernotifications\.time-sensitive')" = "true" ] \
-  || { echo "  ✗ K2.app lacks Time Sensitive notifications"; ENT_FAIL=1; }
+  || { echo "  ✗ ${APP_NAME}.app lacks Time Sensitive notifications"; ENT_FAIL=1; }
 [ "$(ent_get "$E" 'com\.apple\.developer\.associated-domains.0')" = "applinks:*.k2.dev" ] \
-  || { echo "  ✗ K2.app lacks Associated Domains applinks:*.k2.dev"; ENT_FAIL=1; }
+  || { echo "  ✗ ${APP_NAME}.app lacks Associated Domains applinks:*.k2.dev"; ENT_FAIL=1; }
 rm -rf "$ENT_DIR"
 if [ -n "$ENT_FAIL" ]; then
   echo "Error: the exported IPA's signing or entitlements are wrong (above)."
@@ -647,7 +650,7 @@ fi
 if [ -n "$NO_UPLOAD" ]; then
   echo ""
   echo "═══════════════════════════════════════"
-  echo "  ✓ Dry run done: K2 ${VERSION} build ${BUILD_NUMBER}"
+  echo "  ✓ Dry run done: K5 ${VERSION} build ${BUILD_NUMBER}"
   echo "  IPA:   $IPA_PATH"
   echo "  Kept:  $KEEP_DIR"
   echo "  Not validated, not uploaded, not committed."

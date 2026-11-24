@@ -53,7 +53,7 @@ enum K2Approvals {
     done: @escaping (Result<[String: Any]>) -> Void
   ) {
     guard let token = K2SecureTokens.get(server: r.server) else {
-      return done(.failure("This phone isn't signed in to that server. Open K2 and sign in, then try again."))
+      return done(.failure("This phone isn't signed in to that server. Open K5 and sign in, then try again."))
     }
     guard var c = URLComponents(url: r.base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
       return done(.failure("Bad server address."))
@@ -82,9 +82,9 @@ enum K2Approvals {
     switch code {
     case "approval_not_waiting": return "This request was already answered, or withdrawn."
     case "approval_expired": return "The time to answer this request has passed."
-    case "approval_not_found": return "K2 has no such request for you."
+    case "approval_not_found": return "K5 has no such request for you."
     case "approval_person_only": return "Only the person asked can answer, signed in as themselves."
-    case "approval_bad_record": return "K2 didn't accept the signed answer (\(obj["message"] as? String ?? code))."
+    case "approval_bad_record": return "K5 didn't accept the signed answer (\(obj["message"] as? String ?? code))."
     default:
       if status == 404 { return "This server doesn't take approvals yet." }
       return "The server answered \(status)\(code.isEmpty ? "" : " (\(code))")."
@@ -342,7 +342,7 @@ final class K2ApproverKeysViewController: UIViewController {
     let muted = UIColor(white: 1, alpha: 0.6)
     stack.addArrangedSubview(
       label(
-        "These keys let you approve an agent's request, such as a K2 release, on this iPhone. They never leave it, and each approval needs your face or passcode.",
+        "These keys let you approve an agent's request, such as a K5 release, on this iPhone. They never leave it, and each approval needs your face or passcode.",
         size: 15, color: muted))
     if keys.isEmpty {
       stack.addArrangedSubview(

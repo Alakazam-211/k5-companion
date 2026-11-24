@@ -34,6 +34,7 @@ var vid = ring
 vid["video"] = "1"
 check(R.action(info: vid, title: "Ada") == full("Ada"), "no video key in K2's pushes: one sent anyway changes nothing")
 check(R.action(info: ring, title: "K2") == full("Incoming call"), "a generic title falls back to Incoming call")
+check(R.action(info: ring, title: "K5") == full("Incoming call"), "the K5 generic title falls back too")
 var named = ring
 named["callerName"] = "Bea"
 check(R.action(info: named, title: "") == full("Bea"), "callerName when there is no title")

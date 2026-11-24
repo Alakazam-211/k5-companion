@@ -150,7 +150,7 @@ function unreachableText(serverUrl: string): string {
   } catch {
     /* keep as typed */
   }
-  return `Couldn't reach ${host}. Make sure K2 is open on that computer and online, then try again.`;
+  return `Couldn't reach ${host}. Make sure K5 is open on that computer and online, then try again.`;
 }
 
 /** A daemon from before 0.46.4 has no pairing route, so its auth gate

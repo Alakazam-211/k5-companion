@@ -112,7 +112,7 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
     if (!parsed) {
       notices.push(
         `This server's agent list came back in a form the app can't read (${answerOf(rAgents)}). ` +
-          "Check that the address is your K2 server; if it is, the server may need an update. (GET /cli/agent/list)"
+          "Check that the address is your K5 server; if it is, the server may need an update. (GET /cli/agent/list)"
       );
     } else {
       for (const raw of parsed) {
@@ -138,7 +138,7 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
     if (!parsed) {
       notices.push(
         `This server's workspace list came back in a form the app can't read (${answerOf(rProjects)}). ` +
-          "Check that the address is your K2 server; if it is, the server may need an update. (GET /cli/projects/list)"
+          "Check that the address is your K5 server; if it is, the server may need an update. (GET /cli/projects/list)"
       );
     } else {
       for (const raw of parsed) {

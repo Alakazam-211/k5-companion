@@ -115,7 +115,7 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
     expect(await checkPairCode("https://zulu-1.k2.dev", CODE)).toEqual({
       ok: false,
       kind: "network",
-      error: "Couldn't reach zulu-1.k2.dev. Make sure K2 is open on that computer and online, then try again.",
+      error: "Couldn't reach zulu-1.k2.dev. Make sure K5 is open on that computer and online, then try again.",
     });
     fetchMock.mockResolvedValueOnce(res(404, EDGE_404));
     expect(await pairDevice("https://zulu-1.k2.dev", CODE, { id: "d", name: "iPhone" })).toMatchObject({

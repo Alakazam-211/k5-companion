@@ -12,7 +12,7 @@ vi.mock("../lib/push", () => ({
 }));
 
 vi.mock("../lib/about", () => ({
-  ABOUT: { app: "K2", version: "9.8.7", engine: "Tauri v2", terminal: "Kessel" },
+  ABOUT: { app: "K5", version: "9.8.7", engine: "Tauri v2", terminal: "Kessel" },
 }));
 
 import {
@@ -140,10 +140,10 @@ describe("ZenSettings", () => {
     );
   });
 
-  it("About shows App K2, the shared version and engine", () => {
+  it("About shows App K5, the shared version and engine", () => {
     mount();
     const about = within(screen.getByTestId("settings-about"));
-    expect(about.getByText("App").nextElementSibling?.textContent).toBe("K2");
+    expect(about.getByText("App").nextElementSibling?.textContent).toBe("K5");
     expect(about.getByText("Version").nextElementSibling?.textContent).toBe("9.8.7");
     expect(about.getByText("Engine").nextElementSibling?.textContent).toBe("Tauri v2");
     expect(about.getByText("Terminal").nextElementSibling?.textContent).toBe("Kessel");

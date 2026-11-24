@@ -13,7 +13,7 @@
 // app's brand (K5 Connect with the rename), not any server's productName.
 
 /** This phone app's name (iOS display name, About → App). */
-export const APP_NAME = "K2";
+export const APP_NAME = "K5";
 
 /** The global tunnel / sign-in service. Follows APP_NAME. */
 export const CONNECT_NAME = `${APP_NAME} Connect`;

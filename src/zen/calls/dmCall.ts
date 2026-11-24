@@ -654,7 +654,7 @@ export function noteCallPush(data: CallPushData, known: (id: string) => boolean)
     noteRing(
       serverId,
       { callId, conv, startedBy: null, ringing: true, silent: false, reason: null, expiresAtMs: null },
-      data.title && data.title !== "K2" ? data.title : null
+      data.title && data.title !== "K2" && data.title !== "K5" ? data.title : null
     );
     return;
   }
@@ -675,7 +675,7 @@ export async function routeCallTap(
   const serverId = savedServer(tap.k2ServerId, known) ?? (await resolve().catch(() => null));
   if (!serverId) return;
   const callId = asSewCallId(tap.callId);
-  const name = tap.title && tap.title !== "K2" ? tap.title : null;
+  const name = tap.title && tap.title !== "K2" && tap.title !== "K5" ? tap.title : null;
   if (tap.action === "accept") {
     // The ring may have stopped meanwhile: the join then rings them back.
     await startDmCall(serverId, conv, { name });

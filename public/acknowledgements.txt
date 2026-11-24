@@ -1,8 +1,8 @@
-K2 is built with the open-source software and assets listed here.
+K5 is built with the open-source software and assets listed here.
 Each keeps its own licence, and those licences are reproduced below.
 
 ========================================================================
-K2
+K5
 ========================================================================
 
 MIT License

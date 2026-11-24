@@ -88,7 +88,7 @@ public enum K2PushSealed {
     if !o.record.server.isEmpty { info["k2ServerId"] = o.record.server }
     return .success(
       Unsealed(
-        title: (j["title"] as? String) ?? "K2",
+        title: (j["title"] as? String) ?? "K5",
         body: (j["body"] as? String) ?? "",
         group: (j["group"] as? String) ?? "",
         userInfo: info,

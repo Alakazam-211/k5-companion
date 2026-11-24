@@ -130,8 +130,11 @@ echo "  tauri ios build exit $TAURI_EXIT (an export failure is expected unsigned
 # tauri runs the archive quietly (no "ARCHIVE SUCCEEDED" line). xcodebuild
 # writes the .xcarchive (its Info.plist last) only when the archive worked,
 # and it was removed above, so a complete one is this run's.
-APP="$ARCHIVE_PATH/Products/Applications/K2.app"
-if [ ! -f "$ARCHIVE_PATH/Info.plist" ] || [ ! -x "$APP/K2" ] \
+# Named after PRODUCT_NAME (gen/apple/project.yml) and tauri.conf.json
+# productName; keep the three in step.
+APP_NAME="K5"
+APP="$ARCHIVE_PATH/Products/Applications/$APP_NAME.app"
+if [ ! -f "$ARCHIVE_PATH/Info.plist" ] || [ ! -x "$APP/$APP_NAME" ] \
   || [ ! -x "$APP/PlugIns/K2NotificationService.appex/K2NotificationService" ] \
   || [ ! -x "$APP/PlugIns/K2Broadcast.appex/K2Broadcast" ] \
   || [ ! -x "$APP/PlugIns/K2Share.appex/K2Share" ]; then

@@ -998,7 +998,7 @@ describe("Sew's call kit on the phone", () => {
       render(<KitCall />);
       await waitFor(() => expect(cameraButton()).toBeTruthy());
       fireEvent.click(cameraButton()!);
-      await waitFor(() => expect(screen.getByTestId("voice-notice").textContent).toBe("Camera access is off. Turn it on in Settings › K2 › Camera."));
+      await waitFor(() => expect(screen.getByTestId("voice-notice").textContent).toBe("Camera access is off. Turn it on in Settings › K5 › Camera."));
       expect(calls("camera")).toEqual([]);
       expect(calls("request_camera_permission")).toEqual([]);
       expect(cameraButton()?.getAttribute("data-state")).toBe("off");
@@ -1012,7 +1012,7 @@ describe("Sew's call kit on the phone", () => {
 
     it("the plugin's own refusal of a join's camera gets the same sentence", () => {
       const snap = { notice: { text: "Camera access is off. Turn it on in System Settings → Privacy & Security → Camera.", reason: "camera_permission_denied" } };
-      expect(phoneSnapshot(snap as never).notice?.text).toBe("Camera access is off. Turn it on in Settings › K2 › Camera.");
+      expect(phoneSnapshot(snap as never).notice?.text).toBe("Camera access is off. Turn it on in Settings › K5 › Camera.");
       const other = { notice: { text: "x", reason: "media_busy" } };
       expect(phoneSnapshot(other as never)).toBe(other);
     });
@@ -1276,7 +1276,7 @@ describe("Sew's call kit on the phone", () => {
         render(<CallTile callViewOpen={false} onOpen={() => {}} />);
         await waitFor(() => expect(tileCam()).toBeTruthy());
         press(tileCam()!);
-        await waitFor(() => expect(tileCam()?.getAttribute("aria-label")).toBe("Camera access is off. Turn it on in Settings › K2 › Camera."));
+        await waitFor(() => expect(tileCam()?.getAttribute("aria-label")).toBe("Camera access is off. Turn it on in Settings › K5 › Camera."));
         expect(calls("camera")).toEqual([]);
         expect(tileCam()?.getAttribute("data-state")).toBe("off");
       });

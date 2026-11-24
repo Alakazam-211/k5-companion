@@ -89,7 +89,7 @@ describe("the phone's voice-room call", () => {
     __setCallShimForTests(s.shim);
     await useVoiceCall.getState().join(ROOM);
     expect(useVoiceCall.getState().phase).toBe("idle");
-    expect(useVoiceCall.getState().notice).toMatch(/later K2 update/);
+    expect(useVoiceCall.getState().notice).toMatch(/later K5 update/);
     expect(s.calls).toEqual([]);
   });
 
@@ -278,7 +278,7 @@ describe("the phone's voice-room call", () => {
       void useVoiceCall.getState().join(ROOM, { camera: true });
       await flush();
       expect(e.engine.join).toHaveBeenCalledWith("s1", "room-1", expect.anything(), undefined);
-      expect(useVoiceCall.getState().notice).toBe("Camera access is off. Turn it on in Settings › K2 › Camera.");
+      expect(useVoiceCall.getState().notice).toBe("Camera access is off. Turn it on in Settings › K5 › Camera.");
       e.state("connected");
       expect(useVoiceCall.getState().phase).toBe("connected");
     });

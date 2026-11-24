@@ -81,7 +81,10 @@ if [ -f "$ANDROID_ICONS/values/ic_launcher_background.xml" ]; then
   mkdir -p "$GEN_RES/values"
   cp -f "$ANDROID_ICONS/values/ic_launcher_background.xml" "$GEN_RES/values/"
 fi
-echo "✓ launcher icons in the AAB will match src-tauri/icons/android (current K2 icon)"
+# tauri icon writes a white adaptive background; the K5 icon's is its cream.
+sed -i.bak -E 's|(<color name="ic_launcher_background">)[^<]*|\1#F7F5E9|' "$GEN_RES/values/ic_launcher_background.xml"
+rm -f "$GEN_RES/values/ic_launcher_background.xml.bak"
+echo "✓ launcher icons in the AAB will match src-tauri/icons/android (current K5 icon)"
 
 # ─── 5. Build the release AAB ───
 echo "─── Building release AAB ───"

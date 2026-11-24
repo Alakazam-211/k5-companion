@@ -191,7 +191,7 @@ final class NotificationService: UNNotificationServiceExtension {
       let kind = incoming.userInfo["kind"] as? String, ["thread", "ticket", "project"].contains(kind),
       let m = incoming.mutableCopy() as? UNMutableNotificationContent
     {
-      m.title = "K2"
+      m.title = "K5"
       m.body = "New message"
       incoming = m
     }
@@ -314,7 +314,7 @@ final class NotificationService: UNNotificationServiceExtension {
     let state = string(info, "callState")
     let callId = string(info, "callId")
     if !callId.isEmpty { m.threadIdentifier = "call:" + callId }
-    if m.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m.title = "K2" }
+    if m.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m.title = "K5" }
     if state.isEmpty || state == "ringing" {
       if m.body.isEmpty { m.body = "Incoming call" }
       let reported = K2VoipRing.reported()
@@ -446,7 +446,7 @@ final class NotificationService: UNNotificationServiceExtension {
       let m = content.mutableCopy() as? UNMutableNotificationContent
     else { return nil }
     if let thread = homeChatThreadId(info) { m.threadIdentifier = thread }
-    if m.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m.title = "K2" }
+    if m.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m.title = "K5" }
     if m.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { m.body = "New message" }
     if string(info, "passive") == "1" {
       m.sound = nil

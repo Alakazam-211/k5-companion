@@ -7,7 +7,7 @@ set -euo pipefail
 # model as Standard noise removal, with RNNoise as its automatic fallback.
 # The app bundles the weights as a resource: tauri.ios.conf.json maps
 # src-tauri/resources/dfn3/* to dfn3/ in the app's resource directory
-# (K2.app/assets/dfn3/ on iOS), where the plugin looks by default.
+# (K5.app/assets/dfn3/ on iOS), where the plugin looks by default.
 #
 # The 39 MB weights file is not in git (.gitignore). This script downloads
 # sew-dfn3-<version>.tar.gz from Sew's public GitHub release, checks the
@@ -20,7 +20,7 @@ set -euo pipefail
 #   scripts/fetch-dfn3.sh              fetch unless the files are already there and verified
 #   scripts/fetch-dfn3.sh --force      fetch again
 #   scripts/fetch-dfn3.sh --verify DIR only check the four files in DIR (e.g. the
-#                                      archived K2.app/assets/dfn3); fetches nothing
+#                                      archived K5.app/assets/dfn3); fetches nothing
 #
 # DFN3_TARBALL=<path> uses a local copy of the tarball instead of
 # downloading (still size- and sha-checked). Exits non-zero on any mismatch;
