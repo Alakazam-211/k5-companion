@@ -1,0 +1,25 @@
+# cargo deny check advisories (run from src-tauri/, with a fresh advisory db).
+# Only the advisories check is in use here. Every vulnerability or unsound
+# advisory fails; the ignores below are unmaintained notices with no upgrade
+# available, each accepted by the Kessel Steward for 4.3.2. Remove an entry
+# once its crate leaves the lock. Anything not listed fails the run.
+
+[advisories]
+ignore = [
+  # proc-macro-error: a build-time proc macro, through glib-macros (gtk, muda)
+  # on Linux targets; not in the iOS app. No maintained drop-in.
+  { id = "RUSTSEC-2024-0370", reason = "proc-macro-error: build-time only, Linux-side through tauri's gtk stack; no upgrade available" },
+  # unic-*: static Unicode tables under urlpattern 0.3 (tauri-plugin-http's
+  # and tauri-utils' URL patterns). These ARE in the iOS app; no advisory
+  # beyond unmaintained, and no upgrade until urlpattern drops them.
+  { id = "RUSTSEC-2025-0075", reason = "unic-char-range: under urlpattern via tauri; no upgrade available" },
+  { id = "RUSTSEC-2025-0080", reason = "unic-common: under urlpattern via tauri; no upgrade available" },
+  { id = "RUSTSEC-2025-0081", reason = "unic-char-property: under urlpattern via tauri; no upgrade available" },
+  { id = "RUSTSEC-2025-0098", reason = "unic-ucd-version: under urlpattern via tauri; no upgrade available" },
+  { id = "RUSTSEC-2025-0100", reason = "unic-ucd-ident: under urlpattern via tauri; no upgrade available" },
+  # zbus 5's split crates, merged into zbus 6: through kessel-video's Linux
+  # backend (sew-call-client), not in the iOS app.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant: zbus 5 via kessel-video's Linux backend; merged into zbus 6, no upgrade in this line" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names: zbus 5 via kessel-video's Linux backend; merged into zbus 6, no upgrade in this line" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: zbus 5 via kessel-video's Linux backend; merged into zbus 6, no upgrade in this line" },
+]
