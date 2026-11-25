@@ -181,6 +181,11 @@ export const DAEMON_FEATURES = [
   // cardId?}`. Read by zenStore's sends (zen/threadReply); absent → a reply
   // goes in the text format, and the jump reads the header's `#N`.
   "thread-reply-to-v1",
+  // K2 0.46.18: K2 joins a DM call under the same Sew session as a room
+  // call, so Sew takes the phone's enrolment (before it, the phone read as
+  // a second device: 403, and the call ended "the secure connection
+  // failed"). Read by zen/calls/dmCallGate; absent → no DM calls offered.
+  "dm-call-voice-session-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
