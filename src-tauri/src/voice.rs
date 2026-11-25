@@ -2205,8 +2205,9 @@ pub fn call_log_text(native: &Native, version: &str) -> String {
 /// rule [`clean`] keeps for refusals).
 /// An error event's detail for the call log: its words (a string, or an
 /// object's `message`/`reason`/`detail` string), each kept to the characters
-/// `code` keeps, lower-cased, joined with `_`; at most 16 words. A word of 16
-/// or more characters (it could be a token or an id) becomes `redacted`.
+/// `code` keeps, lower-cased, joined with `_`; at most 16 words. A word with
+/// a piece of 16 or more characters between separators (it could be a token
+/// or an id), or a `sewcc_` credential, becomes `redacted`.
 /// `None` when there is nothing to say.
 fn detail_words(detail: &Value) -> Option<String> {
     let text = match detail {
@@ -2228,9 +2229,11 @@ fn detail_words(detail: &Value) -> Option<String> {
                     _ => None,
                 })
                 .collect();
+            // As `code`: a piece of 16+ characters between separators could
+            // be a token (a reason like removed_by_server stays readable).
             if c.is_empty() {
                 None
-            } else if c.len() >= 16 || c.contains("sewcc_") {
+            } else if c.contains("sewcc_") || c.split(['_', '.', ':', '-']).any(|p| p.len() >= 16) {
                 Some("redacted".to_owned())
             } else {
                 Some(c)
