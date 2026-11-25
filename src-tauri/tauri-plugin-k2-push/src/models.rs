@@ -289,7 +289,9 @@ pub struct ScanQrResponse {
 ///   points) shows that layer over the call screen's video tile, `visible:
 ///   false` puts it back; `corners: "top"` rounds only the top two (the
 ///   floating card's picture, its controls strip under it); `animate`
-///   ([`PipAnimate`]) gets it there on its own (the floating tile's snap); `haptic {state?: "prepare"}` a light tap (or warms it up).
+///   ([`PipAnimate`]) gets it there on its own (the floating tile's snap);
+///   `fill: true` the picture fills that tile (aspect fill: someone's camera),
+///   absent it fits (a screen share; PiP always fits); `haptic {state?: "prepare"}` a light tap (or warms it up).
 ///   Screen share (iPhone): `appGroup` → `{ok, path}` the App Group's
 ///   container (the voice plugin's ring goes there); `broadcastPicker` →
 ///   `{ok}` opens iOS's broadcast sheet with K2's extension (K2Broadcast);
@@ -352,6 +354,9 @@ pub struct CallOpRequest {
     pub corners: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animate: Option<PipAnimate>,
+    /// `pipFrame`: aspect fill on the tile (a camera); absent: aspect fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<bool>,
 }
 
 /// `pipFrame`'s `animate`: how the layer moves from where it is to the new

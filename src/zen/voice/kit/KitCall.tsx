@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -35,6 +36,7 @@ import { LayerSlot, NativeSelfSlot, SelfView, useLayerPlacement, useLiveVideo, V
 import { useVoiceCall, type CallRoom } from "../voiceCall";
 import { occupantByMember, roomByKey, useVoiceNames } from "../voiceNames";
 import { recordUnavailableText, type VoiceRoom } from "../voiceWire";
+import { CALL_GRID_MIN_ROW, callGrid, isWide, type CallGrid } from "./callGrid";
 import type { LayerVideo } from "./layerVideo";
 import { kitChannelId, kitRoomOf, kitSelfId, note, sewKit } from "./sewKit";
 
@@ -43,7 +45,11 @@ import { kitChannelId, kitRoomOf, kitSelfId, note, sewKit } from "./sewKit";
 //   - the kit's CallView: one tile per person (speaking ring, mute mark),
 //     from the plugin's roster. The person whose picture the native layer
 //     shows gets a video tile: `renderTile` draws the phone's LayerSlot in
-//     its rect, `onTileRect` puts the layer there (videoLayer.tsx);
+//     its rect, `onTileRect` puts the layer there (videoLayer.tsx). The
+//     tiles fill the space between the header and the bar, split by how
+//     many are in the call (`PeopleArea`, callGrid.ts, sewKit.css); when
+//     that split changes, the layer and the self-view are told where their
+//     tiles went at once (`useReflowReport`);
 //   - the kit's CallBar, docked: E2EE status, quality, the security code,
 //     Mute, Deafen, the camera (with its switch while on), Share screen
 //     (iOS's broadcast picker; layerVideo.ts) and Leave; the call's time
@@ -97,14 +103,14 @@ function initials(name: string): string {
 }
 
 function Avatar({ name, color, size }: { name: string; color: string | null; size: number }) {
-  // The kit asks 64 for a call tile; the phone's tiles are smaller.
-  const px = size >= 64 ? 46 : size;
+  // The kit asks 64 for a call tile: sized by the call screen's grid
+  // (sewKit.css, `--k2-avatar`; 46 anywhere else).
+  const tile = size >= 64;
+  const style: CSSProperties = tile
+    ? { background: color ?? "#3a3a3c" }
+    : { width: size, height: size, fontSize: Math.round(size * 0.4), background: color ?? "#3a3a3c" };
   return (
-    <span
-      className="k2-kit-avatar"
-      style={{ width: px, height: px, fontSize: Math.round(px * 0.4), background: color ?? "#3a3a3c" }}
-      aria-hidden="true"
-    >
+    <span className={tile ? "k2-kit-avatar k2-kit-avatar-tile" : "k2-kit-avatar"} style={style} aria-hidden="true">
       {initials(name)}
     </span>
   );
@@ -221,11 +227,109 @@ function People({ covered, video }: { covered: boolean; video: LayerVideo }) {
         }
         // The layer goes on someone else's tile only: never yours.
         onTileRect={(t: HostTileInfo, rect) => {
-          if (!t.participant.local) place(rect);
+          if (!t.participant.local) place(rect, t.source);
         }}
         tileChrome="below"
       />
     </>
+  );
+}
+
+/** The people area's shape, followed as it resizes: whether it's wider than
+ *  tall (a phone on its side, an iPad in landscape) and its height (px, 0
+ *  unmeasured): callGrid scrolls rather than make a row too short to read. */
+function useArea(ref: RefObject<HTMLElement | null>): { wide: boolean; height: number } {
+  const [wide, setWide] = useState(false);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => {
+      setWide(isWide(el.clientWidth, el.clientHeight));
+      setHeight(Math.round(el.clientHeight));
+    };
+    read();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    ro?.observe(el);
+    window.addEventListener("resize", read);
+    window.addEventListener("orientationchange", read);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", read);
+      window.removeEventListener("orientationchange", read);
+    };
+  }, [ref]);
+  return { wide, height };
+}
+
+/** When the split changes (someone joins or leaves, a share starts, the
+ *  phone turns), the tiles move, and a tile that moved without changing
+ *  size tells nobody: the kit's slots and the self-view follow their rects
+ *  on resize and scroll only. So a scroll from the area, in the same commit
+ *  (before paint) and again on the next frame: the kit's slots report their
+ *  rects (the native layer goes there), the self-view and VideoTile
+ *  measure again. Every sender skips a frame it already sent. */
+function useReflowReport(ref: RefObject<HTMLElement | null>, layout: string): void {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const report = () => el.dispatchEvent(new Event("scroll"));
+    report();
+    if (typeof requestAnimationFrame === "undefined") return;
+    const raf = requestAnimationFrame(report);
+    return () => cancelAnimationFrame(raf);
+  }, [ref, layout]);
+}
+
+/** The grid as the stylesheet reads it. */
+function gridStyle(g: CallGrid): CSSProperties & Record<`--k2-${string}`, string> {
+  return {
+    "--k2-cols": String(g.cols),
+    "--k2-rows": String(g.rows),
+    "--k2-min-row": `${CALL_GRID_MIN_ROW}px`,
+    "--k2-avatar": `${g.avatar}px`,
+    "--k2-name": `${g.name}px`,
+  };
+}
+
+/** The space between the header and the bar, the people's tiles filling it
+ *  (callGrid.ts): `data-count`, `data-layout` (grid, or share: someone
+ *  else's screen across the top), `data-orientation` and `data-scroll` for
+ *  sewKit.css, the columns and rows as CSS variables. */
+function PeopleArea({ covered, video }: { covered: boolean; video: LayerVideo }) {
+  const v = useVoice();
+  const ref = useRef<HTMLDivElement>(null);
+  const { wide, height } = useArea(ref);
+  const people = v.phase === "idle" || !v.channelId ? [] : v.participants;
+  // Someone else's screen on their tile (the kit's video rect for it; your
+  // own screen is never drawn back).
+  const share = people.some((p) => !p.local && !!p.screen && !p.mediaBlocked);
+  const grid = callGrid(people.length, wide, share, height);
+  const layout = [
+    people.length,
+    grid.layout,
+    grid.cols,
+    grid.rows,
+    grid.scroll ? "s" : "f",
+    wide ? "w" : "t",
+    ...people.map((p) => `${p.identity}${p.screen ? ":s" : p.camera ? ":c" : ""}`),
+  ].join("|");
+  useReflowReport(ref, layout);
+  return (
+    <div
+      ref={ref}
+      className="k2-kit-people"
+      style={gridStyle(grid)}
+      data-count={people.length}
+      data-cols={grid.cols}
+      data-rows={grid.rows}
+      data-layout={grid.layout}
+      data-orientation={wide ? "landscape" : "portrait"}
+      data-scroll={grid.scroll ? "yes" : "no"}
+      data-testid="voice-kit-people"
+    >
+      <People covered={covered} video={video} />
+    </div>
   );
 }
 
@@ -423,9 +527,7 @@ export default function KitCall() {
   return (
     <div ref={rootRef} className="sew-kit k2-kit-call" onClickCapture={guard} data-testid="voice-kit">
       <VoiceProvider value={ui}>
-        <div className="k2-kit-people">
-          <People covered={covered} video={kit.video} />
-        </div>
+        <PeopleArea covered={covered} video={kit.video} />
         <div className="k2-tile k2-kit-bar">
           <Bar room={room} scope={rootRef} />
         </div>

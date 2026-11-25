@@ -25,6 +25,10 @@ export type TileFrame =
       /** Round the top two corners only (the floating card's picture: its
        *  controls strip is under it). All four when absent. */
       corners?: TileCorners;
+      /** The picture fills the frame, cropped by its rounded corners (aspect
+       *  fill: someone's camera on the call screen's tile). Aspect fit when
+       *  absent (a screen share keeps its edges; PiP always fits). */
+      fill?: true;
       /** Get there on its own from where it is now (the floating tile's snap). */
       animate?: TileAnimation;
     };
@@ -90,7 +94,31 @@ export function tileFrame(rect: Rect, view: Viewport, radius: number, border = 0
 export function sameFrame(a: TileFrame | null, b: TileFrame): boolean {
   if (!a || a.visible !== b.visible) return false;
   if (!a.visible || !b.visible) return true;
-  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.radius === b.radius && a.corners === b.corners;
+  return (
+    a.x === b.x &&
+    a.y === b.y &&
+    a.w === b.w &&
+    a.h === b.h &&
+    a.radius === b.radius &&
+    a.corners === b.corners &&
+    a.fill === b.fill
+  );
+}
+
+/** What a tile's video is: a camera fills its tile, a screen share keeps
+ *  its edges. */
+export type TileSource = "camera" | "screen";
+
+/** Whether the layer fills a tile showing `source` (aspect fill), else fits
+ *  it. Unknown (the picture before the kit knows whose): fit, as always. */
+export function fillsTile(source: TileSource | null | undefined): boolean {
+  return source === "camera";
+}
+
+/** `f` with the fill flag for `source` (only on a visible frame, only when
+ *  filling: an older shell never sees a field it doesn't know). */
+export function withSource(f: TileFrame, source: TileSource | null | undefined): TileFrame {
+  return f.visible && fillsTile(source) ? { ...f, fill: true } : f;
 }
 
 export function currentViewport(): Viewport {

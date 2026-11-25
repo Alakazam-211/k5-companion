@@ -25,10 +25,15 @@
 //   without `animate` stops it where it is and puts the view there.
 // - Touches: `isUserInteractionEnabled = false`, so every touch goes through
 //   to the webview under it (the page's tile takes the tap that starts PiP).
-// - Aspect fit (`resizeAspect`), not fill: a shared screen or a portrait
-//   camera keeps its edges, and PiP keeps the gravity it always had. The
-//   view is clear: before the first frame and in the bars the page's tile
-//   shows through (`pip_first_frame` / `pip_cleared` tell it which).
+// - Aspect fit (`resizeAspect`) by default: a shared screen keeps its
+//   edges, and PiP keeps the gravity it always had. `pipFrame`'s `fill:
+//   true` (the page: someone's camera on the call screen's tile) makes it
+//   aspect fill (`resizeAspectFill`) while the view is on that tile,
+//   cropped by its rounded corners (masksToBounds); the hidden spot, a
+//   frame without `fill`, and PiP while it plays (from its start until it
+//   stops) are always aspect fit (`applyGravity`). The view is clear:
+//   before the first frame and in the bars the page's tile shows through
+//   (`pip_first_frame` / `pip_cleared` tell it which).
 // - A device without PiP (the simulator) still gets the layer, for the tile.
 //
 // The Rust seam:
@@ -166,7 +171,11 @@ final class K2PiP: NSObject {
   private var possible: NSKeyValueObservation?
   /// The page's tile (`pipFrame`), nil while it isn't on screen. Kept across
   /// teardown: the next layer goes straight there.
-  private var tile: (rect: CGRect, radius: CGFloat, corners: CACornerMask)?
+  private var tile: (rect: CGRect, radius: CGFloat, corners: CACornerMask, fill: Bool)?
+  /// PiP is starting or up: aspect fit, whatever the tile asked.
+  private var pipShowing = false
+  /// The view is over the page's tile now (`place`), not in the hidden spot.
+  private var onTile = false
   private static let allCorners: CACornerMask = [
     .layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner,
   ]
@@ -250,12 +259,14 @@ final class K2PiP: NSObject {
   /// `pipFrame`: the page's tile at `rect` (webview points), or nil when it
   /// isn't on screen. Before the layer exists, kept for it. `motion`: get
   /// there from where it is on that curve (only from one tile to another).
+  /// `fill`: the picture fills the tile (aspect fill), else fits it.
   func setTile(
-    _ rect: CGRect?, radius: CGFloat, corners: CACornerMask? = nil, motion: K2TileMotion? = nil
+    _ rect: CGRect?, radius: CGFloat, corners: CACornerMask? = nil, motion: K2TileMotion? = nil,
+    fill: Bool = false
   ) -> [String: Any] {
     dispatchPrecondition(condition: .onQueue(.main))
     let was = tile != nil
-    tile = rect.map { ($0, max(0, radius), corners ?? Self.allCorners) }
+    tile = rect.map { ($0, max(0, radius), corners ?? Self.allCorners, fill) }
     place(motion: was ? motion : nil)
     if was != (tile != nil) {
       pipLog("tile \(tile != nil ? "on" : "off"), possible=\(controller?.isPictureInPicturePossible ?? false)")
@@ -267,6 +278,7 @@ final class K2PiP: NSObject {
   /// Same superview either way: only the order changes, so PiP never sees
   /// the layer leave its window.
   private func place(motion: K2TileMotion? = nil) {
+    defer { applyGravity() }
     guard let v = view, let window = v.superview else { return }
     if let t = tile, let web = webView, web.window === window, t.rect.width > 0, t.rect.height > 0 {
       let frame = web.convert(t.rect, to: window)
@@ -279,13 +291,25 @@ final class K2PiP: NSObject {
       v.layer.cornerRadius = t.radius
       v.layer.maskedCorners = t.corners
       window.bringSubviewToFront(v)
+      onTile = true
     } else {
+      onTile = false
       stopMotion(v)
       v.frame = Self.hiddenFrame
       v.layer.cornerRadius = 0
       v.layer.maskedCorners = Self.allCorners
       window.sendSubviewToBack(v)
     }
+  }
+
+  /// Aspect fill only while the view is on a tile that asked for it
+  /// (`pipFrame` `fill`: a camera) and PiP isn't playing; aspect fit
+  /// otherwise (a screen share, the hidden spot, PiP). Set only on a change.
+  private func applyGravity() {
+    guard let v = view else { return }
+    let gravity: AVLayerVideoGravity =
+      (onTile && tile?.fill == true && !pipShowing) ? .resizeAspectFill : .resizeAspect
+    if v.displayLayer.videoGravity != gravity { v.displayLayer.videoGravity = gravity }
   }
 
   private static let motionKeys = ["k2.tile.x", "k2.tile.y", "k2.tile.size"]
@@ -398,6 +422,8 @@ final class K2PiP: NSObject {
     #endif
     guard controller != nil || view != nil else { return }
     controller?.stopPictureInPicture()
+    pipShowing = false
+    onTile = false
     possible = nil
     controller = nil
     view?.removeFromSuperview()
@@ -720,17 +746,29 @@ extension K2PiP: AVPictureInPictureSampleBufferPlaybackDelegate {
 
 @available(iOS 15.0, *)
 extension K2PiP: AVPictureInPictureControllerDelegate {
+  /// PiP plays aspect fit, as it always has: a camera tile's fill goes
+  /// before its start animation runs from the layer.
+  func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipShowing = true
+    applyGravity()
+  }
+
   func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
     emit(["event": "pip_started"])
   }
 
+  /// Back on the tile: its own gravity again.
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+    pipShowing = false
+    applyGravity()
     emit(["event": "pip_stopped"])
   }
 
   func pictureInPictureController(
     _ controller: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error
   ) {
+    pipShowing = false
+    applyGravity()
     pipLog("failed to start: \(error)")
     emit(["event": "pip_failed", "error": "\(error.localizedDescription)"])
   }

@@ -11,6 +11,7 @@ vi.mock("../../lib/nativePicker", () => ({ isIosWebView: () => ios.on }));
 import {
   __resetPipForTests,
   __setTileSenderForTests,
+  fillsTile,
   followPip,
   HIDDEN,
   onPipEvent,
@@ -20,6 +21,7 @@ import {
   togglePip,
   usePipStatus,
   useVideoTile,
+  withSource,
   type TileFrame,
 } from "./videoTile";
 
@@ -48,6 +50,23 @@ describe("the tile's frame", () => {
     expect(tileFrame(r, VIEW, 16, 1)).not.toHaveProperty("corners");
     expect(sameFrame(tileFrame(r, VIEW, 16, 1, "top"), tileFrame(r, VIEW, 16, 1))).toBe(false);
     expect(sameFrame(tileFrame(r, VIEW, 16, 1, "top"), tileFrame(r, VIEW, 16, 1, "top"))).toBe(true);
+  });
+
+  it("a camera fills its tile, a screen share fits it (Swift's gravity), and Swift is told when that changes", () => {
+    expect(fillsTile("camera")).toBe(true);
+    expect(fillsTile("screen")).toBe(false);
+    // The picture before the kit knows whose: fit, as always.
+    expect(fillsTile(null)).toBe(false);
+    expect(fillsTile(undefined)).toBe(false);
+    const f = tileFrame({ left: 20, top: 400, width: 320, height: 180 }, VIEW, 12);
+    expect(withSource(f, "camera")).toEqual({ visible: true, x: 20, y: 400, w: 320, h: 180, radius: 12, fill: true });
+    // Fit sends no field at all: the frame an older shell always had.
+    expect(withSource(f, "screen")).toEqual(f);
+    expect(withSource(f, "screen")).not.toHaveProperty("fill");
+    expect(withSource(HIDDEN, "camera")).toEqual(HIDDEN);
+    // Same rect, the source changed (a camera stops, a screen starts): a new frame.
+    expect(sameFrame(withSource(f, "camera"), withSource(f, "screen"))).toBe(false);
+    expect(sameFrame(withSource(f, "camera"), withSource(f, "camera"))).toBe(true);
   });
 
   it("is hidden with no size or off screen", () => {
