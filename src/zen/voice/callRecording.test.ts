@@ -14,6 +14,7 @@ import {
   parseCallRecording,
   parseRecordingControls,
   readRecordingRights,
+  recordButton,
   recordingButtons,
   recordingCommand,
   resetCallRecording,
@@ -126,6 +127,64 @@ describe("Record and Stop (K2 0.46.11, plugin 0.9.1)", () => {
     onRecordingEvent({ recording_id: "r1", trigger: "required", required: true, can_stop: true });
     onPluginParticipants([{ member_id: "a" }, { member_id: "b" }]);
     expect(recordingButtons(useCallRecording.getState()).canStop).toBe(false);
+  });
+
+  describe("the bar's one round button (recordButton)", () => {
+    const base = { controls: null, recording: null, off: false, people: 1, busy: false };
+    const live = parseCallRecording({ recording_id: "r1", recorder_present: true, can_stop: true });
+    const starting = parseCallRecording({ recording_id: "r1", recorder_present: false, can_stop: true });
+    const recordOnly = parseRecordingControls({ can_record: true, can_stop: false });
+    const stopOnly = parseRecordingControls({ can_record: false, can_stop: true });
+    const none = { kind: "none", disabled: true, reason: null };
+
+    it("Record while nothing records, Stop while a recording starts or runs", () => {
+      expect(recordButton(base)).toEqual(none);
+      expect(recordButton({ ...base, controls: recordOnly })).toEqual({ kind: "record", disabled: false, reason: null });
+      expect(recordButton({ ...base, controls: stopOnly, recording: starting })).toEqual({ kind: "stop", disabled: false, reason: null });
+      expect(recordButton({ ...base, controls: stopOnly, recording: live })).toEqual({ kind: "stop", disabled: false, reason: null });
+      // No controls yet: the recording's own word.
+      expect(recordButton({ ...base, recording: live })).toMatchObject({ kind: "stop", disabled: false });
+      // Both offered: Record when nothing records, Stop once something does.
+      const both = parseRecordingControls({ can_record: true, can_stop: true });
+      expect(recordButton({ ...base, controls: both })).toMatchObject({ kind: "record" });
+      expect(recordButton({ ...base, controls: both, recording: live })).toMatchObject({ kind: "stop" });
+      // Stop alone before the `recording` event: Stop.
+      expect(recordButton({ ...base, controls: stopOnly })).toMatchObject({ kind: "stop", disabled: false });
+    });
+
+    it("no button for an older K2 or a Voice & Chat only login, nor for a recording you can't stop", () => {
+      expect(recordButton({ ...base, controls: recordOnly, off: true })).toEqual(none);
+      expect(recordButton({ ...base, controls: stopOnly, recording: live, off: true })).toEqual(none);
+      expect(recordButton({ ...base, controls: parseRecordingControls({ can_record: false, can_stop: false }), recording: live })).toEqual(none);
+      // A recording on while the plugin offers only Record: no second Record.
+      expect(recordButton({ ...base, controls: recordOnly, recording: live })).toEqual(none);
+    });
+
+    it("held while a press is on its way", () => {
+      expect(recordButton({ ...base, controls: recordOnly, busy: true })).toEqual({ kind: "record", disabled: true, reason: null });
+      expect(recordButton({ ...base, controls: stopOnly, recording: live, busy: true })).toEqual({ kind: "stop", disabled: true, reason: null });
+    });
+
+    it("Sew's record_unavailable hint: Record held, with the reason", () => {
+      const busy = parseRecordingControls({ can_record: true, can_stop: false, record_unavailable: "recording_capacity" });
+      expect(recordButton({ ...base, controls: busy })).toEqual({
+        kind: "record",
+        disabled: true,
+        reason: recordUnavailableText("recording_capacity"),
+      });
+    });
+
+    it("a required recording with two or more in the call: Stop held, with Sew's reason", () => {
+      const required = parseCallRecording({ recording_id: "r1", trigger: "required", required: true, recorder_present: true, can_stop: true });
+      const held = { kind: "stop", disabled: true, reason: recordingErrorText("stop", "recording_required") };
+      expect(recordButton({ ...base, controls: stopOnly, recording: required, people: 2 })).toEqual(held);
+      expect(recordButton({ ...base, recording: required, people: 3 })).toEqual(held);
+      // Alone in the call: Stop as usual.
+      expect(recordButton({ ...base, controls: stopOnly, recording: required, people: 1 })).toEqual({ kind: "stop", disabled: false, reason: null });
+      // Not one who could stop it anyway: no button.
+      const noStop = parseRecordingControls({ can_record: false, can_stop: false });
+      expect(recordButton({ ...base, controls: noStop, recording: required, people: 2 })).toEqual(none);
+    });
   });
 
   it("follows the plugin: a move clears the controls, the call's end clears everything", () => {

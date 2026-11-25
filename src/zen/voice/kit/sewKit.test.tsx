@@ -81,10 +81,10 @@ import { sewVoiceEngine } from "../sewVoice";
 import { __resetVoiceCallForTests, __setCallShimForTests, setPhoneVoiceEngine, useVoiceCall } from "../voiceCall";
 import { __resetPipForTests, __setTileSenderForTests, HIDDEN, onPipEvent, type TileFrame } from "../videoTile";
 import { __resetVoiceNamesForTests, useVoiceNames } from "../voiceNames";
-import { resetCallRecording } from "../callRecording";
+import { parseRecordingControls, resetCallRecording, useCallRecording } from "../callRecording";
 import { VoiceRoomsOverlay } from "../VoiceRooms";
 import { CallTile } from "../callTile";
-import KitCall, { kitNames } from "./KitCall";
+import KitCall, { kitNames, RecordingRow } from "./KitCall";
 import { facingOf, LAYER_HANDLE, liveOf, mirrorFor, PHONE_SCREEN_CAPS, screenShareOf, shownOf, STARTING_MS, STOP_SETTLE_MS } from "./layerVideo";
 import {
   __resetSewKitForTests,
@@ -124,6 +124,31 @@ const shim: CallShim = {
 
 const calls = (name: string) =>
   plugin.invoke.mock.calls.filter(([cmd]) => cmd === `plugin:sew-voice|${name}`).map(([, args]) => args);
+
+/** Our round Record / Stop sits in the kit's row of round buttons, in our
+ *  one slot, right before Leave. */
+function inBarBeforeLeave(button: HTMLElement): boolean {
+  const slot = button.parentElement;
+  return (
+    !!slot?.matches('[data-testid="voice-record-slot"]') &&
+    !!slot.parentElement?.matches(".sv-bar-buttons") &&
+    slot.nextElementSibling?.getAttribute("data-testid") === "voice-leave"
+  );
+}
+
+/** K2 hands over rights in the room: the phone may record there. */
+function mayRecord() {
+  api.controls.mockResolvedValue({
+    ok: true,
+    answer: {
+      rights: { room: "room-1", my_perms: "8192", dm: false, recording_enabled: true, record_capped: false, agent: false },
+      voiceChatOnly: false,
+      agentReaders: false,
+      recordCalls: true,
+      manageChannels: false,
+    },
+  });
+}
 
 /** The store joins (as Join in the rooms list does) and the plugin says so. */
 async function storeJoinsAndConnects() {
@@ -327,18 +352,44 @@ describe("Sew's call kit on the phone", () => {
         words: ["recording", "rights", "ok", "record_calls:true", "enabled:true", "capped:false"],
       })
     );
-    // No word from the plugin yet: no buttons.
+    // No word from the plugin yet: no buttons, nothing under the bar.
     expect(screen.queryByTestId("voice-record")).toBeNull();
+    expect(screen.queryByTestId("voice-recording")).toBeNull();
     act(() => plugin.emit("sew-voice://recording_controls", { can_record: true, can_stop: false, source: "sew" }));
     await waitFor(() =>
       expect(plugin.invoke).toHaveBeenCalledWith("voice_note", {
         words: ["recording", "controls", "record:true", "stop:false", "source:sew", "unavailable:none"],
       })
     );
+    // Record: one round button in the bar's row, right before Leave, not
+    // pressed; nothing under the bar while nothing records.
+    const record = screen.getByTestId("voice-record");
+    expect(inBarBeforeLeave(record)).toBe(true);
+    expect(record.className).toContain("sv-btn");
+    expect(record.className).not.toContain("sv-btn-text");
+    expect(record.getAttribute("aria-pressed")).toBe("false");
+    expect(record.getAttribute("aria-label")).toBe("Record");
+    expect(screen.queryByTestId("voice-recording")).toBeNull();
     // Record → the plugin's start_recording (no arguments); Rust posts it to K2.
-    fireEvent.click(screen.getByTestId("voice-record"));
+    fireEvent.click(record);
     await waitFor(() => expect(calls("start_recording")).toHaveLength(1));
     expect(calls("start_recording")[0]).toBeUndefined();
+    // Starting: the same place turns Stop, and the details show.
+    act(() => {
+      plugin.emit("sew-voice://recording", {
+        recording_id: "r1",
+        auto: false,
+        my_consent: "granted",
+        participants: [],
+        recorder_present: false,
+        trigger: "manual",
+        required: false,
+        can_stop: true,
+      });
+      plugin.emit("sew-voice://recording_controls", { can_record: false, can_stop: true, source: "sew" });
+    });
+    expect(screen.getByTestId("voice-recording-badge").textContent).toContain("Starting recording…");
+    expect(inBarBeforeLeave(screen.getByTestId("voice-record-stop"))).toBe(true);
     // A recording starts: the badge with its running time, Stop, and the rights read again.
     act(() => {
       plugin.emit("sew-voice://recording", {
@@ -355,9 +406,20 @@ describe("Sew's call kit on the phone", () => {
       plugin.emit("sew-voice://recording_controls", { can_record: false, can_stop: true, source: "sew" });
     });
     expect(screen.getByTestId("voice-recording-badge").textContent).toContain("Recording");
+    expect(screen.getByTestId("voice-recording-badge").textContent).not.toContain("Starting");
     expect(screen.getByTestId("voice-recording-time").textContent).toMatch(/^1:0[5-9]$/);
+    // The details are under the bar, never in its row.
+    expect(screen.getByTestId("voice-recording").closest(".sv-bar-buttons")).toBeNull();
     expect(screen.queryByTestId("voice-record")).toBeNull();
+    // Stop: the same round button, in the same place, marked on and pressed.
+    const stop = screen.getByTestId("voice-record-stop") as HTMLButtonElement;
+    expect(inBarBeforeLeave(stop)).toBe(true);
+    expect(stop.className).toContain("sv-on");
+    expect(stop.getAttribute("aria-pressed")).toBe("true");
+    expect(stop.getAttribute("aria-label")).toBe("Stop recording");
+    expect(document.querySelectorAll('[data-testid="voice-record-slot"]')).toHaveLength(1);
     await waitFor(() => expect(calls("set_recording_rights")).toHaveLength(2));
+    await waitFor(() => expect((screen.getByTestId("voice-record-stop") as HTMLButtonElement).disabled).toBe(false));
     // Stop → the plugin's stop_recording.
     fireEvent.click(screen.getByTestId("voice-record-stop"));
     await waitFor(() => expect(calls("stop_recording")).toHaveLength(1));
@@ -365,6 +427,98 @@ describe("Sew's call kit on the phone", () => {
     plugin.answers["plugin:sew-voice|stop_recording"] = { refuse: { code: "recording_required" } };
     fireEvent.click(screen.getByTestId("voice-record-stop"));
     expect((await screen.findByTestId("voice-recording-error")).textContent).toMatch(/records every call with more than one person/);
+    // The recording ends: Record again, and nothing under the bar once the refusal is gone.
+    act(() => {
+      plugin.emit("sew-voice://recording", null);
+      plugin.emit("sew-voice://recording_controls", { can_record: true, can_stop: false, source: "sew" });
+      useCallRecording.setState({ error: null });
+    });
+    expect(inBarBeforeLeave(screen.getByTestId("voice-record"))).toBe(true);
+    expect(screen.queryByTestId("voice-record-stop")).toBeNull();
+    expect(screen.queryByTestId("voice-recording")).toBeNull();
+  });
+
+  it("a recording the room requires, two in the call: Stop held in the bar, Sew's reason under it", async () => {
+    mayRecord();
+    const { controller } = sewKit();
+    await (controller as NativeVoiceController).started;
+    await storeJoinsAndConnects();
+    render(<KitCall />);
+    act(() => {
+      plugin.emit("sew-voice://recording", {
+        recording_id: "r1",
+        participants: [],
+        recorder_present: true,
+        trigger: "required",
+        required: true,
+        can_stop: true,
+      });
+      plugin.emit("sew-voice://recording_controls", { can_record: false, can_stop: true, source: "sew" });
+    });
+    const stop = screen.getByTestId("voice-record-stop") as HTMLButtonElement;
+    expect(inBarBeforeLeave(stop)).toBe(true);
+    expect(stop.disabled).toBe(true);
+    expect(stop.getAttribute("aria-pressed")).toBe("true");
+    const reason = screen.getByTestId("voice-record-stop-reason");
+    expect(reason.textContent).toMatch(/records every call with more than one person/);
+    expect(stop.getAttribute("aria-describedby")).toBe(reason.id);
+    expect(reason.closest(".sv-bar-buttons")).toBeNull();
+    // Alone again: Stop works.
+    act(() => plugin.emit("sew-voice://participants", PEOPLE.slice(0, 1)));
+    expect((screen.getByTestId("voice-record-stop") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByTestId("voice-record-stop-reason")).toBeNull();
+  });
+
+  it("keeps Record before Leave when the kit re-renders its row", async () => {
+    mayRecord();
+    const { controller } = sewKit();
+    await (controller as NativeVoiceController).started;
+    await storeJoinsAndConnects();
+    render(<KitCall />);
+    act(() => plugin.emit("sew-voice://recording_controls", { can_record: true, can_stop: false, source: "sew" }));
+    const slot = screen.getByTestId("voice-record-slot");
+    const row = slot.parentElement as HTMLElement;
+    expect(row.matches(".sv-bar-buttons")).toBe(true);
+    // The row drops our slot (as a re-mount would): it comes back, before Leave.
+    act(() => slot.remove());
+    await waitFor(() => expect(inBarBeforeLeave(screen.getByTestId("voice-record"))).toBe(true));
+    // Out of place (a kit button going in before Leave lands after it): moved back.
+    act(() => row.insertBefore(slot, row.firstChild));
+    await waitFor(() => expect(slot.nextElementSibling?.getAttribute("data-testid")).toBe("voice-leave"));
+    // Never more than our one slot; the kit's own buttons all still there, in order.
+    expect(row.querySelectorAll('[data-testid="voice-record-slot"]')).toHaveLength(1);
+    const ids = Array.from(row.children).map((c) => c.getAttribute("data-testid"));
+    expect(ids.slice(0, 2)).toEqual(["voice-mute", "voice-deafen"]);
+    expect(ids.slice(-2)).toEqual(["voice-record-slot", "voice-leave"]);
+    // The bar goes (the call ends): our slot goes with it, nothing left behind.
+    cleanup();
+    expect(document.querySelector('[data-testid="voice-record-slot"]')).toBeNull();
+  });
+
+  it("an older kit without the row: the round button under the bar, Record never gone", async () => {
+    const bar = document.createElement("div");
+    document.body.appendChild(bar);
+    render(<RecordingRow room={ROOM} bar={bar} />);
+    expect(screen.queryByTestId("voice-recording")).toBeNull();
+    act(() => useCallRecording.setState({ controls: parseRecordingControls({ can_record: true, can_stop: false }) }));
+    const record = screen.getByTestId("voice-record");
+    expect(record.closest('[data-testid="voice-recording"]')).toBeTruthy();
+    expect(bar.contains(record)).toBe(false);
+    fireEvent.click(record);
+    await waitFor(() => expect(calls("start_recording")).toHaveLength(1));
+    // The row turns up: the button moves into it, and nothing stays under the bar.
+    const row = document.createElement("div");
+    row.className = "sv-bar-buttons";
+    const leave = document.createElement("button");
+    leave.dataset.testid = "voice-leave";
+    row.appendChild(leave);
+    act(() => bar.appendChild(row));
+    await waitFor(() => expect(inBarBeforeLeave(screen.getByTestId("voice-record"))).toBe(true));
+    expect(screen.queryByTestId("voice-recording")).toBeNull();
+    // It goes again: back under the bar.
+    act(() => row.remove());
+    await waitFor(() => expect(screen.getByTestId("voice-record").closest('[data-testid="voice-recording"]')).toBeTruthy());
+    bar.remove();
   });
 
   it("Sew's record_unavailable hint: Record shows, held, with the reason", async () => {
@@ -392,7 +546,17 @@ describe("Sew's call kit on the phone", () => {
     );
     const record = screen.getByTestId("voice-record") as HTMLButtonElement;
     expect(record.disabled).toBe(true);
-    expect(screen.getByTestId("voice-record-hint").textContent).toMatch(/busy/);
+    // Held in the bar's row; the reason under the bar, tied to the button.
+    expect(inBarBeforeLeave(record)).toBe(true);
+    const hint = screen.getByTestId("voice-record-hint");
+    expect(hint.textContent).toMatch(/busy/);
+    expect(record.getAttribute("aria-describedby")).toBe(hint.id);
+    expect(hint.closest(".sv-bar-buttons")).toBeNull();
+    expect(screen.queryByTestId("voice-recording-badge")).toBeNull();
+    // The hint clears: Record works, and nothing is left under the bar.
+    act(() => plugin.emit("sew-voice://recording_controls", { can_record: true, can_stop: false, source: "sew" }));
+    expect((screen.getByTestId("voice-record") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByTestId("voice-recording")).toBeNull();
   });
 
   it("reads the rights again on K2's access_changed and after a moderator's move (to the new room)", async () => {

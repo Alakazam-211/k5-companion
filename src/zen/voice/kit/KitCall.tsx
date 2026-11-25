@@ -24,9 +24,10 @@ import { scopeFor } from "../../../api/scope";
 import { subscribeAppEvents } from "../../ticketEvents";
 import {
   readRecordingRights,
-  recordingButtons,
+  recordButton,
   recordingCommand,
   useCallRecording,
+  type RecordButton as RecordButtonState,
 } from "../callRecording";
 import { isAccessChanged } from "../voiceApi";
 import { startRecordingFeed } from "../recordingFeed";
@@ -35,7 +36,7 @@ import { probeNativeSelfView, useNativeSelfView } from "../nativeSelfView";
 import { LayerSlot, NativeSelfSlot, SelfView, useLayerPlacement, useLiveVideo, VideoTile } from "../videoLayer";
 import { useVoiceCall, type CallRoom } from "../voiceCall";
 import { occupantByMember, roomByKey, useVoiceNames } from "../voiceNames";
-import { recordUnavailableText, type VoiceRoom } from "../voiceWire";
+import type { VoiceRoom } from "../voiceWire";
 import { CALL_GRID_MIN_ROW, callGrid, isWide, type CallGrid } from "./callGrid";
 import type { LayerVideo } from "./layerVideo";
 import { kitChannelId, kitRoomOf, kitSelfId, note, sewKit } from "./sewKit";
@@ -66,8 +67,10 @@ import { kitChannelId, kitRoomOf, kitSelfId, note, sewKit } from "./sewKit";
 // kit's RecordingConsent is never placed), and the floating call tile
 // outside the call screen (callTile.tsx).
 //
-// Record and Stop are the phone's own RecordingRow under the bar, not the
-// kit's RecordingBadge/RecordingControls: those read Sew's store and call
+// Record and Stop are the phone's own: one round button in the bar's row,
+// before Leave (RecordButton, placed by useBarSlot), and the recording's
+// details under the bar (RecordingRow), not the kit's
+// RecordingBadge/RecordingControls: those read Sew's store and call
 // Sew's API (`/channels/{id}/recording/start`) through the host's `send`,
 // which the phone doesn't have (K2's door passes only the call-credential
 // routes), and never read the plugin's `recording_controls`. The row
@@ -410,80 +413,148 @@ function useRecordingRights(room: CallRoom): void {
   }, [connected, room.serverId, askRoom, pluginRoom, recordingId, access]);
 }
 
-/** The call's recording under the bar (K2 0.46.11, as desktop): the badge
- *  while a recording is on (with its running time from Sew's `started_at`),
- *  Record and Stop as the plugin allows them, Sew's hint when Record would
- *  be refused for now, and a refusal in K2's words. */
-export function RecordingRow({ room }: { room: CallRoom }) {
-  useRecordingRights(room);
-  const rec = useCallRecording();
-  const { canRecord, canStop, recordUnavailable } = recordingButtons(rec);
-  const running = useElapsedSince(rec.recording?.startedAt ?? null);
-  const hint = recordUnavailableText(recordUnavailable);
-  const on = rec.recording !== null;
-  if (!on && !canRecord && !canStop && !rec.error) return null;
+/** The kit's row of round buttons in its bar, and its Leave. */
+const BAR_ROW = ".sv-bar-buttons";
+const BAR_LEAVE = '[data-testid="voice-leave"]';
+
+/** A place of ours in the kit's row of round buttons, right before Leave:
+ *  the kit's CallBar has no slot for a host's button yet (its only prop is
+ *  `docked`). One span (`k2-rec-slot`, `display: contents`, so its button
+ *  is the row's own flex item), put before Leave with insertBefore and kept
+ *  there: the kit's React owns the row and re-renders it (a button coming
+ *  in goes before Leave, after the span) or makes a new one (a phase
+ *  change), so a MutationObserver on the bar puts the span back whenever
+ *  it's out of the row or out of place. Only ever the one span moves; the
+ *  kit's own nodes are never touched. sewKit.css also orders the span's
+ *  button before Leave, so it can't show after it even for a moment.
+ *  `null` while there's no row (an older kit): the caller draws the button
+ *  under the bar instead. `bar` is an element, not a ref: a parent's ref
+ *  isn't set yet when a child's layout effect first runs. Interim until
+ *  the kit's CallBar takes host buttons. */
+export function useBarSlot(bar: HTMLElement | null): HTMLElement | null {
+  const [slot] = useState(() => {
+    const el = document.createElement("span");
+    el.className = "k2-rec-slot";
+    el.dataset.testid = "voice-record-slot";
+    return el;
+  });
+  const [placed, setPlaced] = useState(false);
+  useLayoutEffect(() => {
+    if (!bar) {
+      setPlaced(false);
+      return;
+    }
+    const place = () => {
+      const row = bar.querySelector(BAR_ROW);
+      if (!row) {
+        slot.remove();
+        setPlaced(false);
+        return;
+      }
+      const leave = Array.from(row.children).find((c) => c !== slot && c.matches(BAR_LEAVE)) ?? null;
+      // Already in place: nothing moves, so our own move never loops.
+      if (slot.parentNode !== row || slot.nextSibling !== leave) row.insertBefore(slot, leave);
+      setPlaced(true);
+    };
+    place();
+    const watch = new MutationObserver(place);
+    watch.observe(bar, { childList: true, subtree: true });
+    return () => {
+      watch.disconnect();
+      slot.remove();
+    };
+  }, [bar, slot]);
+  return placed ? slot : null;
+}
+
+/** The id of the line under the bar saying why the button is held. */
+const RECORD_REASON = "voice-record-reason";
+
+/** The round Record / Stop button (recordButton, callRecording.ts), sized
+ *  and shaped as the bar's others: a red dot to record; Stop, marked on,
+ *  while a recording is starting or running. */
+function RecordButton({ state }: { state: RecordButtonState }) {
+  if (state.kind === "none") return null;
+  const stop = state.kind === "stop";
+  const label = stop ? "Stop recording" : "Record";
   return (
-    <div className="k2-kit-recording" data-testid="voice-recording">
-      {on ? (
-        <p className="sv-rec-badge" role="status" data-testid="voice-recording-badge">
-          <span className="sv-rec-badge-dot" aria-hidden="true" />
-          <span className="sv-rec-badge-word">{rec.recording?.live ? "Recording" : "Starting recording…"}</span>
-          {running ? (
-            <span className="k2-kit-recording-time" data-testid="voice-recording-time">
-              {running}
-            </span>
-          ) : null}
-        </p>
-      ) : null}
-      {canRecord || canStop ? (
-        <div className="sv-rec-controls" role="group" aria-label="Recording">
-          {canRecord ? (
-            <button
-              type="button"
-              className="sv-btn sv-btn-text sv-rec-start"
-              disabled={rec.busy || hint !== null}
-              aria-describedby={hint ? "voice-record-hint" : undefined}
-              onClick={() => void recordingCommand("start")}
-              data-testid="voice-record"
-            >
-              <Circle size={14} fill="currentColor" aria-hidden="true" /> Record
-            </button>
-          ) : null}
-          {canStop ? (
-            <button
-              type="button"
-              className="sv-btn sv-btn-text"
-              disabled={rec.busy}
-              onClick={() => void recordingCommand("stop")}
-              data-testid="voice-record-stop"
-            >
-              <CircleStop size={14} aria-hidden="true" /> Stop recording
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      {hint ? (
-        <p id="voice-record-hint" className="k2-kit-recording-note" data-testid="voice-record-hint">
-          {hint}
-        </p>
-      ) : null}
-      {rec.error ? (
-        <p className="k2-kit-recording-error" role="alert" data-testid="voice-recording-error">
-          {rec.error}
-        </p>
-      ) : null}
-    </div>
+    <button
+      type="button"
+      className={`sv-btn k2-rec-btn${stop ? " sv-on" : ""}`}
+      aria-pressed={stop}
+      aria-label={label}
+      title={label}
+      disabled={state.disabled}
+      aria-describedby={state.reason ? RECORD_REASON : undefined}
+      onClick={() => void recordingCommand(stop ? "stop" : "start")}
+      data-testid={stop ? "voice-record-stop" : "voice-record"}
+    >
+      {stop ? <CircleStop size={18} aria-hidden="true" /> : <Circle size={18} fill="currentColor" aria-hidden="true" />}
+    </button>
   );
 }
 
-function Bar({ room, scope }: { room: CallRoom; scope: RefObject<HTMLElement | null> }) {
+/** The call's recording (K2 0.46.11, as desktop): Record or Stop as the
+ *  plugin allows them, one round button in the bar's row (useBarSlot), and
+ *  under the bar only while there's something to say: the badge while a
+ *  recording is starting or on (with its running time from Sew's
+ *  `started_at`), why the button is held (Sew's hint, a required
+ *  recording), a refusal in K2's words. Without the kit's row the button
+ *  goes under the bar too. */
+export function RecordingRow({ room, bar }: { room: CallRoom; bar: HTMLElement | null }) {
+  useRecordingRights(room);
+  const rec = useCallRecording();
+  const button = recordButton(rec);
+  const running = useElapsedSince(rec.recording?.startedAt ?? null);
+  const slot = useBarSlot(bar);
+  const on = rec.recording !== null;
+  const below = !slot && button.kind !== "none";
+  const round = <RecordButton state={button} />;
+  return (
+    <>
+      {slot ? createPortal(round, slot) : null}
+      {on || below || button.reason || rec.error ? (
+        <div className="k2-kit-recording" data-testid="voice-recording">
+          {below ? round : null}
+          {on ? (
+            <p className="sv-rec-badge" role="status" data-testid="voice-recording-badge">
+              <span className="sv-rec-badge-dot" aria-hidden="true" />
+              <span className="sv-rec-badge-word">{rec.recording?.live ? "Recording" : "Starting recording…"}</span>
+              {running ? (
+                <span className="k2-kit-recording-time" data-testid="voice-recording-time">
+                  {running}
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+          {button.reason ? (
+            <p
+              id={RECORD_REASON}
+              className="k2-kit-recording-note"
+              data-testid={button.kind === "record" ? "voice-record-hint" : "voice-record-stop-reason"}
+            >
+              {button.reason}
+            </p>
+          ) : null}
+          {rec.error ? (
+            <p className="k2-kit-recording-error" role="alert" data-testid="voice-recording-error">
+              {rec.error}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function Bar({ room, scope, bar }: { room: CallRoom; scope: RefObject<HTMLElement | null>; bar: HTMLElement | null }) {
   const v = useVoice();
   if (v.phase === "idle") return <Joining room={room} />;
   return (
     <>
       <CallBar docked />
       <BarTime scope={scope} />
-      <RecordingRow room={room} />
+      <RecordingRow room={room} bar={bar} />
     </>
   );
 }
@@ -492,6 +563,9 @@ function Bar({ room, scope }: { room: CallRoom; scope: RefObject<HTMLElement | n
 export default function KitCall() {
   const kit = sewKit();
   const rootRef = useRef<HTMLDivElement>(null);
+  // The bar's box, as state: Record's place in the kit's row is found in it
+  // (useBarSlot), and a ref isn't set yet when a child's effect first runs.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const room = useVoiceCall((s) => s.room);
   const rooms = useVoiceNames((s) => s.rooms);
   const covered = useVoiceCall((s) => !!s.consent);
@@ -528,8 +602,8 @@ export default function KitCall() {
     <div ref={rootRef} className="sew-kit k2-kit-call" onClickCapture={guard} data-testid="voice-kit">
       <VoiceProvider value={ui}>
         <PeopleArea covered={covered} video={kit.video} />
-        <div className="k2-tile k2-kit-bar">
-          <Bar room={room} scope={rootRef} />
+        <div ref={setBar} className="k2-tile k2-kit-bar">
+          <Bar room={room} scope={rootRef} bar={bar} />
         </div>
       </VoiceProvider>
     </div>

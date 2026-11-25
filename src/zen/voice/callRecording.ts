@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { scopeFor } from "../../api/scope";
 import { fetchRecordingControls } from "./voiceApi";
-import { recordingErrorText } from "./voiceWire";
+import { recordingErrorText, recordUnavailableText } from "./voiceWire";
 
 // Record and Stop in a call (K2 0.46.11; tauri-plugin-sew-voice 0.9.1,
 // Sew 0.11.1; the owner asked for desktop's). The plugin decides which of
@@ -151,6 +151,39 @@ export function recordingButtons(
     canStop: s.recording?.canStop === true && !held,
     recordUnavailable: null,
   };
+}
+
+/** The call bar's one round Record / Stop button: `record`, `stop` or
+ *  `none` (no button), whether it's held, and why (shown under the bar).
+ *  Stop while a recording is starting or running (or while the plugin
+ *  offers Stop alone: its controls can come before the `recording` event),
+ *  else Record. Record is held by Sew's hint; a recording the room requires
+ *  keeps a held Stop while two or more are in the call (Sew would refuse it
+ *  `recording_required`), for those who could otherwise stop it. Either is
+ *  held while a press is on its way. */
+export type RecordButton = {
+  kind: "record" | "stop" | "none";
+  disabled: boolean;
+  reason: string | null;
+};
+
+const NO_BUTTON: RecordButton = { kind: "none", disabled: true, reason: null };
+
+export function recordButton(
+  s: Pick<CallRecording, "controls" | "recording" | "off" | "people" | "busy">
+): RecordButton {
+  if (s.off) return NO_BUTTON;
+  const b = recordingButtons(s);
+  const on = s.recording !== null;
+  if (b.canStop && (on || !b.canRecord)) return { kind: "stop", disabled: s.busy, reason: null };
+  if (on) {
+    // Allowed to stop, but not now: only the required recording's hold.
+    const mayStop = s.controls ? s.controls.canStop : s.recording?.canStop === true;
+    return mayStop ? { kind: "stop", disabled: true, reason: recordingErrorText("stop", "recording_required") } : NO_BUTTON;
+  }
+  if (!b.canRecord) return NO_BUTTON;
+  const reason = recordUnavailableText(b.recordUnavailable);
+  return { kind: "record", disabled: s.busy || reason !== null, reason };
 }
 
 export function onRecordingControls(v: unknown): void {
