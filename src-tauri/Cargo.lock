@@ -2074,6 +2074,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gethostname"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
+dependencies = [
+ "rustix",
+ "windows-link 0.2.1",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2964,9 +2974,9 @@ dependencies = [
 
 [[package]]
 name = "kessel-video"
-version = "0.1.6"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "388cfdb5c30e9c663fbb1fdf901d8612ffc981546cbbd6625d7feccfdf15e44c"
+checksum = "801bad54729a56eef7bd5dbf6bdbf9a9d9316c2258084912b4672652e5fea807"
 dependencies = [
  "block2",
  "bytes",
@@ -2980,6 +2990,7 @@ dependencies = [
  "vp8-encoder",
  "windows 0.62.2",
  "windows-future 0.3.2",
+ "x11rb",
  "zbus",
 ]
 
@@ -5122,9 +5133,9 @@ dependencies = [
 
 [[package]]
 name = "sew-call-client"
-version = "0.9.5"
+version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb6cd514699ffc18d03e189605267f48181990802c3e1c13c49693322bcddff9"
+checksum = "021bd9b5b9bfcec8822901223e6b3666668736889dac87c4f048d89154d8db70"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -5166,9 +5177,9 @@ dependencies = [
 
 [[package]]
 name = "sew-e2ee"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26df0ae69f08dfffaec50c489686d188ca9a3e40e2fde80d1aa9cac9251861a9"
+checksum = "aaffe3e097d489fc39c74a5fb4b8cf8ca11ed60eb73cbc64e65c764f8e26f4a4"
 dependencies = [
  "aes-gcm 0.10.3",
  "ed25519-dalek",
@@ -5193,9 +5204,9 @@ dependencies = [
 
 [[package]]
 name = "sew-lk-compat"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f505a699bf198db2daf415bad83de94ac5ada127a1f62ffaea67eec184e6da2"
+checksum = "fa45c9d2c8ce5278ff28e4187e273a624e767a07029c3283c5e83b2694e4c8ba"
 dependencies = [
  "aes-gcm 0.10.3",
  "aws-lc-rs",
@@ -5215,9 +5226,9 @@ dependencies = [
 
 [[package]]
 name = "sew-lkproto"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fbc3713a64bcc542d018434baa54a913685cef29c0651b601893db64d803ab79"
+checksum = "1a2e72578acc2beaabd25352606c0e95f076dc267d6bc994e52ed62b522c8bae"
 dependencies = [
  "pbjson",
  "prost",
@@ -5226,9 +5237,9 @@ dependencies = [
 
 [[package]]
 name = "sew-mls-crypto"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7156537ac384a9a7bc9e663fed5154f14dffafab14e0fe96272679f5a507bf63"
+checksum = "2d7c8adacaea3c0a7037152d1c95fcf5655d6b2798b64d473c4bf838d77f39b0"
 dependencies = [
  "aes-gcm 0.10.3",
  "chacha20poly1305 0.10.1",
@@ -5251,9 +5262,9 @@ dependencies = [
 
 [[package]]
 name = "sew-noise"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "08b62f1a0c910acc5cfd2acde81630a54024f94eac81dcd1b4059b628f3ef9bf"
+checksum = "d2c8dc83f81fb97bb0371169e1210feb347ccca33018f7ead85852c23d8af4a0"
 dependencies = [
  "nnnoiseless",
  "realfft",
@@ -5263,9 +5274,9 @@ dependencies = [
 
 [[package]]
 name = "sew-proto"
-version = "0.11.5"
+version = "0.11.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a85335b890ba46768e42d59cb6a576a5639a0f2dab1f9a7259391cf4c6b2889d"
+checksum = "51b4526155563ec95abdfc7a5dfdb2247dbb9cbb7d96703167468d22b8e4e9b0"
 dependencies = [
  "schemars 1.2.1",
  "serde",
@@ -5990,9 +6001,9 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-sew-voice"
-version = "0.9.5"
+version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ab53fabd59e8068d32671fa06ebb25008393cc5fdf445c4a9e65098fae0a9b0"
+checksum = "201ef306d0f4e2a978ac435125ddbce5bdbe84c31f04369faf471af2a0bd4541"
 dependencies = [
  "base64 0.22.1",
  "cpal",
@@ -7598,6 +7609,23 @@ dependencies = [
  "once_cell",
  "pkg-config",
 ]
+
+[[package]]
+name = "x11rb"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a8885a854a8bfdf87a301e53e41b17c5f8f33639903131338b997b1eb614f44"
+dependencies = [
+ "gethostname",
+ "rustix",
+ "x11rb-protocol",
+]
+
+[[package]]
+name = "x11rb-protocol"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "acf4d1bc32aa46eec18caa634ec3cf4c05bfa151f12b93b510b15190f69a1ca8"
 
 [[package]]
 name = "x25519-dalek"
