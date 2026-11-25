@@ -1,7 +1,23 @@
-// The native self-view: your own camera on the call screen's tile, drawn by
-// an AVSampleBufferDisplayLayer over the webview instead of the webview's
-// WebCodecs path (encode, bridge, decode: several frames late). About one
-// frame behind the camera.
+// The native self-view: your own camera on the call screen's tile, drawn
+// over the webview instead of the webview's WebCodecs path (encode, bridge,
+// decode: several frames late). Two paths, in one rounded box:
+//
+// 1. The camera's own preview (zero hops): when Sew opens a camera source
+//    with a preview, Rust makes an AVCaptureVideoPreviewLayer on the
+//    camera's AVCaptureSession on the main thread and hands it here
+//    (`k2_self_view_preview_layer`, +1, one per source `generation`). The
+//    system draws it straight from the camera, as the Camera app does. It
+//    sits in the box as a sibling above the display view (never inside it:
+//    it mirrors a front camera itself, so it must not get the display
+//    view's mirror flip), aspect fill, at the box's bounds, its
+//    connection's rotation set from the interface orientation (kessel
+//    applies none). A newer generation replaces an older layer; a Gone for
+//    any other generation is ignored; `k2_self_view_preview_gone_all` (our
+//    sink closed: Sew sends no Gone then) or the call ending removes it.
+//    While it is up the display view is hidden and frames skip it.
+// 2. Frames (the fallback, about one frame behind): the display view's
+//    AVSampleBufferDisplayLayer, below. When the preview goes, the display
+//    view shows again and the next frame draws.
 //
 // Frames: Sew's `local:camera` native sink (voice/self_view.rs) hands each
 // camera frame's own CVPixelBuffer (NV12, from the camera's pool) to
@@ -18,7 +34,8 @@
 // rounded like the kit's tile, aspect fill. `visible: false` (the tile went,
 // the camera paused, something covers it) hides it. It hides in the
 // background on its own and comes back on return if the page still has a
-// rect. Touches go through to the page.
+// rect, the preview layer with it (it lives in the box). Touches go through
+// to the page.
 //
 // Mirror: the frames come upright and never mirrored; the front camera's are
 // shown flipped (as a mirror). A change of camera (a flip) comes with a
@@ -56,9 +73,34 @@ public func k2SelfViewFlush(_ removeImage: Bool) {
   K2SelfView.shared.flush(removeImage: removeImage)
 }
 
+/// The camera's preview layer for `generation`: an owned (+1)
+/// AVCaptureVideoPreviewLayer from Rust, taken here (released exactly once,
+/// by ARC, when it is replaced, gone or refused). Rust calls on the main
+/// thread; another thread hops.
+@_cdecl("k2_self_view_preview_layer")
+public func k2SelfViewPreviewLayer(_ generation: UInt64, _ layer: UnsafeMutableRawPointer?) {
+  guard let layer = layer else { return }
+  let caLayer = Unmanaged<CALayer>.fromOpaque(layer).takeRetainedValue()
+  K2SelfView.shared.showPreview(caLayer, generation: generation)
+}
+
+/// `generation`'s camera source went: its layer goes (any other generation:
+/// ignored).
+@_cdecl("k2_self_view_preview_gone")
+public func k2SelfViewPreviewGone(_ generation: UInt64) {
+  K2SelfView.shared.previewGone(generation)
+}
+
+/// Our sink closed: whatever preview layer is up goes.
+@_cdecl("k2_self_view_preview_gone_all")
+public func k2SelfViewPreviewGoneAll() {
+  K2SelfView.shared.previewGoneAll(why: "sink closed")
+}
+
 /// The call ended: the self-view hides (callOp `end` / `report ended`).
 func k2SelfViewCallEnded() {
   K2SelfView.shared.setTile(nil, radius: 0)
+  K2SelfView.shared.previewGoneAll(why: "call ended")
 }
 
 /// The display view, flipped as a whole for the mirror. Its own layer is
@@ -70,8 +112,14 @@ private final class K2SelfDisplayView: UIView {
 
 /// The rounded, clipping box at the page's rect. Lays the display view out
 /// by bounds and centre, so the mirror transform never fights the frame.
+/// The camera's preview layer, when there is one, is the box layer's own
+/// sublayer above the display view, at the box's bounds, unflipped.
 private final class K2SelfBox: UIView {
   let display = K2SelfDisplayView()
+  private(set) var preview: AVCaptureVideoPreviewLayer?
+  /// The rotation last set on the preview's connection (degrees), for the
+  /// log.
+  private var previewAngle: CGFloat?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -84,6 +132,79 @@ private final class K2SelfBox: UIView {
     super.layoutSubviews()
     display.bounds = CGRect(origin: .zero, size: bounds.size)
     display.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    layoutPreview()
+  }
+
+  /// `layer` in place of any older preview (nil: none). Above the display
+  /// view: added last to the box's own layer, outside the flipped view.
+  func setPreview(_ layer: AVCaptureVideoPreviewLayer?) {
+    if preview === layer { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    preview?.removeFromSuperlayer()
+    preview = layer
+    previewAngle = nil
+    if let layer = layer {
+      self.layer.addSublayer(layer)
+    }
+    CATransaction.commit()
+    layoutPreview()
+  }
+
+  /// The preview at the box's bounds (no implicit animation), turned for
+  /// the interface's orientation.
+  func layoutPreview() {
+    guard let preview = preview else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    preview.frame = bounds
+    CATransaction.commit()
+    rotatePreview()
+  }
+
+  /// The preview's connection turned for the interface's orientation:
+  /// kessel applies no rotation and the layer follows the app's interface,
+  /// which may be landscape. Only the connection's rotation: never the
+  /// session.
+  func rotatePreview() {
+    guard let preview = preview, let connection = preview.connection else { return }
+    let orientation = window?.windowScene?.interfaceOrientation ?? .portrait
+    if #available(iOS 17.0, *) {
+      let angle: CGFloat
+      switch orientation {
+      case .landscapeRight: angle = 0
+      case .landscapeLeft: angle = 180
+      case .portraitUpsideDown: angle = 270
+      default: angle = 90
+      }
+      guard connection.isVideoRotationAngleSupported(angle) else {
+        if previewAngle != angle {
+          previewAngle = angle
+          selfViewLog("preview rotation \(Int(angle)) unsupported")
+        }
+        return
+      }
+      if connection.videoRotationAngle != angle { connection.videoRotationAngle = angle }
+      if previewAngle != angle {
+        previewAngle = angle
+        selfViewLog("preview rotation \(Int(angle))")
+      }
+    } else {
+      guard connection.isVideoOrientationSupported else { return }
+      let turn: (AVCaptureVideoOrientation, CGFloat)
+      switch orientation {
+      case .landscapeRight: turn = (.landscapeRight, 0)
+      case .landscapeLeft: turn = (.landscapeLeft, 180)
+      case .portraitUpsideDown: turn = (.portraitUpsideDown, 270)
+      default: turn = (.portrait, 90)
+      }
+      let (videoOrientation, angle) = turn
+      if connection.videoOrientation != videoOrientation { connection.videoOrientation = videoOrientation }
+      if previewAngle != angle {
+        previewAngle = angle
+        selfViewLog("preview rotation \(Int(angle)) (orientation)")
+      }
+    }
   }
 }
 
@@ -100,6 +221,10 @@ final class K2SelfView: NSObject {
   private var backgrounded = false
   private var mirroredOnMain = false
   private var observers: [NSObjectProtocol] = []
+  /// The camera's preview layer and its source's generation, while one is
+  /// up (kept here too, so a box made later gets it).
+  private var previewLayer: AVCaptureVideoPreviewLayer?
+  private var previewGeneration: UInt64?
 
   // `queue`: every frame goes through it.
   private let queue = DispatchQueue(label: "k2.selfview", qos: .userInteractive)
@@ -111,9 +236,14 @@ final class K2SelfView: NSObject {
   /// The view's mirror is changing on the main thread: frames wait (drop)
   /// until it has, so none shows the wrong way round.
   private var mirroring = false
-  /// Frames shown and dropped, for the log when the tile hides.
+  /// The camera's preview layer is up: frames are taken but not shown (the
+  /// display view is hidden under it).
+  private var previewLive = false
+  /// Frames shown and dropped, and taken while the preview was up, for the
+  /// log when the tile hides.
   private var shown: UInt64 = 0
   private var dropped: UInt64 = 0
+  private var bypassed: UInt64 = 0
 
   private override init() {
     super.init()
@@ -161,6 +291,11 @@ final class K2SelfView: NSObject {
     b.display.transform = mirroredOnMain ? CGAffineTransform(scaleX: -1, y: 1) : .identity
     window.addSubview(b)
     box = b
+    if let preview = previewLayer {
+      // It came before the box could be made.
+      b.setPreview(preview)
+      b.display.isHidden = true
+    }
     let layer = b.display.displayLayer
     queue.async { self.layer = layer }
     let center = NotificationCenter.default
@@ -185,6 +320,9 @@ final class K2SelfView: NSObject {
       b.frame = web.convert(t.rect, to: window)
       b.layer.cornerRadius = t.radius
       window.bringSubviewToFront(b)
+      // The page reports its rect on orientation too: the preview turns
+      // here even when the box's size stays.
+      b.rotatePreview()
       if b.isHidden {
         b.isHidden = false
         queue.async { self.showing = true }
@@ -195,7 +333,8 @@ final class K2SelfView: NSObject {
         self.showing = false
         // No stale picture when it comes back: the next frame is fresh.
         if let layer = self.layer { Self.flush(layer, removeImage: true) }
-        selfViewLog("hidden after \(self.shown) frames, \(self.dropped) dropped")
+        selfViewLog(
+          "hidden after \(self.shown) frames, \(self.dropped) dropped, \(self.bypassed) under the preview")
       }
     }
   }
@@ -207,6 +346,13 @@ final class K2SelfView: NSObject {
   func enqueue(_ pixelBuffer: CVPixelBuffer, mirror: Bool, discontinuity: Bool, pts: CMTime) {
     queue.sync {
       guard let layer = layer, showing else { return }
+      if previewLive {
+        // The camera's own preview is drawing: the call is taken, the frame
+        // not shown. A flip meanwhile is caught by the mirror check below
+        // on the first frame after the preview goes.
+        bypassed += 1
+        return
+      }
       if mirroring {
         dropped += 1
         return
@@ -244,6 +390,78 @@ final class K2SelfView: NSObject {
     dispatchPrecondition(condition: .onQueue(.main))
     mirroredOnMain = on
     box?.display.transform = on ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+  }
+
+  // ── The camera's preview layer (main) ──────────────────────────────
+
+  /// `generation`'s preview layer, replacing an older one; one older than
+  /// the one up is refused (ARC releases it).
+  func showPreview(_ layer: CALayer, generation: UInt64) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { self.showPreview(layer, generation: generation) }
+      return
+    }
+    if let current = previewGeneration, generation < current {
+      selfViewLog("preview \(generation) refused: \(current) is up")
+      return
+    }
+    guard let preview = layer as? AVCaptureVideoPreviewLayer else {
+      selfViewLog("preview \(generation) refused: not a capture preview layer")
+      return
+    }
+    let replaced = previewGeneration
+    preview.videoGravity = .resizeAspectFill
+    previewLayer = preview
+    previewGeneration = generation
+    box?.setPreview(preview)
+    setPreviewLive(true)
+    selfViewLog("preview in: \(generation)" + (replaced.map { ", replacing \($0)" } ?? ""))
+  }
+
+  /// `generation`'s source went: its layer goes, the frames show again.
+  func previewGone(_ generation: UInt64) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { self.previewGone(generation) }
+      return
+    }
+    guard previewGeneration == generation else {
+      let up = previewGeneration.map { String($0) } ?? "none"
+      selfViewLog("preview gone \(generation) ignored: \(up) is up")
+      return
+    }
+    removePreview()
+    selfViewLog("preview out: \(generation)")
+  }
+
+  /// Whatever preview layer is up goes (our sink closed, the call ended).
+  func previewGoneAll(why: String) {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { self.previewGoneAll(why: why) }
+      return
+    }
+    guard let generation = previewGeneration else { return }
+    removePreview()
+    selfViewLog("preview out: \(generation) (\(why))")
+  }
+
+  private func removePreview() {
+    dispatchPrecondition(condition: .onQueue(.main))
+    previewLayer = nil
+    previewGeneration = nil
+    box?.setPreview(nil)
+    setPreviewLive(false)
+  }
+
+  /// The display view hides under a live preview (frames skip it) and shows
+  /// again when the preview goes (the next frame draws).
+  private func setPreviewLive(_ on: Bool) {
+    dispatchPrecondition(condition: .onQueue(.main))
+    box?.display.isHidden = on
+    queue.async {
+      self.previewLive = on
+      // No stale picture under the preview to come back to.
+      if on, let layer = self.layer { Self.flush(layer, removeImage: true) }
+    }
   }
 
   // ── Frames (queue) ─────────────────────────────────────────────────
