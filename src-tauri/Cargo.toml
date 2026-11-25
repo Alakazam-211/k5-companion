@@ -11,6 +11,18 @@ publish = false
 name = "k2so_companion_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# `self-preview`: the self-view shows the camera's own preview layer
+# (AVCaptureVideoPreviewLayer on the camera's session, drawn by the system
+# straight from the camera) over the frame path, and the `camera self_view`
+# stats line gains the frames' capture age (src/voice/self_view.rs,
+# K2SelfView.swift). ON by default since Sew 0.11.6 (the plugin and call
+# client 0.9.6 carry PreviewReady and PreviewGone over kessel-video 0.1.9's
+# ApplePreview and VideoFrame::host_time). Build with
+# --no-default-features to fall back to the frames-only self-view.
+default = ["self-preview"]
+self-preview = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
