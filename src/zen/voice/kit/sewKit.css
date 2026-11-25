@@ -103,6 +103,13 @@
 .k2-kit-call .sv-bar-buttons .sv-leave {
   min-width: 64px;
 }
+/* Hang up: a white phone on the red in every palette (the kit draws it in
+   --bg, near-black on the dark palettes). The hover state too: on iOS it
+   sticks after a tap, and the kit's hover rule outranks a plain one. */
+.k2-kit-call .sv-bar-buttons .sv-btn.sv-leave,
+.k2-kit-call .sv-bar-buttons .sv-btn.sv-leave:hover:not(:disabled) {
+  color: #fff;
+}
 
 /* The people (the kit's CallView): small square tiles, wrapping; the tile
    with the call's video spans the bar first, 16:9, its name below. The
