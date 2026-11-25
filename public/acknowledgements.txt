@@ -1852,7 +1852,7 @@ commander 7.2.0 (npm): MIT
 commander 8.3.0 (npm): MIT
 const-oid 0.10.2 (crate): Apache-2.0 OR MIT
 const-oid 0.9.6 (crate): Apache-2.0 OR MIT
-cookie 0.18.1 (crate): MIT OR Apache-2.0
+cookie 0.18.3 (crate): MIT OR Apache-2.0
 cookie 1.1.1 (npm): MIT
 cookie_store 0.22.1 (crate): MIT OR Apache-2.0
 core-foundation 0.10.1 (crate): MIT OR Apache-2.0
@@ -1991,7 +1991,7 @@ fnv 1.0.7 (crate): Apache-2.0 / MIT
 foldhash 0.2.0 (crate): Zlib
 foreign-types 0.3.2 (crate): MIT/Apache-2.0
 foreign-types-shared 0.1.1 (crate): MIT/Apache-2.0
-form_urlencoded 1.2.2 (crate): MIT OR Apache-2.0
+form_urlencoded 1.2.3 (crate): MIT OR Apache-2.0
 fs_extra 1.3.0 (crate): MIT
 futures-channel 0.3.32 (crate): MIT OR Apache-2.0
 futures-core 0.3.32 (crate): MIT OR Apache-2.0
@@ -2009,7 +2009,7 @@ ghash 0.5.1 (crate): Apache-2.0 OR MIT
 ghash 0.6.0 (crate): Apache-2.0 OR MIT
 glob 0.3.3 (crate): MIT OR Apache-2.0
 group 0.14.0 (crate): MIT/Apache-2.0
-h2 0.4.13 (crate): MIT
+h2 0.4.21 (crate): MIT
 hachure-fill 0.5.2 (npm): MIT
 hashbrown 0.12.3 (crate): MIT OR Apache-2.0
 hashbrown 0.16.1 (crate): MIT OR Apache-2.0
@@ -2081,7 +2081,7 @@ jszip 3.10.2 (npm): (MIT OR GPL-3.0-or-later)
 katex 0.16.47 (npm): MIT
 kessel-audio 0.2.5 (crate): MIT OR Apache-2.0
 kessel-frame-ring 0.1.1 (crate): MIT OR Apache-2.0
-kessel-video 0.1.6 (crate): MIT OR Apache-2.0
+kessel-video 0.1.9 (crate): MIT OR Apache-2.0
 khroma 2.1.0 (npm): see licence text
 layout-base 1.0.2 (npm): MIT
 layout-base 2.0.1 (npm): MIT
@@ -2228,7 +2228,7 @@ pin-project-lite 0.2.17 (crate): Apache-2.0 OR MIT
 pkcs8 0.10.2 (crate): Apache-2.0 OR MIT
 pkcs8 0.11.0 (crate): Apache-2.0 OR MIT
 pkg-config 0.3.32 (crate): MIT OR Apache-2.0
-plist 1.8.0 (crate): MIT
+plist 1.10.0 (crate): MIT
 png 0.17.16 (crate): MIT OR Apache-2.0
 png 0.18.1 (crate): MIT OR Apache-2.0
 points-on-curve 0.2.0 (npm): MIT
@@ -2252,7 +2252,7 @@ prost 0.14.4 (crate): Apache-2.0
 prost-derive 0.14.4 (crate): Apache-2.0
 psl-types 2.0.11 (crate): MIT/Apache-2.0
 publicsuffix 2.3.0 (crate): MIT/Apache-2.0
-quick-xml 0.38.4 (crate): MIT
+quick-xml 0.41.0 (crate): MIT
 quinn 0.11.9 (crate): MIT OR Apache-2.0
 quinn-proto 0.11.14 (crate): MIT OR Apache-2.0
 quinn-udp 0.5.14 (crate): MIT OR Apache-2.0
@@ -2302,10 +2302,10 @@ rustc-hash 2.1.2 (crate): Apache-2.0 OR MIT
 rustfft 6.4.1 (crate): MIT OR Apache-2.0
 rusticata-macros 4.1.0 (crate): MIT/Apache-2.0
 rustix 1.1.5 (crate): Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
-rustls 0.23.37 (crate): Apache-2.0 OR ISC OR MIT
+rustls 0.23.46 (crate): Apache-2.0 OR ISC OR MIT
 rustls-pki-types 1.14.0 (crate): MIT OR Apache-2.0
 rustls-platform-verifier 0.6.2 (crate): MIT OR Apache-2.0
-rustls-webpki 0.103.10 (crate): ISC
+rustls-webpki 0.103.17 (crate): ISC
 rustversion 1.0.22 (crate): MIT OR Apache-2.0
 rw 1.3.3 (npm): BSD-3-Clause
 rxjs 7.8.2 (npm): Apache-2.0
@@ -2347,13 +2347,13 @@ serialize-to-javascript-impl 0.1.2 (crate): MIT OR Apache-2.0
 servo_arc 0.4.3 (crate): MIT OR Apache-2.0
 set-cookie-parser 2.7.3 (npm): MIT
 setimmediate 1.0.5 (npm): MIT
-sew-call-client 0.9.4 (crate): MIT OR Apache-2.0
-sew-e2ee 0.11.4 (crate): MIT OR Apache-2.0
-sew-lk-compat 0.11.4 (crate): Apache-2.0
-sew-lkproto 0.11.4 (crate): Apache-2.0
-sew-mls-crypto 0.11.4 (crate): MIT OR Apache-2.0
-sew-noise 0.11.4 (crate): MIT OR Apache-2.0
-sew-proto 0.11.4 (crate): MIT OR Apache-2.0
+sew-call-client 0.9.6 (crate): MIT OR Apache-2.0
+sew-e2ee 0.11.6 (crate): MIT OR Apache-2.0
+sew-lk-compat 0.11.6 (crate): Apache-2.0
+sew-lkproto 0.11.6 (crate): Apache-2.0
+sew-mls-crypto 0.11.6 (crate): MIT OR Apache-2.0
+sew-noise 0.11.6 (crate): MIT OR Apache-2.0
+sew-proto 0.11.6 (crate): MIT OR Apache-2.0
 sew-str0m 0.25.6 (crate): MIT OR Apache-2.0
 sew-str0m-is 0.12.3 (crate): MIT OR Apache-2.0
 sha1 0.10.7 (crate): MIT OR Apache-2.0
@@ -2409,7 +2409,7 @@ tauri-macros 2.6.3 (crate): Apache-2.0 OR MIT
 tauri-plugin 2.6.3 (crate): Apache-2.0 OR MIT
 tauri-plugin-fs 2.5.0 (crate): Apache-2.0 OR MIT
 tauri-plugin-http 2.5.8 (crate): Apache-2.0 OR MIT
-tauri-plugin-sew-voice 0.9.4 (crate): MIT OR Apache-2.0
+tauri-plugin-sew-voice 0.9.6 (crate): MIT OR Apache-2.0
 tauri-plugin-store 2.4.2 (crate): Apache-2.0 OR MIT
 tauri-runtime 2.11.3 (crate): Apache-2.0 OR MIT
 tauri-runtime-wry 2.11.4 (crate): Apache-2.0 OR MIT
@@ -2430,7 +2430,7 @@ tinyvec 1.11.0 (crate): Zlib OR Apache-2.0 OR MIT
 tinyvec_macros 0.1.1 (crate): MIT OR Apache-2.0 OR Zlib
 tls_codec 0.5.0 (crate): Apache-2.0 OR MIT
 tls_codec_derive 0.5.0 (crate): Apache-2.0 OR MIT
-tokio 1.51.1 (crate): MIT
+tokio 1.54.1 (crate): MIT
 tokio-macros 2.7.0 (crate): MIT
 tokio-native-tls 0.3.1 (crate): MIT
 tokio-rustls 0.26.4 (crate): MIT OR Apache-2.0
@@ -2477,7 +2477,7 @@ universal-hash 0.5.1 (crate): MIT OR Apache-2.0
 universal-hash 0.6.1 (crate): MIT OR Apache-2.0
 untrusted 0.7.1 (crate): ISC
 untrusted 0.9.0 (crate): ISC
-url 2.5.8 (crate): MIT OR Apache-2.0
+url 2.5.9 (crate): MIT OR Apache-2.0
 urlpattern 0.3.0 (crate): MIT
 utf-8 0.7.6 (crate): MIT OR Apache-2.0
 utf8_iter 1.0.4 (crate): Apache-2.0 OR MIT
@@ -2495,7 +2495,7 @@ walkdir 2.5.0 (crate): Unlicense/MIT
 want 0.3.1 (crate): MIT
 web_atoms 0.2.3 (crate): MIT OR Apache-2.0
 web-time 1.1.0 (crate): MIT OR Apache-2.0
-webpki-roots 1.0.6 (crate): CDLA-Permissive-2.0
+webpki-roots 1.0.12 (crate): CDLA-Permissive-2.0
 webrtc-adapter 9.0.6 (npm): BSD-3-Clause
 wide 0.7.33 (crate): Zlib OR Apache-2.0 OR MIT
 windowfunctions 0.1.1 (crate): MIT
@@ -2824,7 +2824,7 @@ Apache License
    limitations under the License.
 
 ========================================================================
-Licence text for: @chevrotain/types 11.1.2, @livekit/protocol 1.50.4, @sew/client 0.11.4, @sew/e2ee 0.11.4, @sew/noise 0.11.4, @sew/voice 0.11.4, audioadapter 5.0.0, audioadapter-buffers 5.2.0, audioadapter-sample 5.2.0, cmov 0.5.4, cpal 0.18.2, ctutils 0.4.8, dimpl 0.9.0, dompurify 3.4.17, encoding_rs 0.8.35, flagset 0.4.7, iri-string 0.7.12, lru-slab 0.1.2, quinn 0.11.9, quinn-proto 0.11.14, quinn-udp 0.5.14, rustls-platform-verifier 0.6.2, serdect 0.4.3, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, sew-call-client 0.9.4, sew-e2ee 0.11.4, sew-lk-compat 0.11.4, sew-lkproto 0.11.4, sew-mls-crypto 0.11.4, sew-noise 0.11.4, sew-proto 0.11.4, sew-str0m 0.25.6, sew-str0m-is 0.12.3, tauri-plugin-sew-voice 0.9.4, tinyvec 1.11.0, utf8_iter 1.0.4, zeroize 1.9.1, zeroize_derive 1.5.0
+Licence text for: @chevrotain/types 11.1.2, @livekit/protocol 1.50.4, @sew/client 0.11.4, @sew/e2ee 0.11.4, @sew/noise 0.11.4, @sew/voice 0.11.4, audioadapter 5.0.0, audioadapter-buffers 5.2.0, audioadapter-sample 5.2.0, cmov 0.5.4, cpal 0.18.2, ctutils 0.4.8, dimpl 0.9.0, dompurify 3.4.17, encoding_rs 0.8.35, flagset 0.4.7, iri-string 0.7.12, lru-slab 0.1.2, quinn 0.11.9, quinn-proto 0.11.14, quinn-udp 0.5.14, rustls-platform-verifier 0.6.2, serdect 0.4.3, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, sew-call-client 0.9.6, sew-e2ee 0.11.6, sew-lk-compat 0.11.6, sew-lkproto 0.11.6, sew-mls-crypto 0.11.6, sew-noise 0.11.6, sew-proto 0.11.6, sew-str0m 0.25.6, sew-str0m-is 0.12.3, tauri-plugin-sew-voice 0.9.6, tinyvec 1.11.0, utf8_iter 1.0.4, zeroize 1.9.1, zeroize_derive 1.5.0
 ========================================================================
 
 Apache License
@@ -3339,7 +3339,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ========================================================================
-Licence text for: @sew/client 0.11.4, @sew/e2ee 0.11.4, @sew/noise 0.11.4, @sew/voice 0.11.4, sew-call-client 0.9.4, sew-e2ee 0.11.4, sew-mls-crypto 0.11.4, sew-noise 0.11.4, sew-proto 0.11.4, tauri-plugin-sew-voice 0.9.4
+Licence text for: @sew/client 0.11.4, @sew/e2ee 0.11.4, @sew/noise 0.11.4, @sew/voice 0.11.4, sew-call-client 0.9.6, sew-e2ee 0.11.6, sew-mls-crypto 0.11.6, sew-noise 0.11.6, sew-proto 0.11.6, tauri-plugin-sew-voice 0.9.6
 ========================================================================
 
 MIT License
@@ -4730,7 +4730,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Licence text for: anyhow 1.0.102, audio-codec-algorithms 0.8.1, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.10, itoa 1.0.18, kessel-audio 0.2.5, kessel-frame-ring 0.1.1, kessel-video 0.1.6, libc 0.2.184, litrs 1.0.0, mach2 0.6.0, num_enum 0.7.6, num_enum_derive 0.7.6, proc-macro2 1.0.106, quote 1.0.45, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.2, rustversion 1.0.22, ryu 1.0.23, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_bytes 0.11.19, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.149, serde_repr 0.1.20, serde_urlencoded 0.7.1, syn 2.0.117, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.18, thiserror-impl 1.0.69, thiserror-impl 2.0.18, typeid 1.0.3, unicode-ident 1.0.24, utf-8 0.7.6, vp8-decoder 0.1.1, vp8-encoder 0.1.1
+Licence text for: anyhow 1.0.102, audio-codec-algorithms 0.8.1, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.10, itoa 1.0.18, kessel-audio 0.2.5, kessel-frame-ring 0.1.1, kessel-video 0.1.9, libc 0.2.184, litrs 1.0.0, mach2 0.6.0, num_enum 0.7.6, num_enum_derive 0.7.6, proc-macro2 1.0.106, quote 1.0.45, ref-cast 1.0.25, ref-cast-impl 1.0.25, rustc-hash 2.1.2, rustversion 1.0.22, ryu 1.0.23, semver 1.0.28, serde 1.0.228, serde-untagged 0.1.9, serde_bytes 0.11.19, serde_core 1.0.228, serde_derive 1.0.228, serde_derive_internals 0.29.1, serde_json 1.0.149, serde_repr 0.1.20, serde_urlencoded 0.7.1, syn 2.0.117, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.18, thiserror-impl 1.0.69, thiserror-impl 2.0.18, typeid 1.0.3, unicode-ident 1.0.24, utf-8 0.7.6, vp8-decoder 0.1.1, vp8-encoder 0.1.1
 ========================================================================
 
 Apache License
@@ -5195,7 +5195,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Licence text for: arrayvec 0.7.8, asn1-rs 0.7.2, asn1-rs-derive 0.6.0, atomic-waker 1.1.2, autocfg 1.5.0, base64 0.21.7, base64 0.22.1, bitflags 1.3.2, bitflags 2.11.0, camino 1.2.2, cc 1.2.59, cfg-if 1.0.4, cmake 0.1.58, core-foundation 0.10.1, core-foundation-sys 0.8.7, coreaudio-rs 0.14.2, crossbeam-channel 0.5.15, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-queue 0.3.14, crossbeam-utils 0.8.21, data-url 0.3.2, der-parser 10.0.0, displaydoc 0.2.5, either 1.19.0, equivalent 1.0.2, errno 0.3.14, fastrand 2.4.1, ff 0.14.0, find-msvc-tools 0.1.9, flate2 1.1.9, fnv 1.0.7, form_urlencoded 1.2.2, glob 0.3.3, group 0.14.0, hashbrown 0.12.3, hashbrown 0.16.1, heck 0.5.0, html5ever 0.38.0, httparse 1.10.1, hyper-rustls 0.27.7, hyper-tls 0.6.0, idna 1.1.0, idna_adapter 1.2.1, indexmap 1.9.3, indexmap 2.13.1, itertools 0.14.0, jni 0.21.1, jobserver 0.1.35, lazy_static 1.5.1, lock_api 0.4.14, log 0.4.29, markup5ever 0.38.0, mime 0.3.17, num-bigint 0.4.8, num-complex 0.4.6, num-integer 0.1.47, num-traits 0.2.19, oid-registry 0.8.1, once_cell 1.21.4, openssl-probe 0.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, pkg-config 0.3.32, png 0.17.16, png 0.18.1, primal-check 0.3.4, prost 0.14.4, prost-derive 0.14.4, psl-types 2.0.11, publicsuffix 2.3.0, rayon 1.12.0, rayon-core 1.13.0, regex 1.12.3, regex-automata 0.4.14, regex-syntax 0.8.10, rtrb 0.3.6, rustc_version 0.4.1, rusticata-macros 4.1.0, rustix 1.1.5, rustls 0.23.37, scopeguard 1.2.0, security-framework 3.7.0, security-framework-sys 2.17.0, serde_with 3.18.0, serde_with_macros 3.18.0, servo_arc 0.4.3, signal-hook-registry 1.4.8, smallvec 1.15.1, socket2 0.6.3, stable_deref_trait 1.2.1, string_cache 0.9.0, string_cache_codegen 0.6.1, tao-macros 0.1.3, tendril 0.5.0, tungstenite 0.26.2, unicode-xid 0.2.6, url 2.5.8, uuid 1.23.0, vcpkg 0.2.15, version_check 0.9.5, web_atoms 0.2.3, wry 0.55.1, x509-parser 0.18.1, yasna 0.6.0
+Licence text for: arrayvec 0.7.8, asn1-rs 0.7.2, asn1-rs-derive 0.6.0, atomic-waker 1.1.2, autocfg 1.5.0, base64 0.21.7, base64 0.22.1, bitflags 1.3.2, bitflags 2.11.0, camino 1.2.2, cc 1.2.59, cfg-if 1.0.4, cmake 0.1.58, core-foundation 0.10.1, core-foundation-sys 0.8.7, coreaudio-rs 0.14.2, crossbeam-channel 0.5.15, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-queue 0.3.14, crossbeam-utils 0.8.21, data-url 0.3.2, der-parser 10.0.0, displaydoc 0.2.5, either 1.19.0, equivalent 1.0.2, errno 0.3.14, fastrand 2.4.1, ff 0.14.0, find-msvc-tools 0.1.9, flate2 1.1.9, fnv 1.0.7, form_urlencoded 1.2.3, glob 0.3.3, group 0.14.0, hashbrown 0.12.3, hashbrown 0.16.1, heck 0.5.0, html5ever 0.38.0, httparse 1.10.1, hyper-rustls 0.27.7, hyper-tls 0.6.0, idna 1.1.0, idna_adapter 1.2.1, indexmap 1.9.3, indexmap 2.13.1, itertools 0.14.0, jni 0.21.1, jobserver 0.1.35, lazy_static 1.5.1, lock_api 0.4.14, log 0.4.29, markup5ever 0.38.0, mime 0.3.17, num-bigint 0.4.8, num-complex 0.4.6, num-integer 0.1.47, num-traits 0.2.19, oid-registry 0.8.1, once_cell 1.21.4, openssl-probe 0.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, pkg-config 0.3.32, png 0.17.16, png 0.18.1, primal-check 0.3.4, prost 0.14.4, prost-derive 0.14.4, psl-types 2.0.11, publicsuffix 2.3.0, rayon 1.12.0, rayon-core 1.13.0, regex 1.12.3, regex-automata 0.4.14, regex-syntax 0.8.10, rtrb 0.3.6, rustc_version 0.4.1, rusticata-macros 4.1.0, rustix 1.1.5, rustls 0.23.46, scopeguard 1.2.0, security-framework 3.7.0, security-framework-sys 2.17.0, serde_with 3.18.0, serde_with_macros 3.18.0, servo_arc 0.4.3, signal-hook-registry 1.4.8, smallvec 1.15.1, socket2 0.6.3, stable_deref_trait 1.2.1, string_cache 0.9.0, string_cache_codegen 0.6.1, tao-macros 0.1.3, tendril 0.5.0, tungstenite 0.26.2, unicode-xid 0.2.6, url 2.5.9, uuid 1.23.0, vcpkg 0.2.15, version_check 0.9.5, web_atoms 0.2.3, wry 0.55.1, x509-parser 0.18.1, yasna 0.6.0
 ========================================================================
 
 Apache License
@@ -8044,7 +8044,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Licence text for: cookie 0.18.1
+Licence text for: cookie 0.18.3
 ========================================================================
 
 Apache License
@@ -8251,7 +8251,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ========================================================================
-Licence text for: cookie 0.18.1
+Licence text for: cookie 0.18.3
 ========================================================================
 
 Copyright (c) 2017 Sergio Benitez
@@ -10853,7 +10853,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-Licence text for: data-url 0.3.2, idna 1.1.0, percent-encoding 2.3.2, url 2.5.8
+Licence text for: data-url 0.3.2, idna 1.1.0, percent-encoding 2.3.2, url 2.5.9
 ========================================================================
 
 Copyright (c) 2013-2025 The rust-url developers
@@ -12842,7 +12842,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-Licence text for: form_urlencoded 1.2.2
+Licence text for: form_urlencoded 1.2.3
 ========================================================================
 
 Copyright (c) 2013-2016 The rust-url developers
@@ -13510,7 +13510,7 @@ license, shall be dual licensed as above, without any additional terms or
 conditions.
 
 ========================================================================
-Licence text for: h2 0.4.13
+Licence text for: h2 0.4.21
 ========================================================================
 
 Copyright (c) 2017 h2 authors
@@ -14135,7 +14135,7 @@ respectively.  You may use this software under the terms of any
 of these licenses, at your option.
 
 ========================================================================
-Licence text for: hyper-rustls 0.27.7, rustls 0.23.37
+Licence text for: hyper-rustls 0.27.7, rustls 0.23.46
 ========================================================================
 
 ISC License (ISC)
@@ -14155,7 +14155,7 @@ ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 ========================================================================
-Licence text for: hyper-rustls 0.27.7, rustls 0.23.37
+Licence text for: hyper-rustls 0.27.7, rustls 0.23.46
 ========================================================================
 
 Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
@@ -16163,7 +16163,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-Licence text for: kessel-audio 0.2.5, kessel-frame-ring 0.1.1, kessel-video 0.1.6, vp8-decoder 0.1.1, vp8-encoder 0.1.1
+Licence text for: kessel-audio 0.2.5, kessel-frame-ring 0.1.1, kessel-video 0.1.9, vp8-decoder 0.1.1, vp8-encoder 0.1.1
 ========================================================================
 
 MIT License
@@ -17967,7 +17967,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Licence text for: plist 1.8.0
+Licence text for: plist 1.10.0
 ========================================================================
 
 Copyright (c) 2015 Edward Barnard
@@ -18795,7 +18795,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-Licence text for: quick-xml 0.38.4
+Licence text for: quick-xml 0.41.0
 ========================================================================
 
 The MIT License (MIT)
@@ -21255,7 +21255,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-Licence text for: rustls-webpki 0.103.10
+Licence text for: rustls-webpki 0.103.17
 ========================================================================
 
 Except as otherwise noted, this project is licensed under the following
@@ -22175,7 +22175,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-Licence text for: sew-call-client 0.9.4
+Licence text for: sew-call-client 0.9.6
 ========================================================================
 
 sew-call-client
@@ -22205,7 +22205,7 @@ tag 0.25.0 (https://github.com/algesten/str0m/blob/0.25.0/LICENSE-MIT.txt).
 Not affiliated with or endorsed by LiveKit, Inc.
 
 ========================================================================
-Licence text for: sew-e2ee 0.11.4
+Licence text for: sew-e2ee 0.11.6
 ========================================================================
 
 sew-e2ee
@@ -22222,7 +22222,7 @@ and openmls_basic_credential (parts of OpenMLS, MIT) and carries OpenMLS's MIT l
 its own NOTICE file, which a binary that includes sew-mls-crypto must carry.
 
 ========================================================================
-Licence text for: sew-lk-compat 0.11.4
+Licence text for: sew-lk-compat 0.11.6
 ========================================================================
 
 sew-lk-compat
@@ -22257,7 +22257,7 @@ Alakazam Labs' own. No livekit/rust-sdks code is used. This crate is not affilia
 endorsed by LiveKit, Inc.
 
 ========================================================================
-Licence text for: sew-lkproto 0.11.4
+Licence text for: sew-lkproto 0.11.6
 ========================================================================
 
 sew-lkproto
@@ -22285,7 +22285,7 @@ limitations under the License.
 This crate is not affiliated with or endorsed by LiveKit, Inc.
 
 ========================================================================
-Licence text for: sew-mls-crypto 0.11.4
+Licence text for: sew-mls-crypto 0.11.6
 ========================================================================
 
 sew-mls-crypto
@@ -22331,7 +22331,7 @@ HPKE is done by the hpke crate (rozbb/rust-hpke, MIT OR Apache-2.0); no code of 
 (MPL-2.0) is used or derived from.
 
 ========================================================================
-Licence text for: sew-noise 0.11.4
+Licence text for: sew-noise 0.11.6
 ========================================================================
 
 sew-noise
@@ -22391,7 +22391,7 @@ NOTICE (which marks the converted archive as converted by Alakazam Labs) and the
 Apache-2.0 texts; PROVENANCE.md says where they come from.
 
 ========================================================================
-Licence text for: sew-proto 0.11.4
+Licence text for: sew-proto 0.11.6
 ========================================================================
 
 sew-proto
@@ -23220,7 +23220,7 @@ PackageDownloadLocation: git+ssh://github.com/tauri-apps/tao.git
 Creator: Person: Daniel Thompson-Yvetot
 
 ========================================================================
-Licence text for: tauri-plugin-sew-voice 0.9.4
+Licence text for: tauri-plugin-sew-voice 0.9.6
 ========================================================================
 
 tauri-plugin-sew-voice
@@ -23635,7 +23635,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ========================================================================
-Licence text for: tokio 1.51.1, tokio-util 0.7.18
+Licence text for: tokio 1.54.1, tokio-util 0.7.18
 ========================================================================
 
 MIT License
@@ -25718,7 +25718,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-Licence text for: webpki-roots 1.0.6
+Licence text for: webpki-roots 1.0.12
 ========================================================================
 
 # Community Data License Agreement - Permissive - Version 2.0
