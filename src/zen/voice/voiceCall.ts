@@ -257,6 +257,13 @@ function leaveK2Call(serverId: string, callId: string): void {
   if (serverId && isK2CallId(callId)) sessionLeaver(serverId, callId);
 }
 
+/** K2's record of a call this store may never have held (a DM call
+ *  answered in CallKit and let go at once, zen/calls/dmCall): its
+ *  `session/leave`. Idempotent at K2; never without a `vc_…` id. */
+export function leaveK2CallRecord(serverId: string, callId: string): void {
+  leaveK2Call(serverId, callId);
+}
+
 function codeOf(err: unknown): { code: VoiceErrorCode; hint: string; raw: string } {
   const e = err && typeof err === "object" ? (err as { code?: unknown; hint?: unknown; raw?: unknown }) : {};
   const code = typeof e.code === "string" ? (e.code as VoiceErrorCode) : "unknown";

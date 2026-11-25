@@ -10,4 +10,5 @@
 // The ring cards, the caller's bar and the watch are mounted in App.tsx.
 export { startDmCall, callPersonFromRow, useDmCalls, type CallablePerson, type DmCallOutcome } from "./dmCall";
 export { DmCallButton, callBack, useDmCallState } from "./DmCallButton";
+export { FEATURE_DM_CALL_VOICE_SESSION, dmCallsSupported, useDmCallsSupported } from "./dmCallGate";
 export { onOpenHomeChat, requestOpenHomeChat, OPEN_HOME_CHAT_EVENT, type OpenHomeChatRequest } from "./homeChatOpen";

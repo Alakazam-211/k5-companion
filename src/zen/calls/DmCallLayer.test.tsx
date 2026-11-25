@@ -14,6 +14,8 @@ const flows = vi.hoisted(() => ({
 vi.mock("./dmCall", async (orig) => ({ ...(await orig<typeof import("./dmCall")>()), ...flows }));
 
 import type { SewCallId } from "../../api/homeChatCallsPure";
+import { __resetScopesForTests, noteBootStatus } from "../../api/scope";
+import { FEATURE_DM_CALL_VOICE_SESSION } from "./dmCallGate";
 import { useCallScreen } from "../voice/callScreen";
 import { useVoiceCall } from "../voice/voiceCall";
 import { DmCallButton } from "./DmCallButton";
@@ -170,6 +172,40 @@ describe("DmCallLayer", () => {
 });
 
 describe("DmCallButton", () => {
+  /** s1's `/boot-status`: K2 0.46.18 lists the DM call session key. */
+  const boot = (dmCalls: boolean) =>
+    noteBootStatus("s1", { phase: "ready", features: ["home-chat-v1", ...(dmCalls ? [FEATURE_DM_CALL_VOICE_SESSION] : [])] });
+
+  beforeEach(() => {
+    __resetScopesForTests();
+    boot(true);
+  });
+
+  afterEach(() => {
+    __resetScopesForTests();
+  });
+
+  it("isn't drawn on a server without dm-call-voice-session-v1, and comes once it says it has it", () => {
+    __resetScopesForTests();
+    render(<DmCallButton serverId="s1" conversationId="900" name="Alex" />);
+    expect(screen.queryByTestId("dm-call-button")).toBeNull();
+    act(() => boot(false));
+    expect(screen.queryByTestId("dm-call-button")).toBeNull();
+    // The server updated: its next /boot-status lists the key.
+    act(() => boot(true));
+    expect(screen.getByTestId("dm-call-button").getAttribute("aria-label")).toBe("Call Alex");
+    act(() => boot(false));
+    expect(screen.queryByTestId("dm-call-button")).toBeNull();
+    expect(flows.startDmCall).not.toHaveBeenCalled();
+  });
+
+  it("a call already up in the DM keeps its button (it opens the call)", () => {
+    boot(false);
+    useDmCalls.setState({ active: outgoing() });
+    render(<DmCallButton serverId="s1" conversationId="900" name="Alex" />);
+    expect(screen.getByTestId("dm-call-button").getAttribute("data-state")).toBe("calling");
+  });
+
   it("calls the DM", () => {
     render(<DmCallButton serverId="s1" conversationId="900" name="Alex" />);
     const b = screen.getByTestId("dm-call-button");

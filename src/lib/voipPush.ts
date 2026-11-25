@@ -15,6 +15,9 @@ import { invoke } from "@tauri-apps/api/core";
 //   - Adopts a ring answered in CallKit (`voipAnswer` event, or
 //     `takeVoipAnswer` at start for an answer that came before the webview):
 //     dmCall.ts `adoptAnsweredDmCall`. Rust already joins; nothing joins here.
+//     On a server without `dm-call-voice-session-v1` (zen/calls/dmCallGate)
+//     the answer is let go instead: `failNativeAnswer`, then the media's
+//     leave.
 //   - Tells CallKit when its ring card goes (`endNativeRing`): declined here,
 //     answered here, the call over.
 
@@ -152,6 +155,19 @@ export async function takeVoipState(): Promise<{ answer: VoipAnswer | null; gene
     return { answer: parseVoipAnswer(r?.answer), generic };
   } catch {
     return { answer: null, generic: [] };
+  }
+}
+
+/** The call answered in CallKit can't be had here (a server whose DM calls
+ *  can't work from this phone, dmCallGate): CallKit's call ends as failed,
+ *  the way it does when Rust's join fails (K2CallShim `answerFailed`). Only
+ *  while the engine hasn't taken the call over; after that the engine's
+ *  leave ends it. A build without the native ring ignores it. */
+export function failNativeAnswer(): void {
+  try {
+    void Promise.resolve(invoke(`plugin:${PLUGIN}|call_op`, { op: "answerFailed" })).catch(() => {});
+  } catch {
+    /* no native side here */
   }
 }
 

@@ -2,10 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), addPluginListener: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock("../../api/scope", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../api/scope")>()),
-  scopeFor: (id: string) => ({ id, label: `box-${id}` }),
-}));
+// `/boot-status` reads: the boot memory as the test left it, after
+// `boot.onRead` (what the server says when it is read again).
+const boot = vi.hoisted(() => ({ onRead: null as null | ((serverId: string) => void), reads: [] as string[] }));
+vi.mock("../../api/scope", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../../api/scope")>();
+  return {
+    ...orig,
+    scopeFor: (id: string) => ({ id, label: `box-${id}` }),
+    ensureBootStatus: async (scope: { id: string }, maxAgeMs?: number) => {
+      const known = orig.bootInfoFor(scope.id);
+      if (known && Date.now() - known.at < (maxAgeMs ?? orig.BOOT_STATUS_MAX_AGE_MS)) return known;
+      boot.reads.push(scope.id);
+      boot.onRead?.(scope.id);
+      return orig.bootInfoFor(scope.id);
+    },
+  };
+});
 
 const api = vi.hoisted(() => ({
   gate: { offered: true, feature: true, refusal: null as null | { kind: string }, flags: { callCancel: true } },
@@ -34,7 +47,9 @@ vi.mock("../../api/homeChat", () => ({
 }));
 
 import { parseCall, parseRing, type HomeChatCall, type HomeChatRing } from "../../api/homeChatCallsPure";
+import { __resetScopesForTests, noteBootStatus } from "../../api/scope";
 import type { CallShim } from "../voice/callShim";
+import { FEATURE_DM_CALL_VOICE_SESSION } from "./dmCallGate";
 import {
   __resetVoiceCallForTests,
   __setCallShimForTests,
@@ -68,6 +83,7 @@ import {
   useDmCalls,
 } from "./dmCall";
 import { __resetHomeChatOpenForTests, useHomeChatOpenRequest } from "./homeChatOpen";
+import { callBack } from "./DmCallButton";
 
 // ─── Fakes ───
 
@@ -140,7 +156,21 @@ function call(over: Partial<Record<string, unknown>> = {}): HomeChatCall {
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
+/** What `serverId`'s `/boot-status` said (K2 0.46.18 lists the DM call
+ *  session key; an older one doesn't). */
+function bootFeatures(serverId: string, dmCalls: boolean): void {
+  noteBootStatus(serverId, {
+    phase: "ready",
+    features: ["home-chat-v1", ...(dmCalls ? [FEATURE_DM_CALL_VOICE_SESSION] : [])],
+  });
+}
+
 beforeEach(() => {
+  __resetScopesForTests();
+  boot.onRead = null;
+  boot.reads.length = 0;
+  bootFeatures("s1", true);
+  bootFeatures("s2", true);
   order.length = 0;
   events = null;
   refuseWith = null;
@@ -640,5 +670,160 @@ describe("resolveGenericRing", () => {
   it("a clear ring whose ids came but not its server: the server is all it needs", async () => {
     expect(await resolveGenericRing({ ...g, callId: "4455", conv: "900", title: "Alex" }, knownIds, async () => "s1")).toBe(true);
     expect(resolves()).toEqual([{ op: "voipResolve", uuid: g.uuid, callId: "4455", conv: "900", server: "s1", title: "Alex" }]);
+  });
+});
+
+// ─── The DM call gate (K2 0.46.18, dm-call-voice-session-v1) ───
+// Without it K2 joins a DM call under another Sew session, Sew refuses the
+// phone's enrolment, and the call always ends "the secure connection
+// failed": nothing joins, and a plain line says why.
+
+describe("a server without dm-call-voice-session-v1", () => {
+  const LINE = "Calls with Alex need box-s1 to update K2.";
+  const knownIds = (id: string) => id === "s1";
+  const ops = (op: string) =>
+    vi.mocked(invoke).mock.calls.filter(([, a]) => (a as { op?: string } | undefined)?.op === op).map(([, a]) => a);
+
+  beforeEach(() => {
+    bootFeatures("s1", false);
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockResolvedValue({ ok: true });
+  });
+
+  afterEach(() => {
+    delete (engine as Partial<PhoneVoiceEngine>).resync;
+  });
+
+  it("startDmCall says so, and never joins", async () => {
+    const out = await startDmCall("s1", "900", { name: "Alex" });
+    expect(out).toEqual({ ok: false, code: "gate", raw: "dm_call_needs_update", hint: "" });
+    expect(engine.join).not.toHaveBeenCalled();
+    expect(useDmCalls.getState().active).toBeNull();
+    expect(useDmCalls.getState().notice).toEqual({ text: LINE, retry: null });
+  });
+
+  it("Call back refuses; with the key it calls", async () => {
+    await callBack("s1", "900", "Alex");
+    expect(engine.join).not.toHaveBeenCalled();
+    expect(useDmCalls.getState().notice?.text).toBe(LINE);
+    bootFeatures("s1", true);
+    expect(await callBack("s1", "900", "Alex")).toEqual({ ok: true });
+    expect(engine.joins).toEqual([["s1", "dm:900"]]);
+  });
+
+  it("a row's call refuses before any DM is opened; with the key it calls", async () => {
+    api.openHomeChatDm.mockResolvedValue({ ok: true, conv: "900", created: false });
+    const out = await callPersonFromRow("s1", { ext: "k2:connect:a", displayName: "Alex" });
+    expect(out).toMatchObject({ ok: false, code: "gate", raw: "dm_call_needs_update" });
+    expect(api.openHomeChatDm).not.toHaveBeenCalled();
+    expect(engine.join).not.toHaveBeenCalled();
+    expect(useDmCalls.getState().notice?.text).toBe(LINE);
+    bootFeatures("s1", true);
+    await callPersonFromRow("s1", { ext: "k2:connect:a", displayName: "Alex" });
+    expect(engine.joins).toEqual([["s1", "dm:900"]]);
+  });
+
+  it("a server that just updated: an old 'no' is read again before refusing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60_000);
+    boot.onRead = (id) => bootFeatures(id, true);
+    expect(await startDmCall("s1", "900", { name: "Alex" })).toEqual({ ok: true });
+    expect(boot.reads).toEqual(["s1"]);
+    expect(engine.joins).toEqual([["s1", "dm:900"]]);
+  });
+
+  it("a ring card's Accept declines with Sew's id instead of joining", async () => {
+    onHomeChatCallFrame("s1", { type: "call_ring", conv: "900", ring: ring() });
+    await flush();
+    const out = await acceptRing("s1|4455");
+    expect(out).toMatchObject({ ok: false, raw: "dm_call_needs_update" });
+    expect(engine.join).not.toHaveBeenCalled();
+    expect(api.declineDmCall).toHaveBeenCalledWith(expect.objectContaining({ id: "s1" }), "900", "4455");
+    expect(useDmCalls.getState().rings).toHaveLength(0);
+    expect(useDmCalls.getState().notice?.text).toBe("Calls with Alex Kim need box-s1 to update K2.");
+    // CallKit's ring for it goes with the card.
+    expect(ops("voipEnd")).toEqual([{ op: "voipEnd", callId: "4455", reason: "ended" }]);
+  });
+
+  it("a call push's Accept declines instead of joining", async () => {
+    await routeCallTap(
+      { kind: "call", callId: "4455", conversationId: "900", callState: "ringing", k2ServerId: "s1", action: "accept", title: "Alex" },
+      async () => null,
+      knownIds
+    );
+    expect(engine.join).not.toHaveBeenCalled();
+    expect(api.declineDmCall).toHaveBeenCalledWith(expect.objectContaining({ id: "s1" }), "900", "4455");
+    expect(useDmCalls.getState().notice?.text).toBe(LINE);
+  });
+
+  it("a ring answered in CallKit isn't adopted: the system call ends and the media Rust joined is let go", async () => {
+    let engineNow: { state: "idle" | "connecting"; serverId?: string; roomId?: string } = { state: "idle" };
+    engine.resync = vi.fn(async () => ({ ...engineNow, muted: false, consent: null }));
+    vi.useFakeTimers();
+    onHomeChatCallFrame("s1", { type: "call_ring", conv: "900", ring: ring() });
+    expect(adoptAnsweredDmCall({ server: "s1", conv: "900", callId: "4455", title: "Alex" }, knownIds)).toBe(true);
+    expect(useDmCalls.getState().active).toBeNull();
+    expect(useDmCalls.getState().rings).toHaveLength(0);
+    expect(useDmCalls.getState().notice?.text).toBe(LINE);
+    expect(ops("answerFailed")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(engine.leave).not.toHaveBeenCalled();
+    // Rust's join shows up: it's left at once.
+    engineNow = { state: "connecting", serverId: "s1", roomId: "dm:900" };
+    await vi.advanceTimersByTimeAsync(700);
+    expect(engine.leave).toHaveBeenCalledTimes(1);
+    expect(useVoiceCall.getState().phase).toBe("idle");
+    expect(engine.join).not.toHaveBeenCalled();
+    // K2's record of it goes too (session/leave with its vc_ id).
+    expect(k2Leaves).toContainEqual(["s1", "vc_abc"]);
+    // Never taken as this phone's DM call, nor "Couldn't join" later.
+    await vi.advanceTimersByTimeAsync(ADOPT_GIVE_UP_MS + 10);
+    expect(useDmCalls.getState().active).toBeNull();
+    expect(useDmCalls.getState().notice?.text).toBe(LINE);
+  });
+
+  it("an answer on a server not read yet (a cold launch) is adopted, then let go once it reads without the key", async () => {
+    __resetScopesForTests();
+    boot.onRead = (id) => bootFeatures(id, false);
+    adoptAnsweredDmCall({ server: "s1", conv: "900", callId: "4455", title: "Alex" }, knownIds);
+    expect(useDmCalls.getState().active).toMatchObject({ role: "answerer", phase: "joining" });
+    await flush();
+    expect(boot.reads).toEqual(["s1"]);
+    expect(useDmCalls.getState().active).toBeNull();
+    expect(useDmCalls.getState().notice?.text).toBe(LINE);
+    expect(ops("answerFailed")).toHaveLength(1);
+  });
+
+  it("one read with the key stays adopted", async () => {
+    __resetScopesForTests();
+    boot.onRead = (id) => bootFeatures(id, true);
+    adoptAnsweredDmCall({ server: "s1", conv: "900", callId: "4455", title: "Alex" }, knownIds);
+    await flush();
+    expect(useDmCalls.getState().active).toMatchObject({ role: "answerer", phase: "joining" });
+    expect(ops("answerFailed")).toEqual([]);
+  });
+
+  it("a generic CallKit ring isn't handed its ids (it ends before anything joins)", async () => {
+    onHomeChatCallFrame("s1", { type: "call_ring", conv: "900", ring: ring() });
+    await flush();
+    const g = {
+      uuid: "6B320CA1-1000-0000-0000-000000000001",
+      title: "",
+      callId: null,
+      conv: null,
+      server: "s1",
+      subdomain: "",
+      badgeKey: "",
+      instanceId: "",
+    };
+    expect(await resolveGenericRing(g, knownIds, async () => null)).toBe(false);
+    expect(ops("voipResolve")).toEqual([{ op: "voipResolve", uuid: g.uuid }]);
+    expect(useDmCalls.getState().notice?.text).toBe("Calls with Alex Kim need box-s1 to update K2.");
+    expect(engine.join).not.toHaveBeenCalled();
+  });
+
+  it("another server with the key still calls", async () => {
+    expect(await startDmCall("s2", "900", { name: "Alex" })).toEqual({ ok: true });
+    expect(engine.joins).toEqual([["s2", "dm:900"]]);
   });
 });
