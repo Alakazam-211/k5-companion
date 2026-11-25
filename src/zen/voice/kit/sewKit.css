@@ -305,6 +305,18 @@
 .k2-kit-call .k2-kit-recording .sv-rec-controls {
   flex-basis: auto;
 }
+/* One Record: the kit's CallBar draws its own Record/Stop group whenever the
+   server sends recording controls (Sew computing them), and on the phone its
+   Record does nothing. K2's RecordingRow above is the working one (the
+   plugin's start_recording → K2's recording route). Hide the kit's group in
+   the call bar; ours (inside .k2-kit-recording, more specific) stays.
+   Interim until the kit's CallBar takes recordingControls={false}. */
+.k2-kit-call .sv-rec-controls {
+  display: none;
+}
+.k2-kit-call .k2-kit-recording .sv-rec-controls {
+  display: flex;
+}
 .k2-kit-call .k2-kit-recording-time {
   font-variant-numeric: tabular-nums;
   color: var(--text-soft);
