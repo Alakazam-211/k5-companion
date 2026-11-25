@@ -16,6 +16,12 @@
 // Someone else's screen share: their tile across the top, two rows tall,
 // everyone else in a row (or two, tall area) under it; more than fits, the
 // area scrolls.
+//
+// Whatever the count, a row is never shorter than CALL_GRID_MIN_READABLE_ROW
+// (room for the avatar and the name) in the measured area: when the split
+// would make it so (a phone on its side with 3 or more, a share there), the
+// area scrolls instead, rows of CALL_GRID_MIN_ROW, as many columns as the
+// scrolling grid (3 tall, 4 wide, never more than the people).
 
 export type CallGridLayout = "grid" | "share";
 
@@ -38,6 +44,13 @@ export type CallGrid = {
  *  fallback). */
 export const CALL_GRID_MIN_ROW = 140;
 
+/** Below this a row can't hold a tile's avatar and name, px: the area
+ *  scrolls instead. */
+export const CALL_GRID_MIN_READABLE_ROW = 120;
+
+/** The space between tiles, px (sewKit.css `.sv-tiles` gap). */
+export const CALL_GRID_GAP = 8;
+
 /** Above this many, the area scrolls. */
 const FITS = 9;
 
@@ -56,8 +69,21 @@ function sizes(count: number): Pick<CallGrid, "avatar" | "name"> {
 }
 
 /** Columns × rows for `count` tiles in an area that is `wide` or not, with
- *  `share` when someone else's screen share is one of them. */
-export function callGrid(count: number, wide: boolean, share = false): CallGrid {
+ *  `share` when someone else's screen share is one of them, and the area's
+ *  measured `height` (px; 0 or absent: unmeasured, the count alone). */
+export function callGrid(count: number, wide: boolean, share = false, height = 0): CallGrid {
+  const g = splitByCount(count, wide, share);
+  if (g.scroll || !(height > 0)) return g;
+  const row = (height - CALL_GRID_GAP * (g.rows - 1)) / g.rows;
+  if (row >= CALL_GRID_MIN_READABLE_ROW) return g;
+  // Too short to read: the scrolling grid instead.
+  if (g.layout === "share") return { ...g, scroll: true };
+  const n = Math.max(1, Math.floor(Number.isFinite(count) ? count : 1));
+  const cols = Math.max(g.cols, Math.min(n, wide ? 4 : 3));
+  return { ...g, cols, rows: Math.ceil(n / cols), scroll: true };
+}
+
+function splitByCount(count: number, wide: boolean, share: boolean): CallGrid {
   const n = Math.max(1, Math.floor(Number.isFinite(count) ? count : 1));
   if (share && n >= 2) {
     const others = n - 1;

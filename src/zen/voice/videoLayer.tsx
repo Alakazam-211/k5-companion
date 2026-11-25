@@ -31,11 +31,13 @@ import {
   frameAt,
   placeLayerFor,
   releaseLayer,
+  withSource,
   tileHaptic,
   togglePip,
   usePipStatus,
   useVideoTile,
   type TileHandle,
+  type TileSource,
 } from "./videoTile";
 import { useNativeSelfViewTile, type SelfCamera } from "./nativeSelfView";
 import { useVoiceCall } from "./voiceCall";
@@ -145,9 +147,14 @@ export function LayerSlot() {
 
 /** The kit's `onTileRect` for the hosted tile: the layer follows it, under
  *  the page while something covers it (the recording notice). In the
- *  background it stays put: PiP's start and restore animate from it. */
-export function useLayerPlacement(covered: boolean): (rect: DOMRectReadOnly | null) => void {
+ *  background it stays put: PiP's start and restore animate from it.
+ *  `source`: the tile's video (the kit's `HostTileInfo.source`): a camera
+ *  fills the tile, a screen share fits it (Swift's gravity, `fill`). */
+export function useLayerPlacement(
+  covered: boolean
+): (rect: DOMRectReadOnly | null, source?: TileSource | null) => void {
   const last = useRef<DOMRectReadOnly | null>(null);
+  const lastSource = useRef<TileSource | null>(null);
   const held = useRef<number | null>(null);
   const coveredRef = useRef(covered);
   coveredRef.current = covered;
@@ -155,15 +162,16 @@ export function useLayerPlacement(covered: boolean): (rect: DOMRectReadOnly | nu
     const rect = coveredRef.current ? null : last.current;
     if (rect) {
       held.current ??= claimLayer();
-      placeLayerFor(held.current, frameAt(rect, TILE_RADIUS));
+      placeLayerFor(held.current, withSource(frameAt(rect, TILE_RADIUS), lastSource.current));
     } else if (held.current !== null) {
       releaseLayer(held.current);
       held.current = null;
     }
   }, []);
   const place = useCallback(
-    (rect: DOMRectReadOnly | null) => {
+    (rect: DOMRectReadOnly | null, source: TileSource | null = null) => {
       last.current = rect;
+      if (rect) lastSource.current = source;
       if (rect && typeof document !== "undefined" && document.visibilityState === "hidden") return;
       apply();
     },

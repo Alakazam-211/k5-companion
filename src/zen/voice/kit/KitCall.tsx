@@ -227,7 +227,7 @@ function People({ covered, video }: { covered: boolean; video: LayerVideo }) {
         }
         // The layer goes on someone else's tile only: never yours.
         onTileRect={(t: HostTileInfo, rect) => {
-          if (!t.participant.local) place(rect);
+          if (!t.participant.local) place(rect, t.source);
         }}
         tileChrome="below"
       />
@@ -235,14 +235,19 @@ function People({ covered, video }: { covered: boolean; video: LayerVideo }) {
   );
 }
 
-/** Whether the people area is wider than tall (a phone on its side, an iPad
- *  in landscape), followed as it resizes. */
-function useWideArea(ref: RefObject<HTMLElement | null>): boolean {
+/** The people area's shape, followed as it resizes: whether it's wider than
+ *  tall (a phone on its side, an iPad in landscape) and its height (px, 0
+ *  unmeasured): callGrid scrolls rather than make a row too short to read. */
+function useArea(ref: RefObject<HTMLElement | null>): { wide: boolean; height: number } {
   const [wide, setWide] = useState(false);
+  const [height, setHeight] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => setWide(isWide(el.clientWidth, el.clientHeight));
+    const read = () => {
+      setWide(isWide(el.clientWidth, el.clientHeight));
+      setHeight(Math.round(el.clientHeight));
+    };
     read();
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
     ro?.observe(el);
@@ -254,7 +259,7 @@ function useWideArea(ref: RefObject<HTMLElement | null>): boolean {
       window.removeEventListener("orientationchange", read);
     };
   }, [ref]);
-  return wide;
+  return { wide, height };
 }
 
 /** When the split changes (someone joins or leaves, a share starts, the
@@ -294,17 +299,18 @@ function gridStyle(g: CallGrid): CSSProperties & Record<`--k2-${string}`, string
 function PeopleArea({ covered, video }: { covered: boolean; video: LayerVideo }) {
   const v = useVoice();
   const ref = useRef<HTMLDivElement>(null);
-  const wide = useWideArea(ref);
+  const { wide, height } = useArea(ref);
   const people = v.phase === "idle" || !v.channelId ? [] : v.participants;
   // Someone else's screen on their tile (the kit's video rect for it; your
   // own screen is never drawn back).
   const share = people.some((p) => !p.local && !!p.screen && !p.mediaBlocked);
-  const grid = callGrid(people.length, wide, share);
+  const grid = callGrid(people.length, wide, share, height);
   const layout = [
     people.length,
     grid.layout,
     grid.cols,
     grid.rows,
+    grid.scroll ? "s" : "f",
     wide ? "w" : "t",
     ...people.map((p) => `${p.identity}${p.screen ? ":s" : p.camera ? ":c" : ""}`),
   ].join("|");

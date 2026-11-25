@@ -558,7 +558,8 @@ describe("Sew's call kit on the phone", () => {
       expect(tile?.querySelector('[data-testid="voice-video-tile"]')).toBeTruthy();
       // Its name and mute mark below the picture, nothing over it.
       expect(tile?.querySelector('[data-testid="voice-tile-below"]')?.textContent).toContain("Bob");
-      expect(sent[sent.length - 1]).toEqual({ visible: true, x: 20, y: 400, w: 320, h: 180, radius: 12 });
+      // A camera: the picture fills the tile (aspect fill, Swift's gravity).
+      expect(sent[sent.length - 1]).toEqual({ visible: true, x: 20, y: 400, w: 320, h: 180, radius: 12, fill: true });
       // Never yourself: the sink never shows you.
       expect(screen.getAllByTestId("voice-tile").filter((t) => t.getAttribute("data-host") === "yes")).toHaveLength(1);
       // The tap is for Picture in Picture.
@@ -584,7 +585,7 @@ describe("Sew's call kit on the phone", () => {
       );
       expect(split()).toEqual(["3", "2", "2", "grid"]);
       expect(screen.getAllByTestId("voice-tile")).toHaveLength(3);
-      expect(sent[sent.length - 1]).toEqual({ visible: true, x: 200, y: 120, w: 320, h: 180, radius: 12 });
+      expect(sent[sent.length - 1]).toEqual({ visible: true, x: 200, y: 120, w: 320, h: 180, radius: 12, fill: true });
       // They leave: stacked again.
       act(() => plugin.emit("sew-voice://participants", PEOPLE));
       expect(split()).toEqual(["2", "1", "2", "grid"]);
@@ -601,9 +602,12 @@ describe("Sew's call kit on the phone", () => {
       expect(hostTile()?.getAttribute("data-member")).toBe("m-bob");
       expect(hostTile()?.getAttribute("data-local")).toBe("no");
       expect(hostTile()?.querySelector('[data-testid="voice-host-slot"]')?.getAttribute("data-source")).toBe("screen");
-      // Their camera instead: the plain grid.
+      // A screen keeps its edges: the layer fits it (no fill).
+      expect(sent[sent.length - 1]).toEqual({ visible: true, x: 20, y: 400, w: 320, h: 180, radius: 12 });
+      // Their camera instead: the plain grid, and the picture fills the tile.
       act(() => plugin.emit("sew-voice://video", TRACKS));
       expect(area.getAttribute("data-layout")).toBe("grid");
+      expect(sent[sent.length - 1]).toEqual({ visible: true, x: 20, y: 400, w: 320, h: 180, radius: 12, fill: true });
     });
 
     it("follows Rust's speaker; the recording notice sends the layer under the page", async () => {

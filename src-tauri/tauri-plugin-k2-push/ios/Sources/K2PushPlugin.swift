@@ -624,7 +624,9 @@ class K2PushPlugin: Plugin {
       // it back under the webview (PiP still works from there). `corners:
       // "top"` rounds the top two only (the floating card: its controls strip
       // is under the picture). `animate` (the floating tile's snap) gets it
-      // there on its own, on the page's curve.
+      // there on its own, on the page's curve. `fill: true` (someone's
+      // camera on the call screen's tile): aspect fill on that tile; absent
+      // (a screen share, the floating card, an older page): aspect fit.
       guard #available(iOS 15.0, *) else { return invoke.resolve(["ok": false, "error": "ios_too_old"]) }
       let rect: CGRect? =
         args.visible == true
@@ -639,7 +641,8 @@ class K2PushPlugin: Plugin {
       DispatchQueue.main.async {
         invoke.resolve(
           K2PiP.shared.setTile(
-            rect, radius: CGFloat(args.radius ?? 0), corners: K2PiP.cornerMask(args.corners), motion: motion))
+            rect, radius: CGFloat(args.radius ?? 0), corners: K2PiP.cornerMask(args.corners), motion: motion,
+            fill: args.fill == true))
       }
     case "selfViewFrame":
       // The native self-view (K2SelfView): your camera's tile at `{x, y, w,
@@ -1530,6 +1533,8 @@ private struct CallOpArgs: Decodable {
   let radius: Double?
   let corners: String?
   let animate: PipAnimateArgs?
+  /// `pipFrame`: the picture fills the tile (aspect fill); absent: fit.
+  let fill: Bool?
 }
 
 /// `pipFrame`'s `animate` (seconds, points/s): a spring when `stiffness`

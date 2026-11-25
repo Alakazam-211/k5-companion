@@ -147,6 +147,7 @@ pub(crate) async fn call_op<R: Runtime>(
     call_id: Option<String>,
     uuid: Option<String>,
     conv: Option<String>,
+    fill: Option<bool>,
 ) -> Result<serde_json::Value> {
     app.k2_push().call_op(CallOpRequest {
         op,
@@ -169,6 +170,7 @@ pub(crate) async fn call_op<R: Runtime>(
         call_id,
         uuid,
         conv,
+        fill,
     })
 }
 
