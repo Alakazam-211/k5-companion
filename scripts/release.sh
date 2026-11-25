@@ -302,10 +302,14 @@ remote_build() {
   work="$(mktemp -d "${TMPDIR:-/tmp}/k2-ios-remote.XXXXXX")"
   echo "→ Building the iOS archive on $node (k2 compute; this Mac only signs, exports and uploads)..."
   # 8G is the node's cap; --stall-timeout off: LTO's link prints nothing
-  # for minutes. --cache ios-tools keeps the pinned xcodegen (the script
+  # for minutes. --timeout 90m: an honest bound (warm builds take minutes, a
+  # cold LTO build well under it), under 2 h so it is a normal job, not a
+  # soak. K2 0.46.18: a release job may stop it once; it re-queues at the
+  # front for this node with the same job id, so the wait and fetch below
+  # follow the final run. --cache ios-tools keeps the pinned xcodegen (the script
   # fetches it: not a --needs tool on Macs yet) between builds.
   job_json="$(k2 compute run "$node" --dirty --detach --json \
-    --mem 8G --cpus 7 --needs node@22 --cache ios-tools --stall-timeout off \
+    --mem 8G --cpus 7 --needs node@22 --cache ios-tools --stall-timeout off --timeout 90m \
     --tag "ios-build:${VERSION}-${BUILD_NUMBER}" \
     ${K2_IOS_QUEUE_TIMEOUT:+--queue-timeout "$K2_IOS_QUEUE_TIMEOUT"} \
     --artifact k2-ios-build.tgz --artifact k2-ios-build.log \
