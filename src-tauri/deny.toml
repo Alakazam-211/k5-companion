@@ -1,8 +1,10 @@
-# cargo deny check advisories (run from src-tauri/, with a fresh advisory db).
-# Only the advisories check is in use here. Every vulnerability or unsound
-# advisory fails; the ignores below are unmaintained notices with no upgrade
-# available, each accepted by the Kessel Steward for 4.3.2. Remove an entry
-# once its crate leaves the lock. Anything not listed fails the run.
+# cargo deny check (run from src-tauri/, with a fresh advisory db): advisories,
+# licenses, bans and sources, all four green for 4.3.2.
+#
+# Advisories: every vulnerability or unsound advisory fails; the ignores below
+# are unmaintained notices with no upgrade available, each accepted by the
+# Kessel Steward for 4.3.2. Remove an entry once its crate leaves the lock.
+# Anything not listed fails the run.
 
 [advisories]
 ignore = [
@@ -23,3 +25,45 @@ ignore = [
   { id = "RUSTSEC-2026-0371", reason = "zbus_names: zbus 5 via kessel-video's Linux backend; merged into zbus 6, no upgrade in this line" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: zbus 5 via kessel-video's Linux backend; merged into zbus 6, no upgrade in this line" },
 ]
+
+# Licenses: every crate's licence expression must be satisfiable from this
+# list (an OR is satisfied by any one allowed option, e.g. r-efi's
+# "MIT OR Apache-2.0 OR LGPL-2.1-or-later" is taken under MIT; LGPL itself
+# is not allowed). scripts/gen-acknowledgements.mjs refuses FSL/BUSL/SSPL and
+# GPL-only too. MPL-2.0 (file-level copyleft; dependencies used unmodified):
+# cssparser, cssparser-macros, selectors and dtoa-short (HTML/CSS parsing
+# under tauri) and option-ext (under dirs).
+[licenses]
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-1-Clause",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "BlueOak-1.0.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+# Bans: no crate is banned; several versions of one crate only warn (the
+# tauri/kessel/Sew tree has many, none of them our choice).
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+# Sources: crates.io only, plus tao pinned to one revision of tauri-apps' repo
+# (Cargo.toml [patch]).
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/tauri-apps/tao"]
