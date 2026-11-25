@@ -9,12 +9,15 @@
 //    system draws it straight from the camera, as the Camera app does. It
 //    sits in the box as a sibling above the display view (never inside it:
 //    it mirrors a front camera itself, so it must not get the display
-//    view's mirror flip), aspect fill, at the box's bounds, its
-//    connection's rotation set from the interface orientation (kessel
-//    applies none). A newer generation replaces an older layer; a Gone for
-//    any other generation is ignored; `k2_self_view_preview_gone_all` (our
-//    sink closed: Sew sends no Gone then) or the call ending removes it.
-//    While it is up the display view is hidden and frames skip it.
+//    view's mirror flip), aspect fill, at the box's bounds. Kessel applies
+//    no rotation: its connection is turned by Apple's RotationCoordinator
+//    for the session's camera on iOS 17+ (read only, the session never
+//    configured), else by the interface orientation. A newer generation
+//    replaces an older layer; a Gone for any other generation is ignored;
+//    `k2_self_view_preview_gone_all` (our sink closed: Sew sends no Gone
+//    then) or the call ending removes it. For its first 15 frames the
+//    display view stays up and draws under it (no blank flash before the
+//    preview draws); then the display view hides and frames skip it.
 // 2. Frames (the fallback, about one frame behind): the display view's
 //    AVSampleBufferDisplayLayer, below. When the preview goes, the display
 //    view shows again and the next frame draws.
@@ -117,9 +120,8 @@ private final class K2SelfDisplayView: UIView {
 private final class K2SelfBox: UIView {
   let display = K2SelfDisplayView()
   private(set) var preview: AVCaptureVideoPreviewLayer?
-  /// The rotation last set on the preview's connection (degrees), for the
-  /// log.
-  private var previewAngle: CGFloat?
+  /// The preview's rotation (K2SelfView owns it with the preview).
+  private var rotation: K2PreviewRotation?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -137,22 +139,22 @@ private final class K2SelfBox: UIView {
 
   /// `layer` in place of any older preview (nil: none). Above the display
   /// view: added last to the box's own layer, outside the flipped view.
-  func setPreview(_ layer: AVCaptureVideoPreviewLayer?) {
-    if preview === layer { return }
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    preview?.removeFromSuperlayer()
-    preview = layer
-    previewAngle = nil
-    if let layer = layer {
-      self.layer.addSublayer(layer)
+  func setPreview(_ layer: AVCaptureVideoPreviewLayer?, rotation: K2PreviewRotation?) {
+    self.rotation = rotation
+    if preview !== layer {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      preview?.removeFromSuperlayer()
+      preview = layer
+      if let layer = layer {
+        self.layer.addSublayer(layer)
+      }
+      CATransaction.commit()
     }
-    CATransaction.commit()
     layoutPreview()
   }
 
-  /// The preview at the box's bounds (no implicit animation), turned for
-  /// the interface's orientation.
+  /// The preview at the box's bounds (no implicit animation), turned.
   func layoutPreview() {
     guard let preview = preview else { return }
     CATransaction.begin()
@@ -162,49 +164,118 @@ private final class K2SelfBox: UIView {
     rotatePreview()
   }
 
-  /// The preview's connection turned for the interface's orientation:
-  /// kessel applies no rotation and the layer follows the app's interface,
-  /// which may be landscape. Only the connection's rotation: never the
-  /// session.
+  /// The preview's rotation brought up to date (the interface's
+  /// orientation, where no rotation coordinator drives it).
   func rotatePreview() {
-    guard let preview = preview, let connection = preview.connection else { return }
-    let orientation = window?.windowScene?.interfaceOrientation ?? .portrait
-    if #available(iOS 17.0, *) {
-      let angle: CGFloat
-      switch orientation {
-      case .landscapeRight: angle = 0
-      case .landscapeLeft: angle = 180
-      case .portraitUpsideDown: angle = 270
-      default: angle = 90
-      }
-      guard connection.isVideoRotationAngleSupported(angle) else {
-        if previewAngle != angle {
-          previewAngle = angle
-          selfViewLog("preview rotation \(Int(angle)) unsupported")
-        }
-        return
-      }
-      if connection.videoRotationAngle != angle { connection.videoRotationAngle = angle }
-      if previewAngle != angle {
-        previewAngle = angle
-        selfViewLog("preview rotation \(Int(angle))")
-      }
-    } else {
-      guard connection.isVideoOrientationSupported else { return }
-      let turn: (AVCaptureVideoOrientation, CGFloat)
-      switch orientation {
-      case .landscapeRight: turn = (.landscapeRight, 0)
-      case .landscapeLeft: turn = (.landscapeLeft, 180)
-      case .portraitUpsideDown: turn = (.portraitUpsideDown, 270)
-      default: turn = (.portrait, 90)
-      }
-      let (videoOrientation, angle) = turn
-      if connection.videoOrientation != videoOrientation { connection.videoOrientation = videoOrientation }
-      if previewAngle != angle {
-        previewAngle = angle
-        selfViewLog("preview rotation \(Int(angle)) (orientation)")
+    rotation?.layout(orientation: window?.windowScene?.interfaceOrientation)
+  }
+}
+
+/// One preview layer's rotation (main thread): kessel applies none and the
+/// layer follows the app's interface, which may be landscape. Only the
+/// layer's connection is turned; the session is read (its camera input),
+/// never configured.
+///
+/// iOS 17+: Apple's AVCaptureDevice.RotationCoordinator for the session's
+/// camera and this layer, its `videoRotationAngleForHorizonLevelPreview`
+/// observed (and applied once at the start). No camera device or session:
+/// the interface orientation by hand, as on iOS 15 and 16
+/// (`videoOrientation`). Torn down with its preview (`invalidate`).
+private final class K2PreviewRotation {
+  private let preview: AVCaptureVideoPreviewLayer
+  /// The RotationCoordinator (iOS 17+), nil when turned by hand.
+  private var coordinator: AnyObject?
+  private var observation: NSKeyValueObservation?
+  /// The rotation last applied (degrees), to log once per change.
+  private var lastAngle: CGFloat?
+
+  init(preview: AVCaptureVideoPreviewLayer) {
+    dispatchPrecondition(condition: .onQueue(.main))
+    self.preview = preview
+    if #available(iOS 17.0, *) { startCoordinator() }
+  }
+
+  deinit {
+    observation?.invalidate()
+  }
+
+  /// The coordinator and its observation go (the preview was replaced or
+  /// removed).
+  func invalidate() {
+    observation?.invalidate()
+    observation = nil
+    coordinator = nil
+  }
+
+  @available(iOS 17.0, *)
+  private func startCoordinator() {
+    // Read only: the session's camera input, never its configuration.
+    let input = preview.session?.inputs.compactMap { $0 as? AVCaptureDeviceInput }.first
+    guard let device = input?.device else {
+      selfViewLog("preview rotation: no camera device, by the interface")
+      return
+    }
+    let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: preview)
+    self.coordinator = coordinator
+    // `.initial`: applied once now (this is the main thread).
+    observation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) {
+      [weak self] coordinator, _ in
+      let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+      if Thread.isMainThread {
+        self?.applyCoordinated(angle)
+      } else {
+        DispatchQueue.main.async { self?.applyCoordinated(angle) }
       }
     }
+  }
+
+  @available(iOS 17.0, *)
+  private func applyCoordinated(_ angle: CGFloat) {
+    dispatchPrecondition(condition: .onQueue(.main))
+    guard coordinator != nil else { return }  // torn down meanwhile
+    apply(angle, how: "coordinator")
+  }
+
+  /// On layout and placement: the coordinator's angle again (the layer's
+  /// connection may have come since), else the interface orientation by
+  /// hand.
+  func layout(orientation: UIInterfaceOrientation?) {
+    dispatchPrecondition(condition: .onQueue(.main))
+    if #available(iOS 17.0, *), let coordinator = coordinator as? AVCaptureDevice.RotationCoordinator {
+      apply(coordinator.videoRotationAngleForHorizonLevelPreview, how: "coordinator")
+      return
+    }
+    let turn: (AVCaptureVideoOrientation, CGFloat)
+    switch orientation ?? .portrait {
+    case .landscapeRight: turn = (.landscapeRight, 0)
+    case .landscapeLeft: turn = (.landscapeLeft, 180)
+    case .portraitUpsideDown: turn = (.portraitUpsideDown, 270)
+    default: turn = (.portrait, 90)
+    }
+    if #available(iOS 17.0, *) {
+      apply(turn.1, how: "interface")
+    } else {
+      guard let connection = preview.connection, connection.isVideoOrientationSupported else { return }
+      if connection.videoOrientation != turn.0 { connection.videoOrientation = turn.0 }
+      logOnce(turn.1, "(orientation)")
+    }
+  }
+
+  @available(iOS 17.0, *)
+  private func apply(_ angle: CGFloat, how: String) {
+    guard let connection = preview.connection else { return }
+    guard connection.isVideoRotationAngleSupported(angle) else {
+      logOnce(angle, "unsupported (\(how))")
+      return
+    }
+    if connection.videoRotationAngle != angle { connection.videoRotationAngle = angle }
+    logOnce(angle, "(\(how))")
+  }
+
+  private func logOnce(_ angle: CGFloat, _ note: String) {
+    if lastAngle == angle { return }
+    lastAngle = angle
+    selfViewLog("preview rotation \(Int(angle)) \(note)")
   }
 }
 
@@ -225,6 +296,14 @@ final class K2SelfView: NSObject {
   /// up (kept here too, so a box made later gets it).
   private var previewLayer: AVCaptureVideoPreviewLayer?
   private var previewGeneration: UInt64?
+  /// The preview's rotation (its coordinator), torn down with it.
+  private var previewRotation: K2PreviewRotation?
+  /// The grace is over: the display view is hidden under the preview.
+  private var previewCovering = false
+
+  /// Frames still drawn after a preview goes in, so the display view shows
+  /// until the preview (above it) is drawing: no blank flash.
+  private static let previewGraceFrames = 15
 
   // `queue`: every frame goes through it.
   private let queue = DispatchQueue(label: "k2.selfview", qos: .userInteractive)
@@ -236,9 +315,13 @@ final class K2SelfView: NSObject {
   /// The view's mirror is changing on the main thread: frames wait (drop)
   /// until it has, so none shows the wrong way round.
   private var mirroring = false
-  /// The camera's preview layer is up: frames are taken but not shown (the
-  /// display view is hidden under it).
+  /// The camera's preview layer is up and its grace is over: frames are
+  /// taken but not shown (the display view is hidden under it).
   private var previewLive = false
+  /// Frames left to draw under a new preview before `previewLive`, and that
+  /// preview's generation.
+  private var previewGrace = 0
+  private var previewGraceGeneration: UInt64 = 0
   /// Frames shown and dropped, and taken while the preview was up, for the
   /// log when the tile hides.
   private var shown: UInt64 = 0
@@ -293,8 +376,8 @@ final class K2SelfView: NSObject {
     box = b
     if let preview = previewLayer {
       // It came before the box could be made.
-      b.setPreview(preview)
-      b.display.isHidden = true
+      b.setPreview(preview, rotation: previewRotation)
+      b.display.isHidden = previewCovering
     }
     let layer = b.display.displayLayer
     queue.async { self.layer = layer }
@@ -353,6 +436,11 @@ final class K2SelfView: NSObject {
         bypassed += 1
         return
       }
+      if previewGrace > 0 {
+        // A new preview is coming up above: this frame still draws under it.
+        previewGrace -= 1
+        if previewGrace == 0 { coverWithPreview(previewGraceGeneration) }
+      }
       if mirroring {
         dropped += 1
         return
@@ -410,11 +498,14 @@ final class K2SelfView: NSObject {
       return
     }
     let replaced = previewGeneration
+    previewRotation?.invalidate()
     preview.videoGravity = .resizeAspectFill
     previewLayer = preview
     previewGeneration = generation
-    box?.setPreview(preview)
-    setPreviewLive(true)
+    let rotation = K2PreviewRotation(preview: preview)
+    previewRotation = rotation
+    box?.setPreview(preview, rotation: rotation)
+    startGrace(generation)
     selfViewLog("preview in: \(generation)" + (replaced.map { ", replacing \($0)" } ?? ""))
   }
 
@@ -446,21 +537,49 @@ final class K2SelfView: NSObject {
 
   private func removePreview() {
     dispatchPrecondition(condition: .onQueue(.main))
+    previewRotation?.invalidate()
+    previewRotation = nil
     previewLayer = nil
     previewGeneration = nil
-    box?.setPreview(nil)
-    setPreviewLive(false)
+    previewCovering = false
+    box?.setPreview(nil, rotation: nil)
+    // The frames again: the display view shows, the next frame draws (it
+    // comes with a discontinuity anyway).
+    box?.display.isHidden = false
+    queue.async {
+      self.previewLive = false
+      self.previewGrace = 0
+    }
   }
 
-  /// The display view hides under a live preview (frames skip it) and shows
-  /// again when the preview goes (the next frame draws).
-  private func setPreviewLive(_ on: Bool) {
+  /// A new preview (each generation its own grace): the display view stays
+  /// up and frames keep drawing under it for `previewGraceFrames`, so the
+  /// tile never goes blank before the preview draws.
+  private func startGrace(_ generation: UInt64) {
     dispatchPrecondition(condition: .onQueue(.main))
-    box?.display.isHidden = on
+    previewCovering = false
+    box?.display.isHidden = false
     queue.async {
-      self.previewLive = on
-      // No stale picture under the preview to come back to.
-      if on, let layer = self.layer { Self.flush(layer, removeImage: true) }
+      self.previewLive = false
+      self.previewGrace = Self.previewGraceFrames
+      self.previewGraceGeneration = generation
+    }
+  }
+
+  /// `queue`: the grace is over. Frames skip the display view from now; the
+  /// main thread hides it if that preview is still up, then its picture
+  /// goes (no stale image to come back to).
+  private func coverWithPreview(_ generation: UInt64) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    previewLive = true
+    DispatchQueue.main.async {
+      guard self.previewGeneration == generation else { return }
+      self.previewCovering = true
+      self.box?.display.isHidden = true
+      selfViewLog("preview \(generation) covers the frames")
+      self.queue.async {
+        if self.previewLive, let layer = self.layer { Self.flush(layer, removeImage: true) }
+      }
     }
   }
 
