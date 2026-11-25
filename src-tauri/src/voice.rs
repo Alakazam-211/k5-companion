@@ -37,8 +37,8 @@ use tauri_plugin_k2_push::{pip, CallOpRequest, K2PushExt, VoiceKeyRequest, Voice
 use tauri_plugin_sew_voice::native::{NativePayload, NativeSink, NativeSinkTarget, NativeVideoConsumer, NativeVideoEvent};
 use tauri_plugin_sew_voice::sew_call_client::Recording;
 use tauri_plugin_sew_voice::{
-    AppScene, BoxFuture, CallState, ConsentAnswer, DeviceError, DeviceKeyId, HardwareDeviceKey, JoinAnswer,
-    JoinArgs, JoinOptions, JoinProvider, JoinRequest, ProviderError, RecordingControl, RecordingInfo, RecordingRequest,
+    AppScene, BoxFuture, CallState, ConsentAnswer, DeviceError, DeviceKeyId, DspSched, DspSchedMode, HardwareDeviceKey,
+    JoinAnswer, JoinArgs, JoinOptions, JoinProvider, JoinRequest, ProviderError, RecordingControl, RecordingInfo, RecordingRequest,
     SelfMute, StateEvent, VoiceControl, VoiceListener, RECORDING_UNSUPPORTED,
 };
 use tauri_plugin_sew_voice::{ConsentAsk, ConsentPrompt, ErrorInfo};
@@ -245,11 +245,40 @@ pub fn plugin(native: &Native) -> tauri::plugin::TauriPlugin<Wry> {
         .build()
 }
 
-/// After the plugins are up: the native handle, and the call shim's events
-/// into the engine.
+/// The processing thread's scheduling for every call: kessel-audio's own
+/// audio work interval (`OwnWorkgroup`), each block due 3 ms after it starts
+/// (the default figures: a 10 ms period, 6 ms of computation, a 9 ms
+/// constraint, a 3 ms interval deadline).
+///
+/// Why: on the iPhone the DSP thread ran DeepFilterNet3 at about a fifth of
+/// an M1's speed under the I/O workgroup (5.0 ms a block against 2.3-2.6 ms
+/// before kessel-audio 0.2.4's workgroup change), most likely because a
+/// whole-cycle deadline lets iOS keep it on an efficiency core or a low
+/// clock. A 3 ms deadline per block asks for the work sooner. Sew's
+/// recommendation (sewlab, "scheduling first, f16 only if the probe says
+/// so"). Low risk: when iOS refuses the set-up, kessel falls back to the
+/// I/O workgroup and the call log says so (`capture_stage_dsp_sched_effective`,
+/// `capture_stage_dsp_sched_fallback`); the timing rules' step-down still
+/// protects the call.
+pub fn default_dsp_sched() -> DspSched {
+    DspSched::new(DspSchedMode::OwnWorkgroup)
+}
+
+/// After the plugins are up: the native handle, the processing thread's
+/// scheduling, and the call shim's events into the engine.
 pub fn start(app: &AppHandle<Wry>, native: &Native) {
     let _ = native.app.set(app.clone());
     let control = app.state::<VoiceControl>().inner().clone();
+    // Read at each call's start: set once, before any call.
+    let sched = default_dsp_sched();
+    match control.set_dsp_sched(Some(sched)) {
+        Ok(()) => native.note(&format!(
+            "dsp_sched default {} interval_deadline_us:{}",
+            sched.mode.as_str(),
+            sched.interval_deadline_us
+        )),
+        Err(e) => native.note(&format!("dsp_sched default refused {}", code(&e.code))),
+    }
     let log = native.clone();
     let channel = Channel::new(move |body: InvokeResponseBody| {
         if let InvokeResponseBody::Json(text) = body {
@@ -2281,6 +2310,17 @@ mod tests {
         assert_eq!(answer_target(&json!({ "server": " ", "conv": "901" })), None);
         assert_eq!(answer_target(&json!({ "server": "s1", "conv": "room-1" })), None);
         assert_eq!(answer_target(&json!({ "server": "s1", "conv": "123456789012345678901" })), None);
+    }
+
+    /// Every call asks for kessel-audio's own work interval with a 3 ms block
+    /// deadline (Sew's recommendation), and the plugin takes those figures.
+    #[test]
+    fn calls_schedule_the_dsp_thread_with_its_own_work_interval() {
+        let s = default_dsp_sched();
+        assert_eq!(s.mode, DspSchedMode::OwnWorkgroup);
+        assert_eq!(s.interval_deadline_us, 3_000);
+        assert_eq!((s.period_us, s.computation_us, s.constraint_us), (10_000, 6_000, 9_000));
+        assert!(s.validate().is_ok());
     }
 
     fn req(notice: Option<Value>) -> JoinRequest {
