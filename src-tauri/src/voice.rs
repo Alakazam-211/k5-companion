@@ -973,7 +973,15 @@ impl VoiceListener for CallKitBridge {
     }
 
     fn on_error(&self, error: &ErrorInfo) {
-        self.native.note(&format!("error {}", code(&error.code)));
+        // The detail says which case a code covers (e2ee_refused: the key
+        // session left, the device key could not sign, a move's key join
+        // failed; network: "the call socket ended: Revoked", ...). Sew's
+        // details never carry a token or a key; `detail_words` still keeps
+        // only short words.
+        match detail_words(&error.detail) {
+            Some(words) => self.native.note(&format!("error {} detail:{words}", code(&error.code))),
+            None => self.native.note(&format!("error {}", code(&error.code))),
+        }
     }
 
     fn video_changed(&self, has_video: bool) {
@@ -2195,6 +2203,43 @@ pub fn call_log_text(native: &Native, version: &str) -> String {
 /// A code as the log keeps it: `[a-z0-9_.:-]`, short, and nothing shaped
 /// like a secret (a credential, or a long unbroken run like a token: the
 /// rule [`clean`] keeps for refusals).
+/// An error event's detail for the call log: its words (a string, or an
+/// object's `message`/`reason`/`detail` string), each kept to the characters
+/// `code` keeps, lower-cased, joined with `_`; at most 16 words. A word of 16
+/// or more characters (it could be a token or an id) becomes `redacted`.
+/// `None` when there is nothing to say.
+fn detail_words(detail: &Value) -> Option<String> {
+    let text = match detail {
+        Value::String(s) => s.as_str(),
+        Value::Object(o) => ["message", "reason", "detail"]
+            .iter()
+            .find_map(|k| o.get(*k).and_then(Value::as_str))?,
+        _ => return None,
+    };
+    let words: Vec<String> = text
+        .split_whitespace()
+        .take(16)
+        .filter_map(|w| {
+            let c: String = w
+                .chars()
+                .filter_map(|ch| match ch {
+                    'a'..='z' | '0'..='9' | '_' | '.' | ':' | '-' => Some(ch),
+                    'A'..='Z' => Some(ch.to_ascii_lowercase()),
+                    _ => None,
+                })
+                .collect();
+            if c.is_empty() {
+                None
+            } else if c.len() >= 16 || c.contains("sewcc_") {
+                Some("redacted".to_owned())
+            } else {
+                Some(c)
+            }
+        })
+        .collect();
+    (!words.is_empty()).then(|| words.join("_"))
+}
+
 fn code(s: &str) -> String {
     let c: String = s
         .chars()
@@ -2321,6 +2366,31 @@ mod tests {
         assert_eq!(s.interval_deadline_us, 3_000);
         assert_eq!((s.period_us, s.computation_us, s.constraint_us), (10_000, 6_000, 9_000));
         assert!(s.validate().is_ok());
+    }
+
+    /// An error's detail reaches the call log as short words: Sew's cases
+    /// read plainly, anything long enough to be a token is redacted.
+    #[test]
+    fn error_details_go_to_the_call_log_as_short_words() {
+        assert_eq!(
+            detail_words(&json!("the call socket ended: Revoked")).as_deref(),
+            Some("the_call_socket_ended:_revoked")
+        );
+        assert_eq!(
+            detail_words(&json!("the key session left: removed_by_server")).as_deref(),
+            Some("the_key_session_left:_removed_by_server")
+        );
+        assert_eq!(
+            detail_words(&json!({ "message": "the device key could not sign: keychain -25308" })).as_deref(),
+            Some("the_device_key_could_not_sign:_keychain_-25308")
+        );
+        assert_eq!(
+            detail_words(&json!("token sewcc_abc and AbCdEfGhIjKlMnOpQrSt")).as_deref(),
+            Some("token_redacted_and_redacted")
+        );
+        assert_eq!(detail_words(&Value::Null), None);
+        assert_eq!(detail_words(&json!("   ")), None);
+        assert_eq!(detail_words(&json!("a ".repeat(40))).map(|s| s.split('_').count()), Some(16));
     }
 
     fn req(notice: Option<Value>) -> JoinRequest {
