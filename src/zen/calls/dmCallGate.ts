@@ -7,9 +7,9 @@ import { bootInfoFor, ensureBootStatus, isPartialBootView, onBootInfo, scopeFor 
 // room call, so the phone read as a second device and Sew refused its
 // enrolment (403): every DM call from here ended "the secure connection
 // failed". K2 0.46.18 fixes that and says so in `/boot-status` `features`:
-// `dm-call-voice-session-v1`. Without it, no DM call is offered or
-// answered here (the Call button isn't drawn; Call back, a row's call, a
-// ring's Accept and a CallKit answer say why instead).
+// `dm-call-voice-session-v1`. Without it, no DM call is made or answered
+// here: the Call button (drawn dimmed), Call back, a row's call, a ring's
+// Accept and a CallKit answer say why instead.
 //
 // Read from the boot memory (api/scope, the same one `scope.supports`
 // reads), which the pool refreshes every 30 s while the app is in front.
@@ -63,7 +63,7 @@ export async function readDmCallSupport(
 /** For a Call button: re-read whenever this server's `/boot-status` is
  *  recorded; asks on mount (cached: a "yes" for the usual 5 min, anything
  *  else for DM_CALL_GATE_RECHECK_MS, so a DM opened again after its server
- *  updated gets its button). */
+ *  updated gets its full button). */
 export function useDmCallsSupported(serverId: string): boolean {
   const [on, setOn] = useState(() => dmCallsSupported(serverId));
   useEffect(() => {

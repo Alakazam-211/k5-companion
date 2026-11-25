@@ -185,18 +185,35 @@ describe("DmCallButton", () => {
     __resetScopesForTests();
   });
 
-  it("isn't drawn on a server without dm-call-voice-session-v1, and comes once it says it has it", () => {
+  it("is drawn on a server without dm-call-voice-session-v1 (dimmed, with why), and its tap goes to startDmCall's gate", () => {
     __resetScopesForTests();
     render(<DmCallButton serverId="s1" conversationId="900" name="Alex" />);
-    expect(screen.queryByTestId("dm-call-button")).toBeNull();
+    // Not read yet: drawn, dimmed.
+    let b = screen.getByTestId("dm-call-button");
+    expect(b.getAttribute("aria-label")).toBe("Call Alex");
+    expect(b.getAttribute("data-needs-update")).toBe("1");
     act(() => boot(false));
-    expect(screen.queryByTestId("dm-call-button")).toBeNull();
+    b = screen.getByTestId("dm-call-button");
+    expect(b.getAttribute("aria-label")).toBe("Call Alex");
+    expect(b.getAttribute("data-state")).toBe("idle");
+    expect(b.getAttribute("data-needs-update")).toBe("1");
+    expect(b.style.opacity).toBe("0.4");
+    expect(b.hasAttribute("disabled")).toBe(false);
+    const hint = document.getElementById(b.getAttribute("aria-describedby")!);
+    expect(hint?.textContent).toMatch(/^Calls with Alex need .+ to update K2\.$/);
+    // The tap is startDmCall's, which refuses with the line (dmCall.test /
+    // DmCallButton.test run it for real).
+    fireEvent.click(b);
+    expect(flows.startDmCall).toHaveBeenCalledWith("s1", "900", { name: "Alex" });
     // The server updated: its next /boot-status lists the key.
     act(() => boot(true));
-    expect(screen.getByTestId("dm-call-button").getAttribute("aria-label")).toBe("Call Alex");
+    b = screen.getByTestId("dm-call-button");
+    expect(b.getAttribute("aria-label")).toBe("Call Alex");
+    expect(b.hasAttribute("data-needs-update")).toBe(false);
+    expect(b.hasAttribute("aria-describedby")).toBe(false);
+    expect(b.style.opacity).toBe("");
     act(() => boot(false));
-    expect(screen.queryByTestId("dm-call-button")).toBeNull();
-    expect(flows.startDmCall).not.toHaveBeenCalled();
+    expect(screen.getByTestId("dm-call-button").getAttribute("data-needs-update")).toBe("1");
   });
 
   it("a call already up in the DM keeps its button (it opens the call)", () => {
@@ -204,6 +221,7 @@ describe("DmCallButton", () => {
     useDmCalls.setState({ active: outgoing() });
     render(<DmCallButton serverId="s1" conversationId="900" name="Alex" />);
     expect(screen.getByTestId("dm-call-button").getAttribute("data-state")).toBe("calling");
+    expect(screen.getByTestId("dm-call-button").hasAttribute("data-needs-update")).toBe(false);
   });
 
   it("calls the DM", () => {
