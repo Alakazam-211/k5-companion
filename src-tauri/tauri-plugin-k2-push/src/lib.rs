@@ -216,8 +216,8 @@ pub mod selfview {
         fn k2_self_view_preview_reuse(generation: u64) -> bool;
     }
 
-    /// macOS (the voice module's tests build there): a preview layer handed
-    /// over is released, not shown.
+    // macOS (the voice module's tests build there): a preview layer handed
+    // over is released, not shown.
     #[cfg(target_os = "macos")]
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
