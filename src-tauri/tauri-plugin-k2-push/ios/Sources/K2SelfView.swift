@@ -18,6 +18,14 @@
 //    then) or the call ending removes it. For its first 15 frames the
 //    display view stays up and draws under it (no blank flash before the
 //    preview draws); then the display view hides and frames skip it.
+//    One layer per source: attaching a layer reconfigures the camera's
+//    session (a hitch the far end sees), so when our sink closes the layer
+//    leaves the tree but is kept (`cachedPreview`, with its generation; its
+//    rotation torn down). The next sink's Ready for the same generation
+//    puts it back (`k2_self_view_preview_reuse`, as a new layer would go
+//    in: a new rotation, a new grace) instead of Rust making another. The
+//    kept layer goes (ARC) when another generation's layer goes in, its
+//    own Gone comes, or the call ends.
 // 2. Frames (the fallback, about one frame behind): the display view's
 //    AVSampleBufferDisplayLayer, below. When the preview goes, the display
 //    view shows again and the next frame draws.
@@ -94,10 +102,20 @@ public func k2SelfViewPreviewGone(_ generation: UInt64) {
   K2SelfView.shared.previewGone(generation)
 }
 
-/// Our sink closed: whatever preview layer is up goes.
+/// Our sink closed: whatever preview layer is up leaves the tree, kept for
+/// the same source's next sink (`k2_self_view_preview_reuse`).
 @_cdecl("k2_self_view_preview_gone_all")
 public func k2SelfViewPreviewGoneAll() {
-  K2SelfView.shared.previewGoneAll(why: "sink closed")
+  K2SelfView.shared.previewSinkClosed()
+}
+
+/// The layer kept for `generation` back in the tree, as a new one would go
+/// in (true); false when none is kept for it (Rust makes one). Main thread
+/// only: Rust calls it there, before it would make a layer. No ownership
+/// crosses.
+@_cdecl("k2_self_view_preview_reuse")
+public func k2SelfViewPreviewReuse(_ generation: UInt64) -> Bool {
+  K2SelfView.shared.reusePreview(generation)
 }
 
 /// The call ended: the self-view hides (callOp `end` / `report ended`).
@@ -300,6 +318,11 @@ final class K2SelfView: NSObject {
   private var previewRotation: K2PreviewRotation?
   /// The grace is over: the display view is hidden under the preview.
   private var previewCovering = false
+  /// The layer our closed sink left, out of the tree and without a
+  /// rotation, with its source's generation: the same source's next sink
+  /// puts it back (`reusePreview`) rather than attach a new layer. Our only
+  /// reference to it; dropping it is ARC's release.
+  private var cachedPreview: (layer: AVCaptureVideoPreviewLayer, generation: UInt64)?
 
   /// Frames still drawn after a preview goes in, so the display view shows
   /// until the preview (above it) is drawing: no blank flash.
@@ -483,7 +506,8 @@ final class K2SelfView: NSObject {
   // ── The camera's preview layer (main) ──────────────────────────────
 
   /// `generation`'s preview layer, replacing an older one; one older than
-  /// the one up is refused (ARC releases it).
+  /// the one up is refused (ARC releases it). A kept layer goes: this one
+  /// is its source's layer now, or a newer source's.
   func showPreview(_ layer: CALayer, generation: UInt64) {
     guard Thread.isMainThread else {
       DispatchQueue.main.async { self.showPreview(layer, generation: generation) }
@@ -497,23 +521,44 @@ final class K2SelfView: NSObject {
       selfViewLog("preview \(generation) refused: not a capture preview layer")
       return
     }
+    dropCachedPreview(why: "a new layer \(generation) went in")
     let replaced = previewGeneration
-    previewRotation?.invalidate()
-    preview.videoGravity = .resizeAspectFill
-    previewLayer = preview
-    previewGeneration = generation
-    let rotation = K2PreviewRotation(preview: preview)
-    previewRotation = rotation
-    box?.setPreview(preview, rotation: rotation)
-    startGrace(generation)
+    install(preview, generation: generation)
     selfViewLog("preview in: \(generation)" + (replaced.map { ", replacing \($0)" } ?? ""))
   }
 
-  /// `generation`'s source went: its layer goes, the frames show again.
+  /// The layer kept for `generation` back in the tree, exactly as
+  /// `showPreview` puts a new one in (a new rotation, a new grace): true.
+  /// False when none is kept for `generation`; one kept for another
+  /// generation is another source's (a stopped session) and goes. Main
+  /// thread only (Rust's main-thread closure, before it makes a layer).
+  func reusePreview(_ generation: UInt64) -> Bool {
+    dispatchPrecondition(condition: .onQueue(.main))
+    guard let cached = cachedPreview else { return false }
+    guard cached.generation == generation else {
+      dropCachedPreview(why: "\(generation) wanted")
+      return false
+    }
+    if let current = previewGeneration, generation < current {
+      dropCachedPreview(why: "\(current) is up")
+      return false
+    }
+    cachedPreview = nil
+    let replaced = previewGeneration
+    install(cached.layer, generation: generation)
+    selfViewLog("preview in: \(generation) (kept layer)" + (replaced.map { ", replacing \($0)" } ?? ""))
+    return true
+  }
+
+  /// `generation`'s source went: its layer goes, the frames show again; a
+  /// layer kept for it goes too.
   func previewGone(_ generation: UInt64) {
     guard Thread.isMainThread else {
       DispatchQueue.main.async { self.previewGone(generation) }
       return
+    }
+    if cachedPreview?.generation == generation {
+      dropCachedPreview(why: "\(generation) gone")
     }
     guard previewGeneration == generation else {
       let up = previewGeneration.map { String($0) } ?? "none"
@@ -524,15 +569,53 @@ final class K2SelfView: NSObject {
     selfViewLog("preview out: \(generation)")
   }
 
-  /// Whatever preview layer is up goes (our sink closed, the call ended).
+  /// Our sink closed: the layer up leaves the tree and the frames show
+  /// again, but the layer is kept (without its rotation) for the same
+  /// source's next sink. Nothing up: a layer already kept stays.
+  func previewSinkClosed() {
+    guard Thread.isMainThread else {
+      DispatchQueue.main.async { self.previewSinkClosed() }
+      return
+    }
+    guard let layer = previewLayer, let generation = previewGeneration else { return }
+    removePreview()
+    cachedPreview = (layer, generation)
+    selfViewLog("preview out: \(generation) (sink closed), kept")
+  }
+
+  /// The call ended: whatever preview layer is up goes, and a kept one.
   func previewGoneAll(why: String) {
     guard Thread.isMainThread else {
       DispatchQueue.main.async { self.previewGoneAll(why: why) }
       return
     }
+    dropCachedPreview(why: why)
     guard let generation = previewGeneration else { return }
     removePreview()
     selfViewLog("preview out: \(generation) (\(why))")
+  }
+
+  /// `preview` up for `generation`: any older layer (and its rotation)
+  /// replaced, a new rotation, a new grace.
+  private func install(_ preview: AVCaptureVideoPreviewLayer, generation: UInt64) {
+    dispatchPrecondition(condition: .onQueue(.main))
+    previewRotation?.invalidate()
+    preview.videoGravity = .resizeAspectFill
+    previewLayer = preview
+    previewGeneration = generation
+    let rotation = K2PreviewRotation(preview: preview)
+    previewRotation = rotation
+    box?.setPreview(preview, rotation: rotation)
+    startGrace(generation)
+  }
+
+  /// The kept layer, if any, goes (ARC releases it: it is in no tree and
+  /// has no rotation).
+  private func dropCachedPreview(why: String) {
+    dispatchPrecondition(condition: .onQueue(.main))
+    guard let cached = cachedPreview else { return }
+    cachedPreview = nil
+    selfViewLog("kept preview \(cached.generation) dropped (\(why))")
   }
 
   private func removePreview() {

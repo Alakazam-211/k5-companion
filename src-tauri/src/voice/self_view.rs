@@ -38,6 +38,15 @@
 //! [`PreviewPlan`]'s (pure, tested without the feature). With the feature
 //! the stats line also gives each window's capture age (capture to this
 //! consumer, from `VideoFrame::host_time`) and whether the preview is up.
+//!
+//! One layer per camera source: attaching a layer reconfigures the camera's
+//! session for a moment (a hitch remote viewers see too), so a closed sink
+//! doesn't throw its layer away. K2SelfView keeps it, out of the tree, with
+//! its generation; the next sink gets the live `PreviewReady` again, and for
+//! the same generation the main thread puts the kept layer back
+//! (`selfview::preview_reuse`) instead of making one. Another generation
+//! (a flip, a reopen: a new session) makes a new layer and the kept one
+//! goes; so do its `PreviewGone` and the end of the call.
 
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::{mpsc, Arc};
@@ -197,7 +206,10 @@ pub struct SelfCounts {
     /// Preview layers made and handed to Swift.
     #[cfg(feature = "self-preview")]
     pub preview_layers: AtomicU64,
-    /// `new_preview_layer` gave none.
+    /// A Ready that put Swift's kept layer back (no new layer made).
+    #[cfg(feature = "self-preview")]
+    pub preview_reused: AtomicU64,
+    /// `new_preview_layer` refused (its error is in the call log).
     #[cfg(feature = "self-preview")]
     pub preview_failed: AtomicU64,
     /// This window's capture ages (frames with a `host_time`).
@@ -238,6 +250,7 @@ pub fn stats_line(stats: &NativeSinkStats, counts: &SelfCounts) -> String {
         + &preview_words(
             counts.preview_live.load(Ordering::Relaxed),
             n(&counts.preview_layers),
+            n(&counts.preview_reused),
             n(&counts.preview_failed),
             counts.capture_age.lock().unwrap_or_else(|e| e.into_inner()).take(),
         );
@@ -245,12 +258,15 @@ pub fn stats_line(stats: &NativeSinkStats, counts: &SelfCounts) -> String {
 }
 
 /// The stats line's preview words (feature `self-preview`): whether the
-/// camera's preview layer is up, the layers made and refused, and the
-/// window's capture age (capture to this consumer) in µs.
+/// camera's preview layer is up, the layers made, kept layers put back and
+/// layers refused, and the window's capture age (capture to this consumer)
+/// in µs.
 #[cfg_attr(not(feature = "self-preview"), allow(dead_code))]
-pub fn preview_words(live: bool, layers: u64, failed: u64, age: Option<AgeSummary>) -> String {
-    let mut s =
-        format!(" preview={} preview_layers={layers} preview_failed={failed}", if live { "live" } else { "off" });
+pub fn preview_words(live: bool, layers: u64, reused: u64, failed: u64, age: Option<AgeSummary>) -> String {
+    let mut s = format!(
+        " preview={} preview_layers={layers} preview_reused={reused} preview_failed={failed}",
+        if live { "live" } else { "off" }
+    );
     match age {
         Some(a) => s.push_str(&format!(
             " capture_age_n={} capture_age_us_p50={} capture_age_us_p95={} capture_age_us_max={}",
@@ -360,11 +376,10 @@ mod host_clock {
 fn capture_host_ns(event: &NativeVideoEvent) -> Option<u64> {
     let NativeVideoEvent::Frame(f) = event else { return None };
     let NativePayload::Camera(cam) = &f.payload else { return None };
-    // CHECK on 0.1.9: `VideoFrame::host_time: Option<HostTime { nanos: u64,
-    // clock: Clock }>`, `Clock::MachAbsoluteTime`, both at
-    // `kessel_video::` (names and paths as agreed, not yet published).
+    // Verified against kessel-video 0.1.9: `VideoFrame::host_time:
+    // Option<HostTime { nanos, clock: HostClock }>` (both non_exhaustive).
     let t = cam.frame.host_time.as_ref()?;
-    matches!(t.clock, sew_call_client::kessel_video::Clock::MachAbsoluteTime).then_some(t.nanos)
+    matches!(t.clock, sew_call_client::kessel_video::HostClock::MachAbsoluteTime).then_some(t.nanos)
 }
 
 /// What Swift is told about the camera's preview layer.
@@ -608,27 +623,35 @@ impl SelfViewFeed {
                         native.note(&format!("camera self_view preview_skipped gen={generation}"));
                         return;
                     }
+                    // Swift kept this source's layer when an earlier sink
+                    // closed: back in the tree, no new layer (attaching one
+                    // reconfigures the camera's session).
+                    if selfview::preview_reuse(generation) {
+                        counts.preview_live.store(true, Ordering::Relaxed);
+                        counts.preview_reused.fetch_add(1, Ordering::Relaxed);
+                        native.note(&format!("camera self_view preview_reused gen={generation}"));
+                        return;
+                    }
                     // SAFETY: the main thread (run_on_main_thread), the session
                     // left alone; the layer comes back +1 and k2-push hands that
                     // retain to Swift, which releases it once. `None`: mirrored
-                    // for a front camera.
-                    // CHECK on 0.1.9: the return type. Sew's snippet is
-                    // `new_preview_layer(None)?` then `layer.as_ptr()`; this
-                    // takes Option or Result alike (`into_iter().next()`) and
-                    // assumes `as_ptr()` gives the raw +1 pointer and dropping
-                    // the value doesn't release it (if it is a wrapper that
-                    // releases on drop, hand it over with its `into_raw`).
-                    let layer = unsafe { preview.new_preview_layer(None) }.into_iter().next();
-                    match layer {
-                        Some(layer) => {
-                            selfview::preview_layer(generation, layer.as_ptr() as *mut std::ffi::c_void);
+                    // for a front camera. Verified against kessel-video 0.1.9:
+                    // `Result<NonNull<c_void>, VideoError>`, the +1 from
+                    // `Retained::into_raw`; `NonNull` has no Drop, so
+                    // `as_ptr()` hands over exactly that one retain.
+                    match unsafe { preview.new_preview_layer(None) } {
+                        Ok(layer) => {
+                            selfview::preview_layer(generation, layer.as_ptr());
                             counts.preview_live.store(true, Ordering::Relaxed);
                             counts.preview_layers.fetch_add(1, Ordering::Relaxed);
                             native.note(&format!("camera self_view preview_layer gen={generation}"));
                         }
-                        None => {
+                        Err(e) => {
                             counts.preview_failed.fetch_add(1, Ordering::Relaxed);
-                            native.note(&format!("camera self_view preview_failed gen={generation}"));
+                            native.note(&format!(
+                                "camera self_view preview_failed gen={generation} error={}",
+                                code(&e.to_string())
+                            ));
                         }
                     }
                 });
@@ -873,9 +896,13 @@ mod tests {
         let counts = SelfCounts::default();
         counts.preview_live.store(true, Ordering::Relaxed);
         counts.preview_layers.store(2, Ordering::Relaxed);
+        counts.preview_reused.store(3, Ordering::Relaxed);
         counts.capture_age.lock().unwrap().push(4_000_000);
         let line = stats_line(&NativeSinkStats::default(), &counts);
-        assert!(line.contains(" preview=live preview_layers=2 preview_failed=0 capture_age_n=1"), "{line}");
+        assert!(
+            line.contains(" preview=live preview_layers=2 preview_reused=3 preview_failed=0 capture_age_n=1"),
+            "{line}"
+        );
         assert!(line.contains("capture_age_us_p50=4000"), "{line}");
         // The window was taken: the next line starts a new one.
         let line = stats_line(&NativeSinkStats::default(), &counts);
@@ -992,11 +1019,14 @@ mod tests {
 
     #[test]
     fn the_preview_words_say_whether_it_is_live_and_the_ages_in_us() {
-        assert_eq!(preview_words(false, 0, 0, None), " preview=off preview_layers=0 preview_failed=0 capture_age_n=0");
+        assert_eq!(
+            preview_words(false, 0, 0, 0, None),
+            " preview=off preview_layers=0 preview_reused=0 preview_failed=0 capture_age_n=0"
+        );
         let age = AgeSummary { n: 290, p50_ns: 4_200_500, p95_ns: 9_000_000, max_ns: 21_000_999 };
         assert_eq!(
-            preview_words(true, 1, 1, Some(age)),
-            " preview=live preview_layers=1 preview_failed=1 capture_age_n=290 capture_age_us_p50=4200 capture_age_us_p95=9000 capture_age_us_max=21000"
+            preview_words(true, 1, 4, 1, Some(age)),
+            " preview=live preview_layers=1 preview_reused=4 preview_failed=1 capture_age_n=290 capture_age_us_p50=4200 capture_age_us_p95=9000 capture_age_us_max=21000"
         );
     }
 }

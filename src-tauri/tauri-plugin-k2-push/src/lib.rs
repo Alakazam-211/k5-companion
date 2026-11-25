@@ -200,7 +200,11 @@ pub mod pip {
 /// `preview_gone_all`): an AVCaptureVideoPreviewLayer on the camera's own
 /// session, drawn by the system straight from the camera, shown over the
 /// frames while it is up. Swift runs these on the main thread (it hops when
-/// called from another).
+/// called from another). One layer per camera source: when our sink closes
+/// Swift keeps the layer (out of the tree, with its generation), and the
+/// next sink's Ready for the same generation puts it back
+/// (`preview_reuse`) instead of making one, since attaching a layer
+/// reconfigures the camera's session.
 pub mod selfview {
     #[cfg(target_os = "ios")]
     extern "C" {
@@ -209,6 +213,7 @@ pub mod selfview {
         fn k2_self_view_preview_layer(generation: u64, layer: *mut std::ffi::c_void);
         fn k2_self_view_preview_gone(generation: u64);
         fn k2_self_view_preview_gone_all();
+        fn k2_self_view_preview_reuse(generation: u64) -> bool;
     }
 
     /// macOS (the voice module's tests build there): a preview layer handed
@@ -254,7 +259,8 @@ pub mod selfview {
     /// Sew opens: the camera on, a flip, a reopen). `layer` is an owned (+1)
     /// CALayer (an AVCaptureVideoPreviewLayer): this hands that retain to
     /// Swift, which releases it exactly once (when the layer is replaced or
-    /// gone, or right away for a generation older than the one shown). A
+    /// gone, kept or not, or right away for a generation older than the one
+    /// shown). A
     /// newer generation replaces an older one. Call on the main thread (the
     /// layer is made there). On macOS the layer is released here; elsewhere
     /// nothing makes one.
@@ -277,9 +283,28 @@ pub mod selfview {
         let _ = generation;
     }
 
+    /// Put back the layer Swift kept for `generation` when our last sink
+    /// closed, as `preview_layer` shows one (true), so the camera's session
+    /// isn't reconfigured by a new layer. False when Swift kept none for
+    /// `generation` (none kept, or another source's: that one goes): make a
+    /// new layer then. No ownership crosses: Swift's kept layer stays ARC's.
+    /// Call on the main thread only (Swift checks). Off iOS: false.
+    pub fn preview_reuse(generation: u64) -> bool {
+        #[cfg(target_os = "ios")]
+        // SAFETY: no pointers; called on the main thread, as Swift requires.
+        unsafe {
+            k2_self_view_preview_reuse(generation)
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = generation;
+            false
+        }
+    }
+
     /// `generation`'s camera source went (Sew's PreviewGone): its layer goes
-    /// and the frames show again. A generation that isn't the one shown is
-    /// ignored.
+    /// and the frames show again, and so does a layer Swift kept for it. A
+    /// generation that isn't the one shown (or kept) is ignored.
     pub fn preview_gone(generation: u64) {
         #[cfg(target_os = "ios")]
         // SAFETY: no pointers.
@@ -291,8 +316,10 @@ pub mod selfview {
     }
 
     /// Our sink closed (the tile hid, the camera stopped, the call ended):
-    /// whatever preview layer is shown goes, and the frames show again. Sew
-    /// sends no PreviewGone for a sink the host closed.
+    /// whatever preview layer is shown leaves the tree, and the frames show
+    /// again. Swift keeps that layer for the same source's next sink
+    /// (`preview_reuse`). Sew sends no PreviewGone for a sink the host
+    /// closed.
     pub fn preview_gone_all() {
         #[cfg(target_os = "ios")]
         // SAFETY: no arguments.
