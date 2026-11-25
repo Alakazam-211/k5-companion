@@ -54,14 +54,22 @@
   min-width: 0;
 }
 
-/* The call fills the page: the people take what the bar leaves, centred,
-   and scroll when there are many. */
+/* The call fills the page: the people take what the bar leaves, their
+   tiles splitting it by how many are in the call (KitCall's PeopleArea,
+   callGrid.ts: data-count, data-layout, data-scroll, --k2-cols/rows).
+   More than fit: the area scrolls down, never sideways. */
 .k2-kit-people {
   flex: 1;
   min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+}
+/* The picture before the kit knows whose (VideoTile): above the tiles. */
+.k2-kit-people > [data-testid="voice-video-tile"] {
+  flex-shrink: 0;
 }
 .k2-kit-bar {
   flex-shrink: 0;
@@ -111,12 +119,19 @@
   color: #fff;
 }
 
-/* The people (the kit's CallView): small square tiles, wrapping; the tile
-   with the call's video spans the bar first, 16:9, its name below. The
-   page never scrolls sideways. Grid / Focus is for a desktop's big view. */
+/* The people (the kit's CallView): the tiles fill the area, a grid of
+   --k2-cols × --k2-rows equal cells (callGrid.ts), each tile a rectangle
+   filling its cell: the avatar centred, the name at the bottom; a video
+   tile's picture (the native layer, or your camera) fills the cell above
+   its name. Your own camera is one tile like the others. Grid / Focus is
+   for a desktop's big view. No :has(): iOS 15. */
 .k2-kit-call .sv-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
   padding: 0;
-  margin: auto 0;
+  margin: 0;
   width: 100%;
   border: 0;
   background: transparent;
@@ -125,32 +140,61 @@
   display: none;
 }
 .k2-kit-call .sv-tiles {
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-columns: repeat(var(--k2-cols, 1), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--k2-rows, 1), minmax(0, 1fr));
   gap: 8px;
 }
-.k2-kit-call .sv-tile {
-  aspect-ratio: 1;
+/* More than fit: rows of a least height, the area scrolls. */
+.k2-kit-people[data-scroll="yes"] .sv-view,
+.k2-kit-people[data-scroll="yes"] .sv-tiles {
+  flex: 1 0 auto;
+}
+.k2-kit-people[data-scroll="yes"] .sv-tiles {
+  grid-template-rows: none;
+  grid-auto-rows: minmax(var(--k2-min-row, 140px), 1fr);
+}
+.k2-kit-call .sv-tile,
+.k2-kit-call .sv-tile.sv-tile-host {
+  aspect-ratio: auto;
   border-radius: 14px;
   border-width: 2px;
   min-width: 0;
+  min-height: 0;
 }
 .k2-kit-call .sv-tile.sv-speaking {
   border-width: 3px;
 }
-.k2-kit-call .sv-tile.sv-tile-host {
-  grid-column: 1 / -1;
-  order: -1;
+/* A video tile: the picture's rect takes the cell, its name below. */
+.k2-kit-call .sv-tile-host .sv-host-slot {
   aspect-ratio: auto;
-  border-radius: 14px;
+  flex: 1 1 0;
+  min-height: 0;
 }
-/* Your own camera: a small preview in your usual place, not the wide
-   first tile (that one is for the picture of someone else). */
-.k2-kit-call .sv-tile.sv-tile-host[data-local="yes"] {
-  grid-column: auto;
-  order: 0;
+/* Someone else's screen share (data-layout="share"): their tile across the
+   top, two rows tall, the people under it. Only the shown person's video is
+   ever someone else's video tile (layerVideo.ts: one picture), so that
+   tile is the share. */
+.k2-kit-people[data-layout="share"] .sv-tile-host[data-local="no"] {
+  grid-column: 1 / -1;
+  grid-row: span 2;
+  order: -1;
 }
-.k2-kit-call .sv-tile-host[data-local="yes"] .sv-host-slot {
-  aspect-ratio: 1;
+/* A tile coming in fades in (opacity only: a transform would move the
+   rect the native layer is placed on, unseen by the resize it follows). */
+@media (prefers-reduced-motion: no-preference) {
+  .k2-kit-call .sv-tile {
+    animation: k2-kit-tile-in 180ms ease-out;
+  }
+}
+@keyframes k2-kit-tile-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 /* The native layer sits on this rect: rounded like the layer (TILE_RADIUS). */
 .k2-kit-call .sv-host-slot {
@@ -158,8 +202,9 @@
   overflow: hidden;
 }
 .k2-kit-call .sv-tile-below {
+  flex-shrink: 0;
   padding: 4px 4px 0;
-  font-size: 12px;
+  font-size: var(--k2-name, 12px);
   min-width: 0;
 }
 .k2-kit-call .sv-tile-below-name {
@@ -177,7 +222,7 @@
   bottom: 4px;
   display: block;
   padding: 2px 6px;
-  font-size: 11px;
+  font-size: var(--k2-name, 11px);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -203,6 +248,13 @@
   color: #fff;
   font-weight: 600;
   line-height: 1;
+}
+/* A call tile's avatar: as big as the call screen's grid says (bigger in
+   bigger tiles, 96 at most), 46 anywhere else. */
+.k2-kit-avatar.k2-kit-avatar-tile {
+  width: var(--k2-avatar, 46px);
+  height: var(--k2-avatar, 46px);
+  font-size: calc(var(--k2-avatar, 46px) * 0.4);
 }
 
 /* A call tile's avatar with its note under it ("Video starting…"). */

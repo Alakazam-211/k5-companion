@@ -565,6 +565,47 @@ describe("Sew's call kit on the phone", () => {
       expect(tile?.querySelector('[data-testid="voice-video-tile"]')?.getAttribute("aria-label")).toMatch(/Tap for Picture in Picture/);
     });
 
+    it("the tiles split the area by how many are in the call; the layer follows its tile when the split moves it", async () => {
+      await inVideoCall();
+      render(<KitCall />);
+      const area = screen.getByTestId("voice-kit-people");
+      const split = () => [area.getAttribute("data-count"), area.getAttribute("data-cols"), area.getAttribute("data-rows"), area.getAttribute("data-layout")];
+      // A 1:1 call, the area taller than wide (unmeasured here): stacked.
+      expect(split()).toEqual(["2", "1", "2", "grid"]);
+      expect(area.getAttribute("data-scroll")).toBe("no");
+      // Someone joins: 2 × 2. Bob's tile moved without changing size (no
+      // resize to see): the layer goes where it is now all the same.
+      HTMLElement.prototype.getBoundingClientRect = () => ({ left: 200, top: 120, width: 320, height: 180, right: 520, bottom: 300, x: 200, y: 120, toJSON() {} }) as DOMRect;
+      act(() =>
+        plugin.emit("sew-voice://participants", [
+          ...PEOPLE,
+          { member_id: "m-ann", is_self: false, muted: false, deafened: false, server_muted: false, server_deafened: false },
+        ])
+      );
+      expect(split()).toEqual(["3", "2", "2", "grid"]);
+      expect(screen.getAllByTestId("voice-tile")).toHaveLength(3);
+      expect(sent[sent.length - 1]).toEqual({ visible: true, x: 200, y: 120, w: 320, h: 180, radius: 12 });
+      // They leave: stacked again.
+      act(() => plugin.emit("sew-voice://participants", PEOPLE));
+      expect(split()).toEqual(["2", "1", "2", "grid"]);
+    });
+
+    it("someone else's screen share: their tile across the top, the people under it", async () => {
+      await inVideoCall();
+      act(() => plugin.emit("sew-voice://video", [{ ...TRACKS[0], source: "screen", track: "TR_scr" }, TRACKS[1]]));
+      render(<KitCall />);
+      const area = screen.getByTestId("voice-kit-people");
+      expect(area.getAttribute("data-layout")).toBe("share");
+      // One person under the share: the share two rows of three.
+      expect([area.getAttribute("data-cols"), area.getAttribute("data-rows")]).toEqual(["1", "3"]);
+      expect(hostTile()?.getAttribute("data-member")).toBe("m-bob");
+      expect(hostTile()?.getAttribute("data-local")).toBe("no");
+      expect(hostTile()?.querySelector('[data-testid="voice-host-slot"]')?.getAttribute("data-source")).toBe("screen");
+      // Their camera instead: the plain grid.
+      act(() => plugin.emit("sew-voice://video", TRACKS));
+      expect(area.getAttribute("data-layout")).toBe("grid");
+    });
+
     it("follows Rust's speaker; the recording notice sends the layer under the page", async () => {
       await inVideoCall();
       render(<KitCall />);
