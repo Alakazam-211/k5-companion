@@ -293,7 +293,34 @@
   display: none;
 }
 
-/* Record and Stop under the call bar (KitCall RecordingRow, K2 0.46.11). */
+/* Record / Stop: one round button in the bar's row, right before Leave
+   (KitCall RecordButton, put there by useBarSlot, K2 0.46.11). Its span
+   lays out as nothing (display: contents), so the button is the row's own
+   flex item, sized as the others (44px, above). The row is the kit's flex
+   row: the button is ordered after the kit's buttons (order 0) and Leave
+   after it, so it sits before Leave even before useBarSlot moves it back
+   after the kit re-renders the row; the DOM order (read and tabbed) is
+   useBarSlot's. Record is a red dot; Stop is marked on as the camera is. */
+.k2-kit-call .k2-rec-slot {
+  display: contents;
+}
+.k2-kit-call .sv-bar-buttons .k2-rec-btn {
+  order: 1;
+}
+.k2-kit-call .sv-bar-buttons .sv-leave {
+  order: 2;
+}
+.k2-kit-call .k2-rec-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+.k2-kit-call .k2-rec-btn:not(.sv-on) svg {
+  color: var(--recording);
+}
+
+/* The recording's details under the bar (KitCall RecordingRow), only while
+   it's starting or on, or there's a reason or a refusal to show; the round
+   button too when the kit has no row for it. */
 .k2-kit-call .k2-kit-recording {
   display: flex;
   flex-wrap: wrap;
@@ -301,21 +328,16 @@
   gap: 8px;
   padding: 8px 4px 2px;
 }
-.k2-kit-call .k2-kit-recording .sv-rec-badge,
-.k2-kit-call .k2-kit-recording .sv-rec-controls {
+.k2-kit-call .k2-kit-recording .sv-rec-badge {
   flex-basis: auto;
 }
 /* One Record: the kit's CallBar draws its own Record/Stop group whenever the
    server sends recording controls (Sew computing them), and on the phone its
-   Record does nothing. K2's RecordingRow above is the working one (the
-   plugin's start_recording → K2's recording route). Hide the kit's group in
-   the call bar; ours (inside .k2-kit-recording, more specific) stays.
+   Record does nothing. Ours (above) is the working one (the plugin's
+   start_recording → K2's recording route). Hide the kit's group.
    Interim until the kit's CallBar takes recordingControls={false}. */
 .k2-kit-call .sv-rec-controls {
   display: none;
-}
-.k2-kit-call .k2-kit-recording .sv-rec-controls {
-  display: flex;
 }
 .k2-kit-call .k2-kit-recording-time {
   font-variant-numeric: tabular-nums;
