@@ -50,15 +50,26 @@ export const CHATTER_EXTERNAL_LABEL = "Outside this server";
 
 /** A Chatter sender or recipient as shown: a bare 'k2', 'owner' or empty
  *  becomes {@link CHATTER_OWNER_LABEL}; 'external' becomes
- *  {@link CHATTER_EXTERNAL_LABEL}; anything else as written.
- *  TODO(0.46.19): K2's own notes will carry the product name plus a
- *  'system' marker (field name to come): those show as the server, never
- *  as the owner, so the marker must be checked before this mapping. */
+ *  {@link CHATTER_EXTERNAL_LABEL}; anything else as written. K2's own
+ *  notes (`senderKind: "system"`, K2 0.46.19) never come here: see
+ *  {@link chatterSender}. */
 export function chatterParty(v: unknown): string {
   const s = str(v).trim();
   const low = s.toLowerCase();
   if (low === "external") return CHATTER_EXTERNAL_LABEL;
   return !s || low === "k2" || low === "owner" ? CHATTER_OWNER_LABEL : s;
+}
+
+/** What a server's own note shows when it names nobody. */
+export const CHATTER_SERVER_LABEL = "Server";
+
+/** A Chatter row's sender. K2's own notes (`senderKind: "system"`, K2
+ *  0.46.19; `from` is the product name the server stamps, `fromRaw` the
+ *  value as sent) show as the server, as written: never mapped to the
+ *  owner. Everything else goes through {@link chatterParty}. */
+export function chatterSender(doc: Record<string, unknown>): string {
+  if (doc.senderKind === "system") return str(doc.from).trim() || CHATTER_SERVER_LABEL;
+  return chatterParty(doc.from);
 }
 
 /** `/cli/chatter`'s snapshot: the Chatter collection only, never Thread
@@ -79,7 +90,7 @@ export function chatterFromSnapshot(raw: unknown): { items: ChatterItem[]; hasMo
     items.push({
       id,
       seq,
-      from: chatterParty(doc.from),
+      from: chatterSender(doc),
       // No recipient stays none; a bare 'k2' / 'owner' recipient is the owner.
       to: str(doc.to).trim() ? chatterParty(doc.to) : null,
       body: str(doc.body ?? doc.text),
