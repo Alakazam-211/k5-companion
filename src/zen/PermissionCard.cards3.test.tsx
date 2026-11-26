@@ -4,11 +4,14 @@
 // daemon's own code (`cargo test -p k2-daemon permission_samples`) with an
 // index of each file's sha256.
 //
-// Public-repo rule, as with the v1 samples: the copies here use neutral
-// names (the owner login reads `riley`, the build node `mac-a`), and the
-// index's sha256 for each such file was rewritten to match the copy. The
-// drift test below holds the copies and the index together: a sample can't
-// change here without its index line changing too.
+// Public-repo rule, as with the v1 samples: neutral names only. K2's
+// generator writes them itself (the owner login reads `riley`), so the
+// copies here are byte for byte K2's, and the drift test below checks each
+// against K2's own index sha256.
+//
+// The set: admin-tier permission cards (choice) and their stubs for a
+// non-admin (card_stub), plus general-tier cards (a choice to choose, a
+// secret) for the person, an App user and an App reader.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -47,6 +50,11 @@ const names = Object.keys(S).filter((n) => n.endsWith("__cards3")).sort();
 const doc = (name: string) => S[name] as Doc;
 const stubs = names.filter((n) => doc(n).kind === "card_stub");
 const choices = names.filter((n) => doc(n).kind === "choice");
+/** Admin-tier permission cards: the rich permission view. */
+const permChoices = choices.filter((n) => doc(n).cardTier === "admin");
+/** General-tier cards: a plain choice (cardKind choose) or a secret. */
+const generalChoices = choices.filter((n) => doc(n).cardTier === "general");
+const generalSecrets = names.filter((n) => doc(n).kind === "secret" && doc(n).cardTier === "general");
 
 const res = (status: number, body: unknown) => ({ status, ok: status < 300, text: async () => JSON.stringify(body), json: async () => body });
 const posts = () =>
@@ -85,10 +93,12 @@ function draw(d: Doc, extra: { onChanged?: (doc: Record<string, unknown>) => voi
 
 describe("cards=3 golden samples: drift", () => {
   it("the set is all here: every cards3 line in the index has its file, and no other file", () => {
-    expect(cards3).toHaveLength(46);
+    expect(cards3).toHaveLength(53);
     expect(cards3.map((f) => f.file.replace(/\.json$/, "")).sort()).toEqual(names);
     expect(stubs).toHaveLength(15);
-    expect(choices).toHaveLength(31);
+    expect(permChoices).toHaveLength(31);
+    expect(generalChoices).toHaveLength(4);
+    expect(generalSecrets).toHaveLength(3);
   });
 
   it("each in-repo sample hashes to its index sha256", async () => {
@@ -114,7 +124,7 @@ describe("cards=3 golden samples: drift", () => {
 
 describe("cards=3 golden samples: model", () => {
   it("every choice doc parses as a rich card with its tier fields", () => {
-    for (const n of choices) {
+    for (const n of permChoices) {
       const d = doc(n);
       expect(parsePermissionCard(d.choice), n).not.toBeNull();
       const t = parseCardTiers(d)!;
@@ -134,7 +144,7 @@ describe("cards=3 golden samples: model", () => {
   });
 
   it("permission views say tier admin too (the view alone is enough)", () => {
-    for (const n of choices) {
+    for (const n of permChoices) {
       const d = doc(n);
       const view = ((d.choice!.action as Record<string, unknown>).view as Record<string, unknown>) ?? {};
       expect(view.tier, n).toBe("admin");
@@ -209,7 +219,7 @@ describe("cards=3 golden samples: model", () => {
 
 describe("cards=3 golden samples: drawing", () => {
   it("every choice sample draws, with the Admin mark; read-only ones have no live buttons and one line why", () => {
-    for (const n of choices) {
+    for (const n of permChoices) {
       const d = doc(n);
       const c = parsePermissionCard(d.choice)! as PermissionCardModel;
       const t = parseCardTiers(d)!;
@@ -372,5 +382,51 @@ describe("cards=3 answers", () => {
       fireEvent.click(screen.getByTestId("permission-allow"));
     });
     expect((await screen.findByTestId("permission-error")).textContent).toBe(CARD_NOT_FOR_YOU_TEXT);
+  });
+});
+
+describe("cards=3 golden samples: general tier (choose and secret)", () => {
+  it("every general choice is a plain choice card with its tier fields, never a permission card", () => {
+    for (const n of generalChoices) {
+      const d = doc(n);
+      expect(parsePermissionCard(d.choice), n).toBeNull();
+      const t = parseCardTiers(d)!;
+      expect(t, n).not.toBeNull();
+      expect(t.tier, n).toBe("general");
+      expect(t.cardKind, n).toBe("choose");
+      expect(t.shownSha256, n).toBe(d.shownSha256);
+      expect(t.canAnswer, n).toBe(d.canAnswer);
+      expect(t.why, n).toBe(d.canAnswer === false ? d.canAnswerWhy : null);
+      const m = normaliseThreadItem({ doc: d } as never, "riley")!;
+      expect(m, n).not.toBeNull();
+      expect(m.tiers, n).toEqual(t);
+      expect(m.choice?.permission, n).toBeFalsy();
+      expect(m.choice?.options.length, n).toBe((d.choice!.options as unknown[]).length);
+      expect(m.cardStub, n).toBeUndefined();
+    }
+  });
+
+  it("an App reader's general cards are read-only as someone else's; the person's and an App user's can be answered", () => {
+    const tiersOf = (n: string) => parseCardTiers(doc(n))!;
+    expect(tiersOf("general-choice-app-reader__pending__cards3")).toMatchObject({ canAnswer: false, why: "not_for_you" });
+    expect(tiersOf("general-choice-app-user__pending__cards3")).toMatchObject({ canAnswer: true, why: null });
+    expect(tiersOf("general-choice__pending__cards3")).toMatchObject({ canAnswer: true, why: null });
+    expect(tiersOf("general-choice__answered__cards3")).toMatchObject({ canAnswer: false, why: "answered" });
+    expect(tiersOf("general-secret-app-reader__pending__cards3")).toMatchObject({ canAnswer: false, why: "not_for_you" });
+    expect(tiersOf("general-secret-app-user__pending__cards3")).toMatchObject({ canAnswer: true, why: null });
+  });
+
+  it("every general secret keeps its secret card and its tier fields", () => {
+    for (const n of generalSecrets) {
+      const d = doc(n);
+      const t = parseCardTiers(d)!;
+      expect(t.tier, n).toBe("general");
+      expect(t.cardKind, n).toBe("secret");
+      expect(t.shownSha256, n).toBe(d.shownSha256);
+      const m = normaliseThreadItem({ doc: d } as never, "riley")!;
+      expect(m, n).not.toBeNull();
+      expect(m.kind, n).toBe("secret");
+      expect(m.tiers, n).toEqual(t);
+    }
   });
 });

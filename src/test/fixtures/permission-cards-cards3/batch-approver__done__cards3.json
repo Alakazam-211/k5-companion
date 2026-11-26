@@ -80,7 +80,7 @@
             "whatChanges": "Let billing build and run Apps.",
             "why": {
               "by": "billing",
-              "text": "Run the test suite on mac-a; it takes 40 min here"
+              "text": "Run the test suite on rig2-mac; it takes 40 min here"
             }
           },
           {
@@ -137,7 +137,7 @@
             "whatChanges": "Let billing's Apps use the db core.",
             "why": {
               "by": "billing",
-              "text": "Run the test suite on mac-a; it takes 40 min here"
+              "text": "Run the test suite on rig2-mac; it takes 40 min here"
             }
           },
           {
@@ -193,7 +193,7 @@
             "whatChanges": "Approve billing's held App request ar_23.",
             "why": {
               "by": "billing",
-              "text": "Run the test suite on mac-a; it takes 40 min here"
+              "text": "Run the test suite on rig2-mac; it takes 40 min here"
             }
           }
         ],

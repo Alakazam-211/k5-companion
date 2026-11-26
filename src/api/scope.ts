@@ -38,9 +38,10 @@ import { tryHostKey } from "../lib/hostKey";
 /** K2 0.46.19/20: two-tier permission cards. `cards=3` is a superset of
  *  `cards=2` (every card doc adds `cardTier`, `cardKind`, `shownSha256`,
  *  `cardFor`, `canAnswer` / `canAnswerWhy`). The one place the name lives;
- *  read through `permissionCardsParam`. */
-// CHECK: K2 to confirm the name
-export const FEATURE_PERMISSION_CARD_TIERS = "permission-card-tiers-v1" as const;
+ *  read through `permissionCardsParam`. K2's name (k2_core::permission::
+ *  CARDS_V3_FEATURE_KEY): listed whenever the server serves the cards=3
+ *  view, whatever its tier switch says. */
+export const FEATURE_PERMISSION_CARD_TIERS = "cards-v3" as const;
 
 /** Every key the daemon reports in `/boot-status` `features` (K2 0.45.5,
  *  `boot_status.rs` `features()`). Phone consumers today:
