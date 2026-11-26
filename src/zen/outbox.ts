@@ -1,4 +1,5 @@
 import type { ThreadMessage } from "./threadModel";
+import type { LinkPreviewIntent } from "../api/linkPreviewPure";
 import { dedentReplyWords, parseThreadReply, threadReplyWords } from "./threadReply";
 
 /** A Thread send the user tapped but the server has not confirmed yet
@@ -51,6 +52,10 @@ export type OutgoingMessage = {
   /** The replied-to message was not found (or was deleted) when posted:
    *  `text` is the words alone now, and they go back into the composer. */
   replyGone?: true;
+  /** K2 0.46.19 `link-preview-v1`: the card the composer showed for the
+   *  first URL, or that URL to fetch on Send (capped). Once resolved it is
+   *  the card (or gone), so a retry never fetches again. */
+  linkPreview?: LinkPreviewIntent;
 };
 
 /** The room an outgoing message belongs to: server + project group or addr. */
@@ -194,5 +199,6 @@ export function outgoingBubble(o: OutgoingMessage): ThreadMessage {
     choice: null,
     pending: o.status === "sending" || o.status === "queued",
     failed: o.status === "failed",
+    ...(o.linkPreview?.kind === "card" ? { linkPreview: o.linkPreview.preview } : null),
   };
 }

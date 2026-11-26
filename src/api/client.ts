@@ -17,6 +17,7 @@ import {
 import type { CompanionCapabilities } from "../kessel/capabilities";
 import { isVoiceChatScope } from "./serverRole";
 import { fetchSharedThread, postSharedThread } from "./shared";
+import { previewForPost, type LinkPreview } from "./linkPreviewPure";
 
 export type { CompanionCapabilities };
 export type { ServerScope };
@@ -761,6 +762,9 @@ export type ThreadDoc = {
   /** `thread-reply-to-v1`: what this post replies to (parsed by
    *  threadModel's `parseReplyRef`). */
   replyTo?: unknown;
+  /** K2 0.46.19 `link-preview-v1`: the card for the first URL (parsed
+   *  defensively by linkPreviewPure's `parseLinkPreview`). */
+  linkPreview?: unknown;
 };
 
 export type ThreadItem = ThreadDoc & {
@@ -832,7 +836,12 @@ export const postThread = (
   replyTo?: number,
   /** Rev 2: the selected words of a reply to part of the message (sent
    *  only with `replyTo`). */
-  replyQuote?: string
+  replyQuote?: string,
+  /** K2 0.46.19 `link-preview-v1` (the caller checks the feature): the
+   *  card for the message's first URL, never with `image.base64`
+   *  (linkPreviewPure's `previewForPost`). Not sent on the Voice & Chat
+   *  route (it refuses unknown fields). */
+  linkPreview?: LinkPreview
 ): Promise<ApiResponse<ThreadItem> & { code?: string; retryAfterMs?: number | null }> => {
   const reply = replyTo && replyTo > 0 ? { replyTo, ...(replyQuote?.trim() ? { replyQuote } : {}) } : {};
   // A Voice & Chat only login posts as itself through its own route: the
@@ -853,6 +862,7 @@ export const postThread = (
       ...(attachments?.length ? { attachments: attachments.map((path) => ({ path })) } : {}),
       ...(clientMsgId ? { clientMsgId } : {}),
       ...reply,
+      ...(linkPreview ? { linkPreview: previewForPost(linkPreview) } : {}),
     },
     { method: "POST" }
   );

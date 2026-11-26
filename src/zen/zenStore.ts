@@ -1,4 +1,12 @@
 import { create } from "zustand";
+import { resolveSendPreview } from "../api/linkPreview";
+import {
+  FEATURE_LINK_PREVIEW,
+  LINK_PREVIEW_SEND_CAP_MS,
+  linkPreviewNotes,
+  type LinkPreview,
+  type LinkPreviewIntent,
+} from "../api/linkPreviewPure";
 import {
   activityMirrorBody,
   applyActivityFrame as applyLiveActivityFrame,
@@ -328,6 +336,9 @@ type ZenState = {
     replyTo?: number;
     /** A part reply's checked selection (`OutgoingMessage.replyQuote`). */
     replyQuote?: string;
+    /** `link-preview-v1`: the composer's card, or the URL to fetch on
+     *  Send (`OutgoingMessage.linkPreview`). */
+    linkPreview?: LinkPreviewIntent;
   }) => string;
   patchOutgoing: (localId: string, patch: Partial<OutgoingMessage>) => void;
   dropOutgoing: (localId: string) => void;
@@ -2384,7 +2395,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     }
   },
 
-  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null, replyTo, replyQuote }) => {
+  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null, replyTo, replyQuote, linkPreview }) => {
     const s = get();
     const localId = newLocalId();
     const entry: OutgoingMessage = {
@@ -2404,6 +2415,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       clientMsgId: newClientMsgId(),
       ...(replyTo && replyTo > 0 ? { replyTo } : {}),
       ...(replyTo && replyTo > 0 && replyQuote?.trim() ? { replyQuote } : {}),
+      ...(linkPreview ? { linkPreview } : {}),
     };
     set({ outbox: [...s.outbox, entry] });
     return localId;
@@ -2585,10 +2597,26 @@ export const useZenStore = create<ZenState>((set, get) => ({
     };
     set({ sending: true, sendError: null });
     try {
+      // K2 0.46.19 `link-preview-v1` (agent Threads; the Voice & Chat route
+      // refuses unknown fields): the composer's card, or a fetch on Send
+      // that waits at most LINK_PREVIEW_SEND_CAP_MS. Failed, refused or
+      // too slow: the message goes without. Resolved once per send, so a
+      // retry never fetches again.
+      let linkPreview: LinkPreview | null = null;
+      if (!sharedRoom && queued?.linkPreview && scope.supports(FEATURE_LINK_PREVIEW)) {
+        linkPreview = await resolveSendPreview(scope, queued.linkPreview, LINK_PREVIEW_SEND_CAP_MS);
+        get().patchOutgoing(id, { linkPreview: linkPreview ? { kind: "card", preview: linkPreview } : undefined });
+      }
+      const lp = linkPreview ?? undefined;
       // "reply": as `post` says; "whole": the words and `replyTo` alone;
-      // "text": the reply's text as typed.
+      // "text": the reply's text as typed. With a preview, every try
+      // carries it (the positional tail filled out to reach it).
       const postOnce = (as: "reply" | "whole" | "text") =>
-        as !== "text" && post.replyTo
+        lp
+          ? as !== "text" && post.replyTo
+            ? postThread(scope, addr as string, post.text, attachments, clientMsgId, post.replyTo, as === "reply" ? post.replyQuote : undefined, lp)
+            : postThread(scope, addr as string, trimmed, attachments, clientMsgId, undefined, undefined, lp)
+          : as !== "text" && post.replyTo
           ? as === "reply" && post.replyQuote
             ? postThread(scope, addr as string, post.text, attachments, clientMsgId, post.replyTo, post.replyQuote)
             : postThread(scope, addr as string, post.text, attachments, clientMsgId, post.replyTo)
@@ -2612,6 +2640,11 @@ export const useZenStore = create<ZenState>((set, get) => ({
         if (posted.code && REPLY_GONE_CODES.has(posted.code)) return replyGone();
         if (sharedRoom) return sharedFail(posted.code, posted.retryAfterMs, posted.error || "send failed");
         return fail(id, posted.error || "send failed");
+      }
+      // The message went; a preview K2 refused or a picture it dropped is
+      // only a debug note (never an error).
+      if (lp) {
+        for (const note of linkPreviewNotes(posted.data)) console.debug(`[link-preview] ${note}`);
       }
       // Home groups: the person's own accepted send stamps this agent's
       // rows ("Most recent at the top", synced).

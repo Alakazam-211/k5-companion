@@ -1,6 +1,7 @@
 import type { ThreadDoc, ThreadItem } from "../api/client";
 import type { ProjectGroupMessage } from "../api/projectGroups";
 import { parseThreadAttachments, type ThreadAttachment } from "../api/threadAttachmentPure";
+import { parseLinkPreview, type LinkPreview } from "../api/linkPreviewPure";
 import { parsePermissionCard, type PermissionCardModel } from "./permissionCardModel";
 import { approvalCardOf, type ApprovalCardModel } from "./approvals";
 import { parseSystemNotice, type SystemNotice } from "./systemNotice";
@@ -133,6 +134,10 @@ export type ThreadMessage = {
   /** `thread-reply-to-v1`: the message or card this one replies to
    *  (`doc.replyTo`). The jump prefers it over the header's `#N`. */
   replyTo?: ThreadReplyRef;
+  /** K2 0.46.19 `link-preview-v1`: the card for the message's first URL
+   *  (`doc.linkPreview`, read by linkPreviewPure's `parseLinkPreview`).
+   *  Drawn only on a server that lists the feature. */
+  linkPreview?: LinkPreview;
 };
 
 /** `doc.replyTo`: the target's seq in this Thread, and its id when the
@@ -522,6 +527,8 @@ export function normaliseThreadItem(
   // On the doc in reads, deltas and frames; beside it in a post's answer.
   const replyTo = parseReplyRef((doc as { replyTo?: unknown }).replyTo) ?? parseReplyRef((raw as { replyTo?: unknown }).replyTo);
   if (replyTo) m.replyTo = replyTo;
+  const linkPreview = parseLinkPreview(doc.linkPreview);
+  if (linkPreview) m.linkPreview = linkPreview;
   return m;
 }
 
