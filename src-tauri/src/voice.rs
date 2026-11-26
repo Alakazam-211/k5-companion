@@ -71,6 +71,9 @@ pub struct Native {
     log: Arc<Mutex<CallLog>>,
     /// Why the last call ended when K2 left it itself (the engine says `left`).
     ended_why: Arc<Mutex<Option<&'static str>>>,
+    /// Sew refused this join's device enrolment (a 403, or `quota_exceeded`):
+    /// read by [`ended_why`], cleared at each join.
+    enrolment_refused: Arc<AtomicBool>,
     /// The picture in picture's thread ([`pip_loop`]).
     pip: Arc<OnceLock<mpsc::Sender<ToSink>>>,
     /// The CallKit thread ([`callkit_loop`]), for a join with the camera.
@@ -574,6 +577,8 @@ pub fn recording_answer_from(
 impl JoinProvider for K2Provider {
     fn join(&self, req: JoinRequest) -> BoxFuture<'_, Result<JoinAnswer, ProviderError>> {
         Box::pin(async move {
+            // A new join: the last one's enrolment refusal is old news.
+            self.native.enrolment_refused.store(false, Ordering::Relaxed);
             let answer = self.join_inner(req).await;
             self.native.note(&format!("join {}", outcome(answer.as_ref().err())));
             answer
@@ -977,7 +982,11 @@ impl VoiceListener for CallKitBridge {
         // session left, the device key could not sign, a move's key join
         // failed; network: "the call socket ended: Revoked", ...). Sew's
         // details never carry a token or a key; `detail_words` still keeps
-        // only short words.
+        // only short words. Sew refusing the device's enrolment is kept
+        // (read raw, never passed on) so the end can say so.
+        if enrolment_refused(&error.detail) {
+            self.native.enrolment_refused.store(true, Ordering::Relaxed);
+        }
         match detail_words(&error.detail) {
             Some(words) => self.native.note(&format!("error {} detail:{words}", code(&error.code))),
             None => self.native.note(&format!("error {}", code(&error.code))),
@@ -1909,6 +1918,11 @@ pub const CONSENT_TIMEOUT: &str = "recording_consent_timeout";
 /// A join answered 404 `not_found`.
 pub const ROOM_UNAVAILABLE: &str = "room_unavailable";
 
+/// The end reason of a call whose device enrolment Sew refused (a 403 at
+/// `POST /api/v1/devices`: too many call devices, or its caller check):
+/// [`ended_why`] while the engine's end says `e2ee_refused`.
+pub const DEVICE_ENROLMENT_REFUSED: &str = "device_enrolment_refused";
+
 /// The end reason of a call K2 left because the system call (CallKit)
 /// wouldn't start.
 pub const SYSTEM_CALL_REFUSED: &str = "system_call_refused";
@@ -2112,9 +2126,24 @@ fn watch_act(native: &Native, act: Act) {
 }
 
 /// Why the last call ended when K2 left it itself (the engine's `left`
-/// would read as the person's own choice), else `None`.
+/// would read as the person's own choice), or [`DEVICE_ENROLMENT_REFUSED`]
+/// when Sew refused this join's device enrolment (the engine's end then
+/// says `e2ee_refused`), else `None`.
 pub fn ended_why(native: &Native) -> Option<&'static str> {
-    *native.ended_why.lock().unwrap_or_else(|e| e.into_inner())
+    let why = *native.ended_why.lock().unwrap_or_else(|e| e.into_inner());
+    why.or_else(|| native.enrolment_refused.load(Ordering::Relaxed).then_some(DEVICE_ENROLMENT_REFUSED))
+}
+
+/// Does an error's detail say Sew refused the phone's device enrolment?
+/// The call client's words: "device: enrolment refused (403 None)" (a 403
+/// at enrolment: Sew's cap on a person's call devices, or its caller
+/// check), or Sew's body code `quota_exceeded` should it ever be passed on.
+/// Case-insensitive, on the raw text.
+fn enrolment_refused(detail: &Value) -> bool {
+    let Some(text) = detail_text(detail) else { return false };
+    let t = text.to_ascii_lowercase();
+    t.contains("quota_exceeded")
+        || ((t.contains("enrolment refused") || t.contains("enrollment refused")) && t.contains("403"))
 }
 
 // ── The call log ─────────────────────────────────────────────────────
@@ -2200,6 +2229,16 @@ pub fn call_log_text(native: &Native, version: &str) -> String {
     native.log.lock().unwrap_or_else(|e| e.into_inner()).text(version)
 }
 
+/// An error event's detail as text: a string, or an object's
+/// `message`/`reason`/`detail` string.
+fn detail_text(detail: &Value) -> Option<&str> {
+    match detail {
+        Value::String(s) => Some(s.as_str()),
+        Value::Object(o) => ["message", "reason", "detail"].iter().find_map(|k| o.get(*k).and_then(Value::as_str)),
+        _ => None,
+    }
+}
+
 /// A code as the log keeps it: `[a-z0-9_.:-]`, short, and nothing shaped
 /// like a secret (a credential, or a long unbroken run like a token: the
 /// rule [`clean`] keeps for refusals).
@@ -2210,13 +2249,7 @@ pub fn call_log_text(native: &Native, version: &str) -> String {
 /// or an id), or a `sewcc_` credential, becomes `redacted`.
 /// `None` when there is nothing to say.
 fn detail_words(detail: &Value) -> Option<String> {
-    let text = match detail {
-        Value::String(s) => s.as_str(),
-        Value::Object(o) => ["message", "reason", "detail"]
-            .iter()
-            .find_map(|k| o.get(*k).and_then(Value::as_str))?,
-        _ => return None,
-    };
+    let text = detail_text(detail)?;
     let words: Vec<String> = text
         .split_whitespace()
         .take(16)
@@ -2447,6 +2480,35 @@ mod tests {
             Some("device:_403_quota_exceeded_on_sew_0.10.6.")
         );
         assert_eq!(detail_words(&json!("a ".repeat(40))).map(|s| s.split('_').count()), Some(16));
+    }
+
+    /// Sew refusing the phone's device enrolment (a 403: too many call
+    /// devices, or its caller check) is told from the error's raw detail.
+    #[test]
+    fn a_refused_device_enrolment_is_told_from_the_detail() {
+        assert!(enrolment_refused(&json!("device: enrolment refused (403 None)")));
+        assert!(enrolment_refused(&json!("Device: Enrolment Refused (403 None)")));
+        assert!(enrolment_refused(&json!({ "message": "device: enrolment refused (403 None)" })));
+        assert!(enrolment_refused(&json!("device: 403 quota_exceeded: at most 20 devices per member")));
+        assert!(enrolment_refused(&json!("quota_exceeded")));
+        assert!(!enrolment_refused(&json!("device: enrolment refused (500 Internal Server Error)")));
+        assert!(!enrolment_refused(&json!("device: enrolment refused (500 None)")));
+        assert!(!enrolment_refused(&json!("the key session left: removed_by_server")));
+        assert!(!enrolment_refused(&json!("the call socket ended: Revoked")));
+        assert!(!enrolment_refused(&json!("GET /keys 403")));
+        assert!(!enrolment_refused(&Value::Null));
+    }
+
+    /// The flag reaches the webview as the end's reason; K2's own reason
+    /// for leaving comes first.
+    #[test]
+    fn a_refused_enrolment_is_the_ended_why() {
+        let native = Native::default();
+        assert_eq!(ended_why(&native), None);
+        native.enrolment_refused.store(true, Ordering::Relaxed);
+        assert_eq!(ended_why(&native), Some(DEVICE_ENROLMENT_REFUSED));
+        *native.ended_why.lock().unwrap() = Some(CONSENT_TIMEOUT);
+        assert_eq!(ended_why(&native), Some(CONSENT_TIMEOUT));
     }
 
     fn req(notice: Option<Value>) -> JoinRequest {

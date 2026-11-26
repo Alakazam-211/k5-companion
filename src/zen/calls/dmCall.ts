@@ -21,12 +21,11 @@ import {
   type SewCallId,
 } from "../../api/homeChatCallsPure";
 import type { HomeChatFrame } from "../../api/homeChatEvents";
-import { leaveK2CallRecord, useVoiceCall, type CallRoom, type JoinOutcome } from "../voice/voiceCall";
+import { useVoiceCall, type CallRoom, type JoinOutcome } from "../voice/voiceCall";
 import { listenDmCallIds, readDmCallIds, type NativeDmCallIds } from "../voice/sewVoice";
 import { cancelFellBackText, dmCallRetryable, dmJoinErrorText, endReasonState, type CallingState } from "./dmCallText";
 import { requestOpenHomeChat } from "./homeChatOpen";
-import { DM_CALL_NEEDS_UPDATE, dmCallSupportNow, readDmCallSupport } from "./dmCallGate";
-import { endNativeRing, failNativeAnswer, resolveVoipGeneric, type VoipAnswer, type VoipGeneric } from "../../lib/voipPush";
+import { endNativeRing, resolveVoipGeneric, type VoipAnswer, type VoipGeneric } from "../../lib/voipPush";
 
 // DM calls on the phone (K2 0.46.13, brief §3; desktop
 // `HomeChatCallControls.tsx`): one person calling another from Home or a DM.
@@ -59,15 +58,6 @@ import { endNativeRing, failNativeAnswer, resolveVoipGeneric, type VoipAnswer, t
 // down a ring card (`ringing: false` for any reason stops it; a silent ring
 // has no sound), `call_updated` drives the caller's bar and ends the media
 // when the call ended, `hello.calls` brings back rings already going.
-//
-// THE DM CALL GATE (K2 0.46.18, `dm-call-voice-session-v1`, dmCallGate.ts):
-// on a server without it, a DM call from this phone always fails (Sew
-// refuses the phone's enrolment). So nothing here joins one there: a call
-// (Call back, a row's call, Call again, Try again) and a ring's Accept say
-// "Calls with Alex need box to update K2." instead; an Accept declines the
-// ring (the push's Accept too); a ring answered in CallKit, which Rust has
-// already joined, is let go (`refuseAnsweredDmCall`); a generic CallKit
-// ring isn't handed its ids, so it ends before anything joins.
 
 /** The caller's "Declined" / "No answer" line stays this long. */
 export const CALL_ENDED_SHOW_MS = 4_000;
@@ -239,24 +229,6 @@ export function clearDmCallNotice(): void {
   set({ notice: null });
 }
 
-/** A server whose DM calls can't work from this phone (dmCallGate): the
- *  line, nothing joined. */
-function refuseNeedsUpdate(t: DmCallTarget): DmCallOutcome {
-  set({ notice: noticeFor(t, DM_CALL_NEEDS_UPDATE, DM_CALL_NEEDS_UPDATE, "") });
-  return { ok: false, code: "gate", raw: DM_CALL_NEEDS_UPDATE, hint: "" };
-}
-
-/** Answering a ring there: declined instead (the caller sees a decline),
- *  its card goes, and the line says why. A failed decline isn't kept for
- *  another try: Accept can't work, and the caller's ring runs out. */
-async function refuseRing(serverId: string, conv: string, callId: SewCallId | null, name: string): Promise<DmCallOutcome> {
-  if (callId) {
-    await apiDecline(scopeFor(serverId), conv, callId).catch(() => null);
-    dropRing(`${serverId}|${callId}`);
-  }
-  return refuseNeedsUpdate({ serverId, conv, name });
-}
-
 // ─── The media (voice store) ───
 
 let followingVoice = false;
@@ -375,9 +347,6 @@ export async function startDmCall(
     set({ notice: noticeFor(target, raw, raw, "") });
     return { ok: false, code: "gate", raw, hint: "" };
   }
-  // K2 0.46.18's DM call session (dmCallGate): without it the call can't
-  // work from here. Unknown counts as without (never assumed).
-  if ((await readDmCallSupport(serverId)) !== "yes") return refuseNeedsUpdate(target);
 
   // Another DM call up: it ends with this one (one voice entry per person;
   // the voice store lets its media go before this join, and leaves K2's
@@ -448,8 +417,6 @@ export interface CallablePerson {
 export async function callPersonFromRow(serverId: string, person: CallablePerson): Promise<DmCallOutcome> {
   const name = person.displayName?.trim() || person.username?.trim() || "them";
   let conv = person.conv?.trim() || "";
-  // Before a DM is opened (or made) for a call that can't work here.
-  if ((await readDmCallSupport(serverId)) !== "yes") return refuseNeedsUpdate({ serverId, conv, name });
   if (!isSewId(conv)) {
     const r = await openHomeChatDm(scopeFor(serverId), person.ext);
     if (!r.ok) {
@@ -579,13 +546,6 @@ export async function acceptRing(key: string): Promise<DmCallOutcome | null> {
   const r = get().rings.find((x) => x.key === key);
   if (!r || r.busy) return null;
   set({ rings: get().rings.map((x) => (x.key === key ? { ...x, busy: "accepting" } : x)) });
-  // A server whose DM calls can't work from here (dmCallGate): declined
-  // instead. Still unknown: startDmCall's own gate says so, nothing sent.
-  if ((await readDmCallSupport(r.serverId)) === "no") {
-    const refused = await refuseRing(r.serverId, r.conv, r.callId, r.callerName);
-    dropRing(key);
-    return refused;
-  }
   const out = await startDmCall(r.serverId, r.conv, { name: r.callerName });
   dropRing(key);
   return out;
@@ -711,12 +671,6 @@ export async function routeCallTap(
   const callId = asSewCallId(tap.callId);
   const name = tap.title && tap.title !== "K2" ? tap.title : null;
   if (tap.action === "accept") {
-    // A server whose DM calls can't work from here: declined instead, as
-    // the ring card's Accept (dmCallGate).
-    if ((await readDmCallSupport(serverId)) === "no") {
-      await refuseRing(serverId, conv, callId, name ?? "them");
-      return;
-    }
     // The ring may have stopped meanwhile: the join then rings them back.
     await startDmCall(serverId, conv, { name });
     return;
@@ -745,12 +699,6 @@ export function adoptAnsweredDmCall(a: VoipAnswer, known: (id: string) => boolea
   const conv = a.conv;
   const card = get().rings.find((r) => r.serverId === serverId && (r.callId === a.callId || r.conv === conv));
   const name = card?.callerName && card.callerName !== "Someone" ? card.callerName : a.title || card?.callerName || "Someone";
-  // Known now to be a server whose DM calls can't work from here.
-  const support = dmCallSupportNow(serverId);
-  if (support === "no") {
-    refuseAnsweredDmCall(serverId, conv, name);
-    return true;
-  }
   for (const r of get().rings) if (r.serverId === serverId && r.conv === conv) dropRing(r.key);
   const cur = get().active;
   if (isThis(cur, serverId, conv) && !isFinalPhase(cur.phase)) return true;
@@ -771,77 +719,7 @@ export function adoptAnsweredDmCall(a: VoipAnswer, known: (id: string) => boolea
     },
   });
   followAdopted(serverId, conv, name, serverLabel);
-  // Not known yet (a cold launch by the push): read, and let it go if the
-  // server turns out to be without it. Unknown stays adopted: the join may
-  // well work, and a failed one ends as before.
-  if (support === "unknown") {
-    void readDmCallSupport(serverId).then((s) => {
-      if (s === "no") refuseAnsweredDmCall(serverId, conv, name);
-    });
-  }
   return true;
-}
-
-/** A ring answered in CallKit on a server whose DM calls can't work from
- *  here (dmCallGate). Rust's join is already on its way (voice.rs
- *  `answer_dm_call` starts it before the webview hears the answer; nothing
- *  here can stop that), so: CallKit's call ends as failed while it is still
- *  CallKit's (`answerFailed`, as when Rust's join fails), the media is let
- *  go as soon as it shows up here (the voice store's leave, then K2's
- *  `session/leave`: the engine's end ends the system call once the engine
- *  has it), and the line says why. Nothing is declined: the join answered
- *  the ring. */
-function refuseAnsweredDmCall(serverId: string, conv: string, name: string): void {
-  for (const r of get().rings) if (r.serverId === serverId && r.conv === conv) dropRing(r.key);
-  if (isThis(get().active, serverId, conv)) set({ active: null });
-  refuseNeedsUpdate({ serverId, conv, name });
-  failNativeAnswer();
-  dropAnsweredMedia(serverId, conv, name, labelOf(serverId));
-}
-
-const droppers = new Set<() => void>();
-
-/** Leave the answered call's media once the voice store has it (resync, on
- *  the adoption's schedule), within ADOPT_GIVE_UP_MS. A new call in that DM
- *  here (the person called again) ends the watch: that one is theirs. */
-function dropAnsweredMedia(serverId: string, conv: string, name: string, serverLabel: string): void {
-  const timers: ReturnType<typeof setTimeout>[] = [];
-  let off: (() => void) | null = null;
-  let done = false;
-  const stop = () => {
-    done = true;
-    droppers.delete(stop);
-    off?.();
-    off = null;
-    for (const t of timers) clearTimeout(t);
-  };
-  droppers.add(stop);
-  const check = (): void => {
-    if (done) return;
-    if (isThis(get().active, serverId, conv)) return stop();
-    if (!inDmMedia(serverId, conv)) return;
-    stop();
-    void (async () => {
-      // K2's id first (Rust's join holds it), in case the store never read it.
-      const v = await ids.read().catch(() => null);
-      await useVoiceCall.getState().leave();
-      if (v && v.dm === conv && v.callId) leaveK2CallRecord(serverId, v.callId);
-    })();
-  };
-  off = useVoiceCall.subscribe(check);
-  for (const ms of ADOPT_RESYNC_MS) {
-    timers.push(
-      setTimeout(() => {
-        if (done || inDmMedia(serverId, conv)) return check();
-        void useVoiceCall
-          .getState()
-          .resync(() => ({ serverLabel, roomName: name, limit: 2 }))
-          .then(check, () => {});
-      }, ms)
-    );
-  }
-  timers.push(setTimeout(stop, ADOPT_GIVE_UP_MS));
-  check();
 }
 
 /** A ring CallKit shows with no ids (K2's no-content "K2 / Incoming call",
@@ -861,18 +739,8 @@ export async function resolveGenericRing(
   const serverId = savedServer(g.server ?? undefined, known) ?? (await resolveServer(g).catch(() => null));
   const caller = (r: IncomingRing | null) =>
     r && r.callerName && r.callerName !== "Someone" ? r.callerName : g.title || r?.callerName || "";
-  // A server whose DM calls can't work from here (dmCallGate): no ids, so
-  // CallKit's ring ends (as failed) before anything joins; its card here,
-  // if any, stays (Accept declines it).
-  const refused = async (sid: string, conv: string, name: string): Promise<boolean> => {
-    if ((await readDmCallSupport(sid)) !== "no") return false;
-    resolveVoipGeneric(g.uuid, null);
-    refuseNeedsUpdate({ serverId: sid, conv, name: name || "them" });
-    return true;
-  };
   if (serverId && g.callId && g.conv) {
     const card = get().rings.find((r) => r.serverId === serverId && r.callId === g.callId) ?? null;
-    if (await refused(serverId, g.conv, caller(card))) return false;
     resolveVoipGeneric(g.uuid, { callId: g.callId, conv: g.conv, server: serverId, caller: caller(card) });
     return true;
   }
@@ -904,7 +772,6 @@ export async function resolveGenericRing(
     resolveVoipGeneric(g.uuid, null);
     return false;
   }
-  if (await refused(found.serverId, found.conv, caller(found))) return false;
   resolveVoipGeneric(g.uuid, { callId: found.callId, conv: found.conv, server: found.serverId, caller: caller(found) });
   return true;
 }
@@ -987,7 +854,6 @@ export function __setDmIdsSourceForTests(next: IdsSource | null): void {
 export function __resetDmCallsForTests(): void {
   for (const t of ringTimers.values()) clearTimeout(t);
   ringTimers.clear();
-  for (const stop of [...droppers]) stop();
   people.clear();
   useDmCalls.setState({ ...EMPTY });
 }

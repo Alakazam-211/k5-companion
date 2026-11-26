@@ -207,13 +207,23 @@ export async function askCamera(): Promise<CameraAsk> {
   return { ok: false, code: p === "denied" ? "camera_permission_denied" : "camera_permission_not_determined" };
 }
 
+/** Rust's end reason when Sew refused the phone's device enrolment (voice.rs
+ *  `DEVICE_ENROLMENT_REFUSED`: a 403, e.g. too many call devices on the
+ *  account). The engine's own end then says `e2ee_refused`. */
+export const DEVICE_ENROLMENT_REFUSED = "device_enrolment_refused";
+
 /** The engine says `left` for any leave: K2's own (a held re-join nobody
- *  answered) has its reason in Rust. */
+ *  answered) has its reason in Rust. An `e2ee_refused` end whose device
+ *  enrolment Sew refused says so (DEVICE_ENROLMENT_REFUSED). */
 export async function endReason(reason: string | undefined): Promise<string | undefined> {
-  if (reason !== "left") return reason;
+  if (reason !== "left" && reason !== "e2ee_refused") return reason;
   try {
     const why = await invoke<unknown>("voice_ended_why");
-    return typeof why === "string" && why ? why : reason;
+    if (typeof why !== "string" || !why) return reason;
+    // The enrolment refusal only ever explains an e2ee_refused end; K2's
+    // own leave only ever explains a `left`.
+    if (reason === "e2ee_refused") return why === DEVICE_ENROLMENT_REFUSED ? why : reason;
+    return why === DEVICE_ENROLMENT_REFUSED ? reason : why;
   } catch {
     return reason;
   }

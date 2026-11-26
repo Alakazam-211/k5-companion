@@ -1,4 +1,4 @@
-import { joinErrorText, type VoiceErrorCode } from "../voice/voiceWire";
+import { deviceEnrolmentRefusedText, joinErrorText, type VoiceErrorCode } from "../voice/voiceWire";
 
 // DM calls' words (K2 0.46.13, brief §3): the gates and the call's ends as
 // plain lines. Pure.
@@ -57,8 +57,6 @@ export function dmJoinErrorText(
       return `Your conversation with ${name} isn't on ${where}.`;
     case "not_supported":
       return `${where} is running an older K2 that can't make calls. Ask its owner to update it.`;
-    case "dm_call_needs_update":
-      return dmCallNeedsUpdateText(name, serverLabel);
     case "member_pending":
     case "voice_member_pending":
     case "chat_member_pending":
@@ -95,12 +93,6 @@ export function dmJoinErrorText(
   }
 }
 
-/** A server without `dm-call-voice-session-v1` (dmCallGate): its DM calls
- *  can't work from this phone until its K2 is updated. */
-export function dmCallNeedsUpdateText(name: string, serverLabel: string): string {
-  return `Calls with ${name || "them"} need ${serverLabel || "that server"} to update K2.`;
-}
-
 /** Why a DM call's media ended, when the person didn't hang up. */
 export function dmCallEndedText(reason: string, name: string, serverLabel: string): string {
   const where = serverLabel || "the server";
@@ -113,6 +105,8 @@ export function dmCallEndedText(reason: string, name: string, serverLabel: strin
       return `The call with ${name} ended: K2 lost contact with ${where}.`;
     case "e2ee_refused":
       return `The call with ${name} ended: the secure connection failed.`;
+    case "device_enrolment_refused":
+      return deviceEnrolmentRefusedText(serverLabel);
     case "session_revoked":
     case "signed_out":
     case "signin_required":
