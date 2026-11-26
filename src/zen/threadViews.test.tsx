@@ -31,6 +31,11 @@ describe("Chatter and Heartbeats (K2 Projects' tile views, ported; a swipe page 
     });
     expect(snap.items.map((i) => i.id)).toEqual(["a", "b"]);
     expect(snap.hasMore).toBe(true);
+    // A bare 'k2' sender or recipient is the owner, never 'k2' raw (brand).
+    expect(snap.items.map((i) => [i.from, i.to])).toEqual([
+      ["sew", "Owner"],
+      ["Owner", "sew"],
+    ]);
     expect(chatterLine(snap.items[0])).toBe("first line");
     expect(chatterLine({ summary: "", body: "" })).toBe("(no text)");
     expect(chatterLine({ summary: "x".repeat(200), body: "" })).toHaveLength(140);
@@ -108,5 +113,22 @@ describe("the heartbeat symbol", () => {
     const paths = container.querySelectorAll("svg path");
     expect(paths).toHaveLength(1);
     expect(paths[0].getAttribute("d")).toBe("M2 12h5l2-5 4 10 2-5h7");
+  });
+});
+
+describe("Chatter senders (no raw 'k2' under any brand)", () => {
+  it("maps a bare k2, owner or empty party to the owner, case-blind; keeps the rest", () => {
+    const snap = chatterFromSnapshot({
+      items: [
+        { id: "a", seq: 1, doc: { from: "K2", to: "Owner", body: "x" } },
+        { id: "b", seq: 2, doc: { from: "  ", body: "y" } },
+        { id: "c", seq: 3, doc: { from: "Rosa Diaz", to: "k2-agent-40", body: "z" } },
+      ],
+    });
+    expect(snap.items.map((i) => [i.from, i.to])).toEqual([
+      ["Owner", "Owner"],
+      ["Owner", null],
+      ["Rosa Diaz", "k2-agent-40"],
+    ]);
   });
 });

@@ -38,6 +38,20 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
+/** The Chatter row's label for "a message from outside any session": what
+ *  a daemon before 0.46.19 stores as the literal 'k2' (or 'owner', or
+ *  nothing). Never shown raw: under a partner brand the word 'k2' leaks
+ *  the product's name. 0.46.19 stores the owner's display name instead. */
+export const CHATTER_OWNER_LABEL = "Owner";
+
+/** A Chatter sender or recipient as shown: a bare 'k2', 'owner' or empty
+ *  becomes {@link CHATTER_OWNER_LABEL}; anything else as written. */
+export function chatterParty(v: unknown): string {
+  const s = str(v).trim();
+  const low = s.toLowerCase();
+  return !s || low === "k2" || low === "owner" ? CHATTER_OWNER_LABEL : s;
+}
+
 /** `/cli/chatter`'s snapshot: the Chatter collection only, never Thread
  *  (K2's chatterItemsFromSnapshot), oldest first by seq. */
 export function chatterFromSnapshot(raw: unknown): { items: ChatterItem[]; hasMore: boolean } {
@@ -56,8 +70,9 @@ export function chatterFromSnapshot(raw: unknown): { items: ChatterItem[]; hasMo
     items.push({
       id,
       seq,
-      from: str(doc.from).trim() || "unknown",
-      to: str(doc.to).trim() || null,
+      from: chatterParty(doc.from),
+      // No recipient stays none; a bare 'k2' / 'owner' recipient is the owner.
+      to: str(doc.to).trim() ? chatterParty(doc.to) : null,
       body: str(doc.body ?? doc.text),
       summary: str(doc.summary),
       at,
