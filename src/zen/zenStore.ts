@@ -139,6 +139,7 @@ import {
   type ThreadMessage,
 } from "./threadModel";
 import { mergeThreadMessages } from "./threadLive";
+import { CARD_CHANGED, CARD_CHANGED_TEXT, CARD_NOT_FOR_YOU, CARD_NOT_FOR_YOU_TEXT } from "../api/permissionCards";
 import { mergeGroupDelta, mergeServerPage, sameMessage } from "./threadCacheMerge";
 import { chatCache } from "./chatCache";
 import {
@@ -350,6 +351,9 @@ type ZenState = {
    *  reference (never the value). The live frame brings the daemon's copy. */
   secretCardSaved: (messageId: string, status: string, ref: string | null) => void;
   ingestThreadRaw: (raw: ThreadItem) => void;
+  /** K2 0.46.19/20 card tiers: an answer refused 409 `card_changed` carries
+   *  the card's current doc. Draw it now, in place (keeps its seq). */
+  applyCardDoc: (doc: Record<string, unknown>) => void;
   refreshOpenThread: () => Promise<void>;
   /** Last-message unix seconds, keyed `t:<addr>` / `g:<groupId>`. Null = fetched empty. */
   lastAtByKey: Record<string, number | null>;
@@ -2741,17 +2745,31 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (!msg?.choice || msg.kind === "secret") return;
     if (msg.choice.answer != null && String(msg.choice.answer) !== "") return;
     if (!msg.choice.options.includes(answer)) return;
+    // K2 0.46.19/20 card tiers: a card K2 says this person can't answer.
+    if (msg.tiers && !msg.tiers.canAnswer) return;
     const gen = get().threadGen;
     set({ answeringId: id, answerError: null, answerErrorId: null });
     try {
       const answerScope = zenScope();
-      const posted = await answerThread(answerScope, addr, id, answer);
+      // Echo the sha of the doc on screen (cards=3); never computed here.
+      const sha = msg.tiers?.shownSha256 ?? null;
+      const posted = sha
+        ? await answerThread(answerScope, addr, id, answer, { shownSha256: sha })
+        : await answerThread(answerScope, addr, id, answer);
       if (posted.ok) noteAgentSend(answerScope.id, addr);
       if (get().threadGen !== gen) return;
       if (!posted.ok) {
+        // 409 `card_changed`: draw the card's current doc now and say so;
+        // never resent by itself. 403 `card_not_for_you`: say whose it is.
+        if (posted.code === CARD_CHANGED && posted.cardDoc) get().applyCardDoc(posted.cardDoc);
         set({
           answeringId: null,
-          answerError: posted.error || "answer failed",
+          answerError:
+            posted.code === CARD_CHANGED
+              ? CARD_CHANGED_TEXT
+              : posted.code === CARD_NOT_FOR_YOU
+                ? CARD_NOT_FOR_YOU_TEXT
+                : posted.error || "answer failed",
           answerErrorId: id,
         });
         return;
@@ -2895,6 +2913,16 @@ export const useZenStore = create<ZenState>((set, get) => ({
       threadError: wasError ? null : get().threadError,
       ...(addr ? threadRowPatch(get(), scope, addr, last) : {}),
     });
+  },
+
+  applyCardDoc: (doc) => {
+    const id = typeof doc.id === "string" ? doc.id : "";
+    if (!id) return;
+    // Only a card already on screen: the doc replaces it at its own seq
+    // (a 409 body has no seq of its own).
+    const cur = get().thread.find((m) => m.id === id);
+    if (!cur) return;
+    get().ingestThreadRaw({ doc, seq: cur.seq ?? undefined } as unknown as ThreadItem);
   },
 
   refreshOpenThread: () =>

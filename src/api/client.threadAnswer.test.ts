@@ -54,6 +54,7 @@ describe("answerThread", () => {
       addr: "aspen",
       id: "card-1",
       answer: "Approve",
+      client: "phone",
     });
     expect(opts.body).not.toMatch(/"value"/);
   });

@@ -26,7 +26,7 @@
 import type { ApiResponse, ThreadItem } from "./client";
 import type { ProjectGroupMessage } from "./projectGroups";
 import { scopedFetch, NOT_CONNECTED } from "./scopedFetch";
-import { permissionCardsOn, type ServerScope } from "./scope";
+import { permissionCardsParam, type ServerScope } from "./scope";
 import { isVoiceChatScope } from "./serverRole";
 import { fetchSharedThread } from "./shared";
 
@@ -121,7 +121,7 @@ export async function fetchThreadDelta(
     addr,
     [DELTA_PARAM]: String(afterSeq),
     limit: String(limit),
-    ...(permissionCardsOn(scope) ? { cards: "2" } : {}),
+    ...(permissionCardsParam(scope) ? { cards: String(permissionCardsParam(scope)) } : {}),
   });
   if (!r.ok) return { ok: false, error: r.error, status: r.status };
   const d = (r.data ?? {}) as {

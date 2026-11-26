@@ -15,7 +15,7 @@
 // project chat posts don't move `rev`.
 
 import type { ProjectGroupMessage } from "./projectGroups";
-import { permissionCardsOn, type ServerScope } from "./scope";
+import { permissionCardsParam, type ServerScope } from "./scope";
 import { NOT_CONNECTED, scopedFetch } from "./scopedFetch";
 import type { ThreadItem } from "./client";
 
@@ -204,8 +204,9 @@ export async function postCatchup(
     threads: body.threads,
     limit: body.limit,
     ...(body.groups.length ? { groups: body.groups } : null),
-    // K2 0.46.3 permission cards: the rich card doc in every entry.
-    ...(permissionCardsOn(scope) ? { cards: 2 } : null),
+    // K2 0.46.3 permission cards: the rich card doc in every entry
+    // (`cards: 3` with K2 0.46.19/20 tiers).
+    ...(permissionCardsParam(scope) ? { cards: permissionCardsParam(scope) } : null),
     ...(body.since ? { sinceRev: body.since.rev, instanceId: body.since.instanceId } : null),
   });
   for (let attempt = 0; ; attempt++) {

@@ -32,6 +32,7 @@ function sameChoice(a: ThreadMessage["choice"], b: ThreadMessage["choice"]): boo
     (a.closeReason ?? null) === (b.closeReason ?? null) &&
     JSON.stringify(a.closedBy ?? null) === JSON.stringify(b.closedBy ?? null) &&
     JSON.stringify(a.permission ?? null) === JSON.stringify(b.permission ?? null) &&
+    (a.general?.kind ?? null) === (b.general?.kind ?? null) &&
     a.options.length === b.options.length &&
     a.options.every((o, i) => o === b.options[i])
   );
@@ -64,7 +65,10 @@ export function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
     (a.replyTo?.cardId ?? null) === (b.replyTo?.cardId ?? null) &&
     !!a.replyTo?.part === !!b.replyTo?.part &&
     (a.replyTo?.quote ?? null) === (b.replyTo?.quote ?? null) &&
-    JSON.stringify(a.linkPreview ?? null) === JSON.stringify(b.linkPreview ?? null)
+    JSON.stringify(a.linkPreview ?? null) === JSON.stringify(b.linkPreview ?? null) &&
+    // K2 0.46.19/20 card tiers: a new sha, `canAnswer` or stub is a change.
+    JSON.stringify(a.tiers ?? null) === JSON.stringify(b.tiers ?? null) &&
+    JSON.stringify(a.cardStub ?? null) === JSON.stringify(b.cardStub ?? null)
   );
 }
 

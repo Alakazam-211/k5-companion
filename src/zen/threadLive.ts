@@ -37,7 +37,7 @@ export function overlayEventsUrl(
   base: string,
   token: string,
   conversationId: string,
-  opts: { cards2?: boolean } = {}
+  opts: { cards2?: boolean; cards?: 3 | 2 | null } = {}
 ): string | null {
   const origin = (base || "").trim();
   const conv = (conversationId || "").trim();
@@ -45,7 +45,9 @@ export function overlayEventsUrl(
   const ws = origin.replace(/^http/i, (h) => (h.toLowerCase() === "https" ? "wss" : "ws"));
   const q = new URLSearchParams({ conversation: conv });
   if (token) q.set("token", token);
-  // K2 0.46.3 permission cards: card rewrites as the rich doc.
-  if (opts.cards2) q.set("cards", "2");
+  // K2 0.46.3 permission cards: card rewrites as the rich doc; K2
+  // 0.46.19/20 tiers: `cards=3` (permissionCardsParam).
+  const cards = opts.cards ?? (opts.cards2 ? 2 : null);
+  if (cards) q.set("cards", String(cards));
   return `${ws.replace(/\/$/, "")}/cli/overlay/events?${q.toString()}`;
 }

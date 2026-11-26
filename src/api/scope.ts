@@ -35,6 +35,13 @@ import { isPossibleAuthFailure, reviveServerSession } from "../lib/revive";
 import { scopedFetch } from "./scopedFetch";
 import { tryHostKey } from "../lib/hostKey";
 
+/** K2 0.46.19/20: two-tier permission cards. `cards=3` is a superset of
+ *  `cards=2` (every card doc adds `cardTier`, `cardKind`, `shownSha256`,
+ *  `cardFor`, `canAnswer` / `canAnswerWhy`). The one place the name lives;
+ *  read through `permissionCardsParam`. */
+// CHECK: K2 to confirm the name
+export const FEATURE_PERMISSION_CARD_TIERS = "permission-card-tiers-v1" as const;
+
 /** Every key the daemon reports in `/boot-status` `features` (K2 0.45.5,
  *  `boot_status.rs` `features()`). Phone consumers today:
  *    - `daemon-activity` — `GET /cli/activity/snapshot` + `thread/activity`
@@ -191,6 +198,12 @@ export const DAEMON_FEATURES = [
   // zenStore's sends and the Thread (zen/LinkPreviewCard); absent → plain
   // links, no chip, no card.
   "link-preview-v1",
+  // K2 0.46.19/20: permission card tiers. Read by the Thread reads,
+  // catch-up and sockets (`cards=3` in place of `cards=2`), the card
+  // answers (`shownSha256`) and the cards (tier, "For …", read-only);
+  // absent → `cards=2` exactly as before. Keyed on this alone, whatever
+  // the server's switch says.
+  FEATURE_PERMISSION_CARD_TIERS,
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
@@ -736,4 +749,17 @@ export function __resetScopesForTests(): void {
  *  client that sends `cards=2` (Thread reads, catch-up, sockets). */
 export function permissionCardsOn(scope: ServerScope): boolean {
   return !!scope.id && scope.supports("permission-cards-v1");
+}
+
+/** K2 0.46.19/20 permission card tiers: this server serves `cards=3`. */
+export function permissionCardTiersOn(scope: ServerScope): boolean {
+  return !!scope.id && scope.supports(FEATURE_PERMISSION_CARD_TIERS);
+}
+
+/** The `cards` opt-in for Thread reads, catch-up and sockets: 3 on a
+ *  server listing the tiers capability, 2 on one listing only permission
+ *  cards, else null (nothing sent). */
+export function permissionCardsParam(scope: ServerScope): 3 | 2 | null {
+  if (permissionCardTiersOn(scope)) return 3;
+  return permissionCardsOn(scope) ? 2 : null;
 }

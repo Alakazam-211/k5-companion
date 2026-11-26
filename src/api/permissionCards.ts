@@ -8,7 +8,54 @@
 import type { ServerScope } from "./scope";
 import { scopedFetch } from "./scopedFetch";
 
-export type PermissionWrite = { ok: true } | { ok: false; status: number | null; code: string; text: string };
+export type PermissionWrite =
+  | { ok: true }
+  | {
+      ok: false;
+      status: number | null;
+      code: string;
+      text: string;
+      /** 409 `card_changed`: the card's current doc, to draw at once. */
+      doc?: Record<string, unknown>;
+    };
+
+// K2 0.46.19/20 permission card tiers (`cards=3`): every answer echoes the
+// `shownSha256` of the doc the phone drew. Two refusals come with it.
+/** 409: the card changed since it was drawn; the body carries its current
+ *  doc (the same change also arrives as a frame / `changed[]`). Never
+ *  resent by itself: the person checks it and answers again. */
+export const CARD_CHANGED = "card_changed";
+export const CARD_CHANGED_TEXT = "This card changed. Check it and answer again.";
+/** 403: the card is someone else's to answer. */
+export const CARD_NOT_FOR_YOU = "card_not_for_you";
+export const CARD_NOT_FOR_YOU_TEXT = "This card is for someone else.";
+
+/** The answer body's tier keys: `shownSha256` when the drawn doc had one. */
+export function shownShaField(shownSha256: string | null | undefined): { shownSha256?: string } {
+  const s = typeof shownSha256 === "string" ? shownSha256.trim() : "";
+  return s ? { shownSha256: s } : {};
+}
+
+/** The card's current doc in a 409 `card_changed` body, or null. Read
+ *  defensively: `doc` at the top (or under `error`), or a Thread item
+ *  `{doc}`; it must be an object with an id. */
+export function cardChangedDoc(text: string): Record<string, unknown> | null {
+  const o = (v: unknown): Record<string, unknown> | null =>
+    v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  let j: Record<string, unknown> | null = null;
+  try {
+    j = o(JSON.parse(text));
+  } catch {
+    return null;
+  }
+  if (!j) return null;
+  const err = o(j.error);
+  for (const c of [j.doc, o(j.item)?.doc, j.card, err?.doc, o(err?.item)?.doc, err?.card]) {
+    const d = o(c);
+    if (d && typeof d.id === "string" && d.id) return d;
+  }
+  return null;
+}
 
 type ParsedError = { code: string; reason: string; required: string; message: string };
 
@@ -74,6 +121,10 @@ export function permissionErrorText(status: number | null, code: string, reason 
               : "That note can't be sent.";
     case "usage":
       return "This card changed. Pull to refresh.";
+    case CARD_CHANGED:
+      return CARD_CHANGED_TEXT;
+    case CARD_NOT_FOR_YOU:
+      return CARD_NOT_FOR_YOU_TEXT;
     default:
       // The daemon's own words, when it sent some.
       if (message) return message;
@@ -86,7 +137,14 @@ async function post(scope: ServerScope, path: string, body: Record<string, unkno
     const r = await scopedFetch(scope, path, { method: "POST", body: JSON.stringify(body), timeoutMs: 20_000 });
     if (r.ok) return { ok: true };
     const e = parseError(r.text);
-    return { ok: false, status: r.status, code: e.code, text: permissionErrorText(r.status, e.code, e.reason, e.required, e.message) };
+    const doc = e.code === CARD_CHANGED ? cardChangedDoc(r.text) : null;
+    return {
+      ok: false,
+      status: r.status,
+      code: e.code,
+      text: permissionErrorText(r.status, e.code, e.reason, e.required, e.message),
+      ...(doc ? { doc } : {}),
+    };
   } catch {
     return { ok: false, status: null, code: "network", text: permissionErrorText(null, "network") };
   }
@@ -97,7 +155,7 @@ export function answerPermission(
   addr: string,
   id: string,
   answer: string,
-  opts: { item?: string; reason?: string; confirmToken?: string } = {}
+  opts: { item?: string; reason?: string; confirmToken?: string; shownSha256?: string | null } = {}
 ): Promise<PermissionWrite> {
   return post(scope, "/cli/thread/answer", {
     addr,
@@ -107,6 +165,7 @@ export function answerPermission(
     ...(opts.item ? { item: opts.item } : {}),
     ...(opts.reason ? { reason: opts.reason } : {}),
     ...(opts.confirmToken ? { confirmToken: opts.confirmToken } : {}),
+    ...shownShaField(opts.shownSha256),
   });
 }
 
