@@ -15,6 +15,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 
 import {
   DAEMON_FEATURES,
+  FEATURE_PERMISSION_CARD_TIERS,
   NO_SERVER_SCOPE,
   ServerRemovedError,
   __resetScopesForTests,
@@ -139,7 +140,9 @@ describe("activeScope shim (MS5)", () => {
 
 describe("feature memory (MS31 / MA15)", () => {
   it("lists all 42 daemon features (0.46.19 link-preview-v1; 0.46.18 dm-call-voice-session-v1, thread-reply-to-v1; home-chat-read-receipts-v1; voice-chat-push-v1; 0.46.10 voice-chat-role-v1; 0.46.17 project-icons-rev-v1; 0.46.8 adds post-idempotency-v1, hub-viewing-v1; 0.46.6 gardens-remote-v1; 0.46.13 home-chat-v1; 0.46.16 companion-password-ticket-v1; thread-typing-v1, home-chat-push-v1)", () => {
-    expect(DAEMON_FEATURES).toHaveLength(47);
+    expect(DAEMON_FEATURES).toHaveLength(48);
+    // K2 0.46.19/20 permission card tiers (name not final: one constant).
+    expect(DAEMON_FEATURES).toContain(FEATURE_PERMISSION_CARD_TIERS);
     expect(DAEMON_FEATURES).toContain("link-preview-v1");
     expect(DAEMON_FEATURES).toContain("dm-call-voice-session-v1");
     expect(DAEMON_FEATURES).toContain("thread-reply-to-v1");

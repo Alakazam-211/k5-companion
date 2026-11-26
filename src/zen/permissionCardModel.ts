@@ -12,6 +12,9 @@
 // approver, so draw from `view.state` / `choice.status`, never the options.
 // Golden samples: src/test/fixtures/permission-cards-0463/ (K2's README
 // there lists where the wire differs from the phone contract).
+// `cards=3` (K2 0.46.19/20 tiers) is a superset: the same `choice` plus the
+// doc's tier fields (`view.tier: "admin"` here), read by cardTiers.ts.
+// Samples: src/test/fixtures/permission-cards-cards3/.
 
 export type PermissionState =
   | "pending"

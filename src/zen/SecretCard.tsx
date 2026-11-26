@@ -23,6 +23,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { answerSecretCard } from "../api/secretCard";
+import { CARD_CHANGED } from "../api/permissionCards";
+import { CARD_HIT_MIN, readOnlyCard } from "./cardTiers";
 import { pool, roleAllowsRoom } from "./multi/pool";
 import { cardAuthorLabel, closedCardLine, type SecretInject, type ThreadMessage, type ThreadSecret } from "./threadModel";
 import { useZenScope } from "./zenScope";
@@ -195,6 +197,9 @@ function Button({
       onClick={onClick}
       className="rounded-full px-3.5 py-1.5 text-[15px] leading-none border"
       style={{
+        // 44pt hit area (Apple HIG).
+        minHeight: CARD_HIT_MIN,
+        minWidth: CARD_HIT_MIN,
         borderColor: primary ? "var(--color-accent-fill)" : "var(--color-control-edge)",
         background: primary ? "var(--color-accent-fill)" : "transparent",
         color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",
@@ -321,7 +326,10 @@ export function SecretCard({
   const inject = secret.inject;
   const unknownInject = !injectKnown(inject);
   const needsSite = delivery === "fetch" && secret.hosts.length === 0;
-  const blocked = !canAnswer || !addr || unknownInject || needsSite;
+  // K2 0.46.19/20 `canAnswer: false`: read-only, no field and no buttons
+  // (the bubble draws the line saying why).
+  const readOnly = readOnlyCard(m.tiers);
+  const blocked = !canAnswer || readOnly || !addr || unknownInject || needsSite;
   const basicLogin = delivery === "fetch" && inject?.dst === "basic";
   const placeholder = basicLogin
     ? basicUser(inject)
@@ -350,7 +358,10 @@ export function SecretCard({
     if (!value) return;
     setBusy(true);
     setError(null);
-    const send = (withConfirm: boolean) => answerSecretCard(scope, addr, m.id, value, { inject, confirm: withConfirm });
+    // K2 0.46.19/20 card tiers: echo the sha of the doc on screen.
+    const shownSha256 = m.tiers?.shownSha256 ?? null;
+    const send = (withConfirm: boolean) =>
+      answerSecretCard(scope, addr, m.id, value, { inject, confirm: withConfirm, shownSha256 });
     let r = await send(confirm);
     if (!r.ok && !confirm && r.code === SECRET_READABLE_DELIVERY) r = await send(true);
     setBusy(false);
@@ -358,6 +369,16 @@ export function SecretCard({
       clearField();
       setWarning(null);
       useZenStore.getState().secretCardSaved(m.id, r.status, r.ref);
+      return;
+    }
+    if (r.code === CARD_CHANGED) {
+      // The card changed since it was drawn: draw its current doc now. The
+      // value isn't kept for what may now be another request; the person
+      // checks it and answers again (never resent).
+      if (r.doc) useZenStore.getState().applyCardDoc(r.doc);
+      clearField();
+      setWarning(null);
+      setError(r.text);
       return;
     }
     if (r.code === SECRET_HOST_MISMATCH && !confirm) {
@@ -422,7 +443,13 @@ export function SecretCard({
           Update K2 to answer this card. {agent} asked K2 to send this secret in a way this app can't show.
         </p>
       ) : null}
-      {open ? (
+      {readOnly ? (
+        error ? (
+          <p className="text-[13px] leading-snug" role="alert" style={{ color: DANGER, overflowWrap: "anywhere" }} data-testid="secret-error">
+            {error}
+          </p>
+        ) : null
+      ) : open ? (
         <>
           <div className="flex items-center" style={{ gap: 6 }}>
             <input

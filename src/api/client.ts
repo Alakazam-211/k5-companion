@@ -6,7 +6,7 @@ import {
   ensureBootStatus,
   isPartialBootView,
   noteBootStatus,
-  permissionCardsOn,
+  permissionCardsParam,
   projectIconsByRev,
   readBootStatus,
   serverMemory,
@@ -18,6 +18,7 @@ import type { CompanionCapabilities } from "../kessel/capabilities";
 import { isVoiceChatScope } from "./serverRole";
 import { fetchSharedThread, postSharedThread } from "./shared";
 import { previewForPost, type LinkPreview } from "./linkPreviewPure";
+import { CARD_CHANGED, cardChangedDoc, shownShaField } from "./permissionCards";
 
 export type { CompanionCapabilities };
 export type { ServerScope };
@@ -34,6 +35,9 @@ export interface ApiResponse<T = unknown> {
   /** The daemon's error code of a non-2xx answer (`{error:{code}}`), when
    *  it sent one. */
   code?: string;
+  /** A 409 `card_changed` answer's current card doc (K2 0.46.19/20 card
+   *  tiers): drawn at once. Absent on any other answer. */
+  cardDoc?: Record<string, unknown>;
   /** A 2xx answer's status, content type and server, for a "could not
    *  read" notice (`serverRows`). */
   meta?: { status: number; contentType: string; via: string };
@@ -227,11 +231,13 @@ async function httpRequest<T>(
       // Daemon bodies are `{error:"..."}` or `{error:{code,hint}}`. The
       // object form is not a React child — stringify before it reaches JSX.
       const code = apiErrorCode(out.text);
+      const cardDoc = code === CARD_CHANGED ? cardChangedDoc(out.text) : null;
       return {
         ok: false,
         error: apiErrorText(out.text, `HTTP ${out.status}`),
         status: out.status,
         ...(code ? { code } : null),
+        ...(cardDoc ? { cardDoc } : null),
       };
     }
     const data = JSON.parse(out.text) as T;
@@ -787,7 +793,7 @@ export const getThread = (scope: ServerScope, addr: string, limit = 50, beforeSe
     addr,
     limit,
     ...(beforeSeq != null ? { before_seq: beforeSeq } : {}),
-    ...(permissionCardsOn(scope) ? { cards: 2 } : {}),
+    ...(permissionCardsParam(scope) ? { cards: permissionCardsParam(scope) } : {}),
   });
 
 /** K2 0.44: `GET /cli/thread/latest` is live (list previews). */
@@ -933,14 +939,16 @@ export async function getActivitySnapshot(
 }
 
 /** Overlay choice card. Skin: POST `/cli/thread/answer`
- *  `{ addr, id, answer }` — `answer` is the option text. A secret card's
- *  answer goes through `api/secretCard.ts` (the value in its body only). */
+ *  `{ addr, id, answer, client: "phone" }` — `answer` is the option text.
+ *  A secret card's answer goes through `api/secretCard.ts` (the value in
+ *  its body only). K2 0.46.19/20 card tiers: `shownSha256` echoes the drawn
+ *  doc's; a 409 `card_changed` carries the current doc (`cardDoc`). */
 export const answerThread = (
   scope: ServerScope,
   addr: string,
   id: string,
   answer: string,
-  opts: { confirmToken?: string; item?: string; reason?: string } = {}
+  opts: { confirmToken?: string; item?: string; reason?: string; shownSha256?: string | null } = {}
 ) =>
   request(
     scope,
@@ -949,11 +957,15 @@ export const answerThread = (
       addr,
       id,
       answer,
+      // Who answered from where (the card's `answer.via`), as permission
+      // answers say it (K2 confirmed it for plain choices too).
+      client: "phone",
       // K2 0.46.3 permission cards: a batch item, a Deny reason, the
       // fresh-confirm token. Absent keys are not sent.
       ...(opts.item ? { item: opts.item } : {}),
       ...(opts.reason ? { reason: opts.reason } : {}),
       ...(opts.confirmToken ? { confirmToken: opts.confirmToken } : {}),
+      ...shownShaField(opts.shownSha256),
     },
     { method: "POST" }
   );

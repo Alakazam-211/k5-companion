@@ -11,10 +11,26 @@
 // credential card opens that form here (GitAccessSetupSheet) and sends Allow
 // once it's saved, like desktop; any other form card, or an Allow refused
 // `*_form_first`, shows "Set this up in K2 on your computer." and Deny.
+// K2 0.46.19/20 card tiers (`cards=3`, `tiers`): the Admin mark and "For …"
+// line on top; every answer echoes the drawn doc's `shownSha256`; a 409
+// `card_changed` redraws from the doc it carries (`onChanged`) with "This
+// card changed. Check it and answer again." and is never resent by itself;
+// `canAnswer: false` draws read-only (no answer buttons, no note box) with
+// one muted line saying why. "Turn off again" isn't an answer: it stays
+// wherever the view offers it.
 
 import { memo, useRef, useState, type ReactNode } from "react";
 import type { ServerScope } from "../api/scope";
-import { answerPermission, isFormFirstCode, notePermission, undoPermission, type PermissionWrite } from "../api/permissionCards";
+import {
+  CARD_CHANGED,
+  answerPermission,
+  isFormFirstCode,
+  notePermission,
+  undoPermission,
+  type PermissionWrite,
+} from "../api/permissionCards";
+import { CARD_HIT_MIN, readOnlyCard, type CardTiers } from "./cardTiers";
+import { CannotAnswerLine, CardTierHeader } from "./CardTierMarks";
 import {
   ALLOW,
   ALLOW_ALL,
@@ -59,6 +75,10 @@ type Props = {
   enabled: boolean;
   /** After a write: re-read so the rewritten doc shows. */
   onWritten: () => void;
+  /** K2 0.46.19/20 card tiers (`cards=3`); absent on a `cards=2` doc. */
+  tiers?: CardTiers | null;
+  /** A 409 `card_changed`: the card's current doc, to draw at once. */
+  onChanged?: (doc: Record<string, unknown>) => void;
 };
 
 type Confirm = { action: string; secretId: string; headline: string; item?: string };
@@ -69,7 +89,8 @@ const CARD_KEY = "";
 /** Instead of Allow, for a card that needs K2's own form first. */
 export const FORM_ELSEWHERE_TEXT = "Set this up in K2 on your computer.";
 
-export const PermissionCard = memo(function PermissionCard({ card, id, addr, scope, enabled, onWritten }: Props) {
+export const PermissionCard = memo(function PermissionCard({ card, id, addr, scope, enabled, onWritten, tiers, onChanged }: Props) {
+  const readOnly = readOnlyCard(tiers);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -87,6 +108,9 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
     const r = await run();
     setBusy(false);
     if (!r.ok) {
+      // The card changed since it was drawn: draw its current doc now and
+      // say so. The person checks it and answers again (never resent).
+      if (r.code === CARD_CHANGED && r.doc) onChanged?.(r.doc);
       // "Set it up in K2's own form first": Allow can't work from here, so
       // the card says where instead of showing a refusal (unless this card
       // has the form here and the credential was just set).
@@ -101,8 +125,10 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
     return null;
   }
 
+  // Every answer echoes the sha of the doc on screen (cards=3), never one
+  // computed here.
   const answer = (label: string, opts: { item?: string; reason?: string; confirmToken?: string } = {}) =>
-    write(() => answerPermission(scope, addr, id, label, opts), opts.item ?? CARD_KEY);
+    write(() => answerPermission(scope, addr, id, label, { ...opts, shownSha256: tiers?.shownSha256 }), opts.item ?? CARD_KEY);
 
   /** What stands in for Allow: the GitHub form, "set it up on your
    *  computer", or nothing (plain Allow). */
@@ -123,12 +149,20 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
   }
 
   return (
-    <div className="flex flex-col" style={{ gap: 8 }} data-testid="permission-card" data-state={card.kind === "permission" ? card.state : card.state}>
+    <div
+      className="flex flex-col"
+      style={{ gap: 8 }}
+      data-testid="permission-card"
+      data-state={card.kind === "permission" ? card.state : card.state}
+      data-read-only={readOnly ? "" : undefined}
+    >
+      <CardTierHeader tiers={tiers} />
       {card.kind === "permission" ? (
-        <Single card={card} enabled={enabled && !busy} allowMode={allowMode(card.item, CARD_KEY)} onSetUp={() => setGitForm(true)} onAllow={() => allow(card.item)} onDeny={(reason) => void answer(DENY, reason ? { reason } : {})} onClose={() => void answer(CLOSE)} onUndo={() => void write(() => undoPermission(scope, addr, id))} onNote={(text) => write(() => notePermission(scope, addr, id, text))} />
+        <Single card={card} enabled={enabled && !busy} readOnly={readOnly} allowMode={allowMode(card.item, CARD_KEY)} onSetUp={() => setGitForm(true)} onAllow={() => allow(card.item)} onDeny={(reason) => void answer(DENY, reason ? { reason } : {})} onClose={() => void answer(CLOSE)} onUndo={() => void write(() => undoPermission(scope, addr, id))} onNote={(text) => write(() => notePermission(scope, addr, id, text))} />
       ) : (
         <Batch
           card={card}
+          readOnly={readOnly}
           enabled={enabled && !busy}
           allowMode={(it) => allowMode(it, it.requestId)}
           onAllow={(it) => allow(it, it.requestId)}
@@ -137,6 +171,7 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
           onDenyAll={() => void answer(DENY_ALL)}
         />
       )}
+      <CannotAnswerLine tiers={tiers} />
       {busy ? <Muted>Sending…</Muted> : null}
       {error ? (
         <p
@@ -197,6 +232,9 @@ function Button({ label, onClick, primary, disabled, testId }: { label: string; 
       onClick={onClick}
       className="rounded-full px-3.5 py-1.5 text-[15px] leading-none border"
       style={{
+        // 44pt hit area (Apple HIG).
+        minHeight: CARD_HIT_MIN,
+        minWidth: CARD_HIT_MIN,
         borderColor: primary ? "var(--color-accent-fill)" : "var(--color-control-edge)",
         background: primary ? "var(--color-accent-fill)" : "transparent",
         color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",
@@ -253,6 +291,7 @@ function Details({ item, compact }: { item: PermissionItem; compact?: boolean })
 function Single({
   card,
   enabled,
+  readOnly,
   allowMode,
   onSetUp,
   onAllow,
@@ -263,6 +302,8 @@ function Single({
 }: {
   card: Extract<PermissionCardModel, { kind: "permission" }>;
   enabled: boolean;
+  /** `cards=3` `canAnswer: false`: no answer buttons, no note box. */
+  readOnly: boolean;
   /** What stands in for Allow (see PermissionCard's `allowMode`). */
   allowMode: "git" | "elsewhere" | null;
   onSetUp: () => void;
@@ -299,7 +340,7 @@ function Single({
         </div>
       ) : null}
 
-      {pending && approver && card.viewer.canAnswer ? (
+      {pending && approver && card.viewer.canAnswer && !readOnly ? (
         denying ? (
           <div className="flex flex-col" style={{ gap: 6 }}>
             <input
@@ -332,14 +373,14 @@ function Single({
       ) : null}
 
       {pending && !approver ? <Muted testId="permission-waiting">{waitingText(card)}</Muted> : null}
-      {pending && card.noteBox.allowed ? <NoteBox max={card.noteBox.max} mine={card.noteBox.mine} enabled={enabled} onNote={onNote} /> : null}
+      {pending && card.noteBox.allowed && !readOnly ? <NoteBox max={card.noteBox.max} mine={card.noteBox.mine} enabled={enabled} onNote={onNote} /> : null}
 
       {line ? (
         <p className="text-[13px]" style={{ color: MUTED }} data-testid="permission-state">
           {line}
         </p>
       ) : null}
-      {card.state === "already_done" && card.options.includes(CLOSE) && card.viewer.canAnswer && card.resultMessage == null ? (
+      {card.state === "already_done" && card.options.includes(CLOSE) && card.viewer.canAnswer && card.resultMessage == null && !readOnly ? (
         <div>
           <Button label={CLOSE} onClick={onClose} disabled={!enabled} testId="permission-close" />
         </div>
@@ -396,6 +437,7 @@ function NoteBox({ max, mine, enabled, onNote }: { max: number; mine: string | n
 function Batch({
   card,
   enabled,
+  readOnly,
   allowMode,
   onAllow,
   onDeny,
@@ -404,13 +446,15 @@ function Batch({
 }: {
   card: Extract<PermissionCardModel, { kind: "batch" }>;
   enabled: boolean;
+  /** `cards=3` `canAnswer: false`: no answer buttons. */
+  readOnly: boolean;
   allowMode: (it: PermissionItem) => "git" | "elsewhere" | null;
   onAllow: (it: PermissionItem) => void;
   onDeny: (it: PermissionItem) => void;
   onAllowAll: () => void;
   onDenyAll: () => void;
 }) {
-  const approver = card.viewer.mode === "approve" && card.viewer.canAnswer;
+  const approver = card.viewer.mode === "approve" && card.viewer.canAnswer && !readOnly;
   const pending = pendingItems(card);
   const by = card.items.find((i) => i.why)?.why?.by;
   return (

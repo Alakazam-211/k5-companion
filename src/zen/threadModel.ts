@@ -5,6 +5,14 @@ import { parseLinkPreview, type LinkPreview } from "../api/linkPreviewPure";
 import { parsePermissionCard, type PermissionCardModel } from "./permissionCardModel";
 import { approvalCardOf, type ApprovalCardModel } from "./approvals";
 import { parseSystemNotice, type SystemNotice } from "./systemNotice";
+import {
+  CARD_STUB_KIND,
+  parseCardStub,
+  parseCardTiers,
+  parseGeneralCard,
+  type CardStub,
+  type CardTiers,
+} from "./cardTiers";
 
 export type ThreadChoice = {
   prompt: string;
@@ -26,6 +34,9 @@ export type ThreadChoice = {
   closeReason?: string;
   /** Who answered or dismissed it (`choice.answeredBy`). */
   closedBy?: CardAuthor;
+  /** K2 0.46.19/20 (`cards=3`): a general-tier card's `choice.general`
+   *  kind. Drawn from the prompt and options (always complete). */
+  general?: { kind: string };
 };
 
 export type CardClosedAs = "dismissed" | "withdrawn";
@@ -138,6 +149,13 @@ export type ThreadMessage = {
    *  (`doc.linkPreview`, read by linkPreviewPure's `parseLinkPreview`).
    *  Drawn only on a server that lists the feature. */
   linkPreview?: LinkPreview;
+  /** K2 0.46.19/20 permission card tiers (`cards=3`): the card's tier,
+   *  who it is for, whether this person can answer it, and the
+   *  `shownSha256` its answer echoes. Absent on a `cards=2` doc. */
+  tiers?: CardTiers;
+  /** `cards=3`: the read-only stub a non-admin gets for an admin card
+   *  (`doc.kind === "card_stub"`). */
+  cardStub?: CardStub;
 };
 
 /** `doc.replyTo`: the target's seq in this Thread, and its id when the
@@ -290,7 +308,7 @@ export function parseThreadSecret(raw: unknown): ThreadSecret | null {
 
 /** Kinds this app draws (as text, or as its own card). Any other kind gets
  *  the fallback card under its words. */
-const PHONE_KINDS = new Set(["text", "chatter", "choice", "secret", "approval", "stash.offer", "changes"]);
+const PHONE_KINDS = new Set(["text", "chatter", "choice", "secret", "approval", "stash.offer", "changes", CARD_STUB_KIND]);
 
 /** Card payloads the desktop draws that this app has no card for. */
 const UNDRAWN_CARD_FIELDS = ["handoff"] as const;
@@ -304,6 +322,7 @@ export function cardFallback(m: ThreadMessage): boolean {
   if (m.deleted) return false;
   if (m.unsupportedCard) return true;
   if (m.secret) return false;
+  if (m.cardStub) return false;
   if (m.choice && (m.choice.permission || m.choice.prompt.trim() || m.choice.options.length)) return false;
   if (m.approval) return false;
   if (m.stashOffer && !m.mine) return false;
@@ -459,6 +478,8 @@ function choiceOf(doc: ThreadDoc): ThreadChoice | null {
   if (by) out.closedBy = by;
   const permission = parsePermissionCard(c);
   if (permission) out.permission = permission;
+  const general = parseGeneralCard(c);
+  if (general) out.general = general;
   return out;
 }
 
@@ -505,11 +526,17 @@ export function normaliseThreadItem(
   if (!text && !files.length && kind === "text") return null;
   const secret = kind === "secret" ? parseThreadSecret(doc.secret) : null;
   const from = String(doc.from || "");
-  const atRaw = doc.created_at;
+  // A `card_stub` (cards=3) says `createdAt`.
+  const atRaw = doc.created_at ?? (doc as Record<string, unknown>).createdAt;
   const at = typeof atRaw === "number" && Number.isFinite(atRaw) ? atRaw : null;
   const m: ThreadMessage = { id, seq, text, from, at, mine: isMine(from, username), kind, choice };
   if (files.length) m.files = files;
   if (secret) m.secret = secret;
+  // K2 0.46.19/20 card tiers (`cards=3`); nothing on a `cards=2` doc.
+  const tiers = parseCardTiers(doc);
+  if (tiers) m.tiers = tiers;
+  const stub = parseCardStub(doc);
+  if (stub) m.cardStub = stub;
   const extra = doc as Record<string, unknown>;
   if (
     (kind === "secret" && !secret) ||

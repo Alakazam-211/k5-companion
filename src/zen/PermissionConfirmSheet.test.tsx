@@ -72,7 +72,7 @@ describe("confirm sheet", () => {
       path: "/cli/vault/confirm/finish",
       body: { action: "app-approve", secretId: "pr_7f3a", method: "connect-password", password: "hunter2" },
     });
-    expect(c[2]).toEqual({ path: "/cli/thread/answer", body: { addr: "billing", id: "card-1", answer: "Allow", confirmToken: "ct_1" } });
+    expect(c[2]).toEqual({ path: "/cli/thread/answer", body: { addr: "billing", id: "card-1", answer: "Allow", client: "phone", confirmToken: "ct_1" } });
     expect(JSON.stringify(c[2].body)).not.toContain("hunter2");
     expect((pw as HTMLInputElement).value).toBe("");
   });

@@ -236,6 +236,7 @@ describe("a waiting secret card", () => {
       secret: VALUE,
       inject: { dst: "header:Authorization", fmt: "Bearer {}" },
       disclosed: "1",
+      client: "phone",
     });
     expect(sent[0].url).not.toContain(VALUE);
     // Closed as saved, with the reference.
@@ -261,6 +262,7 @@ describe("a waiting secret card", () => {
       id: "c",
       secret: "v",
       disclosed: "1",
+      client: "phone",
     });
   });
 

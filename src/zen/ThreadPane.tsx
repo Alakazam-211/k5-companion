@@ -153,6 +153,8 @@ import { JumpPill, jumpPillPlace, jumpPillRide, type JumpPillRide, type JumpPill
 import { ThreadReplyBar } from "./ThreadReplyBar";
 import { PermissionCard } from "./PermissionCard";
 import type { PermissionCardModel } from "./permissionCardModel";
+import { CARD_HIT_MIN, readOnlyCard, type CardTiers } from "./cardTiers";
+import { CannotAnswerLine, CardStubCard, CardTierHeader } from "./CardTierMarks";
 import type { ApprovalCardModel } from "./approvals";
 import { ApprovalCard } from "./ApprovalCard";
 import { ThreadImagesContext, type ThreadImagesSource } from "./ThreadImages";
@@ -304,7 +306,8 @@ const SELECTABLE: CSSProperties = { userSelect: "text", WebkitUserSelect: "text"
  *  cards too), a stash offer what it saves; a permission card draws its own
  *  headline and a secret is never quoted, so they have none. "" = no menu. */
 export function messageMenuText(m: ThreadMessage, noticesOn = false): string {
-  if (m.deleted || m.kind === "secret") return "";
+  // A read-only card stub (cards=3) is a card: no menu.
+  if (m.deleted || m.kind === "secret" || m.cardStub) return "";
   // K2's own notice: its words without the "K2: " lead.
   const notice = drawnNotice(m, noticesOn);
   if (notice) return notice.text;
@@ -443,6 +446,12 @@ const Bubble = memo(function Bubble({
   const waiting = cardOpen(choice);
   const closedAs = choice && choice.status === "voided" ? choice.closedAs ?? null : null;
   const expired = !!choice && !answered && choice.status === "expired";
+  // K2 0.46.19/20 card tiers (`cards=3`): K2 says this person can't answer
+  // it (read-only, one muted line why). Nothing on a `cards=2` doc.
+  const readOnly = readOnlyCard(m.tiers);
+  // A permission card and a stub draw their own marks; a plain choice or
+  // a secret card gets them here.
+  const tierMarks = !m.cardStub && !choice?.permission && (!!m.secret || !!choice) ? m.tiers ?? null : null;
   const username = useZenScope().username();
   const bubbleRef = useRef<HTMLDivElement>(null);
   const breathing = Boolean(breathe && m.pending && !flying && !fadeIn);
@@ -483,10 +492,11 @@ const Bubble = memo(function Bubble({
         // holds. A card's words too (the list around them never selects).
         style={SELECTABLE}
       >
+      {tierMarks ? <CardTierHeader tiers={tierMarks} className="mb-1.5" /> : null}
       {m.secret ? (
         <SecretCard m={{ ...m, secret: m.secret }} canAnswer={canAnswer && !answerHeld} />
       ) : choice?.permission ? (
-        <ThreadPermissionCard card={choice.permission} id={m.id} enabled={canAnswer && !answerHeld} />
+        <ThreadPermissionCard card={choice.permission} id={m.id} enabled={canAnswer && !answerHeld} tiers={m.tiers ?? null} />
       ) : choice ? (
         <div>
           {choice.prompt ? (
@@ -502,7 +512,7 @@ const Bubble = memo(function Bubble({
             <div className="mt-2 flex flex-wrap gap-1.5">
               {choice.options.map((o) => {
                 const picked = answered && choice.answer === o;
-                const open = canAnswer && waiting && !answering && Boolean(m.id);
+                const open = canAnswer && waiting && !answering && !readOnly && Boolean(m.id);
                 const tappable = open && !answerHeld;
                 return (
                   <button
@@ -513,6 +523,9 @@ const Bubble = memo(function Bubble({
                     onClick={() => onAnswer(m.id, o)}
                     className="rounded-full px-3 py-1.5 text-[15px] leading-none border"
                     style={{
+                      // 44pt hit area (Apple HIG).
+                      minHeight: CARD_HIT_MIN,
+                      minWidth: CARD_HIT_MIN,
                       borderColor: picked ? "var(--color-text-primary)" : "var(--color-control-edge)",
                       background: picked ? "var(--color-text-primary)" : "transparent",
                       color: picked ? "var(--color-bg-surface)" : "var(--color-text-primary)",
@@ -543,14 +556,17 @@ const Bubble = memo(function Bubble({
               Expired.
             </p>
           ) : answerError ? (
-            <p className="mt-1 text-[12px] opacity-80" role="alert">
+            <p className="mt-1 text-[12px] opacity-80" role="alert" data-testid="choice-error">
               {answerError}
             </p>
           ) : answering ? (
             <p className="mt-1 text-[12px] opacity-80">Sending…</p>
           ) : null}
-          {waiting && canAnswer && !answerHeld && !answering && m.id ? <CardDismiss id={m.id} /> : null}
+          {waiting && canAnswer && !answerHeld && !answering && !readOnly && m.id ? <CardDismiss id={m.id} /> : null}
         </div>
+      ) : m.cardStub ? (
+        // K2 0.46.19/20: an admin card as a non-admin sees it. Read-only.
+        <CardStubCard stub={m.cardStub} />
       ) : m.approval ? (
         <ThreadApprovalCard card={m.approval} />
       ) : m.stashOffer && !m.mine ? (
@@ -600,6 +616,7 @@ const Bubble = memo(function Bubble({
           ) : null}
         </>
       )}
+      {tierMarks ? <CannotAnswerLine tiers={tierMarks} className="mt-1.5" /> : null}
       {fallback && !m.secret ? <CardFallback agent={m.from} /> : null}
       </div>
     </div>
@@ -611,8 +628,9 @@ const Bubble = memo(function Bubble({
  *  drawer re-render the pane, not the rows that did not change. Every
  *  callback it gets is stable (ThreadPane's `stableHandler`). */
 /** A permission card on the open Thread (K2 0.46.3): its server, its
- *  address, and a re-read after each write so the rewritten doc shows. */
-function ThreadPermissionCard({ card, id, enabled }: { card: PermissionCardModel; id: string; enabled: boolean }) {
+ *  address, and a re-read after each write so the rewritten doc shows.
+ *  K2 0.46.19/20 tiers: a 409 `card_changed` draws the doc it carries. */
+function ThreadPermissionCard({ card, id, enabled, tiers }: { card: PermissionCardModel; id: string; enabled: boolean; tiers: CardTiers | null }) {
   const addr = useZenStore((s) => s.threadAddr) ?? "";
   const scope = useZenScope();
   return (
@@ -622,7 +640,9 @@ function ThreadPermissionCard({ card, id, enabled }: { card: PermissionCardModel
       addr={addr}
       scope={scope}
       enabled={enabled && !!addr}
+      tiers={tiers}
       onWritten={() => void useZenStore.getState().refreshOpenThread()}
+      onChanged={(doc) => useZenStore.getState().applyCardDoc(doc)}
     />
   );
 }
