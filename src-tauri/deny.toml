@@ -2,8 +2,8 @@
 # licenses, bans and sources, all four green for 4.3.2.
 #
 # Advisories: every vulnerability or unsound advisory fails; the ignores below
-# are unmaintained notices with no upgrade available, each accepted by the
-# Kessel Steward for 4.3.2. Remove an entry once its crate leaves the lock.
+# are unmaintained notices with no upgrade available, each reviewed with the
+# reason given. Remove an entry once its crate leaves the lock.
 # Anything not listed fails the run.
 
 [advisories]

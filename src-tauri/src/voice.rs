@@ -2221,6 +2221,12 @@ fn detail_words(detail: &Value) -> Option<String> {
         .split_whitespace()
         .take(16)
         .filter_map(|w| {
+            // On the raw word, before any character is stripped: a URL, an
+            // address, a query or a key=value, a host and a UUID-shaped id
+            // never reach the log, whatever their length.
+            if is_sensitive_word(w) {
+                return Some("redacted".to_owned());
+            }
             let c: String = w
                 .chars()
                 .filter_map(|ch| match ch {
@@ -2233,7 +2239,10 @@ fn detail_words(detail: &Value) -> Option<String> {
             // be a token (a reason like removed_by_server stays readable).
             if c.is_empty() {
                 None
-            } else if c.contains("sewcc_") || c.split(['_', '.', ':', '-']).any(|p| p.len() >= 16) {
+            } else if c.contains("sewcc_")
+                || c.contains("k2skn_")
+                || c.split(['_', '.', ':', '-']).any(|p| p.len() >= 16)
+            {
                 Some("redacted".to_owned())
             } else {
                 Some(c)
@@ -2241,6 +2250,27 @@ fn detail_words(detail: &Value) -> Option<String> {
         })
         .collect();
     (!words.is_empty()).then(|| words.join("_"))
+}
+
+/// A word of an error's detail that must not reach the call log: anything
+/// URL-, address- or query-like (`://`, `@`, `?`, `=`), a host name (two or
+/// more dot-separated labels ending in letters: `voice.example.k2.dev`, not
+/// a version like `0.11.6`) or a UUID-shaped id.
+fn is_sensitive_word(w: &str) -> bool {
+    if w.contains("://") || w.contains('@') || w.contains('?') || w.contains('=') {
+        return true;
+    }
+    let t = w.trim_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '(' | ')' | '"' | '\'' | '[' | ']'));
+    let labels: Vec<&str> = t.split('.').collect();
+    let label_ok = |l: &str| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let host = labels.len() >= 2
+        && labels.iter().all(|l| label_ok(l))
+        && labels.last().is_some_and(|l| l.len() >= 2 && l.chars().all(|c| c.is_ascii_alphabetic()));
+    let groups: Vec<&str> = t.split('-').collect();
+    let uuid = groups.len() == 5
+        && groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12])
+        && groups.iter().all(|g| g.chars().all(|c| c.is_ascii_hexdigit()));
+    host || uuid
 }
 
 fn code(s: &str) -> String {
@@ -2393,6 +2423,29 @@ mod tests {
         );
         assert_eq!(detail_words(&Value::Null), None);
         assert_eq!(detail_words(&json!("   ")), None);
+        // URLs, addresses, queries, hosts and UUIDs, before characters are
+        // stripped; versions, codes and status numbers stay.
+        assert_eq!(
+            detail_words(&json!("socket to wss://voice.sub.k2.dev/rtc ended")).as_deref(),
+            Some("socket_to_redacted_ended")
+        );
+        assert_eq!(
+            detail_words(&json!("login https://ada:pw1@box.example/x failed")).as_deref(),
+            Some("login_redacted_failed")
+        );
+        assert_eq!(detail_words(&json!("member ada@example.com refused")).as_deref(), Some("member_redacted_refused"));
+        assert_eq!(detail_words(&json!("GET /keys?token=ab1 403")).as_deref(), Some("get_redacted_403"));
+        assert_eq!(detail_words(&json!("bad key=value")).as_deref(), Some("bad_redacted"));
+        assert_eq!(detail_words(&json!("route voice.sub.k2.dev down")).as_deref(), Some("route_redacted_down"));
+        assert_eq!(
+            detail_words(&json!("device 3fa85f64-5717-4562-b3fc-2c963f66afa6 refused")).as_deref(),
+            Some("device_redacted_refused")
+        );
+        assert_eq!(detail_words(&json!("key k2skn_abc refused")).as_deref(), Some("key_redacted_refused"));
+        assert_eq!(
+            detail_words(&json!("device: 403 quota_exceeded on sew 0.10.6.")).as_deref(),
+            Some("device:_403_quota_exceeded_on_sew_0.10.6.")
+        );
         assert_eq!(detail_words(&json!("a ".repeat(40))).map(|s| s.split('_').count()), Some(16));
     }
 
