@@ -18,6 +18,9 @@
 //   ended  403 `device_session_ended` on any route (WS close 4003): "Pair
 //          again". Slides 30 days with use, never past 180 days. A paired
 //          server never falls back to a password sign-in.
+//   keep   K2 0.46.19: the same 403 with `details.reason:
+//          "owner_keep_required"` is NOT ended: the owner must keep the
+//          phone (lib/ownerKeep.ts). Never a sign-out.
 //   switch POST /cli/auth/device/pair-code {password} with a password
 //          session (the direct host), pair with that code, then log the
 //          old session out; push re-registers on the token change.
@@ -34,6 +37,7 @@ import { netFetch as tauriFetch } from "../lib/netStats";
 import { withNetRetry } from "../lib/netRetry";
 import { apiErrorText } from "../lib/apiError";
 import { k2DevApexLabel } from "../lib/loginUrl";
+import { deviceKeepRequired } from "../lib/ownerKeep";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import type { ServerScope } from "./scope";
 import { scopedFetch } from "./scopedFetch";
@@ -103,9 +107,10 @@ export function isK2DevServer(serverUrl: string): boolean {
   }
 }
 
-/** A device session ended (lapsed or revoked): pair again. */
+/** A device session ended (lapsed or revoked): pair again. Not a phone
+ *  the owner must keep (`owner_keep_required`): that session stands. */
 export function isDeviceSessionEnded(status: number, body: string): boolean {
-  return status === 403 && /device_session_ended/i.test(body);
+  return status === 403 && /device_session_ended/i.test(body) && !deviceKeepRequired(status, body);
 }
 
 /** The daemon's error code (`{error:{code}}` or `{error:"code"}`), or "". */

@@ -48,7 +48,7 @@ export function ZenGardens() {
     void fetchGardenFeed(scope).then((r) => {
       if (cancelled) return;
       if (!r.ok) {
-        if (refusalEndsGardens(r.refusal.code)) onEnded(r.refusal.code, r.refusal.hint);
+        if (refusalEndsGardens(r.refusal.code, r.refusal.reason)) onEnded(r.refusal.code, r.refusal.hint);
         else setProblem(feedProblem(r.refusal, scope.label));
         return;
       }

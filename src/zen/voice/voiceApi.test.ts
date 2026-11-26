@@ -4,11 +4,39 @@ const scopedFetch = vi.hoisted(() => vi.fn());
 vi.mock("../../api/scopedFetch", () => ({ scopedFetch: (...a: unknown[]) => scopedFetch(...a) }));
 
 import type { ServerScope } from "../../api/scope";
-import { fetchRecordingControls, isAccessChanged, isK2CallId, leaveVoiceSession, SESSION_LEAVE_TIMEOUT_MS } from "./voiceApi";
+import {
+  fetchRecordingControls,
+  fetchVoiceRooms,
+  isAccessChanged,
+  isK2CallId,
+  leaveVoiceSession,
+  SESSION_LEAVE_TIMEOUT_MS,
+} from "./voiceApi";
 
 const scope = { id: "s1" } as unknown as ServerScope;
 
 beforeEach(() => scopedFetch.mockReset());
+
+// K2 0.46.19: the rooms list for a phone the owner must keep.
+describe("fetchVoiceRooms refusals", () => {
+  const body = (details?: Record<string, unknown>) =>
+    JSON.stringify({
+      ok: false,
+      code: "device_session_ended",
+      hint: "h",
+      error: { code: "device_session_ended", hint: "h", ...(details ? { details } : {}) },
+      ...(details ? { details } : {}),
+    });
+
+  it("owner_keep_required is its own code; a plain ended session is still device_session_ended", async () => {
+    scopedFetch.mockResolvedValueOnce({ ok: false, status: 403, text: body({ reason: "owner_keep_required" }) });
+    expect(await fetchVoiceRooms(scope)).toEqual({ ok: false, code: "owner_keep_required", status: 403 });
+    scopedFetch.mockResolvedValueOnce({ ok: false, status: 403, text: body() });
+    expect(await fetchVoiceRooms(scope)).toEqual({ ok: false, code: "device_session_ended", status: 403 });
+    scopedFetch.mockResolvedValueOnce({ ok: false, status: 403, text: '{"error":"Invalid or missing auth token"}' });
+    expect(await fetchVoiceRooms(scope)).toEqual({ ok: false, code: "signin_required", status: 403 });
+  });
+});
 
 // K2's answers §4: `session/leave {callId}`, K2's id always, never blocking.
 describe("leaveVoiceSession", () => {

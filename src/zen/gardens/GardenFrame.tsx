@@ -96,7 +96,9 @@ export function GardenFrame({
       const read = await fetchGardenFrame(scope, gardenId, placement, scheme);
       if (cancelled) return;
       if (!read.ok) {
-        if (refusalEndsGardens(read.refusal.code)) callbacks.current.onEnded(read.refusal.code, read.refusal.hint);
+        if (refusalEndsGardens(read.refusal.code, read.refusal.reason)) {
+          callbacks.current.onEnded(read.refusal.code, read.refusal.hint);
+        }
         else if (read.refusal.code === "stale_widget") callbacks.current.onStaleWidget?.();
         setProblem(refusalCopy(read.refusal, label));
         return;
@@ -142,8 +144,8 @@ export function GardenFrame({
       const port = channel.port1;
       const limit: SwitchLimit = { loadedAt: Date.now(), lastAt: null };
       const identity = { garden: frame.garden, placement: frame.placement, hash: frame.hash };
-      const refused = ({ code, hint, cap, room, feature }: GardenRefusal): { ok: false; error: VerbError } => {
-        if (refusalEndsGardens(code)) callbacks.current.onEnded(code, hint);
+      const refused = ({ code, hint, cap, room, feature, reason }: GardenRefusal): { ok: false; error: VerbError } => {
+        if (refusalEndsGardens(code, reason)) callbacks.current.onEnded(code, hint);
         if (code === "stale_widget") setGeneration((n) => n + 1);
         return { ok: false, error: { code, message: hint, cap, room, feature } };
       };

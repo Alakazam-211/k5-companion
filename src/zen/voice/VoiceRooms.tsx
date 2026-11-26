@@ -3,6 +3,7 @@ import { onBootInfo, scopeFor } from "../../api/scope";
 import { useBackHandler } from "../../lib/androidBack";
 import { useSwipeBack } from "../../lib/useSwipeBack";
 import { isIosWebView } from "../../lib/nativePicker";
+import { OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
 import { onForegroundLater } from "../../lib/foreground";
 import { useServersStore, type ServerEntry } from "../../stores/servers";
 import { serverDisplayName } from "../homeView";
@@ -216,13 +217,15 @@ function ServerRooms({ server }: { server: ServerEntry }) {
           </p>
         ) : !r.ok ? (
           <p className="text-[14px]" style={{ padding: 14, color: "var(--color-text-muted)" }} data-testid="voice-server-problem">
-            {r.code === "device_session_ended"
-              ? `This phone was signed out of ${label}. Pair it again to see its rooms.`
-              : r.code === "signin_required"
-                ? `Sign in to ${label} again to see its rooms.`
-                : r.code === "unreachable"
-                  ? `Can't reach ${label}.`
-                  : `Couldn't load ${label}'s rooms.`}
+            {r.code === "owner_keep_required"
+              ? OWNER_KEEP_TEXT
+              : r.code === "device_session_ended"
+                ? `This phone was signed out of ${label}. Pair it again to see its rooms.`
+                : r.code === "signin_required"
+                  ? `Sign in to ${label} again to see its rooms.`
+                  : r.code === "unreachable"
+                    ? `Can't reach ${label}.`
+                    : `Couldn't load ${label}'s rooms.`}
           </p>
         ) : r.list.rooms.length === 0 ? (
           <p className="text-[14px]" style={{ padding: 14, color: "var(--color-text-muted)" }}>

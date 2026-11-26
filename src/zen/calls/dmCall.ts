@@ -10,7 +10,8 @@ import {
   refreshHomeChatGate,
   ringDmCallAgain as apiRingAgain,
 } from "../../api/homeChat";
-import { isSewId, type HomeChatRefusal } from "../../api/homeChatPure";
+import { homeChatKeepRequired, isSewId, type HomeChatRefusal } from "../../api/homeChatPure";
+import { OWNER_KEEP_REASON } from "../../lib/ownerKeep";
 import {
   asK2CallId,
   asSewCallId,
@@ -221,6 +222,8 @@ function noticeFor(t: DmCallTarget, raw: string, code: string, hint: string): Dm
 }
 
 function refusalRaw(r: HomeChatRefusal): string {
+  // K2 0.46.19: the owner must keep this phone (never "Sign in" or "Pair again").
+  if (homeChatKeepRequired(r)) return OWNER_KEEP_REASON;
   // A plain 404 (older server) and the client's own kinds have no code of their own.
   return r.kind === "not_supported" || r.kind === "network" || r.kind === "not_connected" ? r.kind : r.code;
 }
@@ -341,9 +344,11 @@ export async function startDmCall(
       ? "not_supported"
       : kind === "network" || kind === "not_connected"
         ? "network"
-        : kind === "auth"
-          ? "auth"
-          : "chat_unavailable";
+        : gate.refusal && homeChatKeepRequired(gate.refusal)
+          ? OWNER_KEEP_REASON
+          : kind === "auth"
+            ? "auth"
+            : "chat_unavailable";
     set({ notice: noticeFor(target, raw, raw, "") });
     return { ok: false, code: "gate", raw, hint: "" };
   }

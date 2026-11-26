@@ -8,6 +8,7 @@ import {
   endReasonState,
   isCallOver,
 } from "./dmCallText";
+import { OWNER_KEEP_SHORT } from "../../lib/ownerKeep";
 
 describe("DM call lines", () => {
   it("maps the gates to plain lines", () => {
@@ -65,5 +66,19 @@ describe("DM call lines", () => {
     );
     expect(dmCallEndedText("device_enrolment_refused", "Alex", "box")).not.toMatch(/secure connection|Try again/);
     expect(dmCallEndedText("e2ee_refused", "Alex", "box")).toBe("The call with Alex ended: the secure connection failed.");
+  });
+
+  it("K2 0.46.19: a phone the owner must keep gets the short keep line, no Try again; a plain ended session still says pair again", () => {
+    // The native join: raw stays the server's code, the reading says the reason.
+    expect(dmJoinErrorText("device_session_ended", "owner_keep_required", "Alex", "box")).toBe(OWNER_KEEP_SHORT);
+    // Home chat routes and the gate: raw is the reason.
+    expect(dmJoinErrorText("owner_keep_required", "owner_keep_required", "Alex", "box")).toBe(OWNER_KEEP_SHORT);
+    expect(dmCallRetryable("owner_keep_required", "owner_keep_required")).toBe(false);
+    expect(dmCallRetryable("device_session_ended", "owner_keep_required")).toBe(false);
+    expect(dmCallEndedText("owner_keep_required", "Alex", "box")).toBe(OWNER_KEEP_SHORT);
+    expect(dmJoinErrorText("device_session_ended", "device_session_ended", "Alex", "box")).toBe(
+      "This phone was signed out of box. Pair it again to call."
+    );
+    expect(dmCallEndedText("device_session_ended", "Alex", "box")).toBe("This phone was signed out of box. Pair it again to call.");
   });
 });

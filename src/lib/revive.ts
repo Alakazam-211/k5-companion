@@ -26,6 +26,10 @@
 //   - A paired server (K2 0.46.4 `companion-pairing-v1`): only 403
 //     `device_session_ended` is dead ("Pair again"); a 401 there is a
 //     blip to back off from, never a sign-in.
+//   - K2 0.46.19: `device_session_ended` with `details.reason:
+//     "owner_keep_required"` is a phone the owner must keep. The session
+//     is alive: not an auth failure, so no probe, no revive, no token
+//     dropped (lib/ownerKeep.ts).
 //   - A dead token is dropped + `signin-required` — except from a
 //     BACKGROUND caller (a socket reconnect, the pool): that only marks
 //     the server signin-required and keeps the token (MA22). Only a
@@ -34,6 +38,7 @@
 
 import { netFetch as tauriFetch } from "./netStats";
 import { cliAuthHeaders } from "../api/cliAuth";
+import { deviceKeepRequired } from "./ownerKeep";
 import {
   isPairedServer,
   onServerForget,
@@ -51,6 +56,9 @@ import {
  *     "invalid or missing token" from WS upgrades / owner gates). A
  *     role-denial 403 reuses the same copy, which is why a positive match
  *     still goes through the whoami probe before anything is dropped.
+ *   - 403 `device_session_ended` with reason `owner_keep_required` (K2
+ *     0.46.19) → NOT auth: the session stands; the owner must keep the
+ *     phone. Never probed, never revived, never dropped.
  *
  * `body` may be the raw response text or an extracted error message.
  * Pure — import-safe for future vitest.
@@ -58,6 +66,7 @@ import {
 export function isPossibleAuthFailure(status: number, body: string): boolean {
   if (status === 401) return true;
   if (status !== 403) return false;
+  if (deviceKeepRequired(status, body)) return false;
   return /invalid or missing (?:auth )?token|device_session_ended/i.test(body);
 }
 

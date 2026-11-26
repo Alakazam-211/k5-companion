@@ -76,6 +76,11 @@ describe("pairing codes and links", () => {
     expect(isDeviceSessionEnded(401, "device_session_ended")).toBe(false);
     expect(isDeviceSessionEnded(403, JSON.stringify({ error: "password_change_required" }))).toBe(false);
   });
+
+  it("a phone the owner must keep (K2 0.46.19) has not ended", () => {
+    const keep = { ok: false, error: { code: "device_session_ended", hint: "h", details: { reason: "owner_keep_required" } } };
+    expect(isDeviceSessionEnded(403, JSON.stringify(keep))).toBe(false);
+  });
 });
 
 function res(status: number, body: unknown) {

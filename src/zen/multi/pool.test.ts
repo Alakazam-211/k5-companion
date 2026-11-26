@@ -85,6 +85,13 @@ describe("pure helpers", () => {
     // Paired (companion-pairing-v1): only device_session_ended ends it.
     expect(classifyLoginRead(status(401), true).kind).toBe("failed");
     expect(classifyLoginRead(status(403, '{"ok":false,"error":{"code":"device_session_ended"}}'), true).kind).toBe("dead");
+    // K2 0.46.19: a phone the owner must keep is not dead.
+    const keep = JSON.stringify({
+      ok: false,
+      error: { code: "device_session_ended", hint: "keep", details: { reason: "owner_keep_required" } },
+    });
+    expect(classifyLoginRead(status(403, keep), true)).toEqual({ kind: "failed", status: 403 });
+    expect(classifyLoginRead(status(403, keep), false)).toEqual({ kind: "failed", status: 403 });
     expect(classifyLoginRead(ok({ a: 1 }))).toEqual({ kind: "ok", body: { a: 1 } });
   });
 });
@@ -217,6 +224,25 @@ describe("createPool", () => {
     const e = await h.pool.check("b");
     expect(e?.auth).toBe("signin-required");
     expect(h.scopes.b.token()).toBe("tok");
+  });
+
+  it("a phone the owner must keep (owner_keep_required) is never signed out; the token stays", async () => {
+    const keep = JSON.stringify({
+      ok: false,
+      code: "device_session_ended",
+      details: { reason: "owner_keep_required" },
+      error: { code: "device_session_ended", hint: "keep", details: { reason: "owner_keep_required" } },
+    });
+    // whoami answers alive (K2: /cli/auth/* is not gated); a gated read refuses.
+    const h = harness({ get: async (_s, path) => (path.includes("whoami") ? ok(WHO) : status(403, keep)) });
+    const e = await h.pool.check("b");
+    expect(e?.auth).toBe("ok");
+    expect(h.scopes.b.token()).toBe("tok");
+    // Even both refusing: a blip, never a known sign-out.
+    const h2 = harness({ get: async () => status(403, keep) });
+    const e2 = await h2.pool.check("b");
+    expect(e2?.authKnown).toBe(false);
+    expect(h2.scopes.b.token()).toBe("tok");
   });
 
   it("a whoami network error still reads the summary (MA11)", async () => {

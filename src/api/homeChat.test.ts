@@ -44,6 +44,7 @@ import {
 } from "./homeChat";
 import { asK2CallId, asSewCallId, type K2CallId, type SewCallId } from "./homeChatCallsPure";
 import { parseHomeChatFlags } from "./homeChatPure";
+import { OWNER_KEEP_REASON, OWNER_KEEP_TEXT } from "../lib/ownerKeep";
 
 type Opts = { method?: string; query?: Record<string, string>; body?: string; priority?: string; timeoutMs?: number };
 
@@ -349,6 +350,17 @@ describe("the gate: home-chat-v1 AND status.on, never assumed", () => {
     fetchMock.mockResolvedValueOnce(refuse(403, "person_login_required"));
     const g = await refreshHomeChatGate(scope, { force: true });
     expect(g).toMatchObject({ offered: false, refusal: { kind: "wrong_login" } });
+  });
+
+  it("K2 0.46.19: a phone the owner must keep closes the gate with the keep words; a plain ended session doesn't", async () => {
+    fetchMock.mockResolvedValueOnce(refuse(403, "device_session_ended", "h", { reason: "owner_keep_required" }));
+    const g = await refreshHomeChatGate(scope, { force: true });
+    expect(g).toMatchObject({ offered: false, on: false, reason: OWNER_KEEP_REASON, pickerLine: OWNER_KEEP_TEXT });
+    expect(g.refusal?.hint).toBe(OWNER_KEEP_TEXT);
+    fetchMock.mockResolvedValueOnce(refuse(403, "device_session_ended", "pair again"));
+    const ended = await refreshHomeChatGate(scope, { force: true });
+    expect(ended).toMatchObject({ offered: false, on: false, reason: null, pickerLine: "No chat on this server." });
+    expect(ended.refusal?.hint).toBe("pair again");
   });
 
   it("caches per server: fresh for 2 min, single-flight, per-server", async () => {
