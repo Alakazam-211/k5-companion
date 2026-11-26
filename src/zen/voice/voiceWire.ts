@@ -410,6 +410,13 @@ export function joinErrorText(
   }
 }
 
+/** Sew refused this phone's call device enrolment (Rust's
+ *  `device_enrolment_refused`: a 403, most often the account's cap on call
+ *  devices). Rooms and DMs say it alike; no "Try again". */
+export function deviceEnrolmentRefusedText(serverLabel: string): string {
+  return `This phone couldn't register for calls on ${serverLabel || "that server"}. Its admin may need to clear old call devices on your account.`;
+}
+
 /** Why a call ended (§4.4 "a one-line toast says why"): Sew's leave reasons
  *  (`VoiceLeaveReason`) and the client's own `signed_out`, `network` and
  *  `seat_lost`, and the native engine's end reasons. Treats a reason it doesn't
@@ -453,6 +460,8 @@ export function callEndedText(reason: string, roomName: string, serverLabel: str
       return `The call to ${roomName} ended: K2 lost contact with ${serverLabel}. Check your internet, then join again.`;
     case "e2ee_refused":
       return `The call to ${roomName} ended: the secure connection failed. Join again to continue.`;
+    case "device_enrolment_refused":
+      return deviceEnrolmentRefusedText(serverLabel);
     case "credential_lost":
       // Sew's `replaced`; a Sew older than 0.7.1 also ends a sign-out this way.
       return `The call to ${roomName} ended: you were signed out, or joined from another device.`;

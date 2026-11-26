@@ -102,6 +102,35 @@ describe("Sew's native engine, from the webview", () => {
     expect(now).toMatchObject({ state: "ended", reason: "recording_consent_timeout" });
   });
 
+  it("an e2ee_refused end whose device enrolment Sew refused says so, live and on resync", async () => {
+    let rustWhy: string | null = "device_enrolment_refused";
+    invoke.mockImplementation(async (cmd: string) => (cmd === "voice_ended_why" ? rustWhy : { call_id: "c1" }));
+    const states: string[] = [];
+    const e = sewVoiceEngine();
+    await e.join("s1", "room-1", { onState: (s, r) => void states.push(r ? `${s}:${r}` : s) });
+    handlers.get("sew-voice://state")?.({ payload: { state: "ended", reason: "e2ee_refused" } });
+    await vi.waitFor(() => expect(states).toEqual(["ended:device_enrolment_refused"]));
+    // The flag never explains a leave of the person's own.
+    handlers.get("sew-voice://state")?.({ payload: { state: "ended", reason: "left" } });
+    await vi.waitFor(() => expect(states).toEqual(["ended:device_enrolment_refused", "ended:left"]));
+    // Any other e2ee_refused (Rust has no reason, or only K2's own) stays one.
+    rustWhy = null;
+    handlers.get("sew-voice://state")?.({ payload: { state: "ended", reason: "e2ee_refused" } });
+    await vi.waitFor(() => expect(states).toHaveLength(3));
+    expect(states[2]).toBe("ended:e2ee_refused");
+    rustWhy = "recording_consent_timeout";
+    handlers.get("sew-voice://state")?.({ payload: { state: "ended", reason: "e2ee_refused" } });
+    await vi.waitFor(() => expect(states).toHaveLength(4));
+    expect(states[3]).toBe("ended:e2ee_refused");
+
+    rustWhy = "device_enrolment_refused";
+    invoke.mockImplementation(async (cmd: string) =>
+      cmd === "plugin:sew-voice|state" ? { state: "ended", reason: "e2ee_refused" } : cmd === "voice_ended_why" ? rustWhy : null
+    );
+    const now = await e.resync?.({ onState: () => {} });
+    expect(now).toMatchObject({ state: "ended", reason: "device_enrolment_refused" });
+  });
+
   it("Send call log shares Rust's text as a file", async () => {
     const share = vi.fn(async () => undefined);
     Object.assign(navigator, { share, canShare: () => true });

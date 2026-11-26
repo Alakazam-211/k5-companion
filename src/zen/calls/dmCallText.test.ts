@@ -55,4 +55,15 @@ describe("DM call lines", () => {
     expect(dmCallEndedText("network", "Alex", "box")).toBe("The call with Alex dropped: the connection was lost.");
     expect(dmCallEndedText("anything", "Alex", "box")).toBe("The call with Alex ended.");
   });
+
+  it("a refused device enrolment says so plainly, not 'the secure connection failed'", () => {
+    expect(dmCallEndedText("device_enrolment_refused", "Alex", "box")).toBe(
+      "This phone couldn't register for calls on box. Its admin may need to clear old call devices on your account."
+    );
+    expect(dmCallEndedText("device_enrolment_refused", "Alex", "")).toBe(
+      "This phone couldn't register for calls on that server. Its admin may need to clear old call devices on your account."
+    );
+    expect(dmCallEndedText("device_enrolment_refused", "Alex", "box")).not.toMatch(/secure connection|Try again/);
+    expect(dmCallEndedText("e2ee_refused", "Alex", "box")).toBe("The call with Alex ended: the secure connection failed.");
+  });
 });

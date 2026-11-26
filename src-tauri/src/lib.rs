@@ -2012,7 +2012,9 @@ fn voice_dm_call(_app: tauri::AppHandle) -> serde_json::Value {
 }
 
 /// Why the last call ended when K2 left it itself (a held re-join nobody
-/// answered: `recording_consent_timeout`); `null` otherwise, and off iOS.
+/// answered: `recording_consent_timeout`), or `device_enrolment_refused`
+/// when Sew refused this join's device enrolment; `null` otherwise, and
+/// off iOS.
 #[tauri::command]
 fn voice_ended_why(_app: tauri::AppHandle) -> Option<String> {
     #[cfg(target_os = "ios")]

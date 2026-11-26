@@ -237,6 +237,18 @@ describe("copy", () => {
     );
     expect(callEndedText("seat_lost", "Standup", "skylab")).toContain("dropped you from Standup");
   });
+  it("a refused device enrolment says so plainly, not 'the secure connection failed'", () => {
+    const line =
+      "This phone couldn't register for calls on skylab. Its admin may need to clear old call devices on your account.";
+    expect(callEndedText("device_enrolment_refused", "Standup", "skylab", true)).toBe(line);
+    expect(callEndedText("device_enrolment_refused", "Standup", "skylab")).toBe(line);
+    expect(callEndedText("device_enrolment_refused", "Standup", "", true)).toBe(
+      "This phone couldn't register for calls on that server. Its admin may need to clear old call devices on your account."
+    );
+    expect(callEndedText("device_enrolment_refused", "Standup", "skylab")).not.toMatch(/secure connection|Join again|Try again/);
+    // Any other e2ee_refused end reads as before.
+    expect(callEndedText("e2ee_refused", "Standup", "skylab")).toContain("the secure connection failed");
+  });
 });
 
 describe("the phone's `me` (K2 0.46.9)", () => {

@@ -1,4 +1,4 @@
-import { joinErrorText, type VoiceErrorCode } from "../voice/voiceWire";
+import { deviceEnrolmentRefusedText, joinErrorText, type VoiceErrorCode } from "../voice/voiceWire";
 
 // DM calls' words (K2 0.46.13, brief §3): the gates and the call's ends as
 // plain lines. Pure.
@@ -105,6 +105,8 @@ export function dmCallEndedText(reason: string, name: string, serverLabel: strin
       return `The call with ${name} ended: K2 lost contact with ${where}.`;
     case "e2ee_refused":
       return `The call with ${name} ended: the secure connection failed.`;
+    case "device_enrolment_refused":
+      return deviceEnrolmentRefusedText(serverLabel);
     case "session_revoked":
     case "signed_out":
     case "signin_required":
