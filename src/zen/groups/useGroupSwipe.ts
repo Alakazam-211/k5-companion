@@ -1,8 +1,19 @@
 // The plumbing for groupSwipe.ts: touch listeners on the Home list and on
-// the group bar, the list following the finger (compositor-only
-// transforms), and the release: a glide back, or a glide out, the group
-// switch, and the new group's list gliding in from the other side (a plain
-// slide, no peek). The bar's accent blend reads `useGroupSwipeStore`.
+// the group bar, and a pager (owner 4.3.2: "the swipe isn't revealing the
+// other group"). Once a swipe locks sideways, the host draws the previous
+// and / or next group's list beside the current one (`onPeek`), at -100 %
+// and +100 % of the width, inside the one element that slides
+// (`slideRef`). That element is the track: the three move together with
+// the finger (compositor-only transforms). Past the first or last group
+// there is no panel and the list resists (groupSwipe's rubber band).
+//
+// On release: a glide back (the panels unmount after it), or a glide on
+// until the neighbour fills the view, then the switch in one synchronous
+// step before the next paint: the group changes, the panels go, the list
+// opens at the top (where the panel showed it) and the track returns to 0.
+// The host keys each page by its group id, so the panel's DOM becomes the
+// current list as it was: nothing moves or re-enters on screen. The bar's
+// accent blend reads `useGroupSwipeStore`.
 
 import { useEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -10,7 +21,6 @@ import { velocityFromSamples } from "../../lib/swipeBack";
 import { chatterSwipeIgnores } from "../chatterSwipe";
 import {
   GLIDE_EASE,
-  GLIDE_MIN_MS,
   canArmGroupSwipe,
   glideMs,
   groupSwipeOffset,
@@ -23,13 +33,28 @@ import {
   type GroupSwipePhase,
 } from "./groupSwipe";
 
+/** What the pager draws while a swipe is under way. */
+export interface GroupPeek {
+  /** A panel for the group before / after the current one (only where
+   *  there is one). */
+  prev: boolean;
+  next: boolean;
+  /** The list's scroll offset when the swipe locked: a panel sits this far
+   *  down the track, so it shows its group from the top. */
+  top: number;
+  /** The list's visible height below its top inset: a panel's clip (0:
+   *  not measured, no clip). */
+  height: number;
+}
+
 export interface GroupSwipeOptions {
   /** The scrolling Home list: a swipe may start here, away from the left
    *  edge. */
   listRef: RefObject<HTMLElement | null>;
   /** The group bar: a swipe may start anywhere on it. */
   barRef: RefObject<HTMLElement | null>;
-  /** What slides (the Home list's content). */
+  /** The track: holds the current list and, during a swipe, the
+   *  neighbours' panels. */
   slideRef: RefObject<HTMLElement | null>;
   /** Listeners attach while true (the Home tab on screen). */
   active: boolean;
@@ -43,6 +68,9 @@ export interface GroupSwipeOptions {
   neighbours: () => { prev: boolean; next: boolean };
   /** A committed swipe: select the group that way. */
   onCommit: (direction: GroupSwipeDirection) => void;
+  /** Draw the neighbours' panels (a swipe locked sideways), or take them
+   *  away (null: after the settle). */
+  onPeek?: (peek: GroupPeek | null) => void;
 }
 
 export function useGroupSwipe(opts: GroupSwipeOptions): void {
@@ -61,6 +89,7 @@ export function useGroupSwipe(opts: GroupSwipeOptions): void {
     let can = { prev: false, next: false };
     let samples: { t: number; x: number }[] = [];
     let busy = false;
+    let peeking = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const later = (fn: () => void, ms: number) => {
       timers.push(setTimeout(fn, ms));
@@ -72,6 +101,24 @@ export function useGroupSwipe(opts: GroupSwipeOptions): void {
       if (!el) return;
       el.style.transition = ms > 0 ? `transform ${ms}ms ${GLIDE_EASE}` : "none";
       el.style.transform = px === 0 && ms === 0 ? "" : `translate3d(${px}px, 0, 0)`;
+    };
+
+    const showPeek = () => {
+      if (peeking || (!can.prev && !can.next)) return;
+      peeking = true;
+      let top = 0;
+      let height = 0;
+      if (list) {
+        top = Math.max(0, list.scrollTop);
+        const pad = parseFloat(getComputedStyle(list).paddingTop) || 0;
+        height = Math.max(0, list.clientHeight - pad);
+      }
+      optsRef.current.onPeek?.({ prev: can.prev, next: can.next, top, height });
+    };
+    const hidePeek = () => {
+      if (!peeking) return;
+      peeking = false;
+      optsRef.current.onPeek?.(null);
     };
 
     const start = (onBar: boolean) => (e: TouchEvent) => {
@@ -87,7 +134,9 @@ export function useGroupSwipe(opts: GroupSwipeOptions): void {
       x0 = t.clientX;
       y0 = t.clientY;
       dx = 0;
-      width = Math.max(1, (list ?? bar)?.clientWidth || window.innerWidth || 1);
+      // The track's own width: a committed glide ends exactly one panel
+      // over.
+      width = Math.max(1, slide()?.offsetWidth || (list ?? bar)?.clientWidth || window.innerWidth || 1);
       can = o.neighbours();
       samples = [{ t: e.timeStamp || Date.now(), x: x0 }];
       phase = "armed";
@@ -101,6 +150,8 @@ export function useGroupSwipe(opts: GroupSwipeOptions): void {
       phase = groupSwipePhase(phase, dx, t.clientY - y0);
       if (phase !== "tracking") return;
       if (e.cancelable) e.preventDefault();
+      // Locked sideways: the neighbours come into the track (once).
+      showPeek();
       samples.push({ t: e.timeStamp || Date.now(), x: t.clientX });
       if (samples.length > 20) samples.shift();
       place(groupSwipeOffset(dx, width, can));
@@ -124,26 +175,29 @@ export function useGroupSwipe(opts: GroupSwipeOptions): void {
         useGroupSwipeStore.getState().set(null);
         later(() => {
           place(0);
+          hidePeek();
           busy = false;
         }, ms);
         return;
       }
-      // Out the way the finger went, switch, in from the other side.
+      // On until the neighbour's panel fills the view…
       const out = r.direction === "next" ? -width : width;
       const msOut = glideMs(1 - Math.abs(at) / width);
       place(out, msOut);
       useGroupSwipeStore.getState().set({ progress: 1, direction: r.direction });
       later(() => {
-        flushSync(() => optsRef.current.onCommit(r.direction));
-        useGroupSwipeStore.getState().set(null);
-        place(-out);
-        // Read layout so the jump to the far side lands before the glide in.
-        void slide()?.getBoundingClientRect();
-        place(0, GLIDE_MIN_MS);
-        later(() => {
-          place(0);
-          busy = false;
-        }, GLIDE_MIN_MS);
+        // …then the switch, all before the next paint: the panel's page
+        // becomes the current list (same DOM, keyed by group), the other
+        // panel goes, and the track is back at 0 with the list at its top,
+        // which is where the panel showed it. No jump, no glide in.
+        flushSync(() => {
+          optsRef.current.onCommit(r.direction);
+          hidePeek();
+          useGroupSwipeStore.getState().set(null);
+        });
+        if (list) list.scrollTop = 0;
+        place(0);
+        busy = false;
       }, msOut);
     };
 
@@ -176,6 +230,7 @@ export function useGroupSwipe(opts: GroupSwipeOptions): void {
       offBar();
       for (const t of timers) clearTimeout(t);
       place(0);
+      hidePeek();
       useGroupSwipeStore.getState().set(null);
     };
   }, [opts.active, opts.rebindKey, opts.listRef, opts.barRef]);

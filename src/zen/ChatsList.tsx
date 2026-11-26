@@ -67,11 +67,11 @@ import { HomeMenu } from "./HomeMenu";
 import { HomeGroupBar, GROUP_BAR_HEIGHT } from "./groups/HomeGroupBar";
 import { GroupsSheet } from "./groups/GroupsSheet";
 import { useGroupsSheet } from "./groups/groupsSheetStore";
-import { useGroupSwipe } from "./groups/useGroupSwipe";
+import { useGroupSwipe, type GroupPeek } from "./groups/useGroupSwipe";
 import { neighbourIndex } from "./groups/groupSwipe";
 import { MAX_PINS, displayRows, isPinned as isRowPinned, pinnedRows, planRowDrop } from "./groups/homeRowOrder";
 import { HomeTabToggle } from "./HomeTabToggle";
-import { parseHomeAddress, readListTab, selectedHome, useHomesStore, writeListTab, type ListTab } from "./homes";
+import { parseHomeAddress, readListTab, selectedHome, useHomesStore, writeListTab, type Home, type HomeRow, type ListTab } from "./homes";
 import { homeRowMatches, renameRepairFor, resolveHomeRows, rowsAcrossHomes, serverDisplayName, type HomeRowView } from "./homeView";
 import { useAnyChatOffered, useHomeChatGoneRows, useHomeChatLive } from "./homeChat/homeChatRowsStore";
 import type { ChatPickServer } from "./homeChat/AddToHomePanels";
@@ -557,18 +557,26 @@ export function ChatsList() {
   // group's manual order (or newest own send first, "Most recent at the
   // top").
   const homeOrdered = useMemo(() => displayRows(home), [home]);
-  const homeViews = useMemo(() => {
-    const views = resolveHomeRows(across ? across.rows : homeOrdered, {
-      activeHostKey,
-      agents,
-      agentsLoaded: source !== "loading",
-      projects: serverProjects,
-      servers,
-      remote: multi.on ? { byServer: multi.byServer, tokens } : undefined,
-    });
-    // Flag off: the active server's rows only (people and channels too).
-    return multi.on ? views : views.filter((v) => v.kind !== "remote" && !(v.kind === "chat" && !v.here));
-  }, [across, homeOrdered, activeHostKey, agents, source, serverProjects, servers, multi.on, multi.byServer, tokens, boxIds]);
+  // One way to turn a group's rows into what the list draws: the shown
+  // group's and, during a group swipe, its neighbours' (the pager's side
+  // panels), so a committed swipe lands on exactly the rows it showed.
+  // (boxIds: rows may name a server by its box id.)
+  const viewsOfRows = useCallback(
+    (rows: HomeRow[]): HomeRowView[] => {
+      const views = resolveHomeRows(rows, {
+        activeHostKey,
+        agents,
+        agentsLoaded: source !== "loading",
+        projects: serverProjects,
+        servers,
+        remote: multi.on ? { byServer: multi.byServer, tokens } : undefined,
+      });
+      // Flag off: the active server's rows only (people and channels too).
+      return multi.on ? views : views.filter((v) => v.kind !== "remote" && !(v.kind === "chat" && !v.here));
+    },
+    [activeHostKey, agents, source, serverProjects, servers, multi.on, multi.byServer, tokens, boxIds]
+  );
+  const homeViews = useMemo(() => viewsOfRows(across ? across.rows : homeOrdered), [viewsOfRows, across, homeOrdered]);
   // People and channels (K2 0.46.13, `home-chat-v1`): the servers asked
   // (signed in; the active one first, then by name; flag off: the active
   // one only), and those whose rows are on screen (their sockets).
@@ -603,15 +611,19 @@ export function ChatsList() {
   // A group with its own "Most recent at the top" (synced) is already in
   // that order; else this phone's "Recent agents first" setting applies
   // below the group's pins.
-  const homeShown = useMemo(() => {
-    if (!recentOn || home.recentFirst) return homeViews;
-    const { keyOf } = homeViewRecent({
-      activeServerId: zen.id,
-      activePinnedIds: pinnedIds,
-      remotePinnedIds: (sid) => multi.byServer[sid]?.pinnedIds,
-    });
-    return orderRecentFirst(homeViews, recentSent, keyOf, (v) => isRowPinned(v.row));
-  }, [recentOn, home.recentFirst, homeViews, recentSent, zen.id, pinnedIds, multi.byServer]);
+  const shownOfViews = useCallback(
+    (views: HomeRowView[], groupRecentFirst: boolean | undefined): HomeRowView[] => {
+      if (!recentOn || groupRecentFirst) return views;
+      const { keyOf } = homeViewRecent({
+        activeServerId: zen.id,
+        activePinnedIds: pinnedIds,
+        remotePinnedIds: (sid) => multi.byServer[sid]?.pinnedIds,
+      });
+      return orderRecentFirst(views, recentSent, keyOf, (v) => isRowPinned(v.row));
+    },
+    [recentOn, recentSent, zen.id, pinnedIds, multi.byServer]
+  );
+  const homeShown = useMemo(() => shownOfViews(homeViews, home.recentFirst), [shownOfViews, homeViews, home.recentFirst]);
   const homePinsFull = pinnedRows(home).length >= MAX_PINS;
   // Rename repair (flag on; desktop `repairFromList`): a row whose handle
   // left its server while its workspace id is still there follows the
@@ -802,6 +814,67 @@ export function ChatsList() {
   const groupBarRef = useRef<HTMLElement | null>(null);
   const homeSlideRef = useRef<HTMLDivElement | null>(null);
   const showGroupBar = onHome && !searching && !rearranging;
+  // The pager's side panels (only during a group swipe): the previous and
+  // next groups' rows, built exactly as the list builds the shown group's.
+  const [groupPeek, setGroupPeek] = useState<GroupPeek | null>(null);
+  const homeGridSizes = useHomeGridStore((st) => st.sizes);
+  const peekPages = useMemo(() => {
+    if (!groupPeek) return { prev: null, next: null };
+    const i = homes.findIndex((h) => h.id === home.id);
+    const page = (h: Home | undefined) =>
+      h ? { home: h, views: shownOfViews(viewsOfRows(displayRows(h)), h.recentFirst).filter((v) => homeRowMatches(v, q)) } : null;
+    return {
+      prev: groupPeek.prev && i > 0 ? page(homes[i - 1]) : null,
+      next: groupPeek.next && i >= 0 ? page(homes[i + 1]) : null,
+    };
+  }, [groupPeek, homes, home.id, shownOfViews, viewsOfRows, q]);
+  /** A side panel: that group's rows as the list draws them, read-only
+   *  (inert, no taps or menus), a width to the left or right on the track,
+   *  as far down as the list is scrolled so it shows from the top. Keyed
+   *  and shaped like the current page (a flow-root div holding a
+   *  HomeList), so a committed swipe keeps this very DOM as the list. */
+  const renderPeekPage = (side: "prev" | "next", page: { home: Home; views: HomeRowView[] } | null) =>
+    page && groupPeek ? (
+      <div
+        key={page.home.id}
+        data-testid={`home-peek-${side}`}
+        data-group-id={page.home.id}
+        aria-hidden
+        inert
+        style={{
+          display: "flow-root",
+          position: "absolute",
+          top: groupPeek.top,
+          left: side === "prev" ? "-100%" : "100%",
+          width: "100%",
+          height: groupPeek.height > 0 ? groupPeek.height : undefined,
+          overflow: "hidden",
+          pointerEvents: "none",
+        }}
+      >
+        <HomeList
+          views={page.views}
+          homeName={page.home.name}
+          gridMax={homeGridSize(homeGridSizes, page.home.id)}
+          searching={searching}
+          canRearrange={false}
+          pins={{
+            isPinned: (address) => page.home.rows.some((r) => r.address === address && isRowPinned(r)),
+            full: false,
+            onPin: () => {},
+            onUnpin: () => {},
+          }}
+          inset={ZEN_LIST_CONTENT_INSET}
+          previewFor={previewFor}
+          onRemove={() => {}}
+          onOpenRemote={() => {}}
+          hereChip={multi.on && multi.chips ? serverLabel : null}
+          activeDown={activeDown}
+          remoteLook={multi.on ? homeRemoteLook : undefined}
+          chatFailure={multi.on ? homeChatFailure : undefined}
+        />
+      </div>
+    ) : null;
   useGroupSwipe({
     listRef,
     barRef: groupBarRef,
@@ -832,6 +905,7 @@ export function ChatsList() {
       const to = neighbourIndex(i, hs.homes.length, direction);
       if (to !== null) hs.selectHome(hs.homes[to].id);
     },
+    onPeek: setGroupPeek,
   });
   const rearrange = useRearrange({
     keys: reorderItems.map((it) => it.key),
@@ -1688,7 +1762,11 @@ export function ChatsList() {
           onOpen={(id) => navigate(`${withServerParam("/zen/gardens", gardensHome.id)}${gardensHome.id ? "&" : "?"}garden=${encodeURIComponent(id)}`)}
         />
       ) : onHome ? (
-        <div ref={homeSlideRef} data-testid="home-slide" style={{ willChange: "transform" }}>
+        // The group pager's track (`useGroupSwipe`): the current group's
+        // page and, during a swipe, its neighbours' panels either side.
+        <div ref={homeSlideRef} data-testid="home-slide" style={{ willChange: "transform", position: "relative" }}>
+        {renderPeekPage("prev", peekPages.prev)}
+        <div key={home.id} data-testid="home-page" data-group-id={home.id} style={{ display: "flow-root" }}>
         <HomeList
           views={homeShown.filter((v) => homeRowMatches(v, q))}
           homeName={home.name}
@@ -1762,6 +1840,8 @@ export function ChatsList() {
             });
           }}
         />
+        </div>
+        {renderPeekPage("next", peekPages.next)}
         </div>
       ) : (
       <>

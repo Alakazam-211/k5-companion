@@ -3,9 +3,10 @@
 // Home list. The list follows the finger 1:1; on release it commits past
 // 33 % of the width or on a flick (500 px/s), else it glides back. Past the
 // first or last group it moves a third as far and springs back: NO wrap,
-// and one swipe moves at most one group. A plain slide: no peek tile
-// naming the next group (owner). The only other sign is the group bar's
-// accent blend, tied to the progress (`useGroupSwipeStore`).
+// and one swipe moves at most one group. A pager (owner, 4.3.2): the
+// neighbouring group's own list rides beside the current one
+// (`useGroupSwipe.ts`); no tile naming the group. The group bar's accent
+// blend follows the progress (`useGroupSwipeStore`).
 //
 // The back gesture owns the screen's left edge: a swipe that starts on the
 // list arms only past EDGE_ARM_PX from the left (the same edge

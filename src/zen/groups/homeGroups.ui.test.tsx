@@ -4,7 +4,7 @@
 // swipe between groups — which never starts in the back gesture's left
 // edge.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../../api/client", () => ({
@@ -59,7 +59,14 @@ import { useZenStore } from "../zenStore";
 import { HOLD_MENU_MS } from "../useHoldMenu";
 import { EDGE_ARM_PX } from "../../lib/swipeBack";
 import { useGroupsSheet } from "./groupsSheetStore";
-import { GLIDE_MAX_MS, GLIDE_MIN_MS, accentShare, groupSwipeOffset, groupSwipeRelease } from "./groupSwipe";
+import {
+  GLIDE_MAX_MS,
+  GLIDE_MIN_MS,
+  accentShare,
+  groupSwipeOffset,
+  groupSwipeRelease,
+  useGroupSwipeStore,
+} from "./groupSwipe";
 import { RENAME_FAILED_TEXT } from "./GroupsSheet";
 
 const HOST = "example.k2.dev";
@@ -234,6 +241,159 @@ describe("swiping between groups", () => {
       vi.advanceTimersByTime(600);
     });
     expect(st().selectedId).toBe(first);
+  });
+});
+
+describe("the pager: the neighbouring groups ride beside the list", () => {
+  /** Finger down at `from`, locked sideways, now at `to` (not lifted). */
+  function drag(el: HTMLElement, from: number, to: number) {
+    fireEvent.touchStart(el, at(from));
+    fireEvent.touchMove(el, at(from + Math.sign(to - from) * 20));
+    fireEvent.touchMove(el, at(to));
+  }
+  function lift(el: HTMLElement, x: number) {
+    fireEvent.touchEnd(el, { touches: [], changedTouches: [{ clientX: x, clientY: 300 }] });
+  }
+  const settle = () =>
+    act(() => {
+      vi.advanceTimersByTime(GLIDE_MAX_MS + 50);
+    });
+  const peek = (side: "prev" | "next") => screen.queryByTestId(`home-peek-${side}`);
+  const slide = () => screen.getByTestId("home-slide");
+
+  it("a drag mounts both neighbours' panels with their real rows, read-only; they unmount after the settle", () => {
+    st().selectHome(st().homes[1].id);
+    mount();
+    const list = screen.getByTestId("chats-list");
+    // At rest: the current page only.
+    expect(peek("prev")).toBeNull();
+    expect(peek("next")).toBeNull();
+    // A touch that hasn't locked sideways draws nothing yet.
+    fireEvent.touchStart(list, at(600));
+    expect(peek("next")).toBeNull();
+    fireEvent.touchMove(list, at(580));
+    fireEvent.touchMove(list, at(400));
+    const prev = peek("prev")!;
+    const next = peek("next")!;
+    expect(prev.getAttribute("data-group-id")).toBe(st().homes[0].id);
+    expect(next.getAttribute("data-group-id")).toBe(st().homes[2].id);
+    // Group 1's row (alpha) as the list draws it; Group 2 is empty.
+    expect(within(prev).getByTestId("home-row-alpha")).not.toBeNull();
+    expect(within(next).getByTestId("home-empty")).not.toBeNull();
+    // Studio (bravo) stays the current page, between them on one track.
+    expect(within(screen.getByTestId("home-page")).getByTestId("home-row-bravo")).not.toBeNull();
+    expect(prev.parentElement).toBe(slide());
+    expect(next.parentElement).toBe(slide());
+    expect(prev.style.left).toBe("-100%");
+    expect(next.style.left).toBe("100%");
+    expect(slide().style.transform).toBe("translate3d(-200px, 0, 0)");
+    // Read-only: no taps, no menus, out of the accessibility tree.
+    expect(prev.hasAttribute("inert")).toBe(true);
+    expect(prev.getAttribute("aria-hidden")).toBe("true");
+    expect(prev.style.pointerEvents).toBe("none");
+    // The bar's accent blend still follows.
+    expect(useGroupSwipeStore.getState().swipe).toMatchObject({ direction: "next" });
+    // Back to where it started: a cancel.
+    fireEvent.touchMove(list, at(595));
+    lift(list, 595);
+    settle();
+    expect(peek("prev")).toBeNull();
+    expect(peek("next")).toBeNull();
+    expect(st().selectedId).toBe(st().homes[1].id);
+  });
+
+  it("a panel shows its group from the top, wherever the list is scrolled", () => {
+    mount();
+    const list = screen.getByTestId("chats-list");
+    Object.defineProperty(list, "scrollTop", { value: 120, writable: true, configurable: true });
+    drag(list, 600, 400);
+    expect(peek("next")!.style.top).toBe("120px");
+    lift(list, 400);
+    settle();
+  });
+
+  it("a committed swipe keeps the panel's own DOM as the new list: no remount, no jump, no glide in", () => {
+    mount();
+    const list = screen.getByTestId("chats-list");
+    Object.defineProperty(list, "scrollTop", { value: 120, writable: true, configurable: true });
+    const before = screen.getByTestId("home-page");
+    drag(list, 600, 150);
+    const panel = peek("next")!;
+    const row = within(panel).getByTestId("home-row-bravo");
+    lift(list, 150);
+    // Gliding on until the panel fills the view (one width over).
+    expect(slide().style.transform).toBe(`translate3d(${-window.innerWidth}px, 0, 0)`);
+    expect(slide().style.transition).toContain("transform");
+    expect(st().selectedId).toBe(st().homes[0].id);
+    settle();
+    expect(st().selectedId).toBe(st().homes[1].id);
+    // The very element the panel was is now the current page, with the
+    // same row node: nothing was re-created.
+    const page = screen.getByTestId("home-page");
+    expect(page).toBe(panel);
+    expect(page.getAttribute("data-group-id")).toBe(st().homes[1].id);
+    expect(screen.getByTestId("home-row-bravo")).toBe(row);
+    expect(before.isConnected).toBe(false);
+    // No longer a panel: in the flow, live.
+    expect(page.hasAttribute("inert")).toBe(false);
+    expect(page.getAttribute("aria-hidden")).toBeNull();
+    expect(page.style.position).toBe("");
+    expect(peek("prev")).toBeNull();
+    expect(peek("next")).toBeNull();
+    // Track back at 0 with no transition, the list at its top (where the
+    // panel showed it), and it stays put: no glide in.
+    expect(slide().style.transform).toBe("");
+    expect(slide().style.transition).toBe("none");
+    expect(list.scrollTop).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(GLIDE_MAX_MS * 2);
+    });
+    expect(slide().style.transform).toBe("");
+    expect(useGroupSwipeStore.getState().swipe).toBeNull();
+  });
+
+  it("a cancelled swipe glides back, then the panels go", () => {
+    st().selectHome(st().homes[1].id);
+    mount();
+    const list = screen.getByTestId("chats-list");
+    drag(list, 600, 450);
+    expect(slide().style.transform).toBe("translate3d(-150px, 0, 0)");
+    // Short of a third, and a flick back the other way.
+    fireEvent.touchMove(list, at(590));
+    lift(list, 590);
+    expect(slide().style.transform).toBe("translate3d(0px, 0, 0)");
+    expect(slide().style.transition).toContain("transform");
+    // Still drawn while it glides back.
+    expect(peek("next")).not.toBeNull();
+    settle();
+    expect(slide().style.transform).toBe("");
+    expect(peek("prev")).toBeNull();
+    expect(peek("next")).toBeNull();
+    expect(st().selectedId).toBe(st().homes[1].id);
+  });
+
+  it("the first and last group have one neighbour; the missing side resists", () => {
+    mount();
+    const list = screen.getByTestId("chats-list");
+    // First group: only the next panel, even dragging toward nothing.
+    drag(list, 300, 600);
+    expect(peek("prev")).toBeNull();
+    expect(peek("next")!.getAttribute("data-group-id")).toBe(st().homes[1].id);
+    // A third as far (rubber band).
+    expect(slide().style.transform).toBe("translate3d(100px, 0, 0)");
+    lift(list, 600);
+    settle();
+    expect(st().selectedId).toBe(st().homes[0].id);
+    expect(peek("next")).toBeNull();
+    // Last group: only the previous panel.
+    act(() => st().selectHome(st().homes[2].id));
+    drag(list, 600, 300);
+    expect(peek("next")).toBeNull();
+    expect(peek("prev")!.getAttribute("data-group-id")).toBe(st().homes[1].id);
+    lift(list, 300);
+    settle();
+    expect(st().selectedId).toBe(st().homes[2].id);
+    expect(peek("prev")).toBeNull();
   });
 });
 
