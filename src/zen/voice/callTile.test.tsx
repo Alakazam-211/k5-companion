@@ -580,6 +580,16 @@ describe("the call tile", () => {
   });
 });
 
+describe("the call tile's Hang up", () => {
+  it("is a white phone on the red, as every red call button", async () => {
+    render(<Float />);
+    await inCall();
+    const leave = screen.getByTestId("voice-call-tile-leave");
+    expect(leave.style.color).toBe("rgb(255, 255, 255)");
+    expect(leave.style.background).toContain("rgb(255, 69, 58)");
+  });
+});
+
 describe("the call tile's camera", () => {
   it("hidden while the call can't do video; else a fourth button before Hang up, the card widened", async () => {
     render(<Float />);

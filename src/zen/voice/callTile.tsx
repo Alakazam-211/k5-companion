@@ -170,7 +170,9 @@ function TileButton({
         border: `0.5px solid ${danger ? DANGER_EDGE : off ? "#fff" : GLASS_EDGE}`,
         background: danger ? "#ff453a" : off ? "#fff" : GLASS_BG,
         boxShadow: danger ? DANGER_SHEEN : off ? "none" : SHEEN,
-        color: danger || off ? "#000" : "#fff",
+        // Hang up: a white phone on the red, as every red call button. Black
+        // only on the white "off" fill.
+        color: danger ? "#fff" : off ? "#000" : "#fff",
         opacity: dead ? 0.55 : 1,
       }}
       // Not `disabled`: WebKit sends a disabled button no pointer events, and
