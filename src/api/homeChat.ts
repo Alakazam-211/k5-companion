@@ -25,6 +25,7 @@ import {
   NO_HOME_CHAT_FLAGS,
   homeChatReadReceiptsOn,
   clientRefusal,
+  homeChatKeepRequired,
   homeChatNoChatLine,
   isSewId,
   myPermsOf,
@@ -788,10 +789,11 @@ export function refreshHomeChatGate(scope: ServerScope, opts: { force?: boolean 
     if (r.ok) {
       gates.set(scope.id, { status: r.status, refusal: null, dueAt: at + HOME_CHAT_GATE_FRESH_MS, checkedAt: at, feature });
     } else if (r.kind === "not_supported" || r.kind === "unavailable" || r.kind === "wrong_login" || r.kind === "auth") {
-      // A definite answer: not usable with this login now.
+      // A definite answer: not usable with this login now. A phone the
+      // owner must keep (K2 0.46.19) says so (its reason), never sign in.
       const status: HomeChatStatus = {
         on: false,
-        reason: r.kind === "unavailable" ? (r.reason ?? null) : null,
+        reason: r.kind === "unavailable" || homeChatKeepRequired(r) ? (r.reason ?? null) : null,
         flags: { ...NO_HOME_CHAT_FLAGS },
         chat: null,
       };

@@ -1,4 +1,5 @@
 import { deviceEnrolmentRefusedText, joinErrorText, type VoiceErrorCode } from "../voice/voiceWire";
+import { OWNER_KEEP_REASON, OWNER_KEEP_SHORT } from "../../lib/ownerKeep";
 
 // DM calls' words (K2 0.46.13, brief §3): the gates and the call's ends as
 // plain lines. Pure.
@@ -41,6 +42,9 @@ export function dmJoinErrorText(
 ): string {
   const where = serverLabel || "that server";
   if (isCallOver(raw) || isCallOver(code)) return callingLine("ended", name);
+  // K2 0.46.19: the owner must keep this phone (the native join's raw code
+  // stays `device_session_ended`; its reading says the reason).
+  if (raw === OWNER_KEEP_REASON || code === OWNER_KEEP_REASON) return OWNER_KEEP_SHORT;
   switch (raw) {
     case "host_not_pro":
     case "plan":
@@ -113,6 +117,8 @@ export function dmCallEndedText(reason: string, name: string, serverLabel: strin
       return `You were signed out of ${where}.`;
     case "device_session_ended":
       return `This phone was signed out of ${where}. Pair it again to call.`;
+    case OWNER_KEEP_REASON:
+      return OWNER_KEEP_SHORT;
     default:
       return `The call with ${name} ended.`;
   }

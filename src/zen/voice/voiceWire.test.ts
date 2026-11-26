@@ -4,12 +4,14 @@ import {
   hostingStateText,
   isLaneReconnecting,
   joinErrorText,
+  nativeJoinErrorCode,
   parseJoinAnswer,
   parseVoiceRooms,
   parseVoiceStatus,
   roomIsFull,
   voiceErrorCode,
 } from "./voiceWire";
+import { OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
 
 describe("parseVoiceRooms (voice/routes.rs rooms_view)", () => {
   it("reads lane C's list: the slug is the id, Sew's extra fields are ignored; malformed rooms drop", () => {
@@ -282,5 +284,20 @@ describe("the phone's `me` (K2 0.46.9)", () => {
   it("maps a revoked pairing to pairing again", () => {
     expect(voiceErrorCode("device_session_ended", null)).toBe("device_session_ended");
     expect(joinErrorText("device_session_ended", "Standup", "skylab", null)).toMatch(/Pair it again/);
+  });
+
+  it("K2 0.46.19: a phone the owner must keep asks the owner to keep it, never pair-again only", () => {
+    const keep = { reason: "owner_keep_required" };
+    expect(voiceErrorCode("device_session_ended", keep)).toBe("owner_keep_required");
+    expect(voiceErrorCode("device_session_ended", {})).toBe("device_session_ended");
+    expect(voiceErrorCode("room_full", keep)).toBe("room_full");
+    // The native join: Rust passes K2's refusal on as {hint, details}.
+    expect(nativeJoinErrorCode("device_session_ended", { hint: "h", details: keep })).toBe("owner_keep_required");
+    expect(nativeJoinErrorCode("device_session_ended", { hint: "h", details: null })).toBe("device_session_ended");
+    expect(nativeJoinErrorCode("device_session_ended", null)).toBe("device_session_ended");
+    expect(joinErrorText("owner_keep_required", "Standup", "skylab", null)).toBe(OWNER_KEEP_TEXT);
+    expect(joinErrorText("device_session_ended", "Standup", "skylab", null)).not.toBe(OWNER_KEEP_TEXT);
+    expect(callEndedText("owner_keep_required", "Standup", "skylab")).toBe(OWNER_KEEP_TEXT);
+    expect(callEndedText("device_session_ended", "Standup", "skylab")).toMatch(/Pair it again/);
   });
 });

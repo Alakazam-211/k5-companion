@@ -242,7 +242,10 @@ export type LoginRead =
   | { kind: "failed"; status?: number };
 
 /** Classify one whoami / summary response (MA11, MA22). A paired server's
- *  401 is a blip (only 403 `device_session_ended` ends a pairing). */
+ *  401 is a blip (only 403 `device_session_ended` ends a pairing). A 403
+ *  `device_session_ended` with reason `owner_keep_required` (K2 0.46.19:
+ *  the owner must keep this phone) is `failed`, never `dead`: the login
+ *  stands and the row is never signed out (`isPossibleAuthFailure`). */
 export function classifyLoginRead(res: RawResponse | null, paired = false): LoginRead {
   if (!res) return { kind: "failed" };
   if (paired && res.status === 401) return { kind: "failed", status: 401 };

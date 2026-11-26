@@ -71,6 +71,7 @@ import {
 } from "./dmCall";
 import { __resetHomeChatOpenForTests, useHomeChatOpenRequest } from "./homeChatOpen";
 import { callBack } from "./DmCallButton";
+import { OWNER_KEEP_SHORT } from "../../lib/ownerKeep";
 
 // ─── Fakes ───
 
@@ -242,6 +243,35 @@ describe("startDmCall", () => {
     expect(n.retry).toEqual(retry ? { serverId: "s1", conv: "900", name: "Alex" } : null);
     // Said once, where the person is: not again on the call screen.
     expect(useVoiceCall.getState().notice).toBeNull();
+  });
+
+  it("K2 0.46.19: a gate closed for a phone the owner must keep says Keep, never sign in; no join", async () => {
+    const keep = {
+      ok: false,
+      kind: "auth",
+      code: "device_session_ended",
+      hint: "x",
+      status: 403,
+      reason: "owner_keep_required",
+      details: { reason: "owner_keep_required" },
+    };
+    api.gate = { offered: false, feature: true, refusal: keep as { kind: string }, flags: { callCancel: false } };
+    const out = await startDmCall("s1", "900", { name: "Alex" });
+    expect(out).toMatchObject({ ok: false, raw: "owner_keep_required" });
+    expect(engine.join).not.toHaveBeenCalled();
+    expect(useDmCalls.getState().notice).toEqual({ text: OWNER_KEEP_SHORT, retry: null });
+    // A session that really ended (no reason) is as before.
+    const ended = { ok: false, kind: "auth", code: "device_session_ended", hint: "x", status: 403 };
+    api.gate = { offered: false, feature: true, refusal: ended as { kind: string }, flags: { callCancel: false } };
+    await startDmCall("s1", "900", { name: "Alex" });
+    expect(useDmCalls.getState().notice?.text).toBe("Sign in to box-s1 again to call.");
+  });
+
+  it("K2 0.46.19: the native join's keep refusal reads as the Keep line", async () => {
+    refuseWith = { code: "owner_keep_required", hint: "", raw: "device_session_ended" };
+    const out = await startDmCall("s1", "900", { name: "Alex" });
+    expect(out).toMatchObject({ ok: false, code: "owner_keep_required" });
+    expect(useDmCalls.getState().notice).toEqual({ text: OWNER_KEEP_SHORT, retry: null });
   });
 
   it("ends a voice room you're in first (one voice entry per person)", async () => {

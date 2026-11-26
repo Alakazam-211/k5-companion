@@ -156,6 +156,16 @@ describe("Sew's native engine, from the webview", () => {
       code: "device_session_ended",
       raw: "device_session_ended",
     });
+    // K2 0.46.19: the owner must keep this phone (the reason rides in details).
+    invoke.mockRejectedValue({
+      code: "device_session_ended",
+      detail: { hint: "keep", details: { reason: "owner_keep_required" } },
+    });
+    await expect(sewVoiceEngine().join("s1", "r", { onState: () => {} })).rejects.toEqual({
+      code: "owner_keep_required",
+      hint: "keep",
+      raw: "device_session_ended",
+    });
     // A DM call's own refusal keeps the server's code beside the rooms' reading.
     invoke.mockRejectedValue({ code: "dm_not_found", detail: { hint: "not your DM", details: null } });
     await expect(sewVoiceEngine().join("s1", "dm:900", { onState: () => {} })).rejects.toEqual({

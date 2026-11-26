@@ -19,6 +19,7 @@
 // `homeChatHelpers.ts`.
 
 import { parseCallSummary, type HomeChatCallSummary } from "./homeChatCallsPure";
+import { deviceKeepRequired, OWNER_KEEP_REASON, OWNER_KEEP_SHORT, OWNER_KEEP_TEXT } from "../lib/ownerKeep";
 
 /** The `/boot-status` feature key: listed only while the owner's `homeChat`
  *  switch is on, the server is Linux, Sew runs and the K5 Space is ready. */
@@ -205,6 +206,7 @@ export const HOME_CHAT_COPY_NO_CHAT = "No chat on this server.";
 export const HOME_CHAT_COPY_ROW_NO_CHAT = "No chat on this server";
 
 export function homeChatNoChatLine(reason: string | null | undefined, serverName?: string | null): string {
+  if (reason === OWNER_KEEP_REASON) return OWNER_KEEP_TEXT;
   if (reason === "mac") return homeChatMacLine(serverName);
   if (reason === "space_pending") return HOME_CHAT_COPY_SPACE_PENDING;
   return HOME_CHAT_COPY_NO_CHAT;
@@ -213,6 +215,7 @@ export function homeChatNoChatLine(reason: string | null | undefined, serverName
 /** A Home row's line for a server with no usable chat: the short form,
  *  except while it is still being set up. */
 export function homeChatRowNoChatLine(reason: string | null | undefined): string {
+  if (reason === OWNER_KEEP_REASON) return OWNER_KEEP_SHORT;
   return reason === "space_pending" ? HOME_CHAT_COPY_SPACE_PENDING : HOME_CHAT_COPY_ROW_NO_CHAT;
 }
 
@@ -968,6 +971,9 @@ export function parseHomeChatReactors(v: unknown): { memberIds: string[]; next: 
  *  - `wrong_login` — the caller isn't a person's own login
  *    (`person_login_required`, `agents_use_k2_chat`, `app_session_not_allowed`).
  *  - `auth` — sign in / pair again (`unauthenticated`, `device_session_ended`).
+ *    K2 0.46.19: `device_session_ended` with reason `owner_keep_required`
+ *    is a phone the owner must keep (`homeChatKeepRequired`): the hint is
+ *    OWNER_KEEP_TEXT and nothing signs out; the gate closes until Keep.
  *  - `plan` — DM calls need the Pro plan (`host_not_pro`).
  *  - `denied` — this person may not (`not_a_member`, `admin_required`,
  *    `not_creator`, `target_disabled`, `not_a_person`, …).
@@ -1197,7 +1203,18 @@ export function parseHomeChatRefusal(status: number, text: string): HomeChatRefu
   if (retryAfterMs !== undefined) out.retryAfterMs = retryAfterMs;
   if (reason !== null) out.reason = reason;
   if (details) out.details = details;
+  if (deviceKeepRequired(status, body)) {
+    // K2 0.46.19: the owner must keep this phone. Our words, not a sign-in.
+    out.reason = OWNER_KEEP_REASON;
+    out.hint = OWNER_KEEP_TEXT;
+  }
   return out;
+}
+
+/** A Home chat (or voice, or DM call) refusal that says the server's owner
+ *  must keep this phone (K2 0.46.19). Never a sign-out. */
+export function homeChatKeepRequired(r: Pick<HomeChatRefusal, "status" | "code" | "reason" | "details">): boolean {
+  return deviceKeepRequired(r.status, r);
 }
 
 /** Does a route's refusal say the server has no usable Home chat (the

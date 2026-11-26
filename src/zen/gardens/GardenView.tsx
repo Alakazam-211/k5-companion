@@ -64,7 +64,7 @@ export function GardenView({
     void fetchGardenPage(scope, gardenId, scheme).then((r) => {
       if (cancelled) return;
       if (!r.ok) {
-        if (refusalEndsGardens(r.refusal.code)) onEnded(r.refusal.code, r.refusal.hint);
+        if (refusalEndsGardens(r.refusal.code, r.refusal.reason)) onEnded(r.refusal.code, r.refusal.hint);
         setProblem(
           r.refusal.code === "unreachable" ? `Can't reach ${scope.label}.` : r.refusal.hint || "This Garden couldn't load."
         );

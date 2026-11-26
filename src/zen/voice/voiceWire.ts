@@ -15,6 +15,8 @@
 // A field this client doesn't know is ignored, a malformed room is dropped
 // (never guessed), and a body that isn't a rooms list throws.
 
+import { deviceKeepRequired, OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
+
 /** `/boot-status` `features` key a daemon reports while it hosts rooms
  *  (`voice::occupancy::hosts_rooms`: preview on, Linux, the K5 Space
  *  ready, Pro, at least one room). A daemon with the preview off never lists
@@ -302,6 +304,9 @@ export type VoiceErrorCode =
   | "turn_unreachable"
   | "signin_required"
   | "device_session_ended"
+  /** K2 0.46.19: `device_session_ended` with reason `owner_keep_required`:
+   *  the server's owner must keep this phone. Never a sign-out. */
+  | "owner_keep_required"
   | "join_timeout"
   | "owner_token_cannot_join"
   | "unknown";
@@ -326,6 +331,7 @@ const CODE_OF: Readonly<Record<string, VoiceErrorCode>> = {
  *  `details.sew`, where its code or reason may say more. */
 export function voiceErrorCode(code: string | null, details: Record<string, unknown> | null): VoiceErrorCode {
   if (details?.engine === "media_path_down") return "media_path_down";
+  if (deviceKeepRequired(403, { code, details })) return "owner_keep_required";
   const sew = details?.sew && typeof details.sew === "object" ? (details.sew as Record<string, unknown>) : null;
   const sewDetails = sew?.details && typeof sew.details === "object" ? (sew.details as Record<string, unknown>) : null;
   for (const c of [code, str(sew?.code), str(sewDetails?.reason)]) {
@@ -337,6 +343,9 @@ export function voiceErrorCode(code: string | null, details: Record<string, unkn
 /** The §4.6 code of a native engine's `join` rejection: the plugin's own codes,
  *  or a server refusal K2's provider passed on as `{hint, details}`. */
 export function nativeJoinErrorCode(code: string, detail: Record<string, unknown> | null): VoiceErrorCode {
+  // Rust passes K2's refusal on as `{hint, details}` (voice.rs): a phone the
+  // owner must keep is `device_session_ended` with that reason in `details`.
+  if (deviceKeepRequired(403, { code, details: detail?.details, reason: detail?.reason })) return "owner_keep_required";
   switch (code) {
     case "mic_denied":
     case "mic_unavailable":
@@ -399,6 +408,8 @@ export function joinErrorText(
       return `Sign in to ${serverLabel} again to join.`;
     case "device_session_ended":
       return `This phone was signed out of ${serverLabel}. Pair it again to join.`;
+    case "owner_keep_required":
+      return OWNER_KEEP_TEXT;
     case "join_timeout":
       return `${serverLabel} didn't answer in time. Try again in a moment.`;
     case "owner_token_cannot_join":
@@ -448,6 +459,8 @@ export function callEndedText(reason: string, roomName: string, serverLabel: str
       return `You were signed out of ${serverLabel}.`;
     case "device_session_ended":
       return `This phone was signed out of ${serverLabel}. Pair it again to join.`;
+    case "owner_keep_required":
+      return OWNER_KEEP_TEXT;
     case "network":
     case "disconnected":
       return `The call to ${roomName} dropped: the connection was lost.`;

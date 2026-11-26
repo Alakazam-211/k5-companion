@@ -5,6 +5,7 @@ import {
   HOME_CHAT_COPY_SPACE_PENDING,
   compareSewIds,
   homeChatBadgeText,
+  homeChatKeepRequired,
   homeChatMacLine,
   homeChatNoChatLine,
   homeChatRowNoChatLine,
@@ -24,6 +25,7 @@ import {
   parseHomeChatSummary,
   refusalClosesGate,
 } from "./homeChatPure";
+import { OWNER_KEEP_REASON, OWNER_KEEP_SHORT, OWNER_KEEP_TEXT } from "../lib/ownerKeep";
 import {
   asK2CallId,
   asSewCallId,
@@ -431,6 +433,34 @@ describe("refusals", () => {
     expect(refusalClosesGate(parseHomeChatRefusal(...k2(503, "chat_unavailable", "chat isn't available on this server (off)")))).toBe(true);
     expect(refusalClosesGate(parseHomeChatRefusal(404, "{}"))).toBe(false);
     expect(refusalClosesGate(parseHomeChatRefusal(...k2(403, "not_a_member")))).toBe(false);
+  });
+
+  it("K2 0.46.19: a phone the owner must keep says so; a plain device_session_ended keeps the server's words", () => {
+    const keep = parseHomeChatRefusal(...k2(403, "device_session_ended", "pair again", { reason: "owner_keep_required" }));
+    expect(keep.code).toBe("device_session_ended");
+    expect(keep.reason).toBe(OWNER_KEEP_REASON);
+    expect(keep.hint).toBe(OWNER_KEEP_TEXT);
+    expect(homeChatKeepRequired(keep)).toBe(true);
+    // Only the error's own details (no top-level copy) say it too.
+    const nested = parseHomeChatRefusal(
+      403,
+      JSON.stringify({ ok: false, error: { code: "device_session_ended", hint: "x", details: { reason: "owner_keep_required" } } })
+    );
+    expect([nested.hint, homeChatKeepRequired(nested)]).toEqual([OWNER_KEEP_TEXT, true]);
+
+    const ended = parseHomeChatRefusal(...k2(403, "device_session_ended", "pair again"));
+    expect([ended.kind, ended.hint, ended.reason]).toEqual(["auth", "pair again", undefined]);
+    expect(homeChatKeepRequired(ended)).toBe(false);
+    expect(homeChatKeepRequired(parseHomeChatRefusal(...k2(403, "not_a_member", "no", { reason: "owner_keep_required" })))).toBe(
+      false
+    );
+  });
+
+  it("the gate's no-chat lines for a phone the owner must keep: full in the picker, short on the row", () => {
+    expect(homeChatNoChatLine(OWNER_KEEP_REASON, "Parity")).toBe(OWNER_KEEP_TEXT);
+    expect(homeChatRowNoChatLine(OWNER_KEEP_REASON)).toBe(OWNER_KEEP_SHORT);
+    expect(homeChatNoChatLine(null)).toBe(HOME_CHAT_COPY_NO_CHAT);
+    expect(homeChatRowNoChatLine(null)).toBe(HOME_CHAT_COPY_ROW_NO_CHAT);
   });
 });
 

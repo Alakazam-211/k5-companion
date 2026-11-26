@@ -28,7 +28,8 @@ import { setZenScope } from "../../test/zenScopeMock";
 import { EnsoIcon } from "../icons";
 import { screensOf, shouldRun, slotHeight, stackHeight } from "./gardenLayout";
 import { answerHostVerb, layoutOf, switchAllowed, type HostContext } from "./hostVerbs";
-import type { GardenPageBody } from "./gardensApi";
+import { refusalEndsGardens, refusalOf, type GardenPageBody } from "./gardensApi";
+import { OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
 
 const FEED = {
   serverId: "s",
@@ -148,6 +149,35 @@ describe("the Gardens screen", () => {
     expect((await screen.findByTestId("gardens-problem")).textContent).toBe("Pair again.");
     await act(async () => {});
     expect(screen.queryByTestId("garden-view")).toBeNull();
+  });
+
+  it("K2 0.46.19: a phone the owner must keep says Keep and clears nothing", async () => {
+    const keep = refusalOf(
+      403,
+      JSON.stringify({ ok: false, error: { code: "device_session_ended", hint: "x", details: { reason: "owner_keep_required" } } })
+    );
+    expect(keep).toEqual({ status: 403, code: "device_session_ended", hint: OWNER_KEEP_TEXT, reason: "owner_keep_required" });
+    expect(refusalEndsGardens(keep.code, keep.reason)).toBe(false);
+    const ended = refusalOf(403, JSON.stringify({ ok: false, error: { code: "device_session_ended", hint: "Pair again." } }));
+    expect(ended).toEqual({ status: 403, code: "device_session_ended", hint: "Pair again." });
+    expect(refusalEndsGardens(ended.code, ended.reason)).toBe(true);
+
+    api.page.mockResolvedValue({ ok: false, refusal: keep });
+    open("/zen/gardens?garden=g1");
+    expect((await screen.findByTestId("garden-problem")).textContent).toBe(OWNER_KEEP_TEXT);
+    await act(async () => {});
+    // Not ended: the page's own note stays; the server's Gardens aren't wiped.
+    expect(screen.getByTestId("garden-problem").textContent).toBe(OWNER_KEEP_TEXT);
+    expect(screen.queryByTestId("gardens-problem")).toBeNull();
+  });
+
+  it("K2 0.46.19: the Gardens list shows the Keep words for a phone the owner must keep", async () => {
+    api.feed.mockResolvedValue({
+      ok: false,
+      refusal: { status: 403, code: "device_session_ended", hint: OWNER_KEEP_TEXT, reason: "owner_keep_required" },
+    });
+    open();
+    expect((await screen.findByTestId("gardens-problem")).textContent).toBe(OWNER_KEEP_TEXT);
   });
 
   it("a page's desktop-only piece points to the computer; an empty Garden says so", async () => {

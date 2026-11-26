@@ -18,11 +18,14 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 import {
   __resetReviveForTests,
   __setDeadRecheckMsForTests,
+  isPossibleAuthFailure,
   noteServerAccepted,
   revive,
   reviveBackoffPending,
 } from "./revive";
 import { useServersStore } from "../stores/servers";
+import { scopedFetch } from "../api/scopedFetch";
+import type { ServerScope } from "../api/scope";
 
 const res = (status: number, body: unknown) => ({
   status,
@@ -140,5 +143,68 @@ describe("a paired server (K2 0.46.4 companion-pairing-v1)", () => {
     fetchMock.mockResolvedValue(res(401, {}));
     expect(await revive({ id: "b" })).toBe("unreachable");
     expect(useServersStore.getState().tokens.b).toBe("tok-b");
+  });
+});
+
+describe("a phone the owner must keep (K2 0.46.19 owner_keep_required)", () => {
+  const pairB = () =>
+    useServersStore.setState((s) => ({
+      servers: s.servers.map((x) => (x.id === "b" ? { ...x, auth: "paired" as const } : x)),
+    }));
+  const KEEP = {
+    ok: false,
+    code: "device_session_ended",
+    details: { reason: "owner_keep_required" },
+    error: { code: "device_session_ended", hint: "keep", details: { reason: "owner_keep_required" } },
+  };
+  const ENDED = { ok: false, error: { code: "device_session_ended", hint: "pair again" } };
+  const scopeB = {
+    id: "b",
+    httpBase: () => "https://b.k2.dev",
+    token: () => "tok-b",
+    username: () => "u",
+  } as unknown as ServerScope;
+
+  it("is not an auth failure; a plain device_session_ended still is", () => {
+    expect(isPossibleAuthFailure(403, JSON.stringify(KEEP))).toBe(false);
+    expect(isPossibleAuthFailure(403, JSON.stringify(ENDED))).toBe(true);
+  });
+
+  it("a route's keep 403 never probes or revives: token and state stand", async () => {
+    vi.useRealTimers();
+    pairB();
+    fetchMock.mockResolvedValue(res(403, KEEP));
+    const out = await scopedFetch(scopeB, "/cli/home-chat/status");
+    expect(out.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(useServersStore.getState().tokens.b).toBe("tok-b");
+    expect(useServersStore.getState().recovery.b).toBe("connected");
+  });
+
+  it("a plain device_session_ended on a route still goes to the whoami probe", async () => {
+    vi.useRealTimers();
+    pairB();
+    fetchMock.mockResolvedValueOnce(res(403, ENDED)).mockResolvedValue(res(200, { username: "u" }));
+    await scopedFetch(scopeB, "/cli/home-chat/status");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/cli/auth/whoami");
+    expect(useServersStore.getState().tokens.b).toBe("tok-b");
+  });
+
+  it("a revive while whoami answers alive keeps the token and the server connected", async () => {
+    pairB();
+    fetchMock.mockResolvedValue(res(200, { username: "u" }));
+    expect(await revive({ id: "b" })).toBe("still-valid");
+    expect(useServersStore.getState().tokens.b).toBe("tok-b");
+    expect(useServersStore.getState().recovery.b).toBe("connected");
+  });
+
+  it("even a whoami answering the keep 403 is never dead (foreground: nothing dropped)", async () => {
+    pairB();
+    fetchMock.mockResolvedValue(res(403, KEEP));
+    expect(await revive({ id: "b" })).toBe("unreachable");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(useServersStore.getState().tokens.b).toBe("tok-b");
+    expect(useServersStore.getState().recovery.b).not.toBe("signin-required");
   });
 });

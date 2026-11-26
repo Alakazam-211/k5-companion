@@ -1,6 +1,7 @@
 import { bootInfoFor, type ServerScope } from "../../api/scope";
 import { scopedFetch } from "../../api/scopedFetch";
 import { isIosWebView } from "../../lib/nativePicker";
+import { deviceKeepRequired, OWNER_KEEP_REASON, OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
 import type { SourcesChanges } from "./sourcesFeed";
 
 // Gardens on the phone (K2 `gardens-remote-v1`, wiki "Reference - Gardens
@@ -30,6 +31,8 @@ export type GardenRefusal = {
   reapedRev?: number;
   /** `rate_limited` from Garden data. */
   retryAfterSecs?: number;
+  /** `owner_keep_required` (K2 0.46.19): the owner must keep this phone. */
+  reason?: string;
 };
 
 export type GardenResult<T> = { ok: true; data: T } | { ok: false; refusal: GardenRefusal };
@@ -152,19 +155,25 @@ export function isGardenDataChanged(frame: unknown): frame is { kind: string; sp
   );
 }
 
-/** Refusals that end this server's Gardens on this phone (§9): wipe. */
-export function refusalEndsGardens(code: string): boolean {
+/** Refusals that end this server's Gardens on this phone (§9): wipe. A
+ *  phone the owner must keep (`reason` `owner_keep_required`, K2 0.46.19)
+ *  has not ended: nothing is wiped, the refusal's hint says what to do. */
+export function refusalEndsGardens(code: string, reason?: string): boolean {
+  if (reason === OWNER_KEEP_REASON) return false;
   return code === "device_session_ended" || code === "garden_person_only";
 }
 
-function refusalOf(status: number, text: string): GardenRefusal {
+export function refusalOf(status: number, text: string): GardenRefusal {
   try {
     const e = (JSON.parse(text) as { error?: Partial<GardenRefusal> | string }).error;
     if (e && typeof e === "object" && typeof e.code === "string") {
+      // K2 0.46.19: the owner must keep this phone. Our words; no wipe.
+      const keep = deviceKeepRequired(status, text);
       return {
         status,
         code: e.code,
-        hint: typeof e.hint === "string" ? e.hint : "",
+        hint: keep ? OWNER_KEEP_TEXT : typeof e.hint === "string" ? e.hint : "",
+        ...(keep ? { reason: OWNER_KEEP_REASON } : {}),
         ...(typeof e.cap === "string" ? { cap: e.cap } : {}),
         ...(typeof e.room === "string" ? { room: e.room } : {}),
         ...(typeof e.feature === "string" ? { feature: e.feature } : {}),

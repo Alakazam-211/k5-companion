@@ -1,5 +1,6 @@
 import type { ServerScope } from "../../api/scope";
 import { scopedFetch } from "../../api/scopedFetch";
+import { deviceKeepRequired } from "../../lib/ownerKeep";
 import { parseRecordingControlsAnswer, parseVoiceRooms, type RecordingControlsAnswer, type VoiceRoomsList } from "./voiceWire";
 
 // The rooms list, read from each hosting server with its own login (as Home
@@ -11,12 +12,21 @@ export const FEATURE_VOICE_ROOMS = "voice-rooms-v1";
 
 export type VoiceRoomsResult =
   | { ok: true; list: VoiceRoomsList }
-  | { ok: false; code: "unreachable" | "signin_required" | "device_session_ended" | "failed"; status: number };
+  | {
+      ok: false;
+      code: "unreachable" | "signin_required" | "device_session_ended" | "owner_keep_required" | "failed";
+      status: number;
+    };
 
 export async function fetchVoiceRooms(scope: ServerScope): Promise<VoiceRoomsResult> {
   try {
     const out = await scopedFetch(scope, "/cli/voice/rooms", { method: "GET", priority: "background" });
     if (!out.ok) {
+      // K2 0.46.19: the server's owner must keep this phone. The session
+      // stands: never a sign-in, never "Pair again".
+      if (deviceKeepRequired(out.status, out.text)) {
+        return { ok: false, code: "owner_keep_required", status: 403 };
+      }
       // A paired phone's session ended: "Pair again", never a sign-in (K2 0.46.9).
       if (out.status === 403 && /device_session_ended/.test(out.text)) {
         return { ok: false, code: "device_session_ended", status: 403 };
