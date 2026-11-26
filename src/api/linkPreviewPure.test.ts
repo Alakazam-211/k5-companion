@@ -173,3 +173,32 @@ describe("linkPreviewNotes", () => {
     expect(linkPreviewNotes(null)).toEqual([]);
   });
 });
+
+describe("K2's fetch answer, as the route sends it (0.46.19)", () => {
+  it("reads the preview under 'preview', including a url-only image link", () => {
+    const full = {
+      ok: true,
+      cached: false,
+      preview: {
+        url: "https://news.example/a",
+        canonicalUrl: "https://news.example/a?ref=1",
+        title: "A title",
+        siteName: "News",
+        description: "Words",
+        image: { ref: `lp:sha256-${"a".repeat(64)}`, width: 600, height: 315, mime: "image/jpeg", base64: "AAAA" },
+      },
+    };
+    const p = parseFetchAnswer(full);
+    expect(p?.url).toBe("https://news.example/a");
+    expect(p?.title).toBe("A title");
+    expect(p?.image?.base64).toBe("AAAA");
+    const bare = parseFetchAnswer({ ok: true, cached: true, preview: { url: "https://img.example/p.png" } });
+    expect(bare).toEqual({ url: "https://img.example/p.png" });
+  });
+
+  it("a refusal body is no preview", () => {
+    for (const code of ["no_preview", "rate_limited", "busy", "timeout", "previews_off", "bad_url"]) {
+      expect(parseFetchAnswer({ ok: false, code, error: code, hint: "…", reason: "unreachable" }), code).toBeNull();
+    }
+  });
+});

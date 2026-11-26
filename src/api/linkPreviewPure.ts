@@ -177,8 +177,13 @@ export function parseLinkPreview(raw: unknown, opts: { withBase64?: boolean } = 
   return out;
 }
 
-/** `POST /cli/link-preview/fetch`'s answer: the preview itself, or under
- *  `preview` / `linkPreview`. A refusal (`ok:false`) is null. */
+/** `POST /cli/link-preview/fetch`'s answer. K2's shape (0.46.19):
+ *  `{ok:true, cached, preview:{url, canonicalUrl?, title?, siteName?,
+ *  description?, image?:{ref, width, height, mime, base64}}}`: every key but
+ *  `url` may be missing (an image-only link has no title). A refusal is
+ *  `{ok:false, code, error, hint, reason?}` (no_preview, rate_limited, busy,
+ *  timeout, previews_off, …): null, and the message goes without a preview.
+ *  `linkPreview` and a bare preview are still read as fallbacks. */
 export function parseFetchAnswer(body: unknown): LinkPreview | null {
   if (!isObject(body) || body.ok === false) return null;
   const inner = isObject(body.preview) ? body.preview : isObject(body.linkPreview) ? body.linkPreview : body;
