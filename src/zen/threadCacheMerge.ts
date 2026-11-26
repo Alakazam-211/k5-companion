@@ -63,7 +63,8 @@ export function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
     (a.replyTo?.seq ?? null) === (b.replyTo?.seq ?? null) &&
     (a.replyTo?.cardId ?? null) === (b.replyTo?.cardId ?? null) &&
     !!a.replyTo?.part === !!b.replyTo?.part &&
-    (a.replyTo?.quote ?? null) === (b.replyTo?.quote ?? null)
+    (a.replyTo?.quote ?? null) === (b.replyTo?.quote ?? null) &&
+    JSON.stringify(a.linkPreview ?? null) === JSON.stringify(b.linkPreview ?? null)
   );
 }
 

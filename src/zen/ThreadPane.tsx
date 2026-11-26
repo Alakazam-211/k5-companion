@@ -156,6 +156,15 @@ import type { PermissionCardModel } from "./permissionCardModel";
 import type { ApprovalCardModel } from "./approvals";
 import { ApprovalCard } from "./ApprovalCard";
 import { ThreadImagesContext, type ThreadImagesSource } from "./ThreadImages";
+import {
+  ComposerLinkPreview,
+  LinkPreviewCard,
+  LinkPreviewChip,
+  ThreadLinkPreviewContext,
+  type ThreadLinkPreviewSource,
+} from "./LinkPreviewCard";
+import { fetchLinkPreview } from "../api/linkPreview";
+import { FEATURE_LINK_PREVIEW, firstHttpUrl, sendIntent, type ComposerPreview } from "../api/linkPreviewPure";
 import { FEATURE_THREAD_IMAGES, attachmentOpenable, isImageAttachment } from "../api/threadAttachmentPure";
 import { AttachmentSheet, type OpenAttachment } from "./AttachmentSheet";
 import { AttachChips } from "./AttachChips";
@@ -579,6 +588,15 @@ const Bubble = memo(function Bubble({
                 </span>
               ))}
             </div>
+          ) : null}
+          {m.linkPreview ? (
+            // K2 `link-preview-v1`: drawn only where the room's server
+            // lists it (LinkPreviewCard's context). This phone's own send
+            // has no doc id yet: no picture read for it.
+            <LinkPreviewCard
+              preview={m.linkPreview}
+              messageId={m.pending || m.failed || m.provisional ? null : m.id || null}
+            />
           ) : null}
         </>
       )}
@@ -1005,9 +1023,13 @@ export function ThreadDraftComposer({
   hasAttachments,
   inFlight,
   onType,
+  onTextChange,
   limitCounter = false,
   ...props
 }: Omit<GlassComposerProps, "value" | "onChange" | "sendReady"> & {
+  /** Every change of the field's text (typing, a draft put back, the
+   *  clear on Send, another room's draft). */
+  onTextChange?: (text: string) => void;
   /** Show the shared conversation's length counter (zen/sharedChat). */
   limitCounter?: boolean;
   draftKey: string | null;
@@ -1027,9 +1049,12 @@ export function ThreadDraftComposer({
   keyRef.current = draftKey;
   const blankCb = useRef(onBlankChange);
   blankCb.current = onBlankChange;
+  const textCb = useRef(onTextChange);
+  textCb.current = onTextChange;
   const show = useCallback((text: string) => {
     textRef.current = text;
     setDraftText(text);
+    textCb.current?.(text);
     const blank = !text.trim();
     if (blank !== blankRef.current) {
       blankRef.current = blank;
@@ -1234,6 +1259,78 @@ export function ThreadPane({
   /** A shared conversation's post limit met before sending (the words
    *  stay in the field). */
   const [sharedNotice, setSharedNotice] = useState<string | null>(null);
+  // ── Link previews (K2 0.46.19 `link-preview-v1`), agent Threads only (the
+  // Voice & Chat route refuses unknown fields). Typing never fetches: a URL
+  // in the words shows "Show preview"; its tap fetches the card shown
+  // above the field (× drops it); Send carries the card, or fetches once
+  // more, capped (zenStore). Without the feature: plain links. ──
+  const linkPreviewOn = roomScope.supports(FEATURE_LINK_PREVIEW) && !groupId && !sharedRoom;
+  const linkSource = useMemo<ThreadLinkPreviewSource | null>(
+    () => (linkPreviewOn ? { scope: roomScope, addr: threadAddr || null } : null),
+    [linkPreviewOn, roomScope, threadAddr]
+  );
+  /** The composer's card (the chip's fetch), and a URL whose card was
+   *  dropped (× or a failed fetch): Send then fetches nothing for it. Both
+   *  go once the words' first URL is another. */
+  const [linkCard, setLinkCardState] = useState<ComposerPreview | null>(null);
+  const [linkDropped, setLinkDroppedState] = useState<string | null>(null);
+  const linkCardRef = useRef(linkCard);
+  const linkDroppedRef = useRef(linkDropped);
+  const setLinkCard = useCallback((next: ComposerPreview | null) => {
+    linkCardRef.current = next;
+    setLinkCardState(next);
+  }, []);
+  const setLinkDropped = useCallback((next: string | null) => {
+    linkDroppedRef.current = next;
+    setLinkDroppedState(next);
+  }, []);
+  // Whether the words hold a URL (state flips only when that does, so
+  // typing never re-renders the pane); the URL itself in a ref (set by the
+  // composer's first show of the room's draft, onTextChange).
+  const draftUrlRef = useRef<string | null>(null);
+  const [draftHasUrl, setDraftHasUrl] = useState(() => firstHttpUrl(composerDraftOf(draftKey)) != null);
+  const draftHasUrlRef = useRef(draftHasUrl);
+  const onDraftText = useCallback(
+    (text: string) => {
+      const url = firstHttpUrl(text);
+      draftUrlRef.current = url;
+      if ((url != null) !== draftHasUrlRef.current) {
+        draftHasUrlRef.current = url != null;
+        setDraftHasUrl(url != null);
+      }
+      if (linkCardRef.current && linkCardRef.current.url !== url) setLinkCard(null);
+      if (linkDroppedRef.current && linkDroppedRef.current !== url) setLinkDropped(null);
+    },
+    [setLinkCard, setLinkDropped]
+  );
+  useEffect(() => {
+    setLinkCard(null);
+    setLinkDropped(null);
+  }, [draftKey, setLinkCard, setLinkDropped]);
+  const shownCard = linkPreviewOn ? linkCard : null;
+  const showLinkChip = linkPreviewOn && canSend && draftHasUrl && !linkCard && !linkDropped;
+  function onShowLinkPreview() {
+    const url = draftUrlRef.current;
+    if (!url || !linkPreviewOn) return;
+    const scope = roomScope;
+    setLinkCard({ url, status: "loading" });
+    void fetchLinkPreview(scope, url).then((preview) => {
+      // Another URL, another room, or dropped meanwhile: not this card.
+      const cur = linkCardRef.current;
+      if (!cur || cur.url !== url || cur.status !== "loading") return;
+      if (preview) {
+        setLinkCard({ url, status: "ready", preview });
+      } else {
+        setLinkCard(null);
+        setLinkDropped(url);
+      }
+    });
+  }
+  function onDropLinkPreview() {
+    const url = linkCardRef.current?.url ?? draftUrlRef.current;
+    setLinkCard(null);
+    if (url) setLinkDropped(url);
+  }
   // Optimistic sends (iMessage): this room's bubbles not yet confirmed.
   const roomKey = threadRoomKey(zenServer, threadGroupId, threadAddr);
   const outgoing = visibleOutgoing(outbox, thread, roomKey);
@@ -1367,6 +1464,8 @@ export function ThreadPane({
     composerLabel !== "" ||
     attachments.length > 0 ||
     replyTo != null ||
+    shownCard != null ||
+    showLinkChip ||
     (msgSel.sel != null && selectedMessage != null);
   const drawerCover = drawerOverScroller(drawerSpace, rowsAboveField);
   // The scroller's room under the newest message: the ear's cover, plus
@@ -2433,9 +2532,14 @@ export function ThreadPane({
     const lastRow = rowsNow && rowsNow.length ? rowsNow[rowsNow.length - 1] : null;
     const anchorRect = rectOf(lastRow);
     const anchor = lastRow && anchorRect ? { el: lastRow, top: anchorRect.top } : null;
+    // The first URL's card as shown, nothing for one dropped, else a fetch
+    // on Send (capped, zenStore). Read before the field clears.
+    const linkPreview = linkPreviewOn ? sendIntent(text, linkCardRef.current, linkDroppedRef.current) : undefined;
     draftApi.current?.set("");
     setAttachments([]);
     setAttachError(null);
+    setLinkCard(null);
+    setLinkDropped(null);
     const reply = replyTo;
     setReplyTo(null);
     const asReply = !!reply && !!text.trim();
@@ -2445,6 +2549,7 @@ export function ThreadPane({
       attachWorkspace: files.length ? attachWorkspace : null,
       attachDir: files.length ? attachDir : null,
       ...replyFields(reply && asReply ? reply : null, st.thread),
+      ...(linkPreview ? { linkPreview } : {}),
     });
     // "Recent agents first": this phone spoke to this agent just now.
     // Project chats are not rows in the Agents or Home lists.
@@ -2978,6 +3083,7 @@ export function ThreadPane({
 
   return (
     <ThreadImagesContext.Provider value={imagesSource}>
+    <ThreadLinkPreviewContext.Provider value={linkSource}>
     <FoldContext.Provider value={foldHost}>
     <FileLinkProvider workspace={attachWorkspace} transport={fileLinkTransport} open={openFileLink}>
     <ThreadReplyJumpContext.Provider value={jumpToReply}>
@@ -3313,6 +3419,7 @@ export function ThreadPane({
             hasAttachments={attachments.length > 0}
             inFlight={inFlight}
             onType={onComposerType}
+            onTextChange={onDraftText}
             onAttach={sharedRoom ? undefined : queueFiles}
             onAttachError={setAttachError}
             onSubmit={onSend}
@@ -3402,6 +3509,11 @@ export function ThreadPane({
                 ))}
               </div>
             ) : null}
+            {shownCard ? (
+              <ComposerLinkPreview card={shownCard} onDrop={onDropLinkPreview} />
+            ) : showLinkChip ? (
+              <LinkPreviewChip onShow={onShowLinkPreview} />
+            ) : null}
             <AttachChips
               files={attachments}
               chipsRef={chipsRef}
@@ -3439,6 +3551,7 @@ export function ThreadPane({
     </ThreadReplyJumpContext.Provider>
     </FileLinkProvider>
     </FoldContext.Provider>
+    </ThreadLinkPreviewContext.Provider>
     </ThreadImagesContext.Provider>
   );
 }

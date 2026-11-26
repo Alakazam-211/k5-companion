@@ -185,6 +185,12 @@ export const DAEMON_FEATURES = [
   // call. Kept for later use: DM calls are no longer gated on it (they
   // work without it; zen/calls/dmCallGate).
   "dm-call-voice-session-v1",
+  // K2 0.46.19: link previews on agent Thread messages (`doc.linkPreview`,
+  // `POST /cli/link-preview/fetch`, `GET /cli/thread/link-preview-image`,
+  // `linkPreview` on `POST /cli/thread/post`). Read by api/linkPreview,
+  // zenStore's sends and the Thread (zen/LinkPreviewCard); absent → plain
+  // links, no chip, no card.
+  "link-preview-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
