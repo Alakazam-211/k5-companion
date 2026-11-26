@@ -57,8 +57,6 @@ export function dmJoinErrorText(
       return `Your conversation with ${name} isn't on ${where}.`;
     case "not_supported":
       return `${where} is running an older K2 that can't make calls. Ask its owner to update it.`;
-    case "dm_call_needs_update":
-      return dmCallNeedsUpdateText(name, serverLabel);
     case "member_pending":
     case "voice_member_pending":
     case "chat_member_pending":
@@ -93,12 +91,6 @@ export function dmJoinErrorText(
     default:
       return hint ? `Couldn't call ${name}: ${hint}` : `Couldn't call ${name}.`;
   }
-}
-
-/** A server without `dm-call-voice-session-v1` (dmCallGate): its DM calls
- *  can't work from this phone until its K2 is updated. */
-export function dmCallNeedsUpdateText(name: string, serverLabel: string): string {
-  return `Calls with ${name || "them"} need ${serverLabel || "that server"} to update K2.`;
 }
 
 /** Why a DM call's media ended, when the person didn't hang up. */

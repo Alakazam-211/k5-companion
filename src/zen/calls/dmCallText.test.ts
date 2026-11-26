@@ -3,7 +3,6 @@ import {
   callingLine,
   cancelFellBackText,
   dmCallEndedText,
-  dmCallNeedsUpdateText,
   dmCallRetryable,
   dmJoinErrorText,
   endReasonState,
@@ -20,15 +19,6 @@ describe("DM call lines", () => {
     expect(dmJoinErrorText("dm_not_found", "unknown", "Alex", "box")).toBe("Your conversation with Alex isn't on box.");
     expect(dmJoinErrorText("weird", "unknown", "Alex", "box", "the hint")).toBe("Couldn't call Alex: the hint");
     expect(dmJoinErrorText("mic_denied", "mic_denied", "Alex", "box")).toMatch(/microphone/);
-  });
-
-  it("a server without dm-call-voice-session-v1 needs an update, said plainly", () => {
-    expect(dmCallNeedsUpdateText("Alex", "box")).toBe("Calls with Alex need box to update K2.");
-    expect(dmCallNeedsUpdateText("Alex", "")).toBe("Calls with Alex need that server to update K2.");
-    expect(dmJoinErrorText("dm_call_needs_update", "dm_call_needs_update", "Alex", "box")).toBe(
-      "Calls with Alex need box to update K2."
-    );
-    expect(dmCallRetryable("dm_call_needs_update", "dm_call_needs_update")).toBe(false);
   });
 
   it("offers Try again only where it helps", () => {
