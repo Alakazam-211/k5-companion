@@ -302,7 +302,7 @@ describe("secret cards under cards=3", () => {
 
   it("a 409 card_changed redraws from the body, empties the field and says so; nothing is resent", async () => {
     const current = secretDoc({ shownSha256: "sha-secret-2" }, { prompt: "Paste the Stripe live key." });
-    answerWith(reply(409, { ok: false, error: { code: "card_changed", hint: "the card changed" }, doc: current }));
+    answerWith(reply(409, { ok: false, error: { code: "card_changed", hint: "the card changed" }, card: current }));
     openRoom([msg(secretDoc(), 4)]);
     render(<ThreadPane />);
     fireEvent.change(field(), { target: { value: VALUE } });

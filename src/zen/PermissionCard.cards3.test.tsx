@@ -158,7 +158,11 @@ describe("cards=3 golden samples: model", () => {
       const m = normaliseThreadItem({ doc: d } as never, "dana")!;
       expect(m, n).not.toBeNull();
       expect(m.cardStub, n).toEqual(parseCardStub(d));
-      expect(m.cardStub, n).toMatchObject({ tier: "admin", text: "Waiting on an administrator.", why: "admin_only", required: "admin" });
+      // K2's own words for the stub vary with the card's state (waiting
+      // while pending, "An administrator answered this." once done).
+      expect(m.cardStub, n).toMatchObject({ tier: "admin", why: "admin_only", required: "admin" });
+      expect(m.cardStub?.text, n).toBe(parseCardStub(d)?.text);
+      expect(m.cardStub?.text, n).toMatch(/administrator/);
       expect(m.tiers?.canAnswer, n).toBe(false);
       expect(m.tiers?.shownSha256, n).toBeNull();
       expect(m.choice, n).toBeNull();
@@ -241,7 +245,7 @@ describe("cards=3 golden samples: drawing", () => {
     for (const n of stubs) {
       const m = normaliseThreadItem({ doc: doc(n) } as never, "dana")!;
       render(<CardStubCard stub={m.cardStub!} />);
-      expect(screen.getByTestId("card-stub-text").textContent, n).toBe("Waiting on an administrator.");
+      expect(screen.getByTestId("card-stub-text").textContent, n).toBe(m.cardStub!.text);
       expect(screen.getByTestId("card-admin-mark"), n).toBeTruthy();
       expect(screen.getByTestId("card-read-only").textContent, n).toBe("Only an admin can answer this.");
       expect(screen.queryAllByRole("button"), n).toHaveLength(0);
@@ -348,7 +352,7 @@ describe("cards=3 answers", () => {
     const before = doc("approver-click__pending__cards3");
     const current = { ...before, shownSha256: "sha-now", body: "billing asks for something else." };
     tauriFetch.mockImplementation(async () =>
-      res(409, { ok: false, error: { code: "card_changed", hint: "the card changed; check it and answer again" }, doc: current })
+      res(409, { ok: false, error: { code: "card_changed", hint: "the card changed; check it and answer again" }, card: current })
     );
     const onChanged = vi.fn();
     const onWritten = draw(before, { onChanged });

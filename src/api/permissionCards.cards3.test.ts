@@ -116,10 +116,13 @@ describe("answers echo shownSha256 with client phone", () => {
 
 describe("409 card_changed and 403 card_not_for_you", () => {
   const current = { id: "card-1", kind: "choice", shownSha256: "sha-now", choice: { prompt: "New?", options: [{ label: "Yes" }] } };
-  const changed = { ok: false, error: { code: "card_changed", hint: "the card changed" }, doc: current };
+  const changed = { ok: false, error: { code: "card_changed", hint: "the card changed" }, card: current };
 
   it("the current doc is read from the 409 body, wherever it sits", () => {
     expect(cardChangedDoc(JSON.stringify(changed))).toEqual(current);
+    // K2's shape: the current doc at the top-level key `card` (card_audit.rs).
+    expect(cardChangedDoc(JSON.stringify({ ok: false, error: { code: "card_changed" }, card: current }))).toEqual(current);
+    // Tolerated fallbacks.
     expect(cardChangedDoc(JSON.stringify({ error: { code: "card_changed", doc: current } }))).toEqual(current);
     expect(cardChangedDoc(JSON.stringify({ error: { code: "card_changed" }, item: { doc: current } }))).toEqual(current);
     expect(cardChangedDoc(JSON.stringify({ error: { code: "card_changed" } }))).toBeNull();

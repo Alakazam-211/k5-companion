@@ -36,9 +36,10 @@ export function shownShaField(shownSha256: string | null | undefined): { shownSh
   return s ? { shownSha256: s } : {};
 }
 
-/** The card's current doc in a 409 `card_changed` body, or null. Read
- *  defensively: `doc` at the top (or under `error`), or a Thread item
- *  `{doc}`; it must be an object with an id. */
+/** The card's current doc in a 409 `card_changed` body, or null. K2 puts
+ *  it at the top-level key `card` (card_audit.rs); `doc`, `error.doc` and a
+ *  Thread item `{doc}` are read too, as fallbacks. It must be an object
+ *  with an id. */
 export function cardChangedDoc(text: string): Record<string, unknown> | null {
   const o = (v: unknown): Record<string, unknown> | null =>
     v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -50,7 +51,7 @@ export function cardChangedDoc(text: string): Record<string, unknown> | null {
   }
   if (!j) return null;
   const err = o(j.error);
-  for (const c of [j.doc, o(j.item)?.doc, j.card, err?.doc, o(err?.item)?.doc, err?.card]) {
+  for (const c of [j.card, j.doc, o(j.item)?.doc, err?.card, err?.doc, o(err?.item)?.doc]) {
     const d = o(c);
     if (d && typeof d.id === "string" && d.id) return d;
   }
