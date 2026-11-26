@@ -123,12 +123,14 @@ describe("Chatter senders (no raw 'k2' under any brand)", () => {
         { id: "a", seq: 1, doc: { from: "K2", to: "Owner", body: "x" } },
         { id: "b", seq: 2, doc: { from: "  ", body: "y" } },
         { id: "c", seq: 3, doc: { from: "Rosa Diaz", to: "k2-agent-40", body: "z" } },
+        { id: "d", seq: 4, doc: { from: "External", to: "billing", body: "from another server" } },
       ],
     });
     expect(snap.items.map((i) => [i.from, i.to])).toEqual([
       ["Owner", "Owner"],
       ["Owner", null],
       ["Rosa Diaz", "k2-agent-40"],
+      ["Outside this server", "billing"],
     ]);
   });
 });

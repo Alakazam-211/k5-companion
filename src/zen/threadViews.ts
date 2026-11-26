@@ -44,11 +44,20 @@ function str(v: unknown): string {
  *  the product's name. 0.46.19 stores the owner's display name instead. */
 export const CHATTER_OWNER_LABEL = "Owner";
 
+/** k5's fallback sender for a message from outside any session on another
+ *  server ('external'): never shown raw. */
+export const CHATTER_EXTERNAL_LABEL = "Outside this server";
+
 /** A Chatter sender or recipient as shown: a bare 'k2', 'owner' or empty
- *  becomes {@link CHATTER_OWNER_LABEL}; anything else as written. */
+ *  becomes {@link CHATTER_OWNER_LABEL}; 'external' becomes
+ *  {@link CHATTER_EXTERNAL_LABEL}; anything else as written.
+ *  TODO(0.46.19): K2's own notes will carry the product name plus a
+ *  'system' marker (field name to come): those show as the server, never
+ *  as the owner, so the marker must be checked before this mapping. */
 export function chatterParty(v: unknown): string {
   const s = str(v).trim();
   const low = s.toLowerCase();
+  if (low === "external") return CHATTER_EXTERNAL_LABEL;
   return !s || low === "k2" || low === "owner" ? CHATTER_OWNER_LABEL : s;
 }
 
