@@ -255,7 +255,7 @@ pub fn plugin(native: &Native) -> tauri::plugin::TauriPlugin<Wry> {
 /// before kessel-audio 0.2.4's workgroup change), most likely because a
 /// whole-cycle deadline lets iOS keep it on an efficiency core or a low
 /// clock. A 3 ms deadline per block asks for the work sooner. Sew's
-/// recommendation (sewlab, "scheduling first, f16 only if the probe says
+/// recommendation (Sew, "scheduling first, f16 only if the probe says
 /// so"). Low risk: when iOS refuses the set-up, kessel falls back to the
 /// I/O workgroup and the call log says so (`capture_stage_dsp_sched_effective`,
 /// `capture_stage_dsp_sched_fallback`); the timing rules' step-down still
