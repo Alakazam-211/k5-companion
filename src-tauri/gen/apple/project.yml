@@ -76,8 +76,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 4.3.2
-        CFBundleVersion: "202611251853"
+        CFBundleShortVersionString: 4.3.3
+        CFBundleVersion: "202611252128"
         # Communication Notifications: the app declares the intent the
         # Notification Service Extension donates. Durable copy also in
         # src-tauri/Info.ios.plist (tauri merges it on every build).
@@ -193,8 +193,8 @@ targets:
       path: K2NotificationService/Info.plist
       properties:
         CFBundleDisplayName: K2 Notification Service
-        CFBundleShortVersionString: 4.3.2
-        CFBundleVersion: "202611251853"
+        CFBundleShortVersionString: 4.3.3
+        CFBundleVersion: "202611252128"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
@@ -253,8 +253,8 @@ targets:
       path: K2Broadcast/Info.plist
       properties:
         CFBundleDisplayName: K2
-        CFBundleShortVersionString: 4.3.2
-        CFBundleVersion: "202611251853"
+        CFBundleShortVersionString: 4.3.3
+        CFBundleVersion: "202611252128"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
@@ -329,8 +329,8 @@ targets:
       path: K2Share/Info.plist
       properties:
         CFBundleDisplayName: K2
-        CFBundleShortVersionString: 4.3.2
-        CFBundleVersion: "202611251853"
+        CFBundleShortVersionString: 4.3.3
+        CFBundleVersion: "202611252128"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
