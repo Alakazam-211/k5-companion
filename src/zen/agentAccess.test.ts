@@ -237,7 +237,14 @@ describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
 
   it("request-on's id", () => {
     expect(requestOnIdOf(JSON.stringify({ ok: true, id: "ap_0123456789abcdef" }))).toBe("ap_0123456789abcdef");
-    expect(requestOnIdOf(JSON.stringify({ ok: true, id: "nope" }))).toBeNull();
+    // K2 promises only "ap_…": other shapes after the prefix are fine.
+    expect(requestOnIdOf(JSON.stringify({ ok: true, id: "ap_Z9-x_1" }))).toBe("ap_Z9-x_1");
+    const longest = "ap_" + "a".repeat(61);
+    expect(requestOnIdOf(JSON.stringify({ ok: true, id: longest }))).toBe(longest);
+    // Malformed: refused here, so nothing odd reaches the native screen.
+    for (const bad of ["x", "ap_", "ap_a/b", "ap_a b", "nope", "ap_" + "a".repeat(62), 42]) {
+      expect(requestOnIdOf(JSON.stringify({ ok: true, id: bad })), String(bad)).toBeNull();
+    }
     expect(requestOnIdOf(JSON.stringify({ ok: false, id: "ap_0123456789abcdef" }))).toBeNull();
     expect(requestOnIdOf("<html>")).toBeNull();
   });

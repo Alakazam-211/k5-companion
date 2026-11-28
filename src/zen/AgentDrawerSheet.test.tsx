@@ -310,6 +310,16 @@ describe("agent drawer: Agent tab, ON through a signed approval", () => {
     expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Couldn't finish the approval.");
   });
 
+  it("a malformed id never opens the screen: 'Couldn't finish the approval.' and a re-read", async () => {
+    onAnswer = () => ok({ ok: true, id: "ap_a/b" });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Couldn't finish the approval.");
+    expect(native.open).not.toHaveBeenCalled();
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+  });
+
   it("no_enrolled_key: the two-step note; no approval screen; a re-read", async () => {
     onAnswer = () =>
       refused(403, { error: { code: "no_enrolled_key", hint: "At your computer, run k2 approve keys enrol --login <you> and follow it" } });

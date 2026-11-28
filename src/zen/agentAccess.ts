@@ -138,7 +138,9 @@ export function accessOnRequestBody(workspace: string, sw: AccessSwitch, on: OnC
   return { workspace, toggle: sw.toggle, ...(sw.core ? { core: sw.core } : {}) };
 }
 
-const APPROVAL_ID = /^ap_[0-9a-f]{16}$/;
+/** K2 promises only "ap_…". At most 64 characters in all: the native
+ *  approval screen (K2Approvals.swift open) refuses a longer id. */
+const APPROVAL_ID = /^ap_[A-Za-z0-9_-]{1,61}$/;
 
 /** The approval id from request-on's `{ok:true, id}`, or null. */
 export function requestOnIdOf(text: string | null | undefined): string | null {
