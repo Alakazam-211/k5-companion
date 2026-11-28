@@ -236,11 +236,14 @@ export function AgentAccessPanel({
   const [error, setError] = useState<string | null>(null);
   const workspace = accessWorkspaceOf(row);
 
+  const asking = useRef(false);
   const turnOn = async (sw: AccessSwitch) => {
-    if (busy) return;
+    // One request at a time (a second tap while the screen is up is ignored).
+    if (asking.current || busy) return;
     // Re-checked at the moment of sending.
     const body = switchGate(sw, switches, ctx).tappable ? accessOnRequestBody(workspace, sw, ctx) : null;
     if (!body) return;
+    asking.current = true;
     let url = "";
     let login = "";
     try {
@@ -274,6 +277,7 @@ export function AgentAccessPanel({
     } catch {
       setError("Couldn't reach the server. Try again.");
     }
+    asking.current = false;
     setBusy(false);
     await onChanged();
   };
