@@ -13,8 +13,10 @@ export function sessionUnavailableText(product?: string | null): string {
 }
 
 /** Is `error` that line (whichever product it names)? */
-export function isSessionUnavailable(error: string | null | undefined): boolean {
-  return !!error && error.endsWith(SESSION_UNAVAILABLE_TAIL) && error.length > SESSION_UNAVAILABLE_TAIL.length;
+export function isSessionUnavailable(error: unknown): boolean {
+  // A daemon error can reach the store as an object (ThreadPane draws it
+  // as text): only a string is ever this line.
+  return typeof error === "string" && error.endsWith(SESSION_UNAVAILABLE_TAIL) && error.length > SESSION_UNAVAILABLE_TAIL.length;
 }
 
 /** `/zen?addr=` (terminal Done): reopen one session's Thread without
