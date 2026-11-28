@@ -177,7 +177,9 @@ function openIconSheet() {
 describe("Zen header avatar → agent drawer → Change icon", () => {
   it("tapping the header avatar opens the agent drawer; its picture opens the icon sheet", async () => {
     await openChat(main.id);
-    fireEvent.click(screen.getByRole("button", { name: "Open Alpha's workspace and agent" }));
+    const avatar = screen.getByTestId("chat-header-avatar");
+    expect(avatar.getAttribute("aria-label")).toBe("Open Alpha's workspace and agent");
+    fireEvent.click(avatar);
     expect(screen.getByRole("dialog", { name: "Alpha: workspace and agent" })).not.toBeNull();
     expect(screen.getByRole("tab", { name: "Agent" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tab", { name: "Workspace" })).not.toBeNull();
