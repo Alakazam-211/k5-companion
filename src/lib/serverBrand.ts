@@ -37,11 +37,23 @@ export function productNameOf(scope: BrandSource): string {
   }
 }
 
-/** `scope.cliName()`, safe the same way → "k2". */
+/** A command name the phone may put in a command a person will copy and
+ *  run: a plain word (`k2`, `k5`), nothing a shell would read as more
+ *  than a name. Anything else falls back to "k2": a server can't plant
+ *  `;`, `$(…)`, spaces or quotes in a command through its `cliName`. */
+const CLI_NAME = /^[a-z][a-z0-9_-]{0,15}$/;
+
+export function parseCliName(v: unknown): string | null {
+  const t = parseBrandName(v);
+  return t && CLI_NAME.test(t) ? t : null;
+}
+
+/** `scope.cliName()`, safe the same way → "k2". Only a plain command
+ *  name (parseCliName), never arbitrary text. */
 export function cliNameOf(scope: BrandSource): string {
   try {
     const v = typeof scope?.cliName === "function" ? scope.cliName() : "";
-    return parseBrandName(v) ?? DEFAULT_CLI_NAME;
+    return parseCliName(v) ?? DEFAULT_CLI_NAME;
   } catch {
     return DEFAULT_CLI_NAME;
   }

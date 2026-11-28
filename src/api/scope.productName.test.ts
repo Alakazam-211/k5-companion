@@ -140,6 +140,14 @@ describe("safe readers", () => {
     expect(cliNameOf({ cliName: () => "" })).toBe("k2");
   });
 
+  it("cliNameOf: only a plain command name goes into a command a person runs", () => {
+    for (const bad of ["k5; rm -rf ~", "$(id)", "k5 x", "`id`", "K5", "-k5", "k5|sh", "a".repeat(17)]) {
+      expect(cliNameOf({ cliName: () => bad }), bad).toBe("k2");
+    }
+    expect(cliNameOf({ cliName: () => " k5 " })).toBe("k5");
+    expect(cliNameOf({ cliName: () => "k5-beta" })).toBe("k5-beta");
+  });
+
   it("parseBrandName / productOr", () => {
     expect(parseBrandName(" K5 ")).toBe("K5");
     expect(parseBrandName("")).toBeNull();

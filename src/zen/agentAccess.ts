@@ -20,7 +20,7 @@
 
 import type { AccessSwitch, AccessToggle, AppCore } from "./agentSettings";
 import { canCreateWorkspace } from "./newWorkspace";
-import { DEFAULT_CLI_NAME } from "../lib/serverBrand";
+import { DEFAULT_CLI_NAME, parseCliName } from "../lib/serverBrand";
 
 /** Switches this app leaves to the desktop: the fence OFF, the vault
  *  send allowlist (either way), compute_manage ON and vault_manage ON.
@@ -234,7 +234,11 @@ export function approvalOutcomeText(outcome: "approved" | "declined" | "closed" 
   return NOT_CHANGED;
 }
 
-const ENROL_COMMAND = /\b([\w.-]+ approve keys enrol(?: --login \S+)?)/;
+// The enrol command a person copies into a terminal: only a plain command
+// name and a plain login ever go in, so a server's hint can't plant shell
+// text (`;`, `$(…)`, quotes, spaces) in what they run.
+const ENROL_COMMAND = /(?:^|[^\w-])([a-z][a-z0-9_-]{0,15}) approve keys enrol\b/;
+const SAFE_LOGIN = /^[A-Za-z0-9._@-]{1,64}$/;
 
 /** No approver key on this server for this phone: the two steps. The
  *  server's hint's command when it carries one (its `<you>` filled with
@@ -242,11 +246,14 @@ const ENROL_COMMAND = /\b([\w.-]+ approve keys enrol(?: --login \S+)?)/;
  *  the phone writes uses the server's own command name (`cli`, from its
  *  `/boot-status` `cliName`: `k2` | `k5`). */
 export function noEnrolledKeyText(hint: string, login?: string, cli?: string | null): string {
-  let cmd = hint.match(ENROL_COMMAND)?.[1]?.replace(/[.,;:]+$/, "") ?? "";
-  const who = (login || "").trim() || "<your login>";
-  const bin = (typeof cli === "string" && cli.trim()) || DEFAULT_CLI_NAME;
-  if (!cmd) cmd = `${bin} approve keys enrol --login ${who}`;
-  else cmd = cmd.replace("<you>", who);
+  // The command name from the server's hint when it carries one, else the
+  // server's cliName; either way a plain word. The login is always this
+  // phone's own (never copied from the hint), and only a plain login.
+  const fromHint = hint.match(ENROL_COMMAND)?.[1] ?? "";
+  const bin = fromHint || parseCliName(cli) || DEFAULT_CLI_NAME;
+  const mine = (login || "").trim();
+  const who = SAFE_LOGIN.test(mine) ? mine : "<your login>";
+  const cmd = `${bin} approve keys enrol --login ${who}`;
   return (
     "To turn permissions on from this phone, set up approver keys: " +
     "1) here, Settings → Approvals → Approver keys; " +
