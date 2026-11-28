@@ -418,6 +418,16 @@ class K2PushPlugin: Plugin {
     }
   }
 
+  /// `{reason}` → `{ok, code}`: Face ID with the passcode as the fallback
+  /// (K2LocalAuth), before the phone turns an agent's permission off.
+  /// Always resolves, never rejects.
+  @objc public func localAuth(_ invoke: Invoke) {
+    let args = (try? invoke.parseArgs(LocalAuthArgs.self)) ?? LocalAuthArgs(reason: "")
+    K2LocalAuth.check(reason: args.reason) { ok, code in
+      invoke.resolve(["ok": ok, "code": code])
+    }
+  }
+
   // ── QR scanner (K2QrScanner.swift): "Pair with a code" ──────────────
 
   /// A full-screen camera that reads one QR → `{text, cancelled, denied}`.
@@ -1573,6 +1583,10 @@ private struct ApprovalOpenArgs: Decodable {
 
 private struct ApproverKeysArgs: Decodable {
   let op: String
+}
+
+private struct LocalAuthArgs: Decodable {
+  let reason: String
 }
 
 private struct NotificationOpArgs: Decodable {

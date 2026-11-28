@@ -43,6 +43,12 @@ vi.mock("../lib/useSessionIdentity", () => ({
   useSessionIdentity: () => who.identity,
 }));
 
+// The drawer's row read: none here (its own tests cover it).
+vi.mock("../zen/AgentAccessPanel", async (orig) => ({
+  ...(await orig<typeof import("../zen/AgentAccessPanel")>()),
+  useProjectRow: () => ({ row: null, failed: false, reload: async () => {} }),
+}));
+
 const usage = vi.hoisted(() => ({ value: null as null | { tool: string; label: string; maxPercent: number; updatedAt?: number | null } }));
 vi.mock("../zen/useAgentUsage", async (orig) => ({
   ...(await orig<typeof import("../zen/useAgentUsage")>()),
@@ -162,24 +168,49 @@ async function pickPhoto() {
   );
 }
 
-describe("Zen header avatar → Change icon", () => {
-  it("tapping the header avatar opens the sheet, titled for the workspace", async () => {
+/** Header picture → the agent drawer → its Agent tab's picture → Change icon. */
+function openIconSheet() {
+  fireEvent.click(screen.getByTestId("chat-header-avatar"));
+  fireEvent.click(screen.getByTestId("agent-drawer-picture"));
+}
+
+describe("Zen header avatar → agent drawer → Change icon", () => {
+  it("tapping the header avatar opens the agent drawer; its picture opens the icon sheet", async () => {
     await openChat(main.id);
-    const avatar = screen.getByRole("button", { name: "Change icon for Alpha" });
-    fireEvent.click(avatar);
+    fireEvent.click(screen.getByRole("button", { name: "Open Alpha's workspace and agent" }));
+    expect(screen.getByRole("dialog", { name: "Alpha: workspace and agent" })).not.toBeNull();
+    expect(screen.getByRole("tab", { name: "Agent" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Workspace" })).not.toBeNull();
+    expect(screen.queryByTestId("agent-icon-sheet")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change icon for Alpha" }));
     expect(screen.getByRole("dialog", { name: "Change icon" })).not.toBeNull();
     expect(screen.getByTestId("agent-icon-subtitle").textContent).toBe("Icon for Alpha");
+    // The drawer's Agent tab shows the settings: no second door to them.
+    expect(screen.queryByTestId("agent-icon-settings")).toBeNull();
+  });
+
+  it("tapping the name bubble opens the same drawer", async () => {
+    await openChat(main.id);
+    const pill = screen.getByTestId("chat-header-name-pill");
+    expect(pill.getAttribute("role")).toBe("button");
+    expect(pill.style.pointerEvents).toBe("auto");
+    fireEvent.click(pill);
+    expect(screen.getByTestId("agent-drawer")).not.toBeNull();
+    fireEvent.click(screen.getByTestId("agent-drawer-close"));
+    expect(screen.queryByTestId("agent-drawer")).toBeNull();
+    fireEvent.keyDown(pill, { key: "Enter" });
+    expect(screen.getByTestId("agent-drawer")).not.toBeNull();
   });
 
   it("a sidecar chat edits its parent workspace's icon", async () => {
     await openChat(side.id);
-    fireEvent.click(screen.getByTestId("chat-header-avatar"));
+    openIconSheet();
     expect(screen.getByTestId("agent-icon-subtitle").textContent).toBe("Icon for Alpha");
   });
 
   it("a picked photo is centre-cropped to a 256px square and previewed", async () => {
     await openChat(main.id);
-    fireEvent.click(screen.getByTestId("chat-header-avatar"));
+    openIconSheet();
     await pickPhoto();
     expect(drawImage).toHaveBeenCalledWith(expect.any(FakeImage), 150, 0, 900, 900, 0, 0, 256, 256);
     // Not saved yet.
@@ -198,7 +229,7 @@ describe("Zen header avatar → Change icon", () => {
       ],
     });
     await openChat(main.id);
-    fireEvent.click(screen.getByTestId("chat-header-avatar"));
+    openIconSheet();
     await pickPhoto();
     fireEvent.click(screen.getByTestId("agent-icon-color-22c55e"));
     fireEvent.click(screen.getByTestId("agent-icon-save"));
@@ -220,7 +251,7 @@ describe("Zen header avatar → Change icon", () => {
   it("a refused save rolls back and shows the error inline", async () => {
     vi.mocked(updateProjectLook).mockResolvedValue({ ok: false, status: 403, error: "role_required" });
     await openChat(main.id);
-    fireEvent.click(screen.getByTestId("chat-header-avatar"));
+    openIconSheet();
     await pickPhoto();
     fireEvent.click(screen.getByTestId("agent-icon-save"));
     await waitFor(() => expect(screen.getByTestId("agent-icon-error").textContent).toMatch(/can’t change icons/));
@@ -235,7 +266,7 @@ describe("Zen header avatar → Change icon", () => {
     vi.mocked(getCliProjectsList).mockResolvedValue({ ok: false, error: "offline" });
     const withIcon = [{ ...main, iconUrl: ICON }, { ...side, iconUrl: ICON }, other];
     await openChat(main.id, withIcon);
-    fireEvent.click(screen.getByTestId("chat-header-avatar"));
+    openIconSheet();
     fireEvent.click(screen.getByTestId("agent-icon-remove"));
     expect(screen.getByTestId("agent-icon-preview").getAttribute("data-icon")).toBe("");
     fireEvent.click(screen.getByTestId("agent-icon-save"));
@@ -245,11 +276,14 @@ describe("Zen header avatar → Change icon", () => {
     expect(rowById(side.id).iconUrl).toBeNull();
   });
 
-  it("a role below Member gets a plain avatar and no sheet", async () => {
+  it("a role below Member gets a plain avatar and name, no drawer and no sheet", async () => {
     who.identity = { username: "g", owner: false, role: "guest" };
     await openChat(main.id);
-    expect(screen.queryByRole("button", { name: /Change icon/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /workspace and agent/ })).toBeNull();
+    expect(screen.getByTestId("chat-header-name-pill").getAttribute("role")).toBeNull();
     fireEvent.click(screen.getByTestId("chat-header-avatar"));
+    fireEvent.click(screen.getByTestId("chat-header-name-pill"));
+    expect(screen.queryByTestId("agent-drawer")).toBeNull();
     expect(screen.queryByTestId("agent-icon-sheet")).toBeNull();
   });
 });

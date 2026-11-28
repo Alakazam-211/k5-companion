@@ -20,7 +20,13 @@ describe("AgentSettingsPage", () => {
     render(<AgentSettingsPage scope={scope} projectId="p1" name="Sew" onBack={onBack} />);
     const settings = await screen.findByTestId("agent-settings-group");
     expect(within(settings).getByText("sew")).toBeTruthy();
-    expect(within(screen.getByTestId("agent-permissions-group")).getByText("On")).toBeTruthy();
+    const remote = within(screen.getByTestId("agent-permissions-group")).getByRole("switch", {
+      name: "Let agents on other servers message this agent",
+    });
+    expect(remote.getAttribute("aria-checked")).toBe("true");
+    // A server without agent-access-write-v1: read-only, as before.
+    expect(remote.getAttribute("aria-readonly")).toBe("true");
+    expect(screen.getByTestId("agent-access-desktop-line")).toBeTruthy();
     expect(screen.getByTestId("agent-settings-title").textContent).toBe("Sew");
     expect(scoped.mock.calls[0][1]).toBe("/cli/projects/list");
     fireEvent.click(screen.getByTestId("agent-settings-back"));

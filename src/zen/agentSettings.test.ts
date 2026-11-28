@@ -1,7 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { agentPermissionRows, agentSettingRows, projectRowOf } from "./agentSettings";
+import { ABOUT } from "../lib/about";
+import { agentAccessSwitches, agentPermissionRows, agentSettingRows, appCoresOf, masterAllowsOf, projectRowOf } from "./agentSettings";
 
 const value = (rows: { label: string; value: string }[], label: string) => rows.find((r) => r.label === label)?.value;
+
+/** A row with all twelve switches on (5d: every core ticked). */
+const ALL_ON = {
+  id: "p1",
+  path: "/w/alpha",
+  allowRemoteInstruct: 1,
+  dnsManageEnabled: 1,
+  mailManageEnabled: 1,
+  dbAgentAccess: "write",
+  agentsCanManageSkin: 1,
+  agentsCanManageAppsFull: 1,
+  agentsCanManageAppUsers: 1,
+  appCores: '["db","files","thread","mail","sew"]',
+  agentsCanManageAgents: 1,
+  agentsCanHireAgents: 1,
+  agentsCanManageVault: 1,
+  agentsCanUseCompute: 1,
+  agentsCanOperateCompute: 1,
+  agentsCanManageProjects: 1,
+  agentsCanCreateConnections: 1,
+};
 
 describe("agent settings rows", () => {
   it("finds the workspace's row", () => {
@@ -19,17 +41,119 @@ describe("agent settings rows", () => {
     expect(value(rows, "Completion sound")).toBe("Off");
   });
 
-  it("permissions read 0/1, and a field an older server doesn't send has no row", () => {
-    const rows = agentPermissionRows({ allowRemoteInstruct: 1, dnsManageEnabled: 0, dbAgentAccess: "read", agentsCanManageVault: 1 }, false);
-    expect(value(rows, "Let agents on other servers message this agent")).toBe("On");
-    expect(value(rows, "Manage DNS")).toBe("Off");
-    expect(value(rows, "Create databases")).toBe("Read only");
-    expect(value(rows, "Server-wide secrets")).toBe("On");
-    expect(value(rows, "Manage compute")).toBeUndefined();
+  it("the permissions beyond the twelve read 0/1; a field an older server doesn't send has no row", () => {
+    const rows = agentPermissionRows({ agentsCanManageCompute: 1, agentsCanRefreshChat: 0 });
+    expect(value(rows, "Manage compute")).toBe("On");
+    expect(value(rows, "Refresh its pinned chat")).toBe("Off");
+    expect(value(rows, "Upgrade Postgres")).toBeUndefined();
+  });
+});
+
+describe("the twelve switches", () => {
+  it("all twelve in the desktop's order, labels exact, 5d one per core", () => {
+    const sw = agentAccessSwitches(ALL_ON, false);
+    expect(sw.map((s) => s.id)).toEqual([
+      "remote_instruct",
+      "dns_manage",
+      "mail_manage",
+      "db_agent_create",
+      "apps_build",
+      "apps_manage_full",
+      "app_users",
+      "app_core:db",
+      "app_core:files",
+      "app_core:thread",
+      "app_core:mail",
+      "app_core:sew",
+      "agents_manage",
+      "agents_hire",
+      "vault_manage",
+      "compute",
+      "compute_operate",
+      "projects_manage",
+      "create_connections",
+    ]);
+    expect(sw.map((s) => s.label)).toEqual([
+      "Let agents on other servers message this agent",
+      "Let this agent manage DNS",
+      "Let this agent manage hosted mail",
+      "Let this agent create databases",
+      "Build and run Apps (Beta)",
+      "Manage its Apps end to end",
+      "Let this agent manage its Apps' users",
+      "Database",
+      "Files and rooms",
+      "Thread",
+      "Mail",
+      "Chat and voice",
+      "Let this agent manage its sidecars",
+      "Let this agent hire agents",
+      "Let this agent manage server-wide secrets",
+      "Let this agent use compute nodes",
+      "Let this agent operate compute nodes (Beta)",
+      `Let this agent manage ${ABOUT.app} projects`,
+      "Let this agent add connections",
+    ]);
+    expect(sw.every((s) => s.on)).toBe(true);
+    expect(sw.find((s) => s.id === "apps_manage_full")?.parent).toBe("apps_build");
+    expect(sw.find((s) => s.id === "app_users")?.ownerOnly).toBe(true);
+    expect(sw.find((s) => s.id === "app_core:sew")).toMatchObject({ toggle: "app_core", core: "sew", group: "app_cores" });
   });
 
-  it("a Member doesn't see Operate compute", () => {
-    expect(value(agentPermissionRows({ agentsCanOperateCompute: 1 }, false), "Operate compute")).toBe("On");
-    expect(value(agentPermissionRows({ agentsCanOperateCompute: 1 }, true), "Operate compute")).toBeUndefined();
+  it("each reads its own field, 0/1/true/false", () => {
+    for (const s of agentAccessSwitches(ALL_ON, false)) {
+      if (s.toggle === "app_core") continue;
+      const key = Object.keys(ALL_ON).find((k) => {
+        const row = { ...ALL_ON, [k]: k === "dbAgentAccess" ? "off" : k === "appCores" ? "[]" : 0 };
+        return agentAccessSwitches(row, false).find((x) => x.id === s.id)?.on === false;
+      });
+      expect(key, s.id).toBeTruthy();
+    }
+    expect(agentAccessSwitches({ allowRemoteInstruct: true }, false)[0].on).toBe(true);
+    expect(agentAccessSwitches({ allowRemoteInstruct: false }, false)[0].on).toBe(false);
+  });
+
+  it("projects_manage missing = on; another missing field has no row", () => {
+    const sw = agentAccessSwitches({ id: "p1" }, false);
+    expect(sw.map((s) => s.id)).toEqual(["projects_manage"]);
+    expect(sw[0].on).toBe(true);
+    expect(agentAccessSwitches({ agentsCanManageProjects: 0 }, false)[0].on).toBe(false);
+  });
+
+  it("dbAgentAccess: 'write' is on, 'read' and 'off' are off", () => {
+    const db = (v: unknown) => agentAccessSwitches({ dbAgentAccess: v }, false).find((s) => s.id === "db_agent_create");
+    expect(db("write")?.on).toBe(true);
+    expect(db("read")?.on).toBe(false);
+    expect(db("off")?.on).toBe(false);
+    expect(db(undefined)).toBeUndefined();
+  });
+
+  it("appCores is a JSON array string; unreadable → no 5d rows, unknown names dropped", () => {
+    expect([...(appCoresOf('["db","thread","nope"]') ?? [])]).toEqual(["db", "thread"]);
+    expect(appCoresOf("not json")).toBeNull();
+    expect(appCoresOf('{"db":true}')).toBeNull();
+    expect(appCoresOf(undefined)).toBeNull();
+    const sw = agentAccessSwitches({ appCores: '["files"]' }, false).filter((s) => s.toggle === "app_core");
+    expect(sw.map((s) => [s.core, s.on])).toEqual([
+      ["db", false],
+      ["files", true],
+      ["thread", false],
+      ["mail", false],
+      ["sew", false],
+    ]);
+    expect(agentAccessSwitches({ appCores: "garbage" }, false).some((s) => s.toggle === "app_core")).toBe(false);
+  });
+
+  it("masterAllows marks only the master switches (1, 2, 12) it names", () => {
+    const sw = agentAccessSwitches({ ...ALL_ON, masterAllows: ["remote_instruct", "create_connections", "mail_manage", 7] }, false);
+    const allowed = sw.filter((s) => s.masterAllowed).map((s) => s.id);
+    expect(allowed).toEqual(["remote_instruct", "create_connections"]);
+    expect(masterAllowsOf({ masterAllows: "remote_instruct" }).size).toBe(0);
+    expect(agentAccessSwitches(ALL_ON, false).some((s) => s.masterAllowed)).toBe(false);
+  });
+
+  it("a Member doesn't see Operate compute nodes", () => {
+    expect(agentAccessSwitches(ALL_ON, false).some((s) => s.id === "compute_operate")).toBe(true);
+    expect(agentAccessSwitches(ALL_ON, true).some((s) => s.id === "compute_operate")).toBe(false);
   });
 });

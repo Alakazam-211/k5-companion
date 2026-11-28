@@ -1,46 +1,42 @@
-import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ServerScope } from "../api/scope";
-import { scopedFetch } from "../api/scopedFetch";
 import { useBackHandler } from "../lib/androidBack";
 import { useSwipeBack } from "../lib/useSwipeBack";
 import { useSessionIdentity } from "../lib/useSessionIdentity";
 import { BackArrowButton } from "./BackArrowButton";
-import { agentPermissionRows, agentSettingRows, projectRowOf, type AgentInfoRow } from "./agentSettings";
+import { AgentAccessPanel, InfoGroup, useProjectRow } from "./AgentAccessPanel";
+import { agentPermissionRows, agentSettingRows } from "./agentSettings";
 
 const MUTED = "var(--color-text-muted)";
-const HAIRLINE = "0.5px solid var(--color-wash-2)";
 
-type Loaded = { settings: AgentInfoRow[]; permissions: AgentInfoRow[] };
-
-function Group({ label, rows, testId }: { label: string; rows: AgentInfoRow[]; testId: string }) {
-  if (!rows.length) return null;
+/** An agent's settings and permissions body: the Settings rows, the
+ *  twelve switches (AgentAccessPanel) and the permissions beyond them.
+ *  Shared by this page and the agent drawer's Agent tab. */
+export function AgentSettingsBody({
+  scope,
+  row,
+  name,
+  identity,
+  onChanged,
+}: {
+  scope: ServerScope;
+  row: Record<string, unknown>;
+  name: string;
+  identity: { owner?: boolean; role?: string | null } | null;
+  onChanged: () => Promise<unknown> | void;
+}) {
   return (
-    <section style={{ marginTop: 20 }} data-testid={testId}>
-      <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
-        {label}
-      </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
-        {rows.map((r, i) => (
-          <div
-            key={r.label}
-            className="flex items-center justify-between text-[15px]"
-            style={{ minHeight: 44, padding: "10px 16px", borderTop: i ? HAIRLINE : undefined, gap: 16 }}
-            data-testid="agent-info-row"
-          >
-            <span className="min-w-0">{r.label}</span>
-            <span className="shrink-0 text-right truncate" style={{ color: MUTED, maxWidth: "45%" }}>
-              {r.value}
-            </span>
-          </div>
-        ))}
-      </div>
-    </section>
+    <>
+      <InfoGroup label="Settings" rows={agentSettingRows(row)} testId="agent-settings-group" />
+      <AgentAccessPanel scope={scope} row={row} agentName={name} identity={identity} onChanged={onChanged} />
+      <InfoGroup label="More permissions" rows={agentPermissionRows(row)} testId="agent-more-permissions-group" />
+    </>
   );
 }
 
 /** An agent's settings and permissions, to read (owner 2026-11-09),
- *  opened from its profile picture. Changing them stays on the desktop. */
+ *  opened from its profile picture. On a server that takes phone writes
+ *  (`agent-access-write-v1`) an Admin may turn a switch off here. */
 export function AgentSettingsPage({
   scope,
   projectId,
@@ -56,30 +52,7 @@ export function AgentSettingsPage({
   const onTop = useBackHandler(true, onBack);
   const swipeRef = useSwipeBack(onBack, { enabled: onTop });
   const identity = useSessionIdentity(scope);
-  const member = identity?.role === "member";
-  const [raw, setRaw] = useState<Record<string, unknown> | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    scopedFetch(scope, "/cli/projects/list", { timeoutMs: 15000 })
-      .then((r) => {
-        if (!live) return;
-        const row = r.ok ? projectRowOf(JSON.parse(r.text), projectId) : null;
-        if (row) setRaw(row);
-        else setFailed(true);
-      })
-      .catch(() => {
-        if (live) setFailed(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [scope, projectId]);
-
-  const loaded: Loaded | null = raw
-    ? { settings: agentSettingRows(raw), permissions: agentPermissionRows(raw, member) }
-    : null;
+  const { row, failed, reload } = useProjectRow(scope, projectId);
 
   return createPortal(
     <div
@@ -102,18 +75,12 @@ export function AgentSettingsPage({
         className="flex-1 min-h-0 overflow-y-auto"
         style={{ padding: "0 16px calc(24px + var(--safe-bottom))", WebkitOverflowScrolling: "touch" }}
       >
-        {failed ? (
+        {row ? (
+          <AgentSettingsBody scope={scope} row={row} name={name} identity={identity} onChanged={reload} />
+        ) : failed ? (
           <p className="text-[15px] text-center" style={{ color: MUTED, marginTop: 32 }} data-testid="agent-settings-failed">
             Couldn't load this agent's settings.
           </p>
-        ) : loaded ? (
-          <>
-            <Group label="Settings" rows={loaded.settings} testId="agent-settings-group" />
-            <Group label="Permissions" rows={loaded.permissions} testId="agent-permissions-group" />
-            <p className="text-[13px]" style={{ color: MUTED, padding: "8px 16px 0", lineHeight: 1.35 }}>
-              To change these, use K2 on your desktop.
-            </p>
-          </>
         ) : null}
       </div>
     </div>,

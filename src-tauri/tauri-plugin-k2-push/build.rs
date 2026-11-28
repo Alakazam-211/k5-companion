@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "scan_qr",
     "approval_open",
     "approver_keys",
+    "local_auth",
     "notification_op",
     "share_op",
     "register_listener",

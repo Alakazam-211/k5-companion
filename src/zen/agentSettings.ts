@@ -1,6 +1,12 @@
 // What an agent's profile shows of its settings and permissions: the
 // desktop's Settings → Workspaces → Agent tab, read from that workspace's
 // `/cli/projects/list` row. A field an older server doesn't send has no row.
+//
+// The agent drawer's Agent tab (zen/AgentDrawerSheet) shows the desktop's
+// twelve switches from `agentAccessSwitches`; what the phone may do with
+// them lives in zen/agentAccess.
+
+import { ABOUT } from "../lib/about";
 
 export type AgentInfoRow = { label: string; value: string };
 
@@ -28,36 +34,176 @@ export function agentSettingRows(p: Row): AgentInfoRow[] {
   return rows;
 }
 
-const DATABASE: Record<string, string> = { off: "Off", read: "Read only", write: "On" };
-
-/** In the desktop's order. `member`: a Member doesn't see Operate compute,
- *  as on the desktop. */
-export function agentPermissionRows(p: Row, member: boolean): AgentInfoRow[] {
-  const toggles: [string, string][] = [
-    ["Let agents on other servers message this agent", "allowRemoteInstruct"],
-    ["Manage DNS", "dnsManageEnabled"],
-    ["Manage hosted mail", "mailManageEnabled"],
-  ];
-  const later: [string, string][] = [
-    ["Build and run Apps", "agentsCanManageSkin"],
-    ["Manage its Apps end to end", "agentsCanManageAppsFull"],
-    ["Manage its Apps' users", "agentsCanManageAppUsers"],
-    ["Hire and manage agents", "agentsCanManageAgents"],
-    ["Server-wide secrets", "agentsCanManageVault"],
-    ["Use compute nodes", "agentsCanUseCompute"],
-    ...(member ? [] : ([["Operate compute", "agentsCanOperateCompute"]] as [string, string][])),
+/** The permissions the row carries beyond the twelve switches (no phone
+ *  write for these), in the desktop's order, to read. */
+export function agentPermissionRows(p: Row): AgentInfoRow[] {
+  const more: [string, string][] = [
     ["Manage compute", "agentsCanManageCompute"],
     ["Upgrade Postgres", "agentsCanUpgradePostgres"],
-    ["Manage K2 projects", "agentsCanManageProjects"],
     ["Manage Gardens and data sources", "agentsCanManageGardens"],
     ["Refresh its pinned chat", "agentsCanRefreshChat"],
-    ["Create connections", "agentsCanCreateConnections"],
   ];
-  const row = ([label, key]: [string, string]) => (has(p[key]) ? [{ label, value: onOff(p[key]) }] : []);
-  const db = typeof p.dbAgentAccess === "string" ? DATABASE[p.dbAgentAccess] : undefined;
-  return [
-    ...toggles.flatMap(row),
-    ...(db ? [{ label: "Create databases", value: db }] : []),
-    ...later.flatMap(row),
-  ];
+  return more.flatMap(([label, key]) => (has(p[key]) ? [{ label, value: onOff(p[key]) }] : []));
+}
+
+// ── The twelve switches ───────────────────────────────────────────────
+
+/** `toggle` names `POST /cli/agent-access/set` takes. */
+export type AccessToggle =
+  | "remote_instruct"
+  | "dns_manage"
+  | "mail_manage"
+  | "db_agent_create"
+  | "apps_build"
+  | "apps_manage_full"
+  | "app_users"
+  | "app_core"
+  | "agents_manage"
+  | "agents_hire"
+  | "vault_manage"
+  | "compute"
+  | "compute_operate"
+  | "projects_manage"
+  | "create_connections";
+
+export type AppCore = "db" | "files" | "thread" | "mail" | "sew";
+
+/** What its Apps may use, in the desktop's order. */
+export const APP_CORES: readonly { core: AppCore; label: string }[] = [
+  { core: "db", label: "Database" },
+  { core: "files", label: "Files and rooms" },
+  { core: "thread", label: "Thread" },
+  { core: "mail", label: "Mail" },
+  { core: "sew", label: "Chat and voice" },
+];
+
+export const APP_CORES_LABEL = "What its Apps may use";
+
+export type AccessSwitch = {
+  /** `toggle`, or `app_core:<core>` for one of 5d's sub-switches. */
+  id: string;
+  label: string;
+  toggle: AccessToggle;
+  /** 5d: the core this sub-switch is. */
+  core?: AppCore;
+  on: boolean;
+  /** A master switch (1, 2, 12) the server's own setting allows for all
+   *  agents (`masterAllows`). */
+  masterAllowed: boolean;
+  /** 5c: only the server's owner changes it, either way. */
+  ownerOnly?: boolean;
+  /** 5b: the switch it hangs under (5a's id); shown disabled while that
+   *  one is off. */
+  parent?: string;
+  /** 5d's sub-switches: drawn under {@link APP_CORES_LABEL}. */
+  group?: "app_cores";
+};
+
+type Spec = {
+  label: string;
+  toggle: Exclude<AccessToggle, "app_core">;
+  key: string;
+  master?: boolean;
+  ownerOnly?: boolean;
+  parent?: AccessToggle;
+  /** Read `on` from the row; null = the server doesn't send it (no row). */
+  read?: (v: unknown) => boolean | null;
+  hiddenFromMembers?: boolean;
+};
+
+const flag = (v: unknown): boolean | null => (has(v) ? on(v) : null);
+
+const BEFORE_CORES: Spec[] = [
+  { label: "Let agents on other servers message this agent", toggle: "remote_instruct", key: "allowRemoteInstruct", master: true },
+  { label: "Let this agent manage DNS", toggle: "dns_manage", key: "dnsManageEnabled", master: true },
+  { label: "Let this agent manage hosted mail", toggle: "mail_manage", key: "mailManageEnabled" },
+  {
+    label: "Let this agent create databases",
+    toggle: "db_agent_create",
+    key: "dbAgentAccess",
+    // 'write' is on; 'read' and 'off' are off.
+    read: (v) => (typeof v === "string" ? v.trim().toLowerCase() === "write" : null),
+  },
+  { label: "Build and run Apps (Beta)", toggle: "apps_build", key: "agentsCanManageSkin" },
+  { label: "Manage its Apps end to end", toggle: "apps_manage_full", key: "agentsCanManageAppsFull", parent: "apps_build" },
+  { label: "Let this agent manage its Apps' users", toggle: "app_users", key: "agentsCanManageAppUsers", ownerOnly: true },
+];
+
+const AFTER_CORES: Spec[] = [
+  { label: "Let this agent manage its sidecars", toggle: "agents_manage", key: "agentsCanManageAgents" },
+  { label: "Let this agent hire agents", toggle: "agents_hire", key: "agentsCanHireAgents" },
+  { label: "Let this agent manage server-wide secrets", toggle: "vault_manage", key: "agentsCanManageVault" },
+  { label: "Let this agent use compute nodes", toggle: "compute", key: "agentsCanUseCompute" },
+  { label: "Let this agent operate compute nodes (Beta)", toggle: "compute_operate", key: "agentsCanOperateCompute", hiddenFromMembers: true },
+  {
+    // The product's name from the one place it lives (a partner brand
+    // renames it there).
+    label: `Let this agent manage ${ABOUT.app} projects`,
+    toggle: "projects_manage",
+    key: "agentsCanManageProjects",
+    // An older row without the field: on (the desktop's default).
+    read: (v) => (has(v) ? on(v) : true),
+  },
+  { label: "Let this agent add connections", toggle: "create_connections", key: "agentsCanCreateConnections", master: true },
+];
+
+/** `masterAllows`: toggle names the server's own setting allows for all
+ *  agents. Anything else → none. */
+export function masterAllowsOf(p: Row): Set<string> {
+  const v = p.masterAllows;
+  if (!Array.isArray(v)) return new Set();
+  return new Set(v.filter((x): x is string => typeof x === "string"));
+}
+
+/** `appCores`: a JSON array string of the ticked cores. Unreadable → null
+ *  (no 5d rows); unknown names are dropped. */
+export function appCoresOf(v: unknown): Set<AppCore> | null {
+  let list: unknown = v;
+  if (typeof v === "string") {
+    try {
+      list = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(list)) return null;
+  const known = new Set<string>(APP_CORES.map((c) => c.core));
+  return new Set(list.filter((x): x is AppCore => typeof x === "string" && known.has(x)));
+}
+
+/** The desktop's twelve switches (5d as one sub-switch per core), in its
+ *  order. `member`: a Member doesn't see Operate compute nodes, as on the
+ *  desktop. A switch the row doesn't carry (an older server) has no row,
+ *  except projects_manage (missing = on). */
+export function agentAccessSwitches(p: Row, member: boolean): AccessSwitch[] {
+  const masters = masterAllowsOf(p);
+  const one = (s: Spec): AccessSwitch[] => {
+    if (s.hiddenFromMembers && member) return [];
+    const state = (s.read ?? flag)(p[s.key]);
+    if (state === null) return [];
+    return [
+      {
+        id: s.toggle,
+        label: s.label,
+        toggle: s.toggle,
+        on: state,
+        masterAllowed: !!s.master && masters.has(s.toggle),
+        ...(s.ownerOnly ? { ownerOnly: true } : {}),
+        ...(s.parent ? { parent: s.parent } : {}),
+      },
+    ];
+  };
+  const ticked = appCoresOf(p.appCores);
+  const cores: AccessSwitch[] = ticked
+    ? APP_CORES.map(({ core, label }) => ({
+        id: `app_core:${core}`,
+        label,
+        toggle: "app_core" as const,
+        core,
+        on: ticked.has(core),
+        masterAllowed: false,
+        group: "app_cores" as const,
+      }))
+    : [];
+  return [...BEFORE_CORES.flatMap(one), ...cores, ...AFTER_CORES.flatMap(one)];
 }

@@ -43,6 +43,11 @@ import { tryHostKey } from "../lib/hostKey";
  *  view, whatever its tier switch says. */
 export const FEATURE_PERMISSION_CARD_TIERS = "cards-v3" as const;
 
+/** K2: the agent drawer's Agent tab changes switches through
+ *  `POST /cli/agent-access/set`; zen/agentAccess decides which. Absent →
+ *  every switch read-only, as before. */
+export const FEATURE_AGENT_ACCESS_WRITE = "agent-access-write-v1" as const;
+
 /** Every key the daemon reports in `/boot-status` `features` (K2 0.45.5,
  *  `boot_status.rs` `features()`). Phone consumers today:
  *    - `daemon-activity` — `GET /cli/activity/snapshot` + `thread/activity`
@@ -205,6 +210,10 @@ export const DAEMON_FEATURES = [
   // absent → `cards=2` exactly as before. Keyed on this alone, whatever
   // the server's switch says.
   FEATURE_PERMISSION_CARD_TIERS,
+  // K2: the agent drawer's switches through one route
+  // (`/cli/agent-access/set`). Read by the drawer's Agent tab
+  // (zen/agentAccess); absent → read-only switches, nothing sent.
+  FEATURE_AGENT_ACCESS_WRITE,
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
@@ -755,6 +764,16 @@ export function permissionCardsOn(scope: ServerScope): boolean {
 /** K2 0.46.19/20 permission card tiers: this server serves `cards=3`. */
 export function permissionCardTiersOn(scope: ServerScope): boolean {
   return !!scope.id && scope.supports(FEATURE_PERMISSION_CARD_TIERS);
+}
+
+/** Does `scope`'s server take agent switch writes from a phone? Unknown /
+ *  removed → false (read-only). */
+export function agentAccessWriteOn(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports(FEATURE_AGENT_ACCESS_WRITE);
+  } catch {
+    return false;
+  }
 }
 
 /** The `cards` opt-in for Thread reads, catch-up and sockets: 3 on a

@@ -18,16 +18,19 @@ const PREVIEW_PX = 96;
  * Settings → Workspaces does: photo (centre-cropped square, resized here),
  * Remove (back to the coloured initial), colour swatches. Save writes
  * `POST /cli/projects/update` and patches every avatar optimistically.
- * Also the door to the agent's settings and permissions (AgentSettingsPage).
+ * Also the door to the agent's settings and permissions (AgentSettingsPage),
+ * unless it was opened from the agent drawer, whose Agent tab shows them.
  */
 export function AgentIconSheet({
   agent,
   target,
   onClose,
+  settingsDoor = true,
 }: {
   agent: StubAgent;
   target: IconTarget;
   onClose: () => void;
+  settingsDoor?: boolean;
 }) {
   const [before] = useState<WorkspaceLook>(() =>
     workspaceLookOf(useZenStore.getState().agents, target.path, agent)
@@ -181,16 +184,18 @@ export function AgentIconSheet({
           </p>
         ) : null}
 
-        <button
-          type="button"
-          className="w-full flex items-center justify-between text-[15px] k2-tile k2-tile-raised shrink-0"
-          style={{ minHeight: 44, padding: "0 12px 0 14px", borderRadius: 12, color: "var(--color-text-primary)" }}
-          onClick={() => setDetails(true)}
-          data-testid="agent-icon-settings"
-        >
-          <span>Settings and Permissions</span>
-          <RowChevron />
-        </button>
+        {settingsDoor ? (
+          <button
+            type="button"
+            className="w-full flex items-center justify-between text-[15px] k2-tile k2-tile-raised shrink-0"
+            style={{ minHeight: 44, padding: "0 12px 0 14px", borderRadius: 12, color: "var(--color-text-primary)" }}
+            onClick={() => setDetails(true)}
+            data-testid="agent-icon-settings"
+          >
+            <span>Settings and Permissions</span>
+            <RowChevron />
+          </button>
+        ) : null}
 
         <button
           type="button"

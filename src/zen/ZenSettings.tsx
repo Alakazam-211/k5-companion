@@ -576,11 +576,17 @@ export function Switch({
   disabled,
   onToggle,
   labelledBy,
+  readOnly = false,
+  testId,
 }: {
   on: boolean;
   disabled: boolean;
   onToggle: () => void;
   labelledBy: string;
+  /** Shows its state at full strength but takes no tap (a switch only
+   *  the desktop changes). */
+  readOnly?: boolean;
+  testId?: string;
 }) {
   return (
     <button
@@ -588,11 +594,13 @@ export function Switch({
       role="switch"
       aria-checked={on}
       aria-labelledby={labelledBy}
+      aria-readonly={readOnly || undefined}
       disabled={disabled}
-      onClick={onToggle}
+      onClick={readOnly ? undefined : onToggle}
       // 51×31 iOS track inside a 44px-tall hit area.
       className="flex items-center justify-center"
-      style={{ height: 44, opacity: disabled ? 0.5 : 1 }}
+      style={{ height: 44, opacity: disabled ? 0.5 : 1, cursor: readOnly ? "default" : undefined }}
+      data-testid={testId}
     >
       <span
         className={`relative block transition-colors duration-200 motion-reduce:transition-none ${

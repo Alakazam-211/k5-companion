@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { fullViewportHeight, useViewport, useViewportTrackRef } from "../lib/useViewportHeight";
@@ -38,6 +38,7 @@ import {
 } from "../zen/overlayExtras";
 import { groupRowId, useZenStore } from "../zen/zenStore";
 import { AgentIconSheet } from "../zen/AgentIconSheet";
+import { AgentDrawerSheet } from "../zen/AgentDrawerSheet";
 import { BackChevron } from "../zen/BackArrowButton";
 import { ThreadSearchField } from "../zen/ThreadSearchField";
 import { useThreadSearch } from "../zen/threadSearchStore";
@@ -241,8 +242,11 @@ export function Zen() {
   // Servers → a server → Usage). The page takes any saved server, so a
   // chat open on another server (a room) needs no server switch.
   const [usageServerId, setUsageServerId] = useState<string | null>(null);
-  // Header avatar → Change icon: the workspace's (a sidecar edits its parent's).
+  // Header avatar or name bubble → the agent drawer (Workspace | Agent);
+  // its Agent tab's picture → Change icon: the workspace's (a sidecar edits
+  // its parent's).
   const iconTarget = canChangeIcon(identity) && !sharedChat ? iconTargetFor(agent, serverProjects) : null;
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const viewingFile = openFileIds.length > 0;
   /** A file is being dragged out of the Files drawer: the drawer slides
    *  mostly aside and fades so the composer under it is a drop target. */
@@ -257,11 +261,18 @@ export function Zen() {
    *  tech (the drawer is a modal dialog). */
   const drawerUp = (filesOpen && !viewingFile) || (sessionsOpen && !groupChat);
 
-  // A different chat closes the Sessions drawer (and the icon sheet).
+  // A different chat closes the Sessions drawer (and the agent drawer and
+  // icon sheet).
   useEffect(() => {
     setSessionsOpen(false);
     setIconOpen(false);
+    setDrawerOpen(false);
   }, [agentId]);
+  const openDrawer = () => {
+    if (filesPaneOpen) dismissFiles();
+    setSessionsOpen(false);
+    setDrawerOpen(true);
+  };
 
   const openTerminal = (tid: string, chatTitle: string | null) => {
     // Done on the terminal returns to this exact Thread (Done mode, origin),
@@ -778,12 +789,10 @@ export function Zen() {
                   data-testid="chat-header-avatar"
                   className="flex bg-transparent border-0 p-0"
                   style={{ borderRadius: "50%", pointerEvents: "auto", filter: AVATAR_LIFT }}
-                  aria-label={`Change icon for ${headerTitle}`}
+                  aria-label={`Open ${headerTitle}'s workspace and agent`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (filesPaneOpen) dismissFiles();
-                    setSessionsOpen(false);
-                    setIconOpen(true);
+                    openDrawer();
                   }}
                 >
                   <WorkspaceAvatar
@@ -823,12 +832,37 @@ export function Zen() {
               {/* Main chat: `<Agent>`. A separate session swaps in
                   `<Agent>/<sidecar>` plus the rename pencil; the text
                   truncates, the pencil never does. */}
-              {/* Agent name + its server in one glass bubble. */}
+              {/* Agent name + its server in one glass bubble. With a
+                  drawer to open it's a button like the picture above it;
+                  a span with the button role, since it holds the rename
+                  pencil (a button can't hold a button). */}
               <span
                 data-testid="chat-header-name-pill"
                 data-glass-shape="pill"
                 className="flex flex-col items-center min-w-0 max-w-full zen-glass zen-glass-pill"
-                style={{ position: "relative", zIndex: 1, marginTop: -8, padding: "10px 16px 7px" }}
+                style={{
+                  position: "relative",
+                  zIndex: 1,
+                  marginTop: -8,
+                  padding: "10px 16px 7px",
+                  ...(iconTarget ? { pointerEvents: "auto" as const, cursor: "pointer" } : {}),
+                }}
+                {...(iconTarget
+                  ? {
+                      role: "button",
+                      tabIndex: 0,
+                      "aria-label": `Open ${headerTitle}'s workspace and agent`,
+                      onClick: (e: ReactMouseEvent) => {
+                        e.stopPropagation();
+                        openDrawer();
+                      },
+                      onKeyDown: (e: ReactKeyboardEvent) => {
+                        if (e.key !== "Enter" && e.key !== " ") return;
+                        e.preventDefault();
+                        openDrawer();
+                      },
+                    }
+                  : {})}
               >
               <span
                 data-testid="chat-header-title-row"
@@ -1071,8 +1105,20 @@ export function Zen() {
               <FileStage />
             </div>
           ) : null}
+          {drawerOpen && agent && iconTarget ? (
+            <AgentDrawerSheet
+              scope={zen}
+              agent={agent}
+              target={iconTarget}
+              onChangeIcon={() => setIconOpen(true)}
+              onClose={() => {
+                setDrawerOpen(false);
+                setIconOpen(false);
+              }}
+            />
+          ) : null}
           {iconOpen && agent && iconTarget ? (
-            <AgentIconSheet agent={agent} target={iconTarget} onClose={() => setIconOpen(false)} />
+            <AgentIconSheet agent={agent} target={iconTarget} settingsDoor={false} onClose={() => setIconOpen(false)} />
           ) : null}
           {renameOpen && extraChat ? (
             <div
