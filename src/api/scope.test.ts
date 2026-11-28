@@ -15,6 +15,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 
 import {
   DAEMON_FEATURES,
+  FEATURE_AGENT_ACCESS_SIGNED_ON,
   FEATURE_AGENT_ACCESS_WRITE,
   FEATURE_POSTAL,
   FEATURE_PERMISSION_CARD_TIERS,
@@ -142,7 +143,8 @@ describe("activeScope shim (MS5)", () => {
 
 describe("feature memory (MS31 / MA15)", () => {
   it("lists all 42 daemon features (0.46.19 link-preview-v1; 0.46.18 dm-call-voice-session-v1, thread-reply-to-v1; home-chat-read-receipts-v1; voice-chat-push-v1; 0.46.10 voice-chat-role-v1; 0.46.17 project-icons-rev-v1; 0.46.8 adds post-idempotency-v1, hub-viewing-v1; 0.46.6 gardens-remote-v1; 0.46.13 home-chat-v1; 0.46.16 companion-password-ticket-v1; thread-typing-v1, home-chat-push-v1)", () => {
-    expect(DAEMON_FEATURES).toHaveLength(50);
+    expect(DAEMON_FEATURES).toHaveLength(51);
+    expect(DAEMON_FEATURES).toContain(FEATURE_AGENT_ACCESS_SIGNED_ON);
     expect(DAEMON_FEATURES).toContain(FEATURE_POSTAL);
     expect(DAEMON_FEATURES).toContain(FEATURE_AGENT_ACCESS_WRITE);
     // K2 0.46.19/20 permission card tiers (name not final: one constant).

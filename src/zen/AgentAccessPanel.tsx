@@ -1,20 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { agentAccessWriteOn, type ServerScope } from "../api/scope";
+import { agentAccessSignedOnOn, agentAccessWriteOn, type ServerScope } from "../api/scope";
 import { scopedFetch } from "../api/scopedFetch";
 import { useBackHandler } from "../lib/androidBack";
 import {
   accessOffBody,
+  accessOnRequestBody,
   accessRefusalText,
+  accessWorkspaceOf,
+  APPROVAL_FAILED,
+  approvalOutcomeText,
   confirmOffTitle,
   deviceReason,
   isMemberRole,
   MASTER_ALLOWED_NOTE,
+  requestOnIdOf,
+  requestOnRefusalText,
   switchGate,
   type SwitchGate,
 } from "./agentAccess";
+import { openApproval } from "./approvals";
 import { ABOUT } from "../lib/about";
 import { confirmWithDevice, deviceCheckText } from "../lib/localAuth";
+import { isIosWebView } from "../lib/nativePicker";
 import {
   agentAccessSwitches,
   APP_CORES_LABEL,
@@ -200,8 +208,11 @@ function SwitchRow({
 
 /** The desktop's twelve switches for one agent. Read-only unless the
  *  server lists `agent-access-write-v1`; then a switch this login may
- *  change can be turned OFF (never on), after a confirm. Every write,
- *  done or refused, re-reads the row (`onChanged`). */
+ *  change can be turned OFF, after a confirm. With
+ *  `agent-access-signed-on-v1` too, on iOS, an OFF switch may be turned ON
+ *  through a signed approval: request-on, then the native approval screen
+ *  (it is the confirm, and runs Face ID itself). Every write, done or
+ *  refused, re-reads the row (`onChanged`). */
 export function AgentAccessPanel({
   scope,
   row,
@@ -217,11 +228,55 @@ export function AgentAccessPanel({
 }) {
   const writeOn = agentAccessWriteOn(scope);
   const switches = agentAccessSwitches(row, isMemberRole(identity));
-  const ctx = { writeOn, identity };
+  const signedOn = agentAccessSignedOnOn(scope);
+  const ios = isIosWebView();
+  const ctx = { writeOn, signedOn, ios, identity };
   const [ask, setAsk] = useState<AccessSwitch | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const workspace = typeof row.path === "string" ? row.path : "";
+  const workspace = accessWorkspaceOf(row);
+
+  const turnOn = async (sw: AccessSwitch) => {
+    if (busy) return;
+    // Re-checked at the moment of sending.
+    const body = switchGate(sw, switches, ctx).tappable ? accessOnRequestBody(workspace, sw, ctx) : null;
+    if (!body) return;
+    let url = "";
+    let login = "";
+    try {
+      url = scope.httpBase();
+      login = scope.username();
+    } catch {
+      /* no saved entry: the failure line below */
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await scopedFetch(scope, "/cli/agent-access/request-on", {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json" },
+        timeoutMs: 15000,
+      });
+      if (!r.ok) {
+        setError(requestOnRefusalText(r.text, r.status, login));
+      } else {
+        const id = requestOnIdOf(r.text);
+        if (!id || !url) {
+          setError(APPROVAL_FAILED);
+        } else {
+          // No confirm and no localAuth here: the native screen is the
+          // confirm and runs Face ID itself.
+          const done = await openApproval(scope.id, url, id);
+          setError(approvalOutcomeText(done.outcome));
+        }
+      }
+    } catch {
+      setError("Couldn't reach the server. Try again.");
+    }
+    setBusy(false);
+    await onChanged();
+  };
 
   const turnOff = async (sw: AccessSwitch) => {
     // Re-checked at the moment of sending: never anything but OFF.
@@ -281,7 +336,7 @@ export function AgentAccessPanel({
                 sw={sw}
                 divider={i > 0 && !coresStart && !inCores}
                 gate={switchGate(sw, switches, ctx)}
-                onAsk={() => setAsk(sw)}
+                onAsk={() => (sw.on ? setAsk(sw) : void turnOn(sw))}
               />
             </div>
           );

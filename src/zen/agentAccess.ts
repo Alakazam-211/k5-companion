@@ -8,10 +8,15 @@
 //     confirm and then Face ID or the passcode (lib/localAuth; owner's
 //     call), through `POST /cli/agent-access/set {workspace, toggle,
 //     value:false}`;
-//   - a switch that is OFF is never tappable: "Turn it on from the
-//     desktop." Nothing here ever builds `value: true`.
-// Turning a switch ON from a phone comes later (a signed approval,
-// capability `agent-access-signed-on-v1`): `canTurnOn` is the one seam.
+//   - a switch that is OFF is not tappable ("Turn it on from the
+//     desktop.") unless `canTurnOn` says so. Nothing here ever builds
+//     `value: true`.
+// ON (K2 0.46.20, `agent-access-signed-on-v1` as well, iOS only): an OFF
+// switch this login may change, that isn't desktop-only for ON, asks the
+// server for a signed approval (`POST /cli/agent-access/request-on`
+// {workspace, toggle, core?}); the native approval screen shows the signed
+// words, runs Face ID and answers. The server verifies the signature and
+// turns the switch on itself. `canTurnOn` is the one seam.
 
 import type { AccessSwitch, AccessToggle, AppCore } from "./agentSettings";
 import { canCreateWorkspace } from "./newWorkspace";
@@ -26,16 +31,34 @@ export const PHONE_DESKTOP_ONLY: readonly { toggle: string; value?: boolean }[] 
   { toggle: "vault_manage", value: true },
 ];
 
-/** The seam for turning a switch ON from the phone (later: a signed
- *  approval). Always false in v1. */
-export function canTurnOn(_toggle: string): boolean {
-  return false;
+function desktopOnly(toggle: string, value: boolean): boolean {
+  return PHONE_DESKTOP_ONLY.some((e) => e.toggle === toggle && (e.value === undefined || e.value === value));
+}
+
+/** What ON needs besides the role: the server lists both
+ *  `agent-access-write-v1` and `agent-access-signed-on-v1`, and this is
+ *  iOS (the approval screen is native there only). */
+export type OnContext = { writeOn: boolean; signedOn?: boolean; ios?: boolean };
+
+/** The seam for turning a switch ON from the phone (a signed approval):
+ *  both capabilities, iOS, and not desktop-only for ON. The role and the
+ *  parent switch are the gate's (switchGate). No context → false. */
+export function canTurnOn(toggle: string, on?: OnContext | null): boolean {
+  if (!on || !on.writeOn || !on.signedOn || !on.ios) return false;
+  return !desktopOnly(toggle, true);
 }
 
 /** May the phone send this toggle with this value at all? */
-export function phoneMayWrite(toggle: string, value: boolean): boolean {
-  if (value && !canTurnOn(toggle)) return false;
-  return !PHONE_DESKTOP_ONLY.some((e) => e.toggle === toggle && (e.value === undefined || e.value === value));
+export function phoneMayWrite(toggle: string, value: boolean, on?: OnContext | null): boolean {
+  if (value && !canTurnOn(toggle, on)) return false;
+  return !desktopOnly(toggle, value);
+}
+
+/** The `workspace` both `/set` and `/request-on` take: the projects/list
+ *  row's path (K2: both resolve it with the same server function). The
+ *  one place it is chosen. */
+export function accessWorkspaceOf(row: Record<string, unknown>): string {
+  return typeof row.path === "string" ? row.path : "";
 }
 
 type Identity = { owner?: boolean; role?: string | null } | null;
@@ -68,7 +91,8 @@ export const OWNER_ONLY_NOTE = "Only the server's owner can change this.";
 export const MASTER_ALLOWED_NOTE = "Allowed for all agents by the server setting";
 
 export type SwitchGate = {
-  /** Tapping it asks to turn it off. */
+  /** Tapping it asks to turn it off (an ON switch) or on (an OFF one,
+   *  through a signed approval). */
   tappable: boolean;
   /** Greyed: its parent switch is off (5b under 5a). */
   disabled: boolean;
@@ -76,7 +100,7 @@ export type SwitchGate = {
   note: string | null;
 };
 
-export type GateContext = {
+export type GateContext = OnContext & {
   /** The server lists `agent-access-write-v1`. */
   writeOn: boolean;
   identity: Identity;
@@ -92,9 +116,39 @@ export function switchGate(sw: AccessSwitch, all: readonly AccessSwitch[], ctx: 
   const roleMay = sw.ownerOnly ? isServerOwner(ctx.identity) : knownRoleAtLeast(ctx.identity, "admin");
   if (!roleMay) return readOnly(sw.ownerOnly && knownRoleAtLeast(ctx.identity, "admin") ? OWNER_ONLY_NOTE : null);
   if (disabled) return readOnly();
-  if (!sw.on) return readOnly(canTurnOn(sw.toggle) ? null : TURN_ON_FROM_DESKTOP);
+  if (!sw.on) {
+    if (canTurnOn(sw.toggle, ctx)) return { tappable: true, disabled: false, note: null };
+    return readOnly(TURN_ON_FROM_DESKTOP);
+  }
   if (!phoneMayWrite(sw.toggle, false)) return readOnly();
   return { tappable: true, disabled: false, note: null };
+}
+
+export type AccessOnRequestBody = {
+  workspace: string;
+  toggle: AccessToggle;
+  core?: AppCore;
+};
+
+/** `POST /cli/agent-access/request-on`'s body: {workspace, toggle, core?}.
+ *  No `value` (the server signs `value: true` itself). Null when the
+ *  phone may not ask. */
+export function accessOnRequestBody(workspace: string, sw: AccessSwitch, on: OnContext): AccessOnRequestBody | null {
+  if (!workspace || sw.on || !canTurnOn(sw.toggle, on)) return null;
+  return { workspace, toggle: sw.toggle, ...(sw.core ? { core: sw.core } : {}) };
+}
+
+const APPROVAL_ID = /^ap_[0-9a-f]{16}$/;
+
+/** The approval id from request-on's `{ok:true, id}`, or null. */
+export function requestOnIdOf(text: string | null | undefined): string | null {
+  try {
+    const b = JSON.parse(text || "");
+    if (b && typeof b === "object" && b.ok === true && typeof b.id === "string" && APPROVAL_ID.test(b.id)) return b.id;
+  } catch {
+    /* not JSON */
+  }
+  return null;
 }
 
 export type AccessSetBody = {
@@ -137,7 +191,7 @@ export const REFUSAL_FALLBACK = "Couldn't turn it off.";
 
 /** A refused write as one plain line: the server's hint, else a line for
  *  its code, else a fallback. Never the raw body. */
-export function accessRefusalText(text: string | null | undefined, status?: number): string {
+function refusalOf(text: string | null | undefined): { code: string; hint: string } {
   let code = "";
   let hint = "";
   try {
@@ -152,8 +206,67 @@ export function accessRefusalText(text: string | null | undefined, status?: numb
   } catch {
     /* not JSON: the fallback */
   }
+  return { code, hint };
+}
+
+export function accessRefusalText(text: string | null | undefined, status?: number): string {
+  const { code, hint } = refusalOf(text);
   if (hint) return hint;
   if (REFUSALS[code]) return REFUSALS[code];
   if (status === 403) return REFUSALS.role_required;
   return REFUSAL_FALLBACK;
+}
+
+// ── ON (request-on, then the native approval screen) ────────────────────
+
+/** The approval screen closed: what to say. Approved says nothing (the
+ *  re-read shows the switch on). */
+export const NOT_CHANGED = "Not changed.";
+export const APPROVAL_FAILED = "Couldn't finish the approval.";
+export const REQUEST_ON_FALLBACK = "Couldn't ask to turn it on.";
+
+export function approvalOutcomeText(outcome: "approved" | "declined" | "closed" | "failed"): string | null {
+  if (outcome === "approved") return null;
+  if (outcome === "failed") return APPROVAL_FAILED;
+  return NOT_CHANGED;
+}
+
+const ENROL_COMMAND = /\b([\w.-]+ approve keys enrol(?: --login \S+)?)/;
+
+/** No approver key on this server for this phone: the two steps. The
+ *  server's hint's command when it carries one (its `<you>` filled with
+ *  this login when known, else "<your login>"). */
+export function noEnrolledKeyText(hint: string, login?: string): string {
+  let cmd = hint.match(ENROL_COMMAND)?.[1]?.replace(/[.,;:]+$/, "") ?? "";
+  const who = (login || "").trim() || "<your login>";
+  if (!cmd) cmd = `k2 approve keys enrol --login ${who}`;
+  else cmd = cmd.replace("<you>", who);
+  return (
+    "To turn permissions on from this phone, set up approver keys: " +
+    "1) here, Settings → Approvals → Approver keys; " +
+    `2) on your computer: ${cmd}.`
+  );
+}
+
+const ON_REFUSALS: Record<string, string> = {
+  desktop_only: TURN_ON_FROM_DESKTOP,
+  not_a_phone_switch: TURN_ON_FROM_DESKTOP,
+  owner_only: REFUSALS.owner_only,
+  role_required: REFUSALS.role_required,
+  workspace_not_found: REFUSALS.workspace_not_found,
+  approval_too_many_waiting: "Finish or decline the approval already waiting first.",
+  approval_rate_limited: "Too many requests. Try again shortly.",
+  phone_only: "Use the phone app for this.",
+};
+
+/** A refused request-on as one plain line: the two-step note for
+ *  no_enrolled_key, else the server's hint, else a line for its code,
+ *  else a fallback. Never the raw body. */
+export function requestOnRefusalText(text: string | null | undefined, status?: number, login?: string): string {
+  const { code, hint } = refusalOf(text);
+  if (code === "no_enrolled_key") return noEnrolledKeyText(hint, login);
+  if (hint) return hint;
+  if (ON_REFUSALS[code]) return ON_REFUSALS[code];
+  if (status === 403) return REFUSALS.role_required;
+  return REQUEST_ON_FALLBACK;
 }

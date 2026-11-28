@@ -11,6 +11,15 @@ vi.mock("../lib/localAuth", async (orig) => ({
   ...(await orig<typeof import("../lib/localAuth")>()),
   confirmWithDevice: (...a: unknown[]) => device.check(...a),
 }));
+const native = vi.hoisted(() => ({ ios: false, open: vi.fn() }));
+vi.mock("../lib/nativePicker", async (orig) => ({
+  ...(await orig<typeof import("../lib/nativePicker")>()),
+  isIosWebView: () => native.ios,
+}));
+vi.mock("./approvals", async (orig) => ({
+  ...(await orig<typeof import("./approvals")>()),
+  openApproval: (...a: unknown[]) => native.open(...a),
+}));
 
 import type { ServerScope } from "../api/scope";
 import { AgentDrawerSheet } from "./AgentDrawerSheet";
@@ -72,6 +81,9 @@ beforeEach(() => {
   routes = {};
   device.check.mockReset();
   device.check.mockResolvedValue("ok");
+  native.ios = false;
+  native.open.mockReset();
+  native.open.mockResolvedValue({ outcome: "approved" });
   fetchMock.mockImplementation(async (_scope: unknown, path: string) => {
     if (path === "/cli/projects/list") return ok([row]);
     if (path === "/cli/agent-access/set") return setAnswer();
@@ -236,6 +248,119 @@ describe("agent drawer: Agent tab", () => {
     await screen.findByTestId("agent-access-switches");
     expect(row$("app_users").dataset.tappable).toBe("0");
     expect(row$("compute_operate").dataset.tappable).toBe("1");
+  });
+});
+
+describe("agent drawer: Agent tab, ON through a signed approval", () => {
+  const SIGNED = {
+    id: "s1",
+    supports: (f: string) => f === "agent-access-write-v1" || f === "agent-access-signed-on-v1",
+    httpBase: () => "https://s1.example",
+    username: () => "alex",
+  } as unknown as ServerScope;
+  const requests = () => calls("/cli/agent-access/request-on");
+  let onAnswer: () => unknown = () => ok({ ok: true, id: "ap_0123456789abcdef", kind: "k2.agent.access" });
+  beforeEach(() => {
+    native.ios = true;
+    onAnswer = () => ok({ ok: true, id: "ap_0123456789abcdef", kind: "k2.agent.access" });
+    routes["/cli/agent-access/request-on"] = () => onAnswer();
+  });
+
+  it("tap an OFF switch: POST request-on exactly, open the approval with its id, then re-read", async () => {
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    expect(row$("dns_manage").dataset.tappable).toBe("1");
+    expect(within(row$("dns_manage")).queryByTestId("agent-access-note")).toBeNull();
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    const [, , opts] = requests()[0];
+    expect(opts.method).toBe("POST");
+    expect(JSON.parse(opts.body)).toEqual({ workspace: "/w/alpha", toggle: "dns_manage" });
+    await waitFor(() => expect(native.open).toHaveBeenCalledWith("s1", "https://s1.example", "ap_0123456789abcdef"));
+    // No extra confirm, no localAuth: the native screen is both.
+    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
+    expect(device.check).not.toHaveBeenCalled();
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+    expect(screen.queryByTestId("agent-access-error")).toBeNull();
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("a core sub-switch asks with its core", async () => {
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("app_core:files"));
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    expect(JSON.parse(requests()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "app_core", core: "files" });
+  });
+
+  it("declined: 'Not changed.' and a re-read", async () => {
+    native.open.mockResolvedValue({ outcome: "declined" });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Not changed.");
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+  });
+
+  it("failed: 'Couldn't finish the approval.' and nothing raw", async () => {
+    native.open.mockResolvedValue({ outcome: "failed", detail: "Error: plugin boom {\"x\":1}" });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Couldn't finish the approval.");
+  });
+
+  it("no_enrolled_key: the two-step note; no approval screen; a re-read", async () => {
+    onAnswer = () =>
+      refused(403, { error: { code: "no_enrolled_key", hint: "At your computer, run k2 approve keys enrol --login <you> and follow it" } });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    expect(await screen.findByTestId("agent-access-error")).toHaveProperty(
+      "textContent",
+      "To turn permissions on from this phone, set up approver keys: 1) here, Settings → Approvals → Approver keys; 2) on your computer: k2 approve keys enrol --login alex."
+    );
+    expect(native.open).not.toHaveBeenCalled();
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+  });
+
+  it("an ON switch still turns off the OFF way (confirm, Face ID, /set)", async () => {
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("remote_instruct"));
+    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "remote_instruct", value: false });
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("desktop-only for ON keeps the desktop line (vault_manage)", async () => {
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    expect(row$("vault_manage").dataset.tappable).toBe("0");
+    expect(within(row$("vault_manage")).getByTestId("agent-access-note").textContent).toBe("Turn it on from the desktop.");
+    fireEvent.click(switchOf("vault_manage"));
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("without agent-access-signed-on-v1 OFF switches stay non-tappable, as today", async () => {
+    open(WRITE);
+    await screen.findByTestId("agent-access-switches");
+    expect(row$("dns_manage").dataset.tappable).toBe("0");
+    expect(within(row$("dns_manage")).getByTestId("agent-access-note").textContent).toBe("Turn it on from the desktop.");
+    fireEvent.click(switchOf("dns_manage"));
+    fireEvent.click(switchOf("app_core:files"));
+    expect(requests()).toHaveLength(0);
+    expect(native.open).not.toHaveBeenCalled();
+  });
+
+  it("off iOS ON stays read-only", async () => {
+    native.ios = false;
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    expect(row$("dns_manage").dataset.tappable).toBe("0");
+    fireEvent.click(switchOf("dns_manage"));
+    expect(requests()).toHaveLength(0);
   });
 });
 

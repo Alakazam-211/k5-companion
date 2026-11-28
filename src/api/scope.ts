@@ -48,6 +48,12 @@ export const FEATURE_PERMISSION_CARD_TIERS = "cards-v3" as const;
  *  every switch read-only, as before. */
 export const FEATURE_AGENT_ACCESS_WRITE = "agent-access-write-v1" as const;
 
+/** K2 0.46.20: a switch can be turned ON from a phone with a signed
+ *  approval (`POST /cli/agent-access/request-on`, then the native approval
+ *  screen signs a `k2.agent.access` payload with the Face ID key). Absent →
+ *  OFF switches stay read-only, as before (zen/agentAccess `canTurnOn`). */
+export const FEATURE_AGENT_ACCESS_SIGNED_ON = "agent-access-signed-on-v1" as const;
+
 /** K2: Postal friend requests take the 6-digit code from a phone
  *  (`GET /cli/postal/code`, `POST /cli/postal/decide`). Not
  *  `postal-label`. Absent → the friend card says to set it up in K2 on a
@@ -220,6 +226,11 @@ export const DAEMON_FEATURES = [
   // (`/cli/agent-access/set`). Read by the drawer's Agent tab
   // (zen/agentAccess); absent → read-only switches, nothing sent.
   FEATURE_AGENT_ACCESS_WRITE,
+  // K2 0.46.20: ON from a phone through a signed approval
+  // (`/cli/agent-access/request-on` + the native approval screen). Read by
+  // the drawer's Agent tab (zen/agentAccess); absent → OFF switches stay
+  // read-only.
+  FEATURE_AGENT_ACCESS_SIGNED_ON,
   // K2: Postal. Read by the friend card's code box (zen/PostalCodeBox);
   // absent → Allow is refused `postal_code_needed` and the card says to
   // set it up on a computer.
@@ -781,6 +792,18 @@ export function permissionCardTiersOn(scope: ServerScope): boolean {
 export function agentAccessWriteOn(scope: ServerScope): boolean {
   try {
     return !!scope.id && scope.supports(FEATURE_AGENT_ACCESS_WRITE);
+  } catch {
+    return false;
+  }
+}
+
+/** Does `scope`'s server turn switches ON from a phone with a signed
+ *  approval? Needs the write capability too. Unknown / removed → false. */
+export function agentAccessSignedOnOn(scope: ServerScope): boolean {
+  try {
+    return (
+      !!scope.id && scope.supports(FEATURE_AGENT_ACCESS_WRITE) && scope.supports(FEATURE_AGENT_ACCESS_SIGNED_ON)
+    );
   } catch {
     return false;
   }
