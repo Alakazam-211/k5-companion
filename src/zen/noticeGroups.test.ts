@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   actorFromWords,
+  foldFamily,
   foldNotices,
   groupAriaLabel,
   groupSpans,
@@ -122,6 +123,10 @@ describe("what folds", () => {
     expect(noticeFamily("job.grant_added")).toBeNull();
     expect(noticeFamily("job.edited")).toBeNull();
     expect(noticeFamily("heartbeat.when.renamed")).toBeNull();
+    // And named on the never-fold list, so no later family can pull them in.
+    for (const c of ["job.secrets_paused", "job.grant_added", "heartbeat.when.renamed"]) {
+      expect(foldFamily(note(c, "job **x** whatever by this workspace's agent."), []), c).toBeNull();
+    }
   });
 
   it("an edit that pauses secrets: job.changed folds, its job.secrets_paused breaks the run", () => {

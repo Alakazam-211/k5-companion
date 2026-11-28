@@ -61,7 +61,16 @@ const FAILURE_CODES: ReadonlySet<string> = new Set([
 ]);
 /** Security notices: secrets, vault grants, access and role changes. */
 const SECURITY_PREFIXES = ["vault.", "secrets.", "access.", "role."] as const;
-const SECURITY_CODES: ReadonlySet<string> = new Set(["app.test_guest_added", "app.voice_record_granted"]);
+const SECURITY_CODES: ReadonlySet<string> = new Set([
+  "app.test_guest_added",
+  "app.voice_record_granted",
+  // K2 Design's family table, never folded by name (so a later family
+  // entry can't pull them in): a job's secrets paused or a grant added,
+  // and a wake-when rename.
+  "job.secrets_paused",
+  "job.grant_added",
+  "heartbeat.when.renamed",
+]);
 
 export function isFailureCode(code: string): boolean {
   const c = code.trim().toLowerCase();
