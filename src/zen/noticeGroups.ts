@@ -127,18 +127,28 @@ export function noticeSubject(n: SystemNotice): string | null {
  *  says. Null when unknown. */
 export type NoticeActorInfo = { key: string; words: string };
 
-function actorWordsFromField(a: CardAuthor): string {
-  if (a.kind === "owner") return a.name && a.name.toLowerCase() !== "owner" ? a.name : "the owner";
+const OWN_AGENT = "this workspace’s agent";
+
+/** K2 Design's actor words (design.md): the owner token → "Owner"; a login
+ *  → its username; the workspace's own agent → "this workspace’s agent",
+ *  any other agent → its handle; anything else → its name or login. The
+ *  field has no "own workspace" bit, so the notice's words decide that
+ *  one (the daemon writes "this workspace's agent" for its own agent). */
+function actorWordsFromField(a: CardAuthor, fromWords: string | null): string {
+  const kind = a.kind.toLowerCase();
+  if (kind === "owner") return "Owner";
+  if (kind === "user") return a.login;
+  if (kind === "agent") return fromWords && fromWords.toLowerCase() === OWN_AGENT ? OWN_AGENT : a.login;
   return a.name || a.login;
 }
 
 export function noticeActor(n: SystemNotice): NoticeActorInfo | null {
   const fromWords = actorFromWords(n.text);
   if (n.actor) {
-    // The field decides who; the words (when they say) are how the daemon
-    // put it ("this workspace’s agent"), so the group reads like its rows.
+    // The field decides who and how it's worded; the words only say
+    // whether an agent is this workspace's own.
     const key = `${n.actor.kind.toLowerCase()}:${n.actor.login.toLowerCase()}`;
-    return { key, words: fromWords ?? actorWordsFromField(n.actor) };
+    return { key, words: actorWordsFromField(n.actor, fromWords) };
   }
   if (!fromWords) return null;
   return { key: `words:${fromWords.toLowerCase()}`, words: fromWords };
@@ -251,7 +261,8 @@ export function snapPast(idx: number, spans: readonly GroupSpan[]): number {
 const VERB_BY_CODE: Readonly<Record<string, string>> = {
   "job.added": "added",
   "job.changed": "changed",
-  "job.changes_summary": "changed",
+  // job.changes_summary has no verb of its own: any group with one reads
+  // "N job changes" (K2 Design).
   "job.removed": "removed",
   "sidecar.landed": "landed",
   "sidecar.retired": "retired",

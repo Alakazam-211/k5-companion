@@ -132,12 +132,14 @@ describe("what folds", () => {
     expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "n2", "G3-6"]);
   });
 
-  it("the 30-minute summary line folds with other job changes, worded as changed", () => {
+  it("the 30-minute summary line folds with other job changes; any group with one reads 'job changes'", () => {
     const summary = (name: string) =>
       note("job.changes_summary", `job **${name}** changed 8 times since 07:02 by this workspace's agent; now runs \`x\`.`);
     const items = [summary("a"), summary("b"), job("changed", "c")];
     expect(kinds(foldNotices(items, []))).toEqual(["G0-3"]);
-    expect(groupWords("job", items).text).toMatch(/^3 jobs changed/);
+    expect(groupWords("job", items).text).toMatch(/^3 job changes/);
+    // Only job.changed: "N jobs changed".
+    expect(groupWords("job", [job("changed", "a"), job("changed", "b"), job("changed", "c")]).text).toMatch(/^3 jobs changed/);
   });
 
   it("a notice with nothing to name it by stands alone", () => {
@@ -191,10 +193,16 @@ describe("subject and actor", () => {
     expect(groupWords("job", [a, c, a]).by).toBe("this workspace’s agent");
   });
 
-  it("the field's own words when the words don't say", () => {
-    const n = note("job.added", "job **x** added.", { actor: { kind: "owner", login: "owner", name: "Rae" } });
-    expect(noticeActor(n)?.words).toBe("Rae");
-    expect(noticeActor(note("job.added", "job **x** added.", { actor: { kind: "owner", login: "owner" } }))?.words).toBe("the owner");
+  it("K2 Design's actor words from the field", () => {
+    const w = (actor: { kind: string; login: string; name?: string }, text = "job **x** added.") =>
+      noticeActor(note("job.added", text, { actor }))?.words;
+    expect(w({ kind: "owner", login: "owner" })).toBe("Owner");
+    expect(w({ kind: "owner", login: "owner", name: "Rae" })).toBe("Owner");
+    expect(w({ kind: "user", login: "pat", name: "Pat Lee" })).toBe("pat");
+    // This workspace's own agent (the daemon's words say so) vs any other agent.
+    expect(w({ kind: "agent", login: "pricing" }, "job **x** added by this workspace's agent: every hour")).toBe("this workspace’s agent");
+    expect(w({ kind: "agent", login: "billing" }, "job **x** added by billing: every hour")).toBe("billing");
+    expect(w({ kind: "agent", login: "billing" })).toBe("billing");
   });
 
   it("from the words on older servers: the first bold, and 'by …' after it", () => {
