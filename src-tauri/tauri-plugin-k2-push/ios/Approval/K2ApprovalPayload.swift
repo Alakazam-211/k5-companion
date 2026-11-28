@@ -2,7 +2,8 @@
 // contract-signed-approvals-wire-v1): the phone's own strict reader for
 // `"K2-SIGNED-APPROVAL-1" 0x00 <JSON>` and the words the approval screen
 // shows. A port of K2's `k2-approve` crate (json.rs, payload.rs,
-// describe.rs, time.rs at 6d56666c1); the shared fixtures
+// describe.rs, time.rs at 6d56666c1; k2.agent.access from payload.rs and
+// describe.rs at 0f0b018c9d); the shared fixtures
 // (`ApprovalCheck/sa1`, `swift run ApprovalCheck`) hold both to the same
 // answers.
 //
@@ -435,6 +436,19 @@ public struct K2ApprovalPayload {
     "version", "base_commit", "assets", "slots", "windows", "reapproval", "replacement", "replaces_base",
     "max_signatures", "session_until",
   ]
+  /// The kinds with built-in wording (payload.rs KNOWN_KINDS).
+  public static let knownKinds = ["k2.release", agentAccessKind]
+  /// Turning ON one of an agent's permissions from a paired phone
+  /// (agent-access-signed-on-v1): the K2 daemon is the relying party.
+  public static let agentAccessKind = "k2.agent.access"
+  /// k2.agent.access v1's body. `core` only for toggle app_core; `value`
+  /// always true.
+  public static let agentAccessFields = [
+    "server_id", "server_name", "workspace", "agent", "toggle", "core", "label", "value",
+  ]
+  /// The longest `label`, `workspace`, `agent` or `server_name`, in
+  /// characters (Rust `chars()`: Unicode scalars).
+  public static let agentAccessMaxText = 200
 
   /// The exact bytes, prefix included: what is shown, signed and posted.
   public let bytes: [UInt8]
@@ -455,7 +469,7 @@ public struct K2ApprovalPayload {
     body.first(where: { sameBytes($0.0, name) })?.1
   }
 
-  public var isKnownKind: Bool { kind == "k2.release" }
+  public var isKnownKind: Bool { Self.knownKinds.contains(where: { sameBytes($0, kind) }) }
 
   // MARK: parse
 
@@ -598,6 +612,7 @@ public struct K2ApprovalPayload {
 
   /// A known kind whose body doesn't match its shape exactly is refused.
   func checkKnown() throws {
+    if kind == Self.agentAccessKind { return try checkAgentAccess() }
     guard kind == "k2.release" else { return }
     func shape(_ d: String) throws { try refuse(.shape, "k2.release: \(d)") as Void }
     if kindV != 1 { return try shape("version \(kindV) is not one this reader knows (1)") }
@@ -634,6 +649,50 @@ public struct K2ApprovalPayload {
     }
   }
 
+  /// A `toggle` name: ^[a-z][a-z_]{0,39}$.
+  static func toggleOK(_ s: String) -> Bool {
+    let b = Array(s.utf8)
+    return !b.isEmpty && b.count <= 40 && b[0] >= 0x61 && b[0] <= 0x7A
+      && b.allSatisfy { ($0 >= 0x61 && $0 <= 0x7A) || $0 == 0x5F }
+  }
+
+  /// k2.agent.access v1: exactly its fields, each its type; `core` only for
+  /// app_core; `value` true.
+  func checkAgentAccess() throws {
+    func shape(_ d: String) throws { try refuse(.shape, "k2.agent.access: \(d)") as Void }
+    if kindV != 1 { return try shape("version \(kindV) is not one this reader knows (1)") }
+    for (k, _) in body where !Self.agentAccessFields.contains(where: { sameBytes($0, k) }) {
+      return try shape("unexpected body field \(k)")
+    }
+    func s(_ f: String) -> String? { if case let .str(v) = bodyField(f) { return v } else { return nil } }
+    let maxText = Self.agentAccessMaxText
+    for f in ["server_id", "server_name", "workspace", "agent", "toggle", "label"] {
+      switch bodyField(f) {
+      case .none: return try shape("body field \(f) is missing")
+      case let .some(.str(v)) where !v.unicodeScalars.isEmpty && v.unicodeScalars.count <= maxText: break
+      case .some(.str): return try shape("\(f) must be 1 to \(maxText) characters")
+      case .some: return try shape("\(f) must be a string")
+      }
+    }
+    guard let sid = s("server_id"), sid.utf8.count >= 16, sid.utf8.count <= 64,
+      sid.utf8.allSatisfy({ ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) })
+    else { return try shape("server_id must be 16 to 64 lowercase hex") }
+    let toggle = s("toggle") ?? ""
+    if !Self.toggleOK(toggle) { return try shape("toggle must be a switch name like agents_hire") }
+    let appCore = sameBytes(toggle, "app_core")
+    switch (appCore, bodyField("core")) {
+    case let (true, .some(.str(c))) where !c.isEmpty && Self.toggleOK(c): break
+    case (true, _): return try shape("toggle app_core needs core (db, files, thread, mail or sew)")
+    case (false, .none): break
+    case (false, .some): return try shape("core is only for toggle app_core")
+    }
+    switch bodyField("value") {
+    case .some(.bool(true)): break
+    case .none: return try shape("body field value is missing")
+    case .some: return try shape("value must be true (turning a permission off needs no approval)")
+    }
+  }
+
   // MARK: screen text (describe.rs)
 
   public static let unknownKindLine = "K2 has no built-in wording for this kind. Every field is shown below."
@@ -642,7 +701,13 @@ public struct K2ApprovalPayload {
   /// own line about which device and check will sign.
   public var lines: [String] {
     var out: [String] = []
-    if kind == "k2.release" { releaseLines(&out) } else { genericLines(&out) }
+    if kind == "k2.release" {
+      releaseLines(&out)
+    } else if kind == Self.agentAccessKind {
+      out.append(agentAccessLine)
+    } else {
+      genericLines(&out)
+    }
     out.append("")
     out.append("Who will act: \(rp)")
     out.append("Asked: \(approver)")
@@ -672,6 +737,14 @@ public struct K2ApprovalPayload {
     out.append("Signing stays open until \(K2ApprovalTime.display(s("session_until"))).")
   }
 
+  func bodyStr(_ f: String) -> String { if case let .str(v) = bodyField(f) { return v } else { return "" } }
+
+  /// k2.agent.access: one line, every word from the signed body (shape is
+  /// checked by checkKnown first).
+  var agentAccessLine: String {
+    "Turn ON \(bodyStr("label")) for \(bodyStr("agent")) in \(bodyStr("workspace")) on \(bodyStr("server_name"))"
+  }
+
   func genericLines(_ out: inout [String]) {
     out.append(Self.unknownKindLine)
     out.append("Kind: \(kind) (version \(kindV))")
@@ -699,6 +772,8 @@ public struct K2ApprovalPayload {
     if kind == "k2.release", case let .str(v) = bodyField("version") {
       return "Approve K2 release \(v) for \(rp)"
     }
+    // describe.rs prompt_reason.
+    if kind == Self.agentAccessKind { return "Turn ON a permission for \(bodyStr("agent"))" }
     let names = ["k2.delete": "a delete", "k2.send": "a send", "k2.device.add": "a new device", "k2.confirm": "this"]
     if let name = names[kind] { return "Approve \(name) for \(rp)" }
     return "Approve a \(kind) request for \(rp)"

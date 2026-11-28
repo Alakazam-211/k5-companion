@@ -118,6 +118,14 @@ check(reason("com.example.refund") == "Approve a com.example.refund request for 
 if let r = try? K2ApprovalPayload.parse(file("payloads/valid/release.bin")) {
   check(r.promptReason == "Approve K2 release 0.46.13 for k2sign@build-mac", "reason release: \(r.promptReason)")
 }
+for f in ["agent-access", "agent-access-app-core"] {
+  if let a = try? K2ApprovalPayload.parse(file("payloads/valid/\(f).bin")) {
+    check(a.promptReason == "Turn ON a permission for k2-gardener", "reason \(f): \(a.promptReason)")
+    check(a.isKnownKind, "\(f): known kind")
+  } else {
+    check(false, "reason \(f): refused")
+  }
+}
 
 // Enrolment challenge and client data.
 let ch = K2ApprovalEnrol.challenge(hex: String(repeating: "0a", count: 32))
