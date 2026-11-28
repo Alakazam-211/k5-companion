@@ -7,7 +7,10 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { confirmWithDevice, deviceCheckText } from "./localAuth";
 
-beforeEach(() => invoke.mockReset());
+// Braces: a function returned from beforeEach runs as its teardown.
+beforeEach(() => {
+  invoke.mockReset();
+});
 
 describe("confirmWithDevice", () => {
   it("asks the plugin with the reason; ok only when the check passed", async () => {
