@@ -310,3 +310,36 @@
   background-color: var(--thread-search-hit-current);
   color: var(--thread-search-hit-text);
 }
+
+/* Thread notice groups (ThreadNoticeGroup): the folded row's words wrap to
+   at most two balanced lines; a name never breaks inside itself (its own
+   nowrap). Hover takes the wash; focus the accent ring. */
+.zen-notice-group-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-wrap: balance;
+}
+.zen-notice-group-chev {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .zen-notice-group-chev {
+    transition: none;
+  }
+}
+@media (hover: hover) {
+  .zen-notice-group:hover {
+    background: var(--color-wash-1);
+  }
+}
+.zen-notice-group:active {
+  background: var(--color-wash-1);
+}
+.zen-notice-group:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}

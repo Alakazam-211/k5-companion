@@ -71,7 +71,17 @@ import {
 import { CardDismiss } from "./CardDismiss";
 import { CardFallback, SecretCard } from "./SecretCard";
 import { ThreadSystemNoticeRow, type NoticeTerminal } from "./ThreadSystemNotice";
-import { FEATURE_THREAD_SYSTEM_NOTICE, drawnNotice } from "./systemNotice";
+import { FEATURE_THREAD_SYSTEM_NOTICE, drawnNotice, type SystemNotice } from "./systemNotice";
+import { ThreadNoticeGroup } from "./ThreadNoticeGroup";
+import {
+  foldNotices,
+  groupSpans,
+  groupWords,
+  snapPast,
+  snapRange,
+  type GroupSpan,
+  type GroupWords,
+} from "./noticeGroups";
 import { BookmarkPlusIcon, ReplyIcon } from "./icons";
 import { formatThreadReply, parseThreadReply, replyFields, type ThreadReplyTarget } from "./threadReply";
 import { ThreadMessageBody, ThreadReplyJumpContext } from "./ThreadMessageBody";
@@ -146,7 +156,7 @@ import { queueSend, requeueIfUnreachable, shouldQueueSend, useQueuedSendFlush } 
 import "../kit/mobileChat/sendFly.css";
 import "./chatBubbles.css";
 import { newestSeenSeq, type RowRef } from "./unread";
-import { useUnreadStore } from "./unreadStore";
+import { useRowEntry, useUnreadStore } from "./unreadStore";
 import { useMarkReadWhileViewing, useMarkSharedReadWhileViewing } from "./unreadRead";
 import { MessageFiles, patchThreadFileState, useThreadFilesOn } from "./ThreadFiles";
 import { JumpPill, jumpPillPlace, jumpPillRide, type JumpPillRide, type JumpPillWords } from "./JumpPill";
@@ -290,6 +300,14 @@ export function bubbleBodyStyle(): BodyStyle {
     bodyStyles.set(px, st);
   }
   return st;
+}
+
+/** No notice group open. */
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+/** A window row's key: a notice group stands for its first member. */
+function winKeyOf(r: HTMLElement): string | null {
+  return r.getAttribute("data-win-key") ?? r.getAttribute("data-row-key");
 }
 
 /** No text selection or iOS callout: a hold is the message menu. */
@@ -1405,6 +1423,9 @@ export function ThreadPane({
   useEffect(() => {
     if (!newBelow) setNewCount(0);
   }, [newBelow]);
+  /** Messages that arrived below while the reader was up (this view): a
+   *  notice group holding one wears the unread dot. */
+  const unseenArrivals = useRef<{ chat: string; ids: Set<string> }>({ chat: "", ids: new Set() });
   // Tapped: fading out, gone after PILL_LEAVE_MS.
   const [pillLeaving, setPillLeaving] = useState(false);
   // The reader sits at (or near) the newest message: what read marking
@@ -1662,6 +1683,9 @@ export function ThreadPane({
   const winDrawn = useRef<(WindowRange & { keys: string[]; limited: boolean }) | null>(null);
   const winAnchor = useRef<{ el: HTMLElement; top: number } | null>(null);
   const winStick = useRef(false);
+  // Notice groups are drawn whole (one window row, keyed by the first
+  // member; the rest of its members' keys stand behind it).
+  const winGroups = useRef<{ spans: readonly GroupSpan[]; rest: Map<string, string[]> }>({ spans: [], rest: new Map() });
   const winTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const winRaf = useRef(0);
   const [, bumpWindow] = useReducer((n: number) => n + 1, 0);
@@ -1876,7 +1900,9 @@ export function ThreadPane({
       // Count what arrived (several can land in one update): "N new
       // messages" from two (K2 desktop, 2026-11-11).
       const prevIdx = thread.findIndex((m) => keyOf(m) === prevLast.current);
-      const arrived = prevIdx >= 0 ? thread.slice(prevIdx + 1).filter((m) => !m.mine && !m.pending).length : 1;
+      const fresh = prevIdx >= 0 ? thread.slice(prevIdx + 1).filter((m) => !m.mine && !m.pending) : [];
+      const arrived = prevIdx >= 0 ? fresh.length : 1;
+      for (const m of fresh) if (m.id) unseenArrivals.current.ids.add(m.id);
       setNewCount((c) => c + Math.max(1, arrived));
       setNewBelow("message");
     }
@@ -2034,6 +2060,27 @@ export function ThreadPane({
     foldChatRef.current = foldChat;
     foldHost.open.clear();
   }
+  // Notice groups (noticeGroups.ts): which are open, for this view only
+  // (never saved; each starts closed), by the first member's row key.
+  const [openGroups, setOpenGroups] = useState<{ chat: string; ids: ReadonlySet<string> }>(() => ({
+    chat: foldChat,
+    ids: new Set(),
+  }));
+  const openGroupIds = openGroups.chat === foldChat ? openGroups.ids : EMPTY_IDS;
+  const foldChatNow = useRef(foldChat);
+  foldChatNow.current = foldChat;
+  const setGroupOpen = useCallback((id: string, open: boolean | "toggle") => {
+    setOpenGroups((prev) => {
+      const chat = foldChatNow.current;
+      const ids = new Set(prev.chat === chat ? prev.ids : []);
+      const next = open === "toggle" ? !ids.has(id) : open;
+      if (next === ids.has(id) && prev.chat === chat) return prev;
+      if (next) ids.add(id);
+      else ids.delete(id);
+      return { chat, ids };
+    });
+  }, []);
+  const toggleGroup = useCallback((id: string) => setGroupOpen(id, "toggle"), [setGroupOpen]);
 
   // Typing is written to storage after a short quiet; leaving the chat or
   // the app going to the background writes it now.
@@ -2255,6 +2302,22 @@ export function ThreadPane({
     newestSeq: newestSeenSeq(thread, "thread"),
     viewing: readViewing,
   });
+  // A notice group's unread dot: the read cursor as this view opened
+  // (reading at the newest moves the live cursor at once), plus what
+  // arrived below while the reader was up. No "New" divider (K2, 11-28).
+  const readEntry = useRowEntry(sharedRoom ? null : zenServer || null, readRef);
+  const unreadFloor = useRef<{ chat: string; floor: number | null } | null>(null);
+  if (unreadFloor.current?.chat !== foldChat && thread.length > 0) {
+    unreadFloor.current = {
+      chat: foldChat,
+      floor: readEntry && readEntry.unread > 0 ? readEntry.lastReadSeq : null,
+    };
+  }
+  if (unseenArrivals.current.chat !== foldChat) unseenArrivals.current = { chat: foldChat, ids: new Set() };
+  const floorNow = unreadFloor.current?.chat === foldChat ? unreadFloor.current.floor : null;
+  const unreadNotice = (m: ThreadMessage): boolean =>
+    !m.mine &&
+    ((floorNow != null && m.seq != null && m.seq > floorNow) || (!!m.id && unseenArrivals.current.ids.has(m.id)));
 
   // Viewing frames (K2 0.45.5 `thread-push-v1` only): while this Thread is
   // on screen the daemon holds its pushes. Older servers never get them.
@@ -2682,12 +2745,15 @@ export function ThreadPane({
     return null;
   }
 
-  /** Rows leaving the window: remember what each adds to the list. */
+  /** Rows leaving the window: remember what each adds to the list. A notice
+   *  group's height is its first member's; the others add nothing. */
   function rememberHeights(leaving: HTMLElement[]) {
     const px = measureRows(leaving);
     leaving.forEach((r, i) => {
-      const key = r.getAttribute("data-row-key");
-      if (key) winHeights.current.px.set(key, px[i]);
+      const key = winKeyOf(r);
+      if (!key) return;
+      winHeights.current.px.set(key, px[i]);
+      for (const k of winGroups.current.rest.get(key) ?? []) winHeights.current.px.set(k, 0);
     });
   }
 
@@ -2711,7 +2777,7 @@ export function ThreadPane({
     const len = keys.length;
     const drawn = windowRows();
     if (!drawn.length) return "done";
-    const indexOf = (r: HTMLElement) => keys.indexOf(r.getAttribute("data-row-key") ?? "");
+    const indexOf = (r: HTMLElement) => keys.indexOf(winKeyOf(r) ?? "");
     if (following.current) {
       if (hi < len) {
         // Back at the newest: draw through it.
@@ -2722,8 +2788,14 @@ export function ThreadPane({
       if (hi - lo <= WINDOW_ROWS) return "done";
       // Past the most ever drawn (a burst of arrivals): trim now.
       if (!idle && hi - lo <= WINDOW_MAX_ROWS) return "busy";
-      // The oldest drawn drop off, far above the view.
-      const start = Math.max(0, len - WINDOW_ROWS);
+      // The oldest drawn drop off, far above the view (a notice group
+      // whole: never half of one).
+      const raw = Math.max(0, len - WINDOW_ROWS);
+      let start = snapPast(raw, winGroups.current.spans);
+      // A group running to the newest stays whole, from its first member.
+      if (start >= len) start = snapRange(raw, raw, winGroups.current.spans).lo;
+      // Nothing above it to drop (the window already starts at a group).
+      if (start <= lo) return "done";
       const leaving = drawn.filter((r) => {
         const at = indexOf(r);
         return at >= 0 && at < start;
@@ -2930,6 +3002,47 @@ export function ThreadPane({
   }
   for (const o of outgoing) rows.push({ key: o.localId, m: outgoingBubble(o), out: o });
 
+  // Notice groups (noticeGroups.ts): 3+ same-family K2 notices in a row
+  // fold into one row. Over the whole loaded list, before the window, so
+  // the window never cuts one.
+  const viewerLogin = roomScope.username();
+  const noticeFold = useMemo(() => {
+    const notices = thread.map((m) => drawnNotice(m, noticesOn));
+    const items = foldNotices(notices, viewerLogin ? [viewerLogin] : []);
+    const groups = new Map<number, { end: number; words: GroupWords }>();
+    for (const it of items) {
+      if (it.kind !== "group") continue;
+      const members = notices.slice(it.start, it.end) as SystemNotice[];
+      groups.set(it.start, { end: it.end, words: groupWords(it.family, members) });
+    }
+    return { spans: groupSpans(items), groups };
+  }, [thread, noticesOn, viewerLogin]);
+  // Each row's group start (-1: none), and the keys behind each group.
+  const groupStartOf = new Int32Array(thread.length).fill(-1);
+  const groupRest = new Map<string, string[]>();
+  for (const s of noticeFold.spans) {
+    for (let i = s.start; i < s.end; i++) groupStartOf[i] = s.start;
+    groupRest.set(threadKeys[s.start], threadKeys.slice(s.start + 1, s.end));
+  }
+  winGroups.current = { spans: noticeFold.spans, rest: groupRest };
+  // A link or search hit on a member opens its group (and the group stays
+  // open once the highlight fades).
+  const groupOf = (seq: number | null): string | null => {
+    if (seq == null) return null;
+    const at = thread.findIndex((m) => m.seq === seq);
+    return at >= 0 && groupStartOf[at] >= 0 ? threadKeys[groupStartOf[at]] : null;
+  };
+  const landedGroup = groupOf(highlightSeq);
+  useEffect(() => {
+    if (landedGroup) setGroupOpen(landedGroup, true);
+  }, [landedGroup, setGroupOpen]);
+  const forcedOpen = new Set<string>();
+  for (const id of [groupOf(focusSeq), landedGroup]) if (id) forcedOpen.add(id);
+  if (selectedMsgId) {
+    const at = thread.findIndex((m) => m.id === selectedMsgId);
+    if (at >= 0 && groupStartOf[at] >= 0) forcedOpen.add(threadKeys[groupStartOf[at]]);
+  }
+
   // The render window. A push-tap target outside it: drawn around it.
   if (winRef.current && winRef.current.agent !== agentId) winRef.current = null;
   let winSpec = winRef.current?.win ?? null;
@@ -2949,9 +3062,13 @@ export function ThreadPane({
     const at = threadKeys.indexOf(hold.key);
     if (at > 0) range = { lo: at, hi: Math.max(range.hi, at + 1) };
   }
-  // Progressive first paint: just the newest few on the first frame.
-  const firstShown = limited ? Math.max(range.lo, thread.length - PROGRESSIVE_FIRST) : range.lo;
-  const lastShown = limited ? thread.length : range.hi;
+  // Progressive first paint: just the newest few on the first frame. A
+  // notice group at either edge is drawn whole.
+  const { lo: firstShown, hi: lastShown } = snapRange(
+    limited ? Math.max(range.lo, thread.length - PROGRESSIVE_FIRST) : range.lo,
+    limited ? thread.length : range.hi,
+    noticeFold.spans
+  );
   const topSpacer = spacerAbove(threadKeys, firstShown, winHeights.current.px);
   const bottomSpacer = spacerBelow(threadKeys, lastShown, winHeights.current.px);
   const winView = { keys: threadKeys, lo: firstShown, hi: lastShown, limited };
@@ -3094,6 +3211,67 @@ export function ThreadPane({
     !limited &&
     (olderPageable || loadingEarlier || olderFailedHere || olderSlotFor.current === agentId);
   if (olderSlot) olderSlotFor.current = agentId;
+
+  /** One row of the list (`windowed`: a window row, not inside a notice
+   *  group or an outgoing send). */
+  const drawRow = (i: number, windowed: boolean): ReactNode => {
+    const { key, m, out } = rows[i];
+    const run = runs[i];
+    // Files ride Thread messages only (not project chat lines,
+    // not this phone's own optimistic sends).
+    const files = filesOn && !out && !groupId && m.files?.length ? m.files : null;
+    const wordless = !m.text.trim() && !m.choice && !m.secret && !m.approval && !cardFallback(m);
+    // Files-only, on a server without the feature: nothing to draw.
+    if (wordless && !files && !out && m.files?.length) return null;
+    // A card the daemon closed by itself: not drawn (K2 isVoidedHitl).
+    if (!out && daemonClosedCard(m.choice)) return null;
+    const flying = fly?.localId === key;
+    return (
+      <ThreadRow
+        key={key}
+        rowKey={key}
+        windowed={windowed}
+        m={m}
+        out={out}
+        files={files}
+        imagesOn={imagesOn}
+        pictureOn={m.mine ? undefined : picturesOn}
+        picture={pictureAt[i] ? pictureFor(m.from) : null}
+        fromLabel={!m.mine && run.first ? senderLabel(m.from, agents) : undefined}
+        runFirst={run.first}
+        runLast={run.last}
+        spaced={run.first && i > 0}
+        stub={source === "stub"}
+        highlighted={
+          (highlightSeq != null && m.seq != null && m.seq === highlightSeq) ||
+          // Selected (its hold menu open, or words in it selected):
+          // the same blue outline as a notification's (owner).
+          m.id === selectedMsgId
+        }
+        revealed={highlightSeq != null && m.seq != null && m.seq === highlightSeq}
+        receipt={i === receiptIdx && receipt ? receipt : undefined}
+        canAnswer={
+          !out &&
+          canSend &&
+          !threadGroupId &&
+          (source === "live" || source === "error")
+        }
+        answerHeld={cachedOnly}
+        answering={!out && answeringId === m.id}
+        answerError={!out && answerErrorId === m.id ? answerError : null}
+        flying={flying && !fly?.fade}
+        fadeIn={flying && Boolean(fly?.fade)}
+        canRestore={out?.status === "failed" && draftBlank && !attachments.length}
+        onAnswer={onAnswerRow}
+        onRetry={onRetryRow}
+        onRestore={onRestoreRow}
+        onOpenFile={onOpenFileRow}
+        onStashOffer={onStashOfferRow}
+        noticesOn={noticesOn}
+        terminal={noticeTerminal}
+      />
+    );
+  };
 
   const empty =
     (source === "live" || source === "stub") &&
@@ -3279,7 +3457,7 @@ export function ThreadPane({
                   style={{ height: topSpacer, marginBottom: "calc(var(--spacing, 0.25rem) * -1)" }}
                 />
               ) : null}
-              {rows.map(({ key, m, out }, i) => {
+              {rows.map(({ key, out }, i) => {
                 // Outside the render window: not drawn (a spacer stands in).
                 if (!out && (i < firstShown || i >= lastShown)) {
                   return i === thread.length - 1 && bottomSpacer > 0 ? (
@@ -3292,61 +3470,39 @@ export function ThreadPane({
                     />
                   ) : null;
                 }
-                const run = runs[i];
-                // Files ride Thread messages only (not project chat lines,
-                // not this phone's own optimistic sends).
-                const files = filesOn && !out && !groupId && m.files?.length ? m.files : null;
-                const wordless = !m.text.trim() && !m.choice && !m.secret && !m.approval && !cardFallback(m);
-                // Files-only, on a server without the feature: nothing to draw.
-                if (wordless && !files && !out && m.files?.length) return null;
-                // A card the daemon closed by itself: not drawn (K2 isVoidedHitl).
-                if (!out && daemonClosedCard(m.choice)) return null;
-                const flying = fly?.localId === key;
-                return (
-                  <ThreadRow
-                    key={key}
-                    rowKey={key}
-                    windowed={!out}
-                    m={m}
-                    out={out}
-                    files={files}
-                    imagesOn={imagesOn}
-                    pictureOn={m.mine ? undefined : picturesOn}
-                    picture={pictureAt[i] ? pictureFor(m.from) : null}
-                    fromLabel={!m.mine && run.first ? senderLabel(m.from, agents) : undefined}
-                    runFirst={run.first}
-                    runLast={run.last}
-                    spaced={run.first && i > 0}
-                    stub={source === "stub"}
-                    highlighted={
-                      (highlightSeq != null && m.seq != null && m.seq === highlightSeq) ||
-                      // Selected (its hold menu open, or words in it selected):
-                      // the same blue outline as a notification's (owner).
-                      m.id === selectedMsgId
-                    }
-                    revealed={highlightSeq != null && m.seq != null && m.seq === highlightSeq}
-                    receipt={i === receiptIdx && receipt ? receipt : undefined}
-                    canAnswer={
-                      !out &&
-                      canSend &&
-                      !threadGroupId &&
-                      (source === "live" || source === "error")
-                    }
-                    answerHeld={cachedOnly}
-                    answering={!out && answeringId === m.id}
-                    answerError={!out && answerErrorId === m.id ? answerError : null}
-                    flying={flying && !fly?.fade}
-                    fadeIn={flying && Boolean(fly?.fade)}
-                    canRestore={out?.status === "failed" && draftBlank && !attachments.length}
-                    onAnswer={onAnswerRow}
-                    onRetry={onRetryRow}
-                    onRestore={onRestoreRow}
-                    onOpenFile={onOpenFileRow}
-                    onStashOffer={onStashOfferRow}
-                    noticesOn={noticesOn}
-                    terminal={noticeTerminal}
-                  />
-                );
+                const gs = out ? -1 : groupStartOf[i];
+                if (gs >= 0) {
+                  // A notice group: drawn once, at its first member.
+                  if (gs !== i) return null;
+                  const g = noticeFold.groups.get(i);
+                  if (!g) return null;
+                  const open = openGroupIds.has(key) || forcedOpen.has(key);
+                  const members: number[] = [];
+                  for (let k = i; k < g.end; k++) members.push(k);
+                  return (
+                    <div
+                      key={`group:${key}`}
+                      data-thread-msg=""
+                      data-thread-notice-group=""
+                      data-win-row=""
+                      data-win-key={key}
+                      data-group-open={open ? "" : undefined}
+                      className={`flex flex-col self-stretch min-w-0 my-1.5${runs[i]?.first && i > 0 ? " mt-2.5" : ""}`}
+                    >
+                      <ThreadNoticeGroup
+                        groupId={key}
+                        words={g.words}
+                        time={mountainTime(thread[g.end - 1].at)}
+                        open={open}
+                        unread={members.some((k) => unreadNotice(thread[k]))}
+                        onToggle={toggleGroup}
+                      >
+                        {open ? members.map((k) => drawRow(k, false)) : null}
+                      </ThreadNoticeGroup>
+                    </div>
+                  );
+                }
+                return drawRow(i, !out);
               })}
             </>
           )}

@@ -61,6 +61,13 @@ export type SystemNotice = {
    *  says who). What Copy, Save to stash and Search use. */
   text: string;
   actions: SystemNoticeAction[];
+  /** What it is about (`collect-ovh`), K2 0.46.19; absent on older
+   *  servers (noticeGroups.ts reads the words then). */
+  subject?: string;
+  /** Who made the change, K2 0.46.19 (`{kind, login, name?}` as `doneBy`,
+   *  or `agent:<handle>` / `login:<username>` / `owner`); absent on older
+   *  servers. */
+  actor?: CardAuthor;
 };
 
 /** Send again. */
@@ -192,7 +199,31 @@ export function parseSystemNotice(doc: unknown): SystemNotice | null {
     .filter((a): a is SystemNoticeAction => a !== null)
     .slice(0, MAX_ACTIONS);
   const body = typeof doc.body === "string" ? doc.body : typeof doc.text === "string" ? doc.text : "";
-  return { kind, code: str(n.code), text: stripSystemLead(body), actions };
+  const notice: SystemNotice = { kind, code: str(n.code), text: stripSystemLead(body), actions };
+  // Additive (K2 0.46.19): set only when sent, so older servers' notices
+  // keep their exact shape.
+  const subject = str(n.subject);
+  if (subject) notice.subject = subject;
+  const actor = parseNoticeActor(n.actor);
+  if (actor) notice.actor = actor;
+  return notice;
+}
+
+/** `systemNotice.actor`: `{kind, login, name?}` (as `doneBy`), or the
+ *  string form `agent:<handle>`, `login:<username>`, `owner`. Null when
+ *  absent or malformed. */
+export function parseNoticeActor(raw: unknown): CardAuthor | null {
+  if (typeof raw !== "string") return parseAuthor(raw);
+  const s = raw.trim();
+  if (!s) return null;
+  if (s.toLowerCase() === "owner") return { kind: "owner", login: "owner" };
+  const at = s.indexOf(":");
+  if (at <= 0 || at === s.length - 1) return null;
+  const tag = s.slice(0, at).trim().toLowerCase();
+  const login = s.slice(at + 1).trim();
+  if (!login) return null;
+  // `login:` is a person's login: the kind `doneBy` gives a person.
+  return { kind: tag === "login" ? "user" : tag, login };
 }
 
 /** The notice a message draws as: its parsed notice on a server that

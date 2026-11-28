@@ -1,0 +1,295 @@
+// Thread notice groups (K2 Design, thread-notice-groups): what folds, what
+// breaks a run, and the group row's words.
+import { describe, expect, it } from "vitest";
+import {
+  actorFromWords,
+  foldNotices,
+  groupAriaLabel,
+  groupSpans,
+  groupWords,
+  mentionsViewer,
+  noticeActor,
+  noticeFamily,
+  noticeSubject,
+  snapPast,
+  snapRange,
+  subjectFromWords,
+  type FoldItem,
+} from "./noticeGroups";
+import { parseNoticeActor, parseSystemNotice, type SystemNotice } from "./systemNotice";
+
+const AGENT_WORDS = "this workspace's agent";
+
+const note = (code: string, text: string, extra: Partial<SystemNotice> = {}): SystemNotice => ({
+  kind: "info",
+  code,
+  text,
+  actions: [],
+  ...extra,
+});
+
+/** A job change as the daemon words it (straight apostrophe). */
+const job = (verb: "added" | "edited" | "removed", name: string, actor = AGENT_WORDS, extra: Partial<SystemNotice> = {}) =>
+  note(
+    `job.${verb}`,
+    verb === "removed"
+      ? `job **${name}** removed by ${actor}.`
+      : `job **${name}** ${verb} by ${actor}: every hour, runs \`scripts/${name}.sh\` (timeout 10m). It runs unattended with only the secrets granted to job:${name}. \`k2 job disable ${name}\` stops it.`,
+    extra
+  );
+
+const kinds = (items: FoldItem[]) =>
+  items.map((it) => (it.kind === "group" ? `G${it.start}-${it.end}` : it.kind === "notice" ? `n${it.index}` : `m${it.index}`));
+
+describe("what folds", () => {
+  it("two in a row stay as they are; three fold", () => {
+    expect(kinds(foldNotices([job("added", "a"), job("added", "b")], []))).toEqual(["n0", "n1"]);
+    expect(kinds(foldNotices([job("added", "a"), job("added", "b"), job("added", "c")], []))).toEqual(["G0-3"]);
+  });
+
+  it("job added, edited and removed are one family; the actor doesn't split a run", () => {
+    const run = [job("added", "a"), job("edited", "b", "pat"), job("removed", "c", "Owner")];
+    expect(kinds(foldNotices(run, []))).toEqual(["G0-3"]);
+  });
+
+  it("a person's or agent's message between notices breaks the run", () => {
+    const items = [job("added", "a"), job("added", "b"), null, job("added", "c"), job("added", "d")];
+    expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "m2", "n3", "n4"]);
+  });
+
+  it("a failure breaks the run, even posted as info", () => {
+    for (const code of ["reminder.missed", "reminder.undeliverable", "sidecar.land_conflict", "doc.conflict", "job.run.failed", "job.failed"]) {
+      const items = [job("added", "a"), job("added", "b"), note(code, "**x** went wrong."), job("added", "c")];
+      expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "n2", "n3"]);
+    }
+  });
+
+  it("a security notice breaks the run, even posted as info", () => {
+    for (const code of ["vault.granted", "secrets.paused", "access.changed", "role.changed", "app.test_guest_added", "app.voice_record_granted"]) {
+      const items = [job("added", "a"), job("added", "b"), note(code, "**OVH_API_KEY** granted."), job("added", "c")];
+      expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "n2", "n3"]);
+    }
+  });
+
+  it("a notice with actions breaks the run", () => {
+    const withButton = job("added", "b", AGENT_WORDS, {
+      actions: [{ id: "resend", label: "Send again", call: { kind: "post", route: "thread/resend", body: {} }, done: null }],
+    });
+    expect(kinds(foldNotices([job("added", "a"), withButton, job("added", "c"), job("added", "d")], []))).toEqual([
+      "n0",
+      "n1",
+      "n2",
+      "n3",
+    ]);
+  });
+
+  it("a kind other than info breaks the run", () => {
+    for (const kind of ["delivery", "action"] as const) {
+      const items = [job("added", "a"), job("added", "b"), job("added", "x", AGENT_WORDS, { kind }), job("added", "c"), job("added", "d")];
+      expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "n2", "n3", "n4"]);
+    }
+  });
+
+  it("an unknown code never folds, and breaks the run", () => {
+    const items = [job("added", "a"), job("added", "b"), note("ci.monitor", "**main** checks."), note("ci.monitor", "**dev** checks."), note("ci.monitor", "**x** checks."), job("added", "c")];
+    expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "n2", "n3", "n4", "n5"]);
+    expect(noticeFamily("ci.monitor")).toBeNull();
+    expect(noticeFamily("")).toBeNull();
+  });
+
+  it("different families don't fold together", () => {
+    const ran = (name: string) => note("job.ran", `job **${name}** ran: finished in 12s.`);
+    const items = [job("added", "a"), job("added", "b"), ran("c"), ran("d"), ran("e")];
+    expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "G2-5"]);
+  });
+
+  it("the family table", () => {
+    expect(noticeFamily("job.added")).toBe("job");
+    expect(noticeFamily("job.edited")).toBe("job");
+    expect(noticeFamily("job.removed")).toBe("job");
+    expect(noticeFamily("job.ran")).toBe("job-ran");
+    expect(noticeFamily("heartbeat.changed.schedule")).toBe("heartbeat");
+    expect(noticeFamily("reminder.set")).toBe("reminder-set");
+    expect(noticeFamily("reminder.fired")).toBe("reminder-fired");
+    expect(noticeFamily("sidecar.landed")).toBe("sidecar");
+    expect(noticeFamily("sidecar.retired")).toBe("sidecar");
+    expect(noticeFamily("heartbeat.auto_disabled")).toBeNull();
+    expect(noticeFamily("job.added.extra")).toBeNull();
+  });
+
+  it("a notice with nothing to name it by stands alone", () => {
+    const bare = note("job.added", "a job was added.");
+    expect(kinds(foldNotices([job("added", "a"), bare, job("added", "b"), job("added", "c")], []))).toEqual([
+      "n0",
+      "n1",
+      "n2",
+      "n3",
+    ]);
+  });
+});
+
+describe("the mention rule", () => {
+  it("a notice that names the viewer (a whole word) never folds", () => {
+    const mention = job("added", "b", AGENT_WORDS, {
+      text: "job **b** added by this workspace's agent: it mails pat the report every hour.",
+    });
+    const items = [job("added", "a"), mention, job("added", "c"), job("added", "d")];
+    expect(kinds(foldNotices(items, ["pat"]))).toEqual(["n0", "n1", "n2", "n3"]);
+    // Someone else viewing: it folds.
+    expect(kinds(foldNotices(items, ["sam"]))).toEqual(["G0-4"]);
+  });
+
+  it("case and @ don't matter; a longer word, a path or a job name isn't the viewer", () => {
+    expect(mentionsViewer(note("job.added", "job **x** added: tell @Pat."), ["pat"])).toBe(true);
+    expect(mentionsViewer(note("job.added", "job **x** added: for Pat Lee."), ["Pat Lee"])).toBe(true);
+    expect(mentionsViewer(note("job.added", "job **pat-backup** added: runs `scripts/pat.sh`."), ["pat"])).toBe(false);
+    expect(mentionsViewer(note("job.added", "job **x** added: patterns, job:pat."), ["pat"])).toBe(false);
+    expect(mentionsViewer(note("job.added", "job **x** added."), [])).toBe(false);
+  });
+
+  it("making the change isn't a mention", () => {
+    const mine = [job("added", "a", "pat"), job("added", "b", "pat"), job("removed", "c", "pat")];
+    expect(kinds(foldNotices(mine, ["pat"]))).toEqual(["G0-3"]);
+  });
+});
+
+describe("subject and actor", () => {
+  it("from the fields when the daemon sends them", () => {
+    const n = job("added", "in-words", AGENT_WORDS, { subject: "collect-ovh", actor: { kind: "agent", login: "pricing" } });
+    expect(noticeSubject(n)).toBe("collect-ovh");
+    expect(noticeActor(n)).toEqual({ key: "agent:pricing", words: "this workspace’s agent" });
+  });
+
+  it("the field decides who, even when the words read alike", () => {
+    const a = job("added", "a", AGENT_WORDS, { actor: { kind: "agent", login: "pricing" } });
+    const b = job("added", "b", AGENT_WORDS, { actor: { kind: "agent", login: "billing" } });
+    const c = job("added", "c", AGENT_WORDS, { actor: { kind: "agent", login: "pricing" } });
+    expect(groupWords("job", [a, b, c]).by).toBeNull();
+    expect(groupWords("job", [a, c, a]).by).toBe("this workspace’s agent");
+  });
+
+  it("the field's own words when the words don't say", () => {
+    const n = note("job.added", "job **x** added.", { actor: { kind: "owner", login: "owner", name: "Rae" } });
+    expect(noticeActor(n)?.words).toBe("Rae");
+    expect(noticeActor(note("job.added", "job **x** added.", { actor: { kind: "owner", login: "owner" } }))?.words).toBe("the owner");
+  });
+
+  it("from the words on older servers: the first bold, and 'by …' after it", () => {
+    expect(subjectFromWords("job **collect-ovh** added by this workspace's agent: every 15 minutes")).toBe("collect-ovh");
+    expect(actorFromWords("job **collect-ovh** added by this workspace's agent: every 15 minutes")).toBe("this workspace’s agent");
+    expect(actorFromWords("job **nightly-backup** removed by pat.")).toBe("pat");
+    expect(actorFromWords("job **x** edited by Owner. It runs")).toBe("Owner");
+    expect(actorFromWords("job **x** ran: finished in 12s.")).toBeNull();
+    expect(actorFromWords("no bold by anyone.")).toBeNull();
+    expect(subjectFromWords("no bold here")).toBeNull();
+  });
+
+  it("straight and curly apostrophes are the same actor", () => {
+    const straight = job("added", "a", "this workspace's agent");
+    const curly = job("added", "b", "this workspace’s agent");
+    expect(noticeActor(straight)).toEqual(noticeActor(curly));
+    expect(groupWords("job", [straight, curly, straight]).by).toBe("this workspace’s agent");
+  });
+
+  it("the parser keeps subject and actor (both actor forms), and nothing when absent", () => {
+    const doc = (systemNotice: Record<string, unknown>) => ({
+      kind: "text",
+      body: "K2: job **a** added by pat.",
+      author: { kind: "system", login: "k2" },
+      systemNotice,
+    });
+    const withFields = parseSystemNotice(doc({ kind: "info", code: "job.added", subject: " a ", actor: { kind: "user", login: "pat" } }));
+    expect(withFields?.subject).toBe("a");
+    expect(withFields?.actor).toEqual({ kind: "user", login: "pat" });
+    const old = parseSystemNotice(doc({ kind: "info", code: "job.added" }));
+    expect(old).not.toHaveProperty("subject");
+    expect(old).not.toHaveProperty("actor");
+    expect(parseNoticeActor("agent:pricing")).toEqual({ kind: "agent", login: "pricing" });
+    expect(parseNoticeActor("login:pat")).toEqual({ kind: "user", login: "pat" });
+    expect(parseNoticeActor("owner")).toEqual({ kind: "owner", login: "owner" });
+    expect(parseNoticeActor("agent:")).toBeNull();
+    expect(parseNoticeActor("")).toBeNull();
+    expect(parseNoticeActor(7)).toBeNull();
+  });
+});
+
+describe("the words", () => {
+  it("same verb names it; mixed verbs say job changes", () => {
+    const same = [job("added", "a"), job("added", "b"), job("added", "c"), job("added", "d")];
+    expect(groupWords("job", same).text).toBe("4 jobs added by this workspace’s agent: a, b, c and d");
+    expect(groupWords("job", [job("removed", "a"), job("removed", "b"), job("removed", "c")]).text).toBe(
+      "3 jobs removed by this workspace’s agent: a, b and c"
+    );
+    const mixed = [job("added", "a"), job("added", "b"), job("added", "c"), job("edited", "d")];
+    const w = groupWords("job", mixed);
+    expect(w.count).toBe("4 job changes");
+    expect(w.text).toBe("4 job changes by this workspace’s agent: a, b, c and d");
+  });
+
+  it("exactly four: all four named; five or more: three, then 'and N more'", () => {
+    const four = ["a", "b", "c", "d"].map((x) => job("added", x));
+    expect(groupWords("job", four)).toMatchObject({ names: ["a", "b", "c", "d"], more: 0 });
+    const five = ["a", "b", "c", "d", "e"].map((x) => job("added", x));
+    const w = groupWords("job", five);
+    expect(w).toMatchObject({ names: ["a", "b", "c"], more: 2 });
+    expect(w.text).toBe("5 jobs added by this workspace’s agent: a, b, c and 2 more");
+  });
+
+  it("actors differ (or one is unknown): no 'by'", () => {
+    const differ = [job("added", "a"), job("added", "b", "pat"), job("added", "c")];
+    expect(groupWords("job", differ).by).toBeNull();
+    expect(groupWords("job", differ).text).toBe("3 jobs added: a, b and c");
+    const unknown = [job("added", "a"), note("job.added", "job **b** added."), job("added", "c")];
+    expect(groupWords("job", unknown).by).toBeNull();
+  });
+
+  it("jobs ran never say by; other families' words", () => {
+    const ran = ["a", "b", "c"].map((x) => note("job.ran", `job **${x}** ran by pat: finished.`));
+    expect(groupWords("job-ran", ran).text).toBe("3 jobs ran: a, b and c");
+    expect(groupWords("reminder-fired", ["a", "b", "c"].map((x) => note("reminder.fired", `reminder **${x}** went off.`))).text).toBe(
+      "3 reminders went off: a, b and c"
+    );
+    expect(groupWords("sidecar", [note("sidecar.landed", "**a** landed."), note("sidecar.retired", "**b** retired."), note("sidecar.landed", "**c** landed.")]).count).toBe(
+      "3 sidecar changes"
+    );
+  });
+
+  it("each name once (a daemon summary line for the same job)", () => {
+    const w = groupWords("job", [job("edited", "a"), job("edited", "b"), job("edited", "a")]);
+    expect(w.names).toEqual(["a", "b"]);
+    expect(w.text).toBe("3 jobs edited by this workspace’s agent: a and b");
+  });
+
+  it("the spoken label", () => {
+    const w = groupWords("job", [job("added", "a"), job("added", "b"), job("edited", "c"), job("added", "d")]);
+    expect(groupAriaLabel(w, false, false)).toBe("4 job changes by this workspace’s agent. Show them.");
+    expect(groupAriaLabel(w, true, false)).toBe("4 job changes by this workspace’s agent. Hide them.");
+    expect(groupAriaLabel(w, false, true)).toBe("4 job changes by this workspace’s agent, new. Show them.");
+  });
+});
+
+describe("the window never splits a group", () => {
+  // m0 g[1,5) m5 m6 g[7,10)
+  const items = [null, job("added", "a"), job("added", "b"), job("added", "c"), job("added", "d"), null, null, job("added", "e"), job("added", "f"), job("added", "g")];
+  const spans = groupSpans(foldNotices(items, []));
+
+  it("groups over the whole loaded list", () => {
+    expect(spans).toEqual([
+      { start: 1, end: 5 },
+      { start: 7, end: 10 },
+    ]);
+  });
+
+  it("an edge inside a group widens to take it whole", () => {
+    expect(snapRange(3, 8, spans)).toEqual({ lo: 1, hi: 10 });
+    expect(snapRange(1, 5, spans)).toEqual({ lo: 1, hi: 5 });
+    expect(snapRange(5, 7, spans)).toEqual({ lo: 5, hi: 7 });
+    expect(snapRange(0, 10, spans)).toEqual({ lo: 0, hi: 10 });
+  });
+
+  it("a trim's top moves past the group it would cut", () => {
+    expect(snapPast(2, spans)).toBe(5);
+    expect(snapPast(1, spans)).toBe(1);
+    expect(snapPast(6, spans)).toBe(6);
+  });
+});
