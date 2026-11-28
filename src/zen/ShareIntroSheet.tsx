@@ -7,13 +7,14 @@ import { createPortal } from "react-dom";
 import { Share } from "lucide-react";
 import { useBackHandler } from "../lib/androidBack";
 import { markShareIntroDone, openAppSettings } from "../lib/shareIntro";
+import { APP_NAME } from "../lib/brand";
 
 export const SHARE_INTRO_COPY = {
-  title: "Share to K2 from any app?",
-  body: "Tap Share in Photos, Safari or Files to send something to an agent, a DM or a channel. Your recent K2 conversations can appear in the top row.",
+  title: `Share to ${APP_NAME} from any app?`,
+  body: `Tap Share in Photos, Safari or Files to send something to an agent, a DM or a channel. Your recent ${APP_NAME} conversations can appear in the top row.`,
   steps: [
     "Send a message in a few chats so iOS learns them.",
-    "If K2 isn't in the app row, scroll to the end, tap More, and turn K2 on.",
+    `If ${APP_NAME} isn't in the app row, scroll to the end, tap More, and turn ${APP_NAME} on.`,
     "In Settings, under Siri, turn on 'Learn from this App'.",
   ],
   yes: "Yes, open Settings",

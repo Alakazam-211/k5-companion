@@ -28,6 +28,8 @@ import type { ActivityDisplay, RowActivity } from "../agentActivity";
 import { roleListsAgents, type PoolEntry, type PresenceActivity } from "./pool";
 import { VOICE_CHAT_ROLE } from "../../api/serverRole";
 import { sharedNeedsUpdateCopy } from "../sharedChat";
+import { APP_NAME } from "../../lib/brand";
+import { productOr } from "../../lib/serverBrand";
 
 /** Below this the phone's Thread room cannot work (owner compose). */
 export const PHONE_FLOOR = "0.41.6";
@@ -64,10 +66,19 @@ export interface RowStatus {
   appTooOld?: boolean;
 }
 
-/** The server's protocol range leaves this phone out. */
+/** The server's protocol range leaves this phone out. Names THIS app. */
 export function appTooOldCopy(server: string): string {
-  return `${server} needs a newer K2 app. Update K2 to use it.`;
+  return `${server} needs a newer ${APP_NAME} app. Update ${APP_NAME} to use it.`;
 }
+
+/** "Bravo runs K5 0.40.0. The phone needs 0.41.6 or later." — the
+ *  server's own product name (`/boot-status` `productName`), K2 if none. */
+export function serverTooOldCopy(server: string, version: string, product?: string | null): string {
+  return `${server} runs ${productOr(product)} ${version}. The phone needs ${PHONE_FLOOR} or later.`;
+}
+
+/** The row label when THIS app is too old for the server. */
+export const UPDATE_APP_LABEL = `Update the ${APP_NAME} app`;
 
 const LABELS: Record<RowStatusKind, string> = {
   working: "Working",
@@ -159,7 +170,7 @@ function foldRowStatus(input: RowStatusInput): RowStatus {
   if (e.reach === "starting") return status("starting");
   const version = e.boot?.version ?? null;
   if (version && !versionAtLeast(version, PHONE_FLOOR)) {
-    return status("too-old", `${server} runs K2 ${version}. The phone needs ${PHONE_FLOOR} or later.`);
+    return status("too-old", serverTooOldCopy(server, version, e.boot?.productName));
   }
   if (protocolOutOfRange(e.boot ?? null)) {
     const out = status("too-old", appTooOldCopy(server));
@@ -182,7 +193,7 @@ function foldRowStatus(input: RowStatusInput): RowStatus {
   if (!roleListsAgents(e.role, e.boot)) {
     // Voice & Chat only: its rows are the agents shared with it, once the
     // server has the routes for them.
-    if (e.role === VOICE_CHAT_ROLE) return status("no-access", sharedNeedsUpdateCopy(server));
+    if (e.role === VOICE_CHAT_ROLE) return status("no-access", sharedNeedsUpdateCopy(server, e.boot?.productName));
     return status(
       "no-access",
       `Your login on ${server} is ${e.role || "unknown"}. Ask its owner for Member access.`
@@ -297,7 +308,7 @@ export function rowFailure(
         "sign-in"
       );
     case "too-old":
-      if (s.appTooOld) return f("too-old", "Update the K2 app", null);
+      if (s.appTooOld) return f("too-old", UPDATE_APP_LABEL, null);
       return f("too-old", `${serverLabel} needs an update`, "switch");
     case "no-access":
       return f("no-access", `No access on ${serverLabel}`, null);

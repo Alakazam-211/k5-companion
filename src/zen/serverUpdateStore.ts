@@ -16,6 +16,7 @@ import {
 } from "../api/client";
 import { holdEvents, releaseEvents } from "../api/eventsHold";
 import { bootInfoFor, noteBootStatus, readBootStatus, scopeFor, type ServerScope } from "../api/scope";
+import { productNameOf } from "../lib/serverBrand";
 import { connectServer } from "../lib/revive";
 import { onServerForget } from "../stores/servers";
 import { retryServerNow } from "./multi/poolLoop";
@@ -289,6 +290,7 @@ export async function startServerUpdate(
     latest: args.latest,
     baselineInstanceId: bootInfoFor(id)?.instanceId ?? null,
     now: Date.now(),
+    product: productNameOf(scope),
   });
   useServerUpdateStore.setState((s) => ({ jobs: { ...s.jobs, [id]: job } }));
   // Bundled-app: the daemon counts `/events` subscribers as "the desktop

@@ -81,6 +81,9 @@ describe("shared rows", () => {
     expect(r).toEqual({ ok: false, error: sharedNeedsUpdateCopy("Box"), code: "needs_update" });
     expect(sharedNeedsUpdateCopy("Box")).toMatch(/can’t list agents here until Box gets a K2 update for shared agents/);
     expect(read).not.toHaveBeenCalled();
+    const k5 = await loadSharedRows(fakeScope({ label: "Box", productName: "K5" }), read);
+    expect(k5).toMatchObject({ ok: false, error: sharedNeedsUpdateCopy("Box", "K5") });
+    expect(sharedNeedsUpdateCopy("Box", "K5")).toMatch(/until Box gets a K5 update for shared agents/);
   });
 
   it("with it: /cli/shared's agents and their activity", async () => {

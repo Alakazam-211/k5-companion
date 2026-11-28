@@ -12,6 +12,7 @@ import {
 import { dmCallEndedText, dmJoinErrorText } from "../calls/dmCallText";
 import { convOfDmRoom } from "../../api/homeChatCallsPure";
 import { scopeFor } from "../../api/scope";
+import { productNameOf } from "../../lib/serverBrand";
 import { isK2CallId, leaveVoiceSession } from "./voiceApi";
 
 // The phone's one voice-room call (rooms only for now: the owner 2026-11-04).
@@ -155,9 +156,10 @@ const SUPERSEDED: JoinOutcome = { ok: false, code: "superseded", raw: "supersede
 
 /** The line a failed join shows, for a room or a DM call. */
 function joinFailedText(room: CallRoom, code: VoiceErrorCode, raw: string, hint: string): string {
+  const product = productNameOf(scopeFor(room.serverId));
   return room.dm
-    ? dmJoinErrorText(raw, code, room.roomName, room.serverLabel, hint)
-    : joinErrorText(code, room.roomName, room.serverLabel, room.limit, hint);
+    ? dmJoinErrorText(raw, code, room.roomName, room.serverLabel, hint, product)
+    : joinErrorText(code, room.roomName, room.serverLabel, room.limit, hint, product);
 }
 
 type CallState = SelfFlags & {
@@ -292,7 +294,7 @@ export const useVoiceCall = create<CallState>((set, get) => {
         room && reason && reason !== "left"
           ? room.dm
             ? dmCallEndedText(reason, room.roomName, room.serverLabel)
-            : callEndedText(reason, room.roomName, room.serverLabel, true)
+            : callEndedText(reason, room.roomName, room.serverLabel, true, productNameOf(scopeFor(room.serverId)))
           : null,
     });
   }

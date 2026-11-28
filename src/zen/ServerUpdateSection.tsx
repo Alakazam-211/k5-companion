@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { bootInfoFor, ensureBootStatus, type ServerScope } from "../api/scope";
+import { productNameOf } from "../lib/serverBrand";
 import { useBackHandler } from "../lib/androidBack";
 import { openExternal } from "../lib/openExternal";
 import { hostLabel, useServersStore } from "../stores/servers";
 import {
-  AGENTS_NOTE,
+  agentsNote,
   AIRGAP_NOTE,
   availableCopy,
   confirmCopy,
@@ -86,6 +87,8 @@ export function ServerUpdateSection({ serverId, scope, role }: ServerUpdateSecti
 
   const airgapped = airgap || outcome?.kind === "airgap";
   const controls = allowed && checked && !airgapped;
+  // Re-read each render: the boot-status answer above re-renders.
+  const product = productNameOf(scope);
 
   useEffect(() => {
     if (controls) autoCheckIfDue(scope);
@@ -98,7 +101,7 @@ export function ServerUpdateSection({ serverId, scope, role }: ServerUpdateSecti
         style={{ minHeight: 44, padding: "11px 16px", gap: 12 }}
       >
         <span data-testid="server-version">
-          {version ? `K2 ${version}` : checked ? "K2" : "K2 …"}
+          {version ? `${product} ${version}` : checked ? product : `${product} …`}
         </span>
         {!version && checked ? (
           <span className="text-[15px]" style={{ color: MUTED }}>
@@ -215,7 +218,7 @@ function UpdateControls({
       return (
         <Block>
           <span className="text-[15px]" data-testid="server-update-result">
-            {upToDateCopy(outcome.current)}
+            {upToDateCopy(outcome.current, productNameOf(scope))}
           </span>
           <div>
             <RowButton label="Check again" onClick={check} testId="server-update-check" />
@@ -281,6 +284,7 @@ function UpdateControls({
             <ConfirmSheet
               host={host}
               hostname={hostname}
+              product={productNameOf(scope)}
               outcome={confirm}
               onCancel={() => setConfirm(null)}
               onConfirm={() => {
@@ -358,19 +362,22 @@ function JobView({ job, scope }: { job: UpdateJob; scope: ServerScope }) {
 function ConfirmSheet({
   host,
   hostname,
+  product,
   outcome,
   onCancel,
   onConfirm,
 }: {
   host: string;
   hostname: string;
+  /** The server's product name. */
+  product: string;
   outcome: AvailableOutcome;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   // Android Back = Cancel.
   useBackHandler(true, onCancel);
-  const copy = confirmCopy(host, hostname, outcome.latest, outcome.installKind);
+  const copy = confirmCopy(host, hostname, outcome.latest, outcome.installKind, product);
   return createPortal(
     <div
       className="fixed inset-0 flex items-end justify-center"
@@ -400,7 +407,7 @@ function ConfirmSheet({
           {copy.message}
         </p>
         <p className="text-[12px]" style={{ color: MUTED, lineHeight: 1.4 }} data-testid="server-update-confirm-note">
-          {AGENTS_NOTE}
+          {agentsNote(product)}
         </p>
         <div className="flex" style={{ gap: 10 }}>
           <button

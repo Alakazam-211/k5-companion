@@ -14,6 +14,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { ServerScope } from "../api/scope";
+import { productNameOf, productOr } from "../lib/serverBrand";
 import { isVoiceChatScope, onServerRoleChange } from "../api/serverRole";
 import {
   SHARED_TEXT_MAX,
@@ -88,8 +89,8 @@ export function mergeSharedRows(current: StubAgent[], next: StubAgent[]): StubAg
 
 /** What the lists say for a Voice & Chat only login when the server has no
  *  shared-agent routes yet (`voice-chat-role-v1` missing). */
-export function sharedNeedsUpdateCopy(label: string): string {
-  return `Your login can’t list agents here until ${label || "this server"} gets a K2 update for shared agents.`;
+export function sharedNeedsUpdateCopy(label: string, product?: string | null): string {
+  return `Your login can’t list agents here until ${label || "this server"} gets a ${productOr(product)} update for shared agents.`;
 }
 
 export type SharedRowsResult =
@@ -123,7 +124,7 @@ export async function loadSharedRows(
   read: typeof fetchSharedList = fetchSharedList
 ): Promise<SharedRowsResult> {
   if (!sharedSupported(scope)) {
-    return { ok: false, error: sharedNeedsUpdateCopy(scope.label), code: "needs_update" };
+    return { ok: false, error: sharedNeedsUpdateCopy(scope.label, productNameOf(scope)), code: "needs_update" };
   }
   const r = await read(scope);
   if (!r.ok || !r.data) {

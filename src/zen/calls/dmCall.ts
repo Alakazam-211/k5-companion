@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { scopeFor } from "../../api/scope";
+import { productNameOf } from "../../lib/serverBrand";
 import {
   cancelDmCall as apiCancel,
   declineDmCall as apiDecline,
@@ -216,7 +217,7 @@ async function nameRing(key: string, serverId: string, memberId: string | null):
 
 function noticeFor(t: DmCallTarget, raw: string, code: string, hint: string): DmCallNotice {
   return {
-    text: dmJoinErrorText(raw, code, t.name, labelOf(t.serverId), hint),
+    text: dmJoinErrorText(raw, code, t.name, labelOf(t.serverId), hint, productNameOf(scopeFor(t.serverId))),
     retry: dmCallRetryable(raw, code) ? { ...t } : null,
   };
 }

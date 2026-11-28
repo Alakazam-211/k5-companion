@@ -180,3 +180,34 @@ describe("action notices", () => {
     expect(screen.getByTestId("notice-desktop-only").textContent).toBe("Link the calendar from K2 on your desktop.");
   });
 });
+
+describe("a K5 server (its /boot-status productName)", () => {
+  beforeEach(() => {
+    setZenScope(fakeScope({ id: "s1", username: "me", features: ["thread-system-notice-v1"], productName: "K5", cliName: "k5" }));
+  });
+
+  it('the chip reads "K5 · system", and the K5: lead is gone from the words', () => {
+    const doc = { ...(INFO_NOTICES.jobRemoved as { doc: Record<string, unknown> }).doc, body: "K5: job **nightly-backup** removed by pat." };
+    draw(parseSystemNotice(doc, "K5")!);
+    const row = screen.getByTestId("thread-system-notice");
+    expect(row.querySelector("[data-notice-label]")?.textContent).toBe("K5 · system");
+    expect(row.getAttribute("aria-label")).toBe("K5 · system: job **nightly-backup** removed by pat.");
+    expect(row.textContent).not.toContain("K2");
+    expect(row.textContent).not.toContain("K5: ");
+  });
+
+  it("desktop steps name K5", () => {
+    draw(notice(ACTION_NOTICES.outOfTokens));
+    expect(screen.getByTestId("notice-desktop-only").textContent).toBe("Add a login from K5 on your desktop.");
+    cleanup();
+    draw(notice(DELIVERY_NOTICES.neverReadIn), { addr: "someone-else", open: vi.fn(), none: false });
+    expect(screen.getByTestId("notice-desktop-only").textContent).toBe("Open its terminal from K5 on your desktop.");
+  });
+
+  it("a K2 server still reads K2 everywhere (backward compatible)", () => {
+    setZenScope(fakeScope({ id: "s1", username: "me", features: ["thread-system-notice-v1"] }));
+    draw(notice(ACTION_NOTICES.calendarLink));
+    expect(screen.getByTestId("thread-system-notice").querySelector("[data-notice-label]")?.textContent).toBe("K2 · system");
+    expect(screen.getByTestId("notice-desktop-only").textContent).toBe("Link the calendar from K2 on your desktop.");
+  });
+});

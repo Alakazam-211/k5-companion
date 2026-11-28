@@ -271,6 +271,21 @@ describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
     expect(noEnrolledKeyText("run k2 approve keys enrol --login riley.", "x")).toContain("k2 approve keys enrol --login riley.");
   });
 
+  it("no_enrolled_key on a K5 server: the command the phone writes uses its cliName", () => {
+    const bare = JSON.stringify({ error: { code: "no_enrolled_key" } });
+    expect(requestOnRefusalText(bare, 403, "sam", "k5")).toBe(
+      "To turn permissions on from this phone, set up approver keys: 1) here, Settings → Approvals → Approver keys; 2) on your computer: k5 approve keys enrol --login sam."
+    );
+    // No cliName (an older server): k2, as before.
+    expect(requestOnRefusalText(bare, 403, "sam", null)).toContain("k2 approve keys enrol --login sam.");
+    expect(noEnrolledKeyText("", "sam", "  ")).toContain("k2 approve keys enrol --login sam.");
+    // The server's hint carries the command: kept as the server wrote it.
+    const hint = "run k5 approve keys enrol --login <you> and follow it";
+    expect(requestOnRefusalText(JSON.stringify({ error: { code: "no_enrolled_key", hint } }), 403, "sam", "k2")).toContain(
+      "k5 approve keys enrol --login sam."
+    );
+  });
+
   it("request-on refusals in plain words: the hint first, else per code, never raw", () => {
     const line = (code: string) => requestOnRefusalText(JSON.stringify({ error: { code, hint: "" } }), 403);
     expect(line("desktop_only")).toBe(TURN_ON_FROM_DESKTOP);

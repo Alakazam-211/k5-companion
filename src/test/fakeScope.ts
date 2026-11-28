@@ -12,6 +12,8 @@ export interface FakeScope extends ServerScope {
   setUsername(username: string): void;
   setVersion(version: string | null): void;
   setFeatures(features: DaemonFeature[] | null): void;
+  /** What `/boot-status` would say for `productName` (and `cliName`). */
+  setBrand(productName: string, cliName?: string): void;
   /** Make every creds call throw, like a removed server. */
   remove(): void;
 }
@@ -26,8 +28,13 @@ export function fakeScope(
     label?: string;
     version?: string | null;
     features?: DaemonFeature[] | null;
+    /** `/boot-status` `productName` / `cliName` (default K2 / k2). */
+    productName?: string;
+    cliName?: string;
   } = {}
 ): FakeScope {
+  let productName = over.productName ?? "K2";
+  let cliName = over.cliName ?? "k2";
   let base = over.base ?? "https://s1.k2.dev";
   let token = over.token ?? "tok";
   let username = over.username ?? "u";
@@ -54,6 +61,12 @@ export function fakeScope(
     username: () => username,
     supports: (f) => features?.has(f) ?? false,
     version: () => version,
+    productName: () => productName,
+    cliName: () => cliName,
+    setBrand: (p, c) => {
+      productName = p;
+      if (c !== undefined) cliName = c;
+    },
     setId: (next) => void (id = next),
     setToken: (t) => void (token = t),
     setBase: (b) => void (base = b),

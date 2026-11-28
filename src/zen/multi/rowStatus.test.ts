@@ -11,9 +11,10 @@ import {
   resolveRowStatus,
   rowActivityOf,
   rowFailure,
+  serverTooOldCopy,
   type RowStatusInput,
 } from "./rowStatus";
-import { blankEntry, parsePresenceActivity, type PoolEntry } from "./pool";
+import { blankEntry, parseBoot, parsePresenceActivity, type PoolEntry } from "./pool";
 
 function probe(p: Partial<PoolEntry>): PoolEntry {
   return {
@@ -135,6 +136,25 @@ describe("resolveRowStatus — fold order (desktop home-status)", () => {
     const f = rowFailure(s, entry, "Box B", 0);
     expect([f?.copy, f?.action]).toEqual(["Update the K2 app", null]);
     expect(kind({ entry: probe({ boot: { ...probe({}).boot!, protocol: 1, protocolMin: 1 } }) })).toBe("live");
+  });
+
+  it("names the server's product the way the server does (productName), K2 when it doesn't say", () => {
+    expect(serverTooOldCopy("Bravo", "0.47.0", "K5")).toBe("Bravo runs K5 0.47.0. The phone needs 0.41.6 or later.");
+    expect(serverTooOldCopy("Bravo", "0.40.0")).toBe("Bravo runs K2 0.40.0. The phone needs 0.41.6 or later.");
+    const k5 = probe({ boot: { ...probe({}).boot!, version: "0.40.0", productName: "K5" } });
+    expect(resolveRowStatus({ ...base, entry: k5 }).detail).toBe("Box B runs K5 0.40.0. The phone needs 0.41.6 or later.");
+    const k2 = probe({ boot: { ...probe({}).boot!, version: "0.40.0" } });
+    expect(resolveRowStatus({ ...base, entry: k2 }).detail).toBe("Box B runs K2 0.40.0. The phone needs 0.41.6 or later.");
+    // This app being too old names THIS app, whatever the server is called.
+    const appOld = probe({ boot: { ...probe({}).boot!, version: "0.47.0", protocol: 2, protocolMin: 2, productName: "K5" } });
+    expect(resolveRowStatus({ ...base, entry: appOld }).detail).toBe("Box B needs a newer K2 app. Update K2 to use it.");
+  });
+
+  it("parseBoot keeps productName; a stranger's view without it keeps the last one", () => {
+    const full = parseBoot({ version: "0.47.0", productName: " K5 ", features: [] }, 1);
+    expect(full.productName).toBe("K5");
+    expect(parseBoot({ view: "public", phase: "ready" }, 2, full).productName).toBe("K5");
+    expect("productName" in parseBoot({ version: "0.46.10", features: [] }, 3)).toBe(false);
   });
 });
 

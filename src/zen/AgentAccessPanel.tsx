@@ -20,7 +20,7 @@ import {
   type SwitchGate,
 } from "./agentAccess";
 import { openApproval } from "./approvals";
-import { ABOUT } from "../lib/about";
+import { cliNameOf, productNameOf } from "../lib/serverBrand";
 import { confirmWithDevice, deviceCheckText } from "../lib/localAuth";
 import { isIosWebView } from "../lib/nativePicker";
 import {
@@ -227,7 +227,8 @@ export function AgentAccessPanel({
   onChanged: () => Promise<unknown> | void;
 }) {
   const writeOn = agentAccessWriteOn(scope);
-  const switches = agentAccessSwitches(row, isMemberRole(identity));
+  const product = productNameOf(scope);
+  const switches = agentAccessSwitches(row, isMemberRole(identity), product);
   const signedOn = agentAccessSignedOnOn(scope);
   const ios = isIosWebView();
   const ctx = { writeOn, signedOn, ios, identity };
@@ -262,7 +263,7 @@ export function AgentAccessPanel({
         timeoutMs: 15000,
       });
       if (!r.ok) {
-        setError(requestOnRefusalText(r.text, r.status, login));
+        setError(requestOnRefusalText(r.text, r.status, login, cliNameOf(scope)));
       } else {
         const id = requestOnIdOf(r.text);
         if (!id || !url) {
@@ -353,7 +354,7 @@ export function AgentAccessPanel({
       ) : null}
       {!writeOn ? (
         <p className="text-[13px]" style={{ color: MUTED, padding: "8px 16px 0", lineHeight: 1.35 }} data-testid="agent-access-desktop-line">
-          To change these, use {ABOUT.app} on your desktop.
+          To change these, use {product} on your desktop.
         </p>
       ) : null}
       {ask ? (

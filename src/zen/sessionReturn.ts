@@ -1,9 +1,21 @@
 import { mainHandleOf, writeDrawerOrigin } from "./sessionDrawer";
 import type { ZenTerminalReturn } from "./terminalJump";
 import { useZenStore } from "./zenStore";
+import { zenScope } from "./zenScope";
+import { productNameOf, productOr } from "../lib/serverBrand";
 
-/** Shown (with "Open main chat") when a session's Thread can't be opened. */
-export const SESSION_UNAVAILABLE = "K2 can't open this session's thread. It may have ended or moved.";
+const SESSION_UNAVAILABLE_TAIL = " can't open this session's thread. It may have ended or moved.";
+
+/** Shown (with "Open main chat") when a session's Thread can't be opened.
+ *  `product` is the server's product name. */
+export function sessionUnavailableText(product?: string | null): string {
+  return `${productOr(product)}${SESSION_UNAVAILABLE_TAIL}`;
+}
+
+/** Is `error` that line (whichever product it names)? */
+export function isSessionUnavailable(error: string | null | undefined): boolean {
+  return !!error && error.endsWith(SESSION_UNAVAILABLE_TAIL) && error.length > SESSION_UNAVAILABLE_TAIL.length;
+}
 
 /** `/zen?addr=` (terminal Done): reopen one session's Thread without
  *  re-hydrating the main chat over it. The agent list is re-read, but the
@@ -61,7 +73,7 @@ export async function resumeSessionThread(
     screen: "thread",
     agentId: back?.agentId || want,
     threadSource: "error",
-    threadError: SESSION_UNAVAILABLE,
+    threadError: sessionUnavailableText(productNameOf(zenScope())),
     thread: [],
     threadAddr: want,
     threadGroupId: null,

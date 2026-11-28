@@ -18,6 +18,8 @@ import { LightBlurRow } from "./LightBlurDiagnostics";
 import { HomeSyncSection } from "./HomeSyncSection";
 import { RECOVERY_DOT, stateLabelOf } from "./serverList";
 import { ServerUpdateSection } from "./ServerUpdateSection";
+import { useProductName } from "./useProductName";
+import { productNameOf } from "../lib/serverBrand";
 import { switchToPairing, type PairStep } from "./pairFlow";
 import { useThreadFilesOn } from "./ThreadFiles";
 import { Switch } from "./ZenSettings";
@@ -73,6 +75,7 @@ export function ServerSettingsPage({
   const state: RecoveryState = useServersStore((s) => s.recovery[serverId] ?? "signin-required");
   const identity = useSessionIdentity(scope);
   const role = token ? identityRole(identity) : null;
+  const product = useProductName(scope);
   const [headerRef, headerPx] = useMeasuredHeight(SERVER_SETTINGS_HEADER_PX);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
@@ -188,7 +191,7 @@ export function ServerSettingsPage({
 
         {token ? <PairingGroup serverId={serverId} paired={isPairedServer(entry)} /> : null}
 
-        <Group label="K2 version" testId="server-settings-version">
+        <Group label={`${product} version`} testId="server-settings-version">
           <ServerUpdateSection serverId={serverId} scope={scope} role={role} />
         </Group>
 
@@ -617,7 +620,7 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
         <div style={{ padding: "4px 16px 14px", borderTop: HAIRLINE }} data-testid="server-settings-pair-switch">
           <p className="text-[13px]" style={{ color: MUTED, lineHeight: 1.35, marginTop: 8 }}>
             Pairing keeps this phone signed in without your password, even when web access is off. Enter your
-            password once to switch. K2 doesn't keep it.
+            password once to switch. {productNameOf(scope)} doesn't keep it.
           </p>
           <input
             type="password"

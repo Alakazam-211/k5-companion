@@ -53,6 +53,7 @@
 
 import { netFetch as tauriFetch } from "../lib/netStats";
 import { apiErrorText } from "../lib/apiError";
+import { productOr } from "../lib/serverBrand";
 import { isNotAllowedCode, saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 
 /** Wire shape of `GET /cli/users/policy`. */
@@ -97,11 +98,17 @@ export const SET_PASSWORD_COPY = {
   differentRule: "Different from your temporary password",
   ended: "Couldn't confirm your temporary password with the server. Try again.",
   /** A web-off box: the new password is set; pairing is how this phone
-   *  signs in. */
+   *  signs in. A K2 server's words; `pairNextText(product)` names any. */
   pairNext: "Password set. Now pair this phone: open K2 on your computer, get a pairing code, and enter it here.",
   /** From a pairing code: the code is checked again next. */
   pairNextFromCode: "Password set. Now pair this phone.",
 } as const;
+
+/** `SET_PASSWORD_COPY.pairNext`, naming the server's product (it is the
+ *  server's desktop app that makes the code). */
+export function pairNextText(product?: string | null): string {
+  return `Password set. Now pair this phone: open ${productOr(product)} on your computer, get a pairing code, and enter it here.`;
+}
 
 /** 423 (and a timed 429): "Too many tries. Try again in N minutes." Under a
  *  minute it counts seconds. */

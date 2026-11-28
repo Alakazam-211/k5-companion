@@ -1,8 +1,13 @@
 import { deviceEnrolmentRefusedText, joinErrorText, type VoiceErrorCode } from "../voice/voiceWire";
 import { OWNER_KEEP_REASON, OWNER_KEEP_SHORT } from "../../lib/ownerKeep";
+import { APP_NAME } from "../../lib/brand";
+import { productOr } from "../../lib/serverBrand";
 
 // DM calls' words (K2 0.46.13, brief §3): the gates and the call's ends as
 // plain lines. Pure.
+
+/** THIS app's build can't call (not the server's). */
+const BUILD_CANT_CALL = `This build of ${APP_NAME} can't make calls yet.`;
 
 /** Refusals worth a "Try again": the server's voice lane restarting, a
  *  login still being set up, or no answer in time. */
@@ -38,9 +43,12 @@ export function dmJoinErrorText(
   code: VoiceErrorCode | string,
   name: string,
   serverLabel: string,
-  hint = ""
+  hint = "",
+  /** The server's product name (K2 when not given). */
+  product?: string | null
 ): string {
   const where = serverLabel || "that server";
+  const p = productOr(product);
   if (isCallOver(raw) || isCallOver(code)) return callingLine("ended", name);
   // K2 0.46.19: the owner must keep this phone (the native join's raw code
   // stays `device_session_ended`; its reading says the reason).
@@ -60,13 +68,13 @@ export function dmJoinErrorText(
     case "not_found":
       return `Your conversation with ${name} isn't on ${where}.`;
     case "not_supported":
-      return `${where} is running an older K2 that can't make calls. Ask its owner to update it.`;
+      return `${where} is running an older ${p} that can't make calls. Ask its owner to update it.`;
     case "member_pending":
     case "voice_member_pending":
     case "chat_member_pending":
-      return `K2 is still setting up your login on ${where}. Try again in a moment.`;
+      return `${p} is still setting up your login on ${where}. Try again in a moment.`;
     case "e2ee_unsupported":
-      return "This build of K2 can't make calls yet.";
+      return BUILD_CANT_CALL;
     case "network":
     case "not_connected":
       return `Can't reach ${where}. Check your connection and try again.`;
@@ -83,7 +91,7 @@ export function dmJoinErrorText(
     case "unknown":
       return hint ? `Couldn't call ${name}: ${hint}` : `Couldn't call ${name}.`;
     case "e2ee_unsupported":
-      return "This build of K2 can't make calls yet.";
+      return BUILD_CANT_CALL;
     case "mic_denied":
     case "mic_unavailable":
     case "e2ee_refused":
@@ -91,7 +99,7 @@ export function dmJoinErrorText(
     case "server_too_old":
     case "media_path_down":
     case "owner_token_cannot_join":
-      return joinErrorText(code, name, where, 2, hint);
+      return joinErrorText(code, name, where, 2, hint, product);
     default:
       return hint ? `Couldn't call ${name}: ${hint}` : `Couldn't call ${name}.`;
   }
@@ -106,7 +114,7 @@ export function dmCallEndedText(reason: string, name: string, serverLabel: strin
     case "disconnected":
       return `The call with ${name} dropped: the connection was lost.`;
     case "unavailable":
-      return `The call with ${name} ended: K2 lost contact with ${where}.`;
+      return `The call with ${name} ended: ${APP_NAME} lost contact with ${where}.`;
     case "e2ee_refused":
       return `The call with ${name} ended: the secure connection failed.`;
     case "device_enrolment_refused":

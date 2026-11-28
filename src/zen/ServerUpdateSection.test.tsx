@@ -173,6 +173,29 @@ describe("ServerUpdateSection check", () => {
   });
 });
 
+describe("ServerUpdateSection on a K5 server (its /boot-status productName)", () => {
+  it("names K5 in the version, up to date, the confirm and its note", async () => {
+    boot = { version: "0.47.0", phase: "ready", instanceId: "aaaa", features: [], productName: "K5", cliName: "k5" };
+    vi.mocked(checkDaemonUpdate).mockResolvedValue(checkBody({ current: "0.47.0", latest: "0.47.0", available: false }));
+    renderSection("owner");
+    expect((await screen.findByText("K5 0.47.0")).getAttribute("data-testid")).toBe("server-version");
+    expect((await screen.findByTestId("server-update-result")).textContent).toBe("K5 is up to date (0.47.0)");
+  });
+
+  it("the confirm sheet says it restarts K5 and points to K5's Settings", async () => {
+    boot = { version: "0.47.0", phase: "ready", instanceId: "aaaa", features: [], productName: "K5" };
+    vi.mocked(checkDaemonUpdate).mockResolvedValue(checkBody({ current: "0.47.0", latest: "0.47.1" }));
+    renderSection("admin");
+    await screen.findByText("K5 0.47.0");
+    fireEvent.click(await screen.findByTestId("server-update-update"));
+    const sheet = screen.getByTestId("server-update-confirm");
+    expect(within(sheet).getByTestId("server-update-confirm-body").textContent).toContain("restarts K5 there.");
+    expect(within(sheet).getByTestId("server-update-confirm-note").textContent).toBe(
+      "Agents restart only if \"Agents keep running through updates and restarts\" is off in K5's Settings."
+    );
+  });
+});
+
 describe("ServerUpdateSection confirm + run", () => {
   it("standalone: agents keep running (no warning), Download & install, Cancel closes", async () => {
     renderSection("admin");

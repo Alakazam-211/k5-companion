@@ -57,6 +57,7 @@ import {
   FEATURE_POST_IDEMPOTENCY,
 } from "../api/scope";
 import { roomServerId, setRoomServer, zenScope } from "./zenScope";
+import { productNameOf } from "../lib/serverBrand";
 import { VOICE_CHAT_ROLE, isVoiceChatScope, noteServerRole, onServerRoleChange } from "../api/serverRole";
 import { onSharedActivity, sharedPostAt, sharedPostWaitCode } from "../api/shared";
 import {
@@ -2382,7 +2383,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       }
       const seen = new Set(get().thread.map((m) => m.id));
       const older = r.data.items
-        .map((it) => normaliseThreadItem(it, username))
+        .map((it) => normaliseThreadItem(it, username, productNameOf(scope)))
         .filter((m): m is ThreadMessage => !!m && !seen.has(m.id))
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const thread = [...older, ...get().thread];
@@ -2686,7 +2687,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       }
       const username = scope.username();
       const items = reread.data.items
-        .map((it) => normaliseThreadItem(it, username))
+        .map((it) => normaliseThreadItem(it, username, productNameOf(scope)))
         .filter((m): m is ThreadMessage => !!m)
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const onWire = postedId
@@ -2811,7 +2812,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (!msg || (!secretOpen && (!msg.choice || !cardOpen(msg.choice)))) return null;
     const why = (reason ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, CARD_DISMISS_REASON_MAX);
     const gen = get().threadGen;
-    const failed = "K2 couldn't dismiss this card.";
+    const failed = `${productNameOf(zenScope())} couldn't dismiss this card.`;
     try {
       const posted = await voidThreadCard(zenScope(), addr, id, why || undefined);
       if (get().threadGen !== gen) return null;
@@ -2880,7 +2881,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (!get().threadAddr) return;
     const scope = zenScope();
     const username = scope.username();
-    const msg = normaliseThreadItem(raw, username);
+    const msg = normaliseThreadItem(raw, username, productNameOf(scope));
     if (!msg) return;
     if (msg.id) for (const w of liveWatches) w.add(msg.id);
     // A frame for a message already shown is its new state (a card
@@ -3237,6 +3238,9 @@ export const useZenStore = create<ZenState>((set, get) => ({
       return { ok: false, error: "Only extra chats can be renamed" };
     }
     const scope = zenScope();
+    const product = productNameOf(scope);
+    const notFound = `Couldn't find this sidecar in ${product}`;
+    const notTaken = `${product} did not take the new name`;
     try {
       const listed = await getAllSessions(scope);
       const sessions: GlobalSession[] =
@@ -3252,23 +3256,23 @@ export const useZenStore = create<ZenState>((set, get) => ({
         storedTerminalId: row.terminalId,
       });
       if (!target) {
-        return { ok: false, error: "Couldn't find this sidecar in K2" };
+        return { ok: false, error: notFound };
       }
       let wrote = false;
       if (target.terminalId) {
         const r = await setSessionLabel(scope, target.terminalId, name);
-        if (!r.ok) return { ok: false, error: r.error || "K2 did not take the new name" };
+        if (!r.ok) return { ok: false, error: r.error || notTaken };
         wrote = true;
       }
       if (target.projectId && target.tabId) {
         const r = await setTabTitle(scope, target.projectId, target.tabId, name);
         if (r.ok) wrote = true;
         else if (!wrote) {
-          return { ok: false, error: r.error || "K2 did not take the new name" };
+          return { ok: false, error: r.error || notTaken };
         }
       }
       if (!wrote) {
-        return { ok: false, error: "Couldn't find this sidecar in K2" };
+        return { ok: false, error: notFound };
       }
       const again = await getAllSessions(scope);
       const next: GlobalSession[] =
@@ -3278,7 +3282,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       );
       // companion/sessions only echoes a Locked PTY label (20c49e2b+).
       if (live !== name) {
-        return { ok: false, error: "K2 did not take the new name" };
+        return { ok: false, error: notTaken };
       }
     } catch (err) {
       return {

@@ -11,7 +11,9 @@ import {
   parseSystemNotice,
   resendDoneText,
   stripSystemLead,
+  systemNoticeLabel,
   systemNoticeRoute,
+  terminalElsewhereWords,
 } from "./systemNotice";
 import {
   ACTION_NOTICES,
@@ -101,6 +103,29 @@ describe("parseSystemNotice", () => {
     expect(parse(DELIVERY_NOTICES.restartMidDelivery)?.text.startsWith("K2 itself restarted")).toBe(true);
     expect(stripSystemLead("K2:K2 again")).toBe("K2 again");
     expect(stripSystemLead("Not a lead K2: here")).toBe("Not a lead K2: here");
+  });
+
+  it('a K5 server: hides "K5: " / "[K5] " too (and still "K2: " / "[K2] "), any case, only at the start', () => {
+    expect(stripSystemLead("K5: job added.", "K5")).toBe("job added.");
+    expect(stripSystemLead("[K5] Landed 2 commits.", "K5")).toBe("Landed 2 commits.");
+    expect(stripSystemLead("k5: lower case.", "K5")).toBe("lower case.");
+    expect(stripSystemLead("[k5]Tight.", "K5")).toBe("Tight.");
+    expect(stripSystemLead("K2: an older line.", "K5")).toBe("an older line.");
+    expect(stripSystemLead("[K2] an older line.", "K5")).toBe("an older line.");
+    expect(stripSystemLead("Not a lead K5: here", "K5")).toBe("Not a lead K5: here");
+    expect(stripSystemLead("K5: K5 again", "K5")).toBe("K5 again");
+    // A K2 server's lead only: "K5:" is words there.
+    expect(stripSystemLead("K5: words", "K2")).toBe("K5: words");
+    expect(stripSystemLead("K5: words")).toBe("K5: words");
+    // A product name with regex characters is matched literally.
+    expect(stripSystemLead("K.5: x", "K.5")).toBe("x");
+    expect(stripSystemLead("KX5: x", "K.5")).toBe("KX5: x");
+    const k5 = {
+      ...INFO_NOTICES.jobRemoved,
+      doc: { ...(INFO_NOTICES.jobRemoved as { doc: Record<string, unknown> }).doc, body: "K5: job **nightly-backup** removed by pat." },
+    } as ThreadItem;
+    expect(normaliseThreadItem(k5, "pat", "K5")?.systemNotice?.text).toBe("job **nightly-backup** removed by pat.");
+    expect(normaliseThreadItem(k5, "pat")?.systemNotice?.text).toBe("K5: job **nightly-backup** removed by pat.");
   });
 
   it("draws an unknown code by its kind, and an unknown kind as info (never dropped)", () => {
@@ -223,5 +248,17 @@ describe("words", () => {
     expect(desktopOnlyWords({ kind: "link_calendar", address: "a", provider: "gmail", workspace: "/w" })).toMatch(/desktop/);
     expect(desktopOnlyWords({ kind: "add_login", tool: "claude" })).toMatch(/desktop/);
     expect(desktopOnlyWords({ kind: "post", route: "thread/resend", body: {} })).toBeNull();
+  });
+
+  it("names the server's product: K2 by default (an older server), K5 on a K5 server", () => {
+    const cal = { kind: "link_calendar", address: "a", provider: "gmail", workspace: "/w" } as const;
+    expect(desktopOnlyWords(cal)).toBe("Link the calendar from K2 on your desktop.");
+    expect(desktopOnlyWords(cal, "K5")).toBe("Link the calendar from K5 on your desktop.");
+    expect(desktopOnlyWords({ kind: "add_login", tool: "claude" }, "K5")).toBe("Add a login from K5 on your desktop.");
+    expect(terminalElsewhereWords()).toBe("Open its terminal from K2 on your desktop.");
+    expect(terminalElsewhereWords("K5")).toBe("Open its terminal from K5 on your desktop.");
+    expect(systemNoticeLabel()).toBe("K2 · system");
+    expect(systemNoticeLabel("K2")).toBe("K2 · system");
+    expect(systemNoticeLabel("K5")).toBe("K5 · system");
   });
 });

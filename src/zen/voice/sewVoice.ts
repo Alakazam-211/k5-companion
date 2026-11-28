@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isIosWebView } from "../../lib/nativePicker";
+import { APP_NAME } from "../../lib/brand";
 import { shareOrSaveBytes, type ShareOutcome } from "../files/shareFile";
 import type { CameraAsk, ConsentSheet, EngineEvents, EngineNow, PhoneVoiceEngine, SelfFlags } from "./voiceCall";
 import { nativeJoinErrorCode } from "./voiceWire";
@@ -239,7 +240,7 @@ export async function shareCallLog(): Promise<ShareOutcome> {
     return "failed";
   }
   if (!text) return "failed";
-  return shareOrSaveBytes(new TextEncoder().encode(text), "K2 call log.txt", "text/plain");
+  return shareOrSaveBytes(new TextEncoder().encode(text), `${APP_NAME} call log.txt`, "text/plain");
 }
 
 /** The fields the call log prints first, in this order (old logs read the

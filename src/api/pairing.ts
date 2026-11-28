@@ -40,6 +40,7 @@ import { k2DevApexLabel } from "../lib/loginUrl";
 import { deviceKeepRequired } from "../lib/ownerKeep";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import type { ServerScope } from "./scope";
+import { productNameOf, productOr } from "../lib/serverBrand";
 import { scopedFetch } from "./scopedFetch";
 
 export const FEATURE_COMPANION_PAIRING = "companion-pairing-v1";
@@ -129,7 +130,11 @@ export function pairErrorCode(text: string): string {
 
 const CODE_TEXT = "That code didn't work. Codes last 10 minutes and work once. Get a new one.";
 const RATE_TEXT = "Too many tries. Wait a minute and try again.";
-const OLD_SERVER_TEXT = "This server can't pair phones yet. It needs K2 0.46.4 or newer.";
+/** A server too old to pair. It predates `productName` (0.46.15), so it
+ *  is K2 unless the scope says otherwise. */
+function oldServerText(product?: string | null): string {
+  return `This server can't pair phones yet. It needs ${productOr(product)} 0.46.4 or newer.`;
+}
 
 /** The k2.dev edge has no live tunnel for this address: its own HTML "Not
  *  Found" page, which a daemon never sends (a daemon 404 is JSON). Not an
@@ -274,7 +279,7 @@ export async function pairDevice(
       if (isMustChange(r.status, r.text)) return mustChangeOf(r.text);
       if (r.status === 429) return { ok: false, kind: "refused", error: RATE_TEXT };
       if (isEdgeNotFound(r.status, r.text)) return { ok: false, kind: "network", error: unreachableText(serverUrl) };
-      if (r.status === 404 || isPrePairingDaemon(r.status, r.text)) return { ok: false, kind: "refused", error: OLD_SERVER_TEXT };
+      if (r.status === 404 || isPrePairingDaemon(r.status, r.text)) return { ok: false, kind: "refused", error: oldServerText() };
       return { ok: false, kind: "network", error: apiErrorText(r.text, `Pairing failed (HTTP ${r.status})`) };
     }
     const j = JSON.parse(r.text) as Record<string, unknown>;
@@ -318,7 +323,7 @@ export async function requestPairCode(
       // replace it, so say what works.
       if (saysPasswordChangeRequired(r.text)) return { ok: false, kind: "other", error: TEMP_PASSWORD_HELP };
       if (r.status === 429) return { ok: false, kind: "other", error: RATE_TEXT };
-      if (r.status === 404) return { ok: false, kind: "other", error: OLD_SERVER_TEXT };
+      if (r.status === 404) return { ok: false, kind: "other", error: oldServerText(productNameOf(scope)) };
       return { ok: false, kind: "other", error: apiErrorText(r.text, `Could not get a pairing code (HTTP ${r.status})`) };
     }
     const j = JSON.parse(r.text) as Record<string, unknown>;

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { approvalStatusLine, openApproval, type ApprovalCardModel } from "./approvals";
+import { productOr } from "../lib/serverBrand";
 
 /** A signed-approval request on the Thread (K2 signed approvals S1). The
  *  daemon's card says only that an approval is asked for, by whom (as the
@@ -10,11 +11,14 @@ export function ApprovalCard({
   card,
   server,
   url,
+  product,
   onClosed,
 }: {
   card: ApprovalCardModel;
   server: string;
   url: string;
+  /** The server's product name ("K5 says …"); K2 when not given. */
+  product?: string;
   /** The native screen closed: re-read the Thread for the new status. */
   onClosed: () => void;
 }) {
@@ -34,7 +38,7 @@ export function ApprovalCard({
       <p className="text-[15px] font-semibold">Approval requested</p>
       {card.requestedBy ? (
         <p className="text-[13px]" style={{ opacity: 0.7 }} data-testid="approval-requested-by">
-          K2 says {card.requestedBy} asked for this.
+          {productOr(product)} says {card.requestedBy} asked for this.
         </p>
       ) : null}
       <p className="text-[13px]" style={{ opacity: 0.85 }} data-testid="approval-status">

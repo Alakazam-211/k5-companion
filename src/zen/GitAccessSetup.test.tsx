@@ -10,10 +10,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 const tauriFetch = vi.fn();
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: (...a: unknown[]) => tauriFetch(...a) }));
 
-import { __resetScopesForTests, scopeFor } from "../api/scope";
+import { __resetScopesForTests, noteBootStatus, scopeFor } from "../api/scope";
 import { useServersStore } from "../stores/servers";
 import { gitAccessBody, isFormFirstCode, parseError, permissionErrorText } from "../api/permissionCards";
-import { FORM_ELSEWHERE_TEXT, PermissionCard } from "./PermissionCard";
+import { formElsewhereText, PermissionCard } from "./PermissionCard";
 import { gitAccessProblem } from "./GitAccessSetupSheet";
 import { cardForm, parsePermissionCard } from "./permissionCardModel";
 import approverClick from "../test/fixtures/permission-cards-0463/approver-click__pending__cards2.json";
@@ -144,14 +144,27 @@ describe("which cards need a form", () => {
     draw(cardDoc("compute.something", { view: { form: "some-new-form" } }));
     expect(screen.queryByTestId("permission-allow")).toBeNull();
     expect(screen.queryByTestId("permission-git-setup")).toBeNull();
-    expect(screen.getByTestId("permission-form-elsewhere").textContent).toBe(FORM_ELSEWHERE_TEXT);
+    expect(screen.getByTestId("permission-form-elsewhere").textContent).toBe(formElsewhereText());
     expect(screen.getByTestId("permission-deny")).toBeTruthy();
   });
 
   it("publish.pin: the quiet line and Deny", () => {
     draw(cardDoc("publish.pin"));
     expect(screen.queryByTestId("permission-allow")).toBeNull();
-    expect(screen.getByTestId("permission-form-elsewhere").textContent).toBe(FORM_ELSEWHERE_TEXT);
+    expect(screen.getByTestId("permission-form-elsewhere").textContent).toBe(formElsewhereText());
+    expect(formElsewhereText()).toBe("Set this up in K2 on your computer.");
+  });
+
+  it("a K5 server: the quiet line names K5 (its /boot-status productName)", () => {
+    noteBootStatus("s1", { version: "0.47.0", productName: "K5", cliName: "k5", features: [] });
+    draw(cardDoc("publish.pin"));
+    expect(screen.getByTestId("permission-form-elsewhere").textContent).toBe("Set this up in K5 on your computer.");
+  });
+
+  it("the git form's note names the server's product", () => {
+    noteBootStatus("s1", { version: "0.47.0", productName: "K5", features: [] });
+    draw(cardDoc("compute.something", { view: { form: "git-access-setup" } }));
+    expect(screen.getByTestId("permission-git-note").textContent).toBe("You enter the key or token in K5's form. The agent never sees it.");
   });
 
   it("Allow refused *_form_first: Allow gives way to the quiet line; Deny stays", async () => {

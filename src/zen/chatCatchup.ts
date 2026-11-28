@@ -28,6 +28,7 @@ import {
   type CatchupThreadAsk,
 } from "../api/threadCatchup";
 import type { ServerScope } from "../api/scope";
+import { productNameOf } from "../lib/serverBrand";
 import { goneStatus } from "../api/threadDelta";
 import type { ChatCache } from "./chatCache";
 import {
@@ -96,8 +97,9 @@ export async function catchUpServer(
 ): Promise<PrefetchTarget[]> {
   const post = deps.post ?? postCatchup;
   const username = scope.username();
+  const product = productNameOf(scope);
   const normThread = (raw: unknown[]) =>
-    raw.map((it) => normaliseThreadItem(it as never, username)).filter((m): m is ThreadMessage => !!m);
+    raw.map((it) => normaliseThreadItem(it as never, username, product)).filter((m): m is ThreadMessage => !!m);
   const fallback: PrefetchTarget[] = [];
   const jobs: Job[] = [];
   const open = deps.openKey();

@@ -29,8 +29,8 @@ import { MESSAGE_HOLD_ATTR } from "./stash/useMessageHold";
 import {
   RESEND_ACTION_ID,
   RESEND_REFUSAL_WORDS,
-  SYSTEM_NOTICE_LABEL,
-  TERMINAL_ELSEWHERE_WORDS,
+  systemNoticeLabel,
+  terminalElsewhereWords,
   desktopOnlyWords,
   postWords,
   resendDoneText,
@@ -42,6 +42,7 @@ import {
 import { cardAuthorLabel } from "./threadModel";
 import { useZenStore } from "./zenStore";
 import { useZenScope } from "./zenScope";
+import { productNameOf } from "../lib/serverBrand";
 import { zenTextPx } from "./zenFont";
 
 /** Each kind's tone: the chip's words, its edge, its fill and the rules. */
@@ -244,6 +245,7 @@ function NoticeActionView({
   terminal: NoticeTerminal;
 }) {
   const call = action.call;
+  const product = productNameOf(useZenScope());
   if (call.kind === "post") return <NoticePostButton action={action} call={call} primary={primary} />;
   if (call.kind === "open_terminal") {
     if (terminal.none) return null;
@@ -253,9 +255,9 @@ function NoticeActionView({
         <NoticeButton label={action.label} testId={`notice-action-${action.id}`} primary={primary} onClick={terminal.open} />
       );
     }
-    return <DesktopOnly words={TERMINAL_ELSEWHERE_WORDS} />;
+    return <DesktopOnly words={terminalElsewhereWords(product)} />;
   }
-  const words = desktopOnlyWords(call);
+  const words = desktopOnlyWords(call, product);
   return words ? <DesktopOnly words={words} /> : null;
 }
 
@@ -274,6 +276,7 @@ export const ThreadSystemNoticeRow = memo(function ThreadSystemNoticeRow({
   outlined?: boolean;
 }) {
   const tone = SYSTEM_NOTICE_TONE[notice.kind];
+  const label = systemNoticeLabel(productNameOf(useZenScope()));
   const actions = notice.actions;
   // The first post still to run is the one to press.
   const primary = actions.findIndex((a) => a.call.kind === "post" && !a.done);
@@ -283,7 +286,7 @@ export const ThreadSystemNoticeRow = memo(function ThreadSystemNoticeRow({
       data-notice-kind={notice.kind}
       data-notice-code={notice.code || undefined}
       role="note"
-      aria-label={`${SYSTEM_NOTICE_LABEL}: ${notice.text}`}
+      aria-label={`${label}: ${notice.text}`}
       className="flex flex-col items-center text-center w-full min-w-0 rounded-2xl"
       style={{
         gap: 6,
@@ -299,7 +302,7 @@ export const ThreadSystemNoticeRow = memo(function ThreadSystemNoticeRow({
           style={{ color: tone.ink, border: `1px solid ${tone.edge}`, background: tone.fill, letterSpacing: "0.01em" }}
           data-notice-label=""
         >
-          {SYSTEM_NOTICE_LABEL}
+          {label}
         </span>
         <span className="flex-1 min-w-3 h-px" style={{ background: tone.rule }} />
       </div>

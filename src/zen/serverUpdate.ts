@@ -12,6 +12,7 @@
 // Copy follows the desktop (`Settings/sections/update-host.ts`, "UH").
 
 import type { ApiResponse } from "../api/client";
+import { productOr } from "../lib/serverBrand";
 
 export type UpdatePhase =
   | "downloading"
@@ -209,8 +210,10 @@ export function releaseNotesUrl(latest: string): string {
   return `https://github.com/Alakazam-211/K2/releases/tag/v${strip(latest)}`;
 }
 
-export function upToDateCopy(current: string): string {
-  return `K2 is up to date (${current})`;
+/** `product`: the server's product name (every copy here names the
+ *  server's software, never this app). */
+export function upToDateCopy(current: string, product?: string | null): string {
+  return `${productOr(product)} is up to date (${current})`;
 }
 
 export function availableCopy(current: string, latest: string): string {
@@ -235,22 +238,24 @@ export const AIRGAP_NOTE = "Updates are off on this server (air-gap is on).";
  *  "will be stopped and restarted" warning is wrong now). The server only
  *  reports the switch to dev builds, so the one exception is a plain note,
  *  in desktop's words for the setting. */
-export const AGENTS_NOTE =
-  "Agents restart only if \"Agents keep running through updates and restarts\" is off in K2's Settings.";
+export function agentsNote(product?: string | null): string {
+  return `Agents restart only if "Agents keep running through updates and restarts" is off in ${productOr(product)}'s Settings.`;
+}
 
 /** UH:269-287. `hostname` is shown only when it differs from the label. */
 export function confirmCopy(
   host: string,
   hostname: string,
   latest: string,
-  installKind: InstallKind
+  installKind: InstallKind,
+  product?: string | null
 ): { title: string; message: string; confirmLabel: string } {
   const where = hostname && hostname !== host ? `${host} (${hostname})` : host;
   return {
     title: `Update ${host} to ${latest}?`,
     message:
       `This installs ${latest} on ${where}, the server you're connected to ` +
-      `(not this phone), and restarts K2 there. Agents keep running through ` +
+      `(not this phone), and restarts ${productOr(product)} there. Agents keep running through ` +
       `it. This app disconnects for a few seconds, then reconnects on the new ` +
       `version.`,
     confirmLabel: installKind === "bundled-app" ? "Update Host" : "Download & install",
@@ -287,8 +292,8 @@ export function gaveUpCopy(host: string): string {
   return `${host} hasn't come back after 10 minutes. It may still be installing; check the machine, then open this page again.`;
 }
 
-export function desktopStallCopy(host: string): string {
-  return `The desktop app didn't respond. Make sure K2 is open on ${host}.`;
+export function desktopStallCopy(host: string, product?: string | null): string {
+  return `The desktop app didn't respond. Make sure ${productOr(product)} is open on ${host}.`;
 }
 
 export function standaloneStallCopy(host: string): string {
@@ -343,6 +348,8 @@ export interface UpdateJob {
   /** K2 0.46.3 status `from_version` / `running_version`, once seen. */
   fromVersion?: string | null;
   runningVersion?: string | null;
+  /** The server's product name when the job began (copy); K2 if absent. */
+  product?: string;
 }
 
 export function newJob(args: {
@@ -353,10 +360,12 @@ export function newJob(args: {
   latest: string;
   baselineInstanceId: string | null;
   now: number;
+  product?: string;
 }): UpdateJob {
   return {
     serverId: args.serverId,
     host: args.host,
+    ...(args.product ? { product: args.product } : {}),
     installKind: args.installKind,
     current: args.current,
     latest: args.latest,
@@ -482,7 +491,7 @@ export function reduceJob(job: UpdateJob, ev: JobEvent): [UpdateJob, JobEffect] 
       if (!changed && stalled(next, ev.at)) {
         next = fail(
           next,
-          isBundledApp(job) ? desktopStallCopy(job.host) : standaloneStallCopy(job.host),
+          isBundledApp(job) ? desktopStallCopy(job.host, job.product) : standaloneStallCopy(job.host),
           true
         );
       }
@@ -554,7 +563,7 @@ export function reduceJob(job: UpdateJob, ev: JobEvent): [UpdateJob, JobEffect] 
         return [
           fail(
             job,
-            isBundledApp(job) ? desktopStallCopy(job.host) : standaloneStallCopy(job.host),
+            isBundledApp(job) ? desktopStallCopy(job.host, job.product) : standaloneStallCopy(job.host),
             true
           ),
           null,
@@ -591,7 +600,7 @@ export function jobDetail(job: UpdateJob): string {
   }
   if (job.phase) return phaseCopy(job.phase, job.host, job.current);
   return isBundledApp(job)
-    ? `Waiting for the K2 desktop app on ${job.host}…`
+    ? `Waiting for the ${productOr(job.product)} desktop app on ${job.host}…`
     : phaseCopy("downloading", job.host);
 }
 

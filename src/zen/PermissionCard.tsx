@@ -23,6 +23,7 @@
 
 import { memo, useRef, useState, type ReactNode } from "react";
 import { postalOn, type ServerScope } from "../api/scope";
+import { productNameOf, productOr } from "../lib/serverBrand";
 import {
   CARD_CHANGED,
   answerPermission,
@@ -93,8 +94,11 @@ type AllowMode = "git" | "postal" | "elsewhere" | null;
 /** The card's key for per-request state: the batch item, or the card. */
 const CARD_KEY = "";
 
-/** Instead of Allow, for a card that needs K2's own form first. */
-export const FORM_ELSEWHERE_TEXT = "Set this up in K2 on your computer.";
+/** Instead of Allow, for a card that needs the server's own form first.
+ *  `product` is that server's product name. */
+export function formElsewhereText(product?: string | null): string {
+  return `Set this up in ${productOr(product)} on your computer.`;
+}
 
 export const PermissionCard = memo(function PermissionCard({ card, id, addr, scope, enabled, onWritten, tiers, onChanged }: Props) {
   const readOnly = readOnlyCard(tiers);
@@ -171,6 +175,7 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
       {card.kind === "permission" ? (
         <Single
           card={card}
+          product={productNameOf(scope)}
           enabled={enabled && !busy}
           readOnly={readOnly}
           allowMode={allowMode(card.item, CARD_KEY)}
@@ -183,6 +188,7 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
       ) : (
         <Batch
           card={card}
+          product={productNameOf(scope)}
           readOnly={readOnly}
           enabled={enabled && !busy}
           allowMode={(it) => allowMode(it, it.requestId)}
@@ -311,6 +317,7 @@ function Details({ item, compact }: { item: PermissionItem; compact?: boolean })
 
 function Single({
   card,
+  product,
   enabled,
   readOnly,
   allowMode,
@@ -323,6 +330,8 @@ function Single({
   onNote,
 }: {
   card: Extract<PermissionCardModel, { kind: "permission" }>;
+  /** The server's product name (its form lives there). */
+  product: string;
   enabled: boolean;
   /** `cards=3` `canAnswer: false`: no answer buttons, no note box. */
   readOnly: boolean;
@@ -390,8 +399,8 @@ function Single({
               ) : null}
               <Button label={DENY} onClick={() => setDenying(true)} disabled={!enabled} testId="permission-deny" />
             </div>
-            {allowMode === "git" ? <Muted testId="permission-git-note">You enter the key or token in K2's form. The agent never sees it.</Muted> : null}
-            {allowMode === "elsewhere" ? <Muted testId="permission-form-elsewhere">{FORM_ELSEWHERE_TEXT}</Muted> : null}
+            {allowMode === "git" ? <Muted testId="permission-git-note">You enter the key or token in {product}'s form. The agent never sees it.</Muted> : null}
+            {allowMode === "elsewhere" ? <Muted testId="permission-form-elsewhere">{formElsewhereText(product)}</Muted> : null}
           </div>
         )
       ) : null}
@@ -460,6 +469,7 @@ function NoteBox({ max, mine, enabled, onNote }: { max: number; mine: string | n
 
 function Batch({
   card,
+  product,
   enabled,
   readOnly,
   allowMode,
@@ -469,6 +479,7 @@ function Batch({
   onDenyAll,
 }: {
   card: Extract<PermissionCardModel, { kind: "batch" }>;
+  product: string;
   enabled: boolean;
   /** `cards=3` `canAnswer: false`: no answer buttons. */
   readOnly: boolean;
@@ -504,7 +515,7 @@ function Batch({
                   ) : null}
                   <Button label={DENY} onClick={() => onDeny(it)} disabled={!enabled} testId="permission-item-deny" />
                 </div>
-                {allowMode(it) !== null ? <Muted testId="permission-form-elsewhere">{FORM_ELSEWHERE_TEXT}</Muted> : null}
+                {allowMode(it) !== null ? <Muted testId="permission-form-elsewhere">{formElsewhereText(product)}</Muted> : null}
               </div>
             ) : it.state !== "pending" ? (
               <Muted>{it.state === "approved" ? `Allowed${it.answer?.by ? ` by ${it.answer.by}` : ""}` : it.state === "denied" ? `Denied${it.answer?.by ? ` by ${it.answer.by}` : ""}` : it.state.replace("_", " ")}</Muted>

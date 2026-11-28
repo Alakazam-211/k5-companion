@@ -39,6 +39,7 @@ import { noteServerRole, roleFromWhoami, VOICE_CHAT_ROLE } from "../../api/serve
 import { FEATURE_VOICE_CHAT_ROLE } from "../../api/shared";
 import { isPairedServer, onServerForget, useServersStore } from "../../stores/servers";
 import type { ActivityDisplay } from "../agentActivity";
+import { parseBrandName } from "../../lib/serverBrand";
 
 export type PoolReach = "unknown" | "live" | "starting" | "offline";
 export type PoolAuth = "ok" | "signin-required" | "rotate-required" | "kicked";
@@ -57,6 +58,9 @@ export interface PoolBoot {
   features: string[];
   /** K2 0.46.3 `view` (`full` | `compat` | `public`); null before. */
   view?: string | null;
+  /** K2 0.46.15 `productName` (`K2` | `K5`); absent from an older server
+   *  (it is K2). Copy only (lib/serverBrand `productOr`). */
+  productName?: string;
   at: number;
 }
 
@@ -193,7 +197,9 @@ export function parseBoot(body: unknown, at: number, prev?: PoolBoot | null): Po
   const view = str(b.view);
   const keep = isPartialBootView(view) && prev ? prev : null;
   const has = (k: string) => Object.prototype.hasOwnProperty.call(b, k);
+  const productName = keep && !has("productName") ? keep.productName : parseBrandName(b.productName);
   return {
+    ...(productName ? { productName } : {}),
     phase: str(b.phase),
     ready: bootIsReady(b),
     version: keep && !has("version") ? keep.version : str(b.version),

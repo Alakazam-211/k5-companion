@@ -16,6 +16,8 @@
 // (never guessed), and a body that isn't a rooms list throws.
 
 import { deviceKeepRequired, OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
+import { APP_NAME, appSettingsPath } from "../../lib/brand";
+import { productOr } from "../../lib/serverBrand";
 
 /** `/boot-status` `features` key a daemon reports while it hosts rooms
  *  (`voice::occupancy::hosts_rooms`: preview on, Linux, the K5 Space
@@ -377,8 +379,11 @@ export function joinErrorText(
   roomName: string,
   serverLabel: string,
   limit: number | null,
-  hint = ""
+  hint = "",
+  /** The server's product name (K2 when not given). */
+  product?: string | null
 ): string {
+  const p = productOr(product);
   switch (code) {
     case "room_full":
       return limit !== null ? `${roomName} is full (${limit}).` : `${roomName} is full.`;
@@ -391,15 +396,15 @@ export function joinErrorText(
     case "media_path_down":
       return `Voice on ${serverLabel} is unavailable (its network lane is down).`;
     case "member_pending":
-      return `K2 is still setting up your login on ${serverLabel}. Try again in a moment.`;
+      return `${p} is still setting up your login on ${serverLabel}. Try again in a moment.`;
     case "e2ee_unsupported":
-      return "Call audio arrives in a later K2 update. You can see who is in the rooms now.";
+      return `Call audio arrives in a later ${APP_NAME} update. You can see who is in the rooms now.`;
     case "server_too_old":
-      return `${serverLabel} is running an older K2. Ask its owner to update it.`;
+      return `${serverLabel} is running an older ${p}. Ask its owner to update it.`;
     case "mic_denied":
-      return "K2 can't use your microphone. Turn it on in Settings › K2, then join again.";
+      return `${APP_NAME} can't use your microphone. Turn it on in ${appSettingsPath()}, then join again.`;
     case "mic_unavailable":
-      return "K2 can't open your microphone. Another app may be using it.";
+      return MIC_UNAVAILABLE_LINE;
     case "e2ee_refused":
       return `Couldn't join ${roomName}. The secure connection failed. Try again.`;
     case "turn_unreachable":
@@ -432,7 +437,14 @@ export function deviceEnrolmentRefusedText(serverLabel: string): string {
  *  (`VoiceLeaveReason`) and the client's own `signed_out`, `network` and
  *  `seat_lost`, and the native engine's end reasons. Treats a reason it doesn't
  *  know as "ended" (§14.3). */
-export function callEndedText(reason: string, roomName: string, serverLabel: string, native = false): string {
+export function callEndedText(
+  reason: string,
+  roomName: string,
+  serverLabel: string,
+  native = false,
+  /** The server's product name (K2 when not given). */
+  product?: string | null
+): string {
   switch (reason) {
     case "left":
       return `You left ${roomName}.`;
@@ -468,9 +480,9 @@ export function callEndedText(reason: string, roomName: string, serverLabel: str
     case "connect_timeout":
       if (native)
         return `${serverLabel} dropped you from ${roomName}. Join again, or ask its owner if it keeps happening.`;
-      return `${serverLabel} dropped you from ${roomName}. This K2 can't carry call audio yet.`;
+      return `${serverLabel} dropped you from ${roomName}. This ${productOr(product)} can't carry call audio yet.`;
     case "unavailable":
-      return `The call to ${roomName} ended: K2 lost contact with ${serverLabel}. Check your internet, then join again.`;
+      return `The call to ${roomName} ended: ${APP_NAME} lost contact with ${serverLabel}. Check your internet, then join again.`;
     case "e2ee_refused":
       return `The call to ${roomName} ended: the secure connection failed. Join again to continue.`;
     case "device_enrolment_refused":
@@ -479,7 +491,7 @@ export function callEndedText(reason: string, roomName: string, serverLabel: str
       // Sew's `replaced`; a Sew older than 0.7.1 also ends a sign-out this way.
       return `The call to ${roomName} ended: you were signed out, or joined from another device.`;
     case "mic_denied":
-      return `The call to ${roomName} ended: K2 lost your microphone. Turn it on in Settings › K2.`;
+      return `The call to ${roomName} ended: ${APP_NAME} lost your microphone. Turn it on in ${appSettingsPath()}.`;
     case "system_call_refused":
       return `iPhone wouldn't start the call to ${roomName}. Try again, and if it keeps happening, send the call log from Rooms.`;
     case "room_unavailable":
@@ -504,8 +516,11 @@ export function isCameraRefusal(code: unknown): code is CameraRefusal {
 export function cameraRefusalText(code: CameraRefusal): string {
   return code === "camera_permission_not_determined"
     ? "Allow camera access to turn your camera on."
-    : "Camera access is off. Turn it on in Settings › K2 › Camera.";
+    : `Camera access is off. Turn it on in ${appSettingsPath("Camera")}.`;
 }
+
+/** This app can't open the mic (another app holds it). */
+export const MIC_UNAVAILABLE_LINE = `${APP_NAME} can't open your microphone. Another app may be using it.`;
 
 /** The system refused the mic: the person stays in the call and can listen. */
 export const MIC_DENIED_LINE = "Your microphone is blocked, so no one can hear you. You can still listen.";
@@ -524,7 +539,7 @@ export function engineErrorText(code: string, serverLabel: string): { line: stri
     case "mic_denied":
       return { line: MIC_DENIED_LINE, kind: "error" };
     case "mic_unavailable":
-      return { line: "K2 can't open your microphone. Another app may be using it.", kind: "error" };
+      return { line: MIC_UNAVAILABLE_LINE, kind: "error" };
     case "device_lost":
       return { line: "Your headset disconnected. Sound is back on this phone.", kind: "info" };
     case "turn_unreachable":
@@ -644,13 +659,14 @@ export function recordingNoticeText(
 }
 
 /** A refused Record or Stop, in K2 desktop's words. */
-export function recordingErrorText(what: "start" | "stop", code: string): string {
+export function recordingErrorText(what: "start" | "stop", code: string, product?: string | null): string {
   if (code === "recording_required")
     return "This room records every call with more than one person, so its recording keeps going while two or more are here.";
   if (code === "recording_active") return "This call is already being recorded.";
   if (code === "recording_disabled") return "Recording is off on this server.";
   if (code === "not_in_call") return "That call ended.";
-  return what === "start" ? "K2 couldn't start recording this call." : "K2 couldn't stop the recording.";
+  const p = productOr(product);
+  return what === "start" ? `${p} couldn't start recording this call.` : `${p} couldn't stop the recording.`;
 }
 
 /** Sew's `record_unavailable` hint (plugin 0.7.0): Record is allowed but

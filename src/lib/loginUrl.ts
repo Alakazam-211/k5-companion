@@ -13,6 +13,8 @@
 // (add-server + silent revive, both via `loginToServer`) MUST build its
 // URL with {@link loginUrlFor}.
 
+import { APP_NAME } from "./brand";
+
 /**
  * Only an APEX label under `k2.dev` is a hosted tunnel host: exactly one
  * DNS label, `[a-z0-9-]`, then `.k2.dev`, no port, no path. Nested labels
@@ -61,5 +63,4 @@ export function loginUrlFor(hostBaseUrl: string): string {
  * refused password sign-in on this ingress (edge-only gate) and the client
  * did not reach it through the edge — or the edge is not yet signing.
  */
-export const LOGIN_404_K2DEV_MESSAGE =
-  "Sign-in through this server's web address failed (404). Make sure both K2 and the server are up to date.";
+export const LOGIN_404_K2DEV_MESSAGE = `Sign-in through this server's web address failed (404). Make sure both ${APP_NAME} and the server are up to date.`;

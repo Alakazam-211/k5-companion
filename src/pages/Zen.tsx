@@ -45,6 +45,7 @@ import { useThreadSearch } from "../zen/threadSearchStore";
 import { canChangeIcon, iconTargetFor } from "../zen/workspaceIcon";
 import { useSessionIdentity } from "../lib/useSessionIdentity";
 import { roomServerId, useZenScope } from "../zen/zenScope";
+import { productNameOf } from "../lib/serverBrand";
 import { useMultiServerPrefs } from "../zen/multi/prefs";
 import { noteRoomInput, useRoomLife } from "../zen/room/useRoomLife";
 import { RoomBanner } from "../zen/room/RoomBanner";
@@ -1152,7 +1153,7 @@ export function Zen() {
                         setRenameOpen(false);
                         setRenameError(null);
                       } else {
-                        setRenameError(r.error || "K2 did not take the new name");
+                        setRenameError(r.error || `${productNameOf(zen)} did not take the new name`);
                       }
                     })
                     .finally(() => {

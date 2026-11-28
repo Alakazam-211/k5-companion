@@ -20,6 +20,7 @@
 
 import type { AccessSwitch, AccessToggle, AppCore } from "./agentSettings";
 import { canCreateWorkspace } from "./newWorkspace";
+import { DEFAULT_CLI_NAME } from "../lib/serverBrand";
 
 /** Switches this app leaves to the desktop: the fence OFF, the vault
  *  send allowlist (either way), compute_manage ON and vault_manage ON.
@@ -237,11 +238,14 @@ const ENROL_COMMAND = /\b([\w.-]+ approve keys enrol(?: --login \S+)?)/;
 
 /** No approver key on this server for this phone: the two steps. The
  *  server's hint's command when it carries one (its `<you>` filled with
- *  this login when known, else "<your login>"). */
-export function noEnrolledKeyText(hint: string, login?: string): string {
+ *  this login when known, else "<your login>"). Without one, the command
+ *  the phone writes uses the server's own command name (`cli`, from its
+ *  `/boot-status` `cliName`: `k2` | `k5`). */
+export function noEnrolledKeyText(hint: string, login?: string, cli?: string | null): string {
   let cmd = hint.match(ENROL_COMMAND)?.[1]?.replace(/[.,;:]+$/, "") ?? "";
   const who = (login || "").trim() || "<your login>";
-  if (!cmd) cmd = `k2 approve keys enrol --login ${who}`;
+  const bin = (typeof cli === "string" && cli.trim()) || DEFAULT_CLI_NAME;
+  if (!cmd) cmd = `${bin} approve keys enrol --login ${who}`;
   else cmd = cmd.replace("<you>", who);
   return (
     "To turn permissions on from this phone, set up approver keys: " +
@@ -264,9 +268,15 @@ const ON_REFUSALS: Record<string, string> = {
 /** A refused request-on as one plain line: the two-step note for
  *  no_enrolled_key, else the server's hint, else a line for its code,
  *  else a fallback. Never the raw body. */
-export function requestOnRefusalText(text: string | null | undefined, status?: number, login?: string): string {
+export function requestOnRefusalText(
+  text: string | null | undefined,
+  status?: number,
+  login?: string,
+  /** The server's command name (`cliName`). */
+  cli?: string | null
+): string {
   const { code, hint } = refusalOf(text);
-  if (code === "no_enrolled_key") return noEnrolledKeyText(hint, login);
+  if (code === "no_enrolled_key") return noEnrolledKeyText(hint, login, cli);
   if (hint) return hint;
   if (ON_REFUSALS[code]) return ON_REFUSALS[code];
   if (status === 403) return REFUSALS.role_required;

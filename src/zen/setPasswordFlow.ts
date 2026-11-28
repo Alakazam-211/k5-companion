@@ -36,12 +36,13 @@ import {
   FEATURE_PASSWORD_TICKET,
   fetchPasswordPolicy,
   firstUnmetRule,
+  pairNextText,
   requestPasswordTicket,
   serverListsPasswordTicket,
   SET_PASSWORD_COPY,
   type PasswordPolicy,
 } from "../api/changePassword";
-import { bootInfoFor, clearMustChange } from "../api/scope";
+import { bootInfoFor, clearMustChange, productNameForServer } from "../api/scope";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { commitPasswordSession, loginToServer, revokeSession } from "../stores/servers";
 import { pool } from "./multi/pool";
@@ -304,7 +305,7 @@ async function signInWithNew(
   if (!login.ok) {
     if (pairOnWebOff && login.webOff) {
       if (target.serverId) clearMustChange(target.serverId);
-      return { ok: false, field: "pair", error: SET_PASSWORD_COPY.pairNext };
+      return { ok: false, field: "pair", error: pairNextText(productNameForServer(target.serverId)) };
     }
     return {
       ok: false,

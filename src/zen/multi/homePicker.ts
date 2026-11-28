@@ -28,7 +28,7 @@ import { roleListsAgents, type PoolEntry } from "./pool";
 import { VOICE_CHAT_ROLE } from "../../api/serverRole";
 import { sharedNeedsUpdateCopy } from "../sharedChat";
 import type { RemoteRows } from "./remoteRows";
-import { appTooOldCopy, PHONE_FLOOR } from "./rowStatus";
+import { appTooOldCopy, PHONE_FLOOR, serverTooOldCopy, UPDATE_APP_LABEL } from "./rowStatus";
 
 export type PickerSection =
   | { kind: "loading"; copy: string }
@@ -64,11 +64,11 @@ export function pickerSectionState(input: PickerSectionInput): PickerSection {
     return {
       kind: "too-old",
       copy: `${label} needs an update`,
-      detail: `${label} runs K2 ${version}. The phone needs ${PHONE_FLOOR} or later.`,
+      detail: serverTooOldCopy(label, version, e?.boot?.productName),
     };
   }
   if (protocolOutOfRange(e?.boot ?? null)) {
-    return { kind: "too-old", copy: "Update the K2 app", detail: appTooOldCopy(label) };
+    return { kind: "too-old", copy: UPDATE_APP_LABEL, detail: appTooOldCopy(label) };
   }
   if (e && e.reach === "live" && e.auth !== "ok") {
     return signIn(
@@ -84,7 +84,7 @@ export function pickerSectionState(input: PickerSectionInput): PickerSection {
   if (e && e.reach === "live" && e.auth === "ok" && !roleListsAgents(e.role, e.boot)) {
     // A Voice & Chat only login lists its shared agents, once the server
     // has the routes for them.
-    if (e.role === VOICE_CHAT_ROLE) return { kind: "no-access", copy: sharedNeedsUpdateCopy(label) };
+    if (e.role === VOICE_CHAT_ROLE) return { kind: "no-access", copy: sharedNeedsUpdateCopy(label, e.boot?.productName) };
     return { kind: "no-access", copy: "Your login can’t list agents here" };
   }
   if (rows && rows.loadedAt !== null) {

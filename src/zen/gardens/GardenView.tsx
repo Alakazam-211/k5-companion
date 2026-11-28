@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ServerScope } from "../../api/scope";
 import { GardenFrame } from "./GardenFrame";
+import { APP_NAME } from "../../lib/brand";
 import { screensOf, shouldRun, slotHeight, type GardenSlot } from "./gardenLayout";
 import { fetchGardenPage, isZenChanged, refusalEndsGardens, type GardenPageBody, type GardenRow } from "./gardensApi";
 import { onForegroundLater } from "../../lib/foreground";
@@ -71,7 +72,7 @@ export function GardenView({
         return;
       }
       if (r.data.schema !== 1) {
-        setProblem("Update K2 to show this Garden.");
+        setProblem(`Update ${APP_NAME} to show this Garden.`);
         return;
       }
       setPage((prev) => (prev?.version === r.data.version ? prev : r.data));

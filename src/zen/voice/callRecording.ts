@@ -3,6 +3,11 @@ import { create } from "zustand";
 import { scopeFor } from "../../api/scope";
 import { fetchRecordingControls } from "./voiceApi";
 import { recordingErrorText, recordUnavailableText } from "./voiceWire";
+import { productNameOf } from "../../lib/serverBrand";
+
+/** The server of the call whose rights were read last (its product name
+ *  words a refused Record / Stop). */
+let callServerId: string | null = null;
 
 // Record and Stop in a call (K2 0.46.11; tauri-plugin-sew-voice 0.9.1,
 // Sew 0.11.1; the owner asked for desktop's). The plugin decides which of
@@ -232,6 +237,7 @@ export function onPluginParticipants(rows: unknown): void {
  *  the rights must carry for the plugin to use them. A failed read leaves
  *  the buttons as they are; the plugin still decides. */
 export async function readRecordingRights(serverId: string, askRoom: string, pluginRoom: string = askRoom): Promise<void> {
+  callServerId = serverId;
   const r = await fetchRecordingControls(scopeFor(serverId), askRoom);
   if (!r.ok) {
     note(["recording", "rights", r.code, `http_${r.status}`]);
@@ -280,6 +286,7 @@ export async function recordingCommand(what: "start" | "stop"): Promise<void> {
   } catch (err) {
     const code = codeOf(err);
     note(["recording", what, "refused", code]);
-    useCallRecording.setState({ busy: false, error: recordingErrorText(what, code) });
+    const product = callServerId ? productNameOf(scopeFor(callServerId)) : null;
+    useCallRecording.setState({ busy: false, error: recordingErrorText(what, code, product) });
   }
 }

@@ -11,7 +11,7 @@ import { UsagePage } from "./UsagePage";
 import { useServersStore } from "../stores/servers";
 import { __resetScopesForTests } from "../api/scope";
 import { handleAndroidBack } from "../lib/androidBack";
-import { ADD_ON_DESKTOP_NOTE, FORBIDDEN_SWITCH_TEXT } from "../api/llmTokensPure";
+import { addOnDesktopNote, FORBIDDEN_SWITCH_TEXT } from "../api/llmTokensPure";
 import { listBody, NOW_MS } from "../test/llmTokensFixture";
 
 type Init = { method?: string; body?: string };
@@ -64,9 +64,10 @@ describe("UsagePage", () => {
     daemon({});
     render(<UsagePage serverId="s1" onBack={() => {}} />);
     expect(screen.getByTestId("usage-server").textContent).toBe("Home");
-    expect(screen.getByTestId("usage-note").textContent).toBe(ADD_ON_DESKTOP_NOTE);
-    expect(ADD_ON_DESKTOP_NOTE).toMatch(/use K2 on your desktop/);
-    expect(ADD_ON_DESKTOP_NOTE).toMatch(/already active on your device\(s\)/);
+    expect(screen.getByTestId("usage-note").textContent).toBe(addOnDesktopNote());
+    expect(addOnDesktopNote()).toMatch(/use K2 on your desktop/);
+    expect(addOnDesktopNote()).toMatch(/already active on your device\(s\)/);
+    expect(addOnDesktopNote("K5")).toMatch(/use K5 on your desktop/);
 
     const claude = await screen.findByTestId("usage-tool-claude");
     const rows = within(claude).getAllByTestId(/^usage-token-acc_/);

@@ -28,6 +28,8 @@ import { CARD_HIT_MIN, readOnlyCard } from "./cardTiers";
 import { pool, roleAllowsRoom } from "./multi/pool";
 import { cardAuthorLabel, closedCardLine, type SecretInject, type ThreadMessage, type ThreadSecret } from "./threadModel";
 import { useZenScope } from "./zenScope";
+import { productNameOf } from "../lib/serverBrand";
+import { APP_NAME } from "../lib/brand";
 import { useZenStore } from "./zenStore";
 
 // Inside the agent bubble (--color-bubble-agent): its quieter words.
@@ -131,7 +133,10 @@ export function mismatchText(hint: string, sites: readonly string[]): string {
 }
 
 /** The plain sentence: what the agent chose, as the person reads it. */
-export function SecretPlan({ agent, secret }: { agent: string; secret: ThreadSecret }) {
+export function SecretPlan({ agent, secret, product: given }: { agent: string; secret: ThreadSecret; product?: string }) {
+  // The server's product does the signing / adding.
+  const zenProduct = productNameOf(useZenScope());
+  const product = given ?? zenProduct;
   const b = (t: string): ReactNode => <strong className="font-semibold">{t}</strong>;
   const delivery = normalDelivery(secret.delivery);
   const where = SCOPE_WORDS[normalScope(secret.scope)];
@@ -155,20 +160,20 @@ export function SecretPlan({ agent, secret }: { agent: string; secret: ThreadSec
   } else if (delivery === "agent") {
     body = (
       <>
-        K2 will sign with this {b("ssh key")} for {b(agent)} (ssh and git, from its next session), for {b(where)};{" "}
+        {product} will sign with this {b("ssh key")} for {b(agent)} (ssh and git, from its next session), for {b(where)};{" "}
         {b(agent)} never sees it.
       </>
     );
   } else if (sites.length > 0) {
     body = (
       <>
-        K2 will add this to calls to {b(listWords(sites.map(siteLabel)))}
+        {product} will add this to calls to {b(listWords(sites.map(siteLabel)))}
         {inject ? <> {b(injectWords(inject))}</> : null}, for {b(where)}; {b(agent)} never sees it.
         {inject?.dst.startsWith("query:") ? " Sites can log URLs." : null}
       </>
     );
   } else {
-    body = <>{agent} didn't say which site this is for, so K2 can't use it yet.</>;
+    body = <>{agent} didn't say which site this is for, so {product} can't use it yet.</>;
   }
   return (
     <p className="text-[14px] leading-snug" style={{ overflowWrap: "anywhere" }} data-testid="secret-plan" data-delivery={delivery}>
@@ -213,7 +218,9 @@ function Button({
 }
 
 /** The fallback for a card this app can't draw or this login can't answer. */
-export function CardFallback({ agent }: { agent: string }) {
+export function CardFallback({ agent, product: given }: { agent: string; product?: string }) {
+  const zenProduct = productNameOf(useZenScope());
+  const product = given ?? zenProduct;
   return (
     <div
       className="mt-1 rounded-xl px-3 py-2 text-[14px] leading-snug"
@@ -221,7 +228,7 @@ export function CardFallback({ agent }: { agent: string }) {
       data-testid="card-fallback"
       role="note"
     >
-      {agent || "The agent"} sent a card this app can't show yet. Open it in the K2 desktop app.
+      {agent || "The agent"} sent a card this app can't show yet. Open it in the {product} desktop app.
     </div>
   );
 }
@@ -440,7 +447,7 @@ export function SecretCard({
       ) : null}
       {unknownInject ? (
         <p className="text-[13px] leading-snug" role="alert" style={{ color: DANGER }} data-testid="secret-update">
-          Update K2 to answer this card. {agent} asked K2 to send this secret in a way this app can't show.
+          Update {APP_NAME} to answer this card. {agent} asked {productNameOf(scope)} to send this secret in a way this app can't show.
         </p>
       ) : null}
       {readOnly ? (

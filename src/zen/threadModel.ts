@@ -497,7 +497,9 @@ export function actionResultMessage(c: { status?: unknown; action?: unknown } | 
 
 export function normaliseThreadItem(
   raw: ThreadItem | null | undefined,
-  username: string
+  username: string,
+  /** The server's product name (a K5 server's notices lead "K5:"). */
+  product?: string | null
 ): ThreadMessage | null {
   if (!raw || typeof raw !== "object") return null;
   const doc: ThreadDoc =
@@ -549,7 +551,7 @@ export function normaliseThreadItem(
   if (offer) m.stashOffer = offer;
   const approval = approvalCardOf(doc as Parameters<typeof approvalCardOf>[0]);
   if (approval) m.approval = approval;
-  const notice = parseSystemNotice(doc);
+  const notice = parseSystemNotice(doc, product);
   if (notice) m.systemNotice = notice;
   // On the doc in reads, deltas and frames; beside it in a post's answer.
   const replyTo = parseReplyRef((doc as { replyTo?: unknown }).replyTo) ?? parseReplyRef((raw as { replyTo?: unknown }).replyTo);

@@ -103,9 +103,17 @@ export const STATE_COLORS: Record<string, string> = {
   unknown: "var(--color-neutral)",
 };
 
+/** The server's product name as given, else K2 (lib/serverBrand
+ *  `productOr`, inlined: this file has no imports). */
+function productOr(product: string | null | undefined): string {
+  const t = typeof product === "string" ? product.trim() : "";
+  return t || "K2";
+}
+
 /** The page's standing note (owner, 2026-10-17). */
-export const ADD_ON_DESKTOP_NOTE =
-  "To add a subscription, use K2 on your desktop. From here you can only switch between subscriptions that are already active on your device(s).";
+export function addOnDesktopNote(product?: string | null): string {
+  return `To add a subscription, use ${productOr(product)} on your desktop. From here you can only switch between subscriptions that are already active on your device(s).`;
+}
 
 export const API_TOKEN_SUFFIX = "billed per token";
 
@@ -297,23 +305,29 @@ export function isApiToken(a: Pick<LlmToken, "kind">): boolean {
   return a.kind === "api_key";
 }
 
-export const PINNED_REASON =
-  "Set for a workspace or chat, so it can't also be the server default. Set those back to Server default from K2 on your desktop first.";
+// `product`: the server's product name (its desktop app does these).
+export function pinnedReason(product?: string | null): string {
+  return `Set for a workspace or chat, so it can't also be the server default. Set those back to Server default from ${productOr(product)} on your desktop first.`;
+}
 export const SIGNING_IN_REASON = "This token is signing in; finish or cancel that sign-in first.";
-export const NEEDS_SIGN_IN_REASON = "Needs sign-in. Sign it in again from K2 on your desktop.";
-export const API_TOKEN_REASON = "API tokens are billed per token. Make one the server default from K2 on your desktop.";
+export function needsSignInReason(product?: string | null): string {
+  return `Needs sign-in. Sign it in again from ${productOr(product)} on your desktop.`;
+}
+export function apiTokenReason(product?: string | null): string {
+  return `API tokens are billed per token. Make one the server default from ${productOr(product)} on your desktop.`;
+}
 
 /** Why this token can't become the server default from the phone, or null
  *  when it can (a signed-in subscription that isn't the default, isn't
  *  set for a workspace or chat and isn't signing in — the daemon's own
  *  switch rules, plus subscriptions only). The default itself → null too:
  *  the page never offers a switch on it. */
-export function switchBlockReason(doc: LlmTokensDoc | null, a: LlmToken): string | null {
+export function switchBlockReason(doc: LlmTokensDoc | null, a: LlmToken, product?: string | null): string | null {
   if (a.active) return null;
-  if (isApiToken(a)) return API_TOKEN_REASON;
+  if (isApiToken(a)) return apiTokenReason(product);
   if (a.state === "signing_in" || (doc?.signingInIds ?? []).includes(a.id)) return SIGNING_IN_REASON;
-  if (a.state !== "signed_in") return NEEDS_SIGN_IN_REASON;
-  if (a.pinnedTo.length > 0) return PINNED_REASON;
+  if (a.state !== "signed_in") return needsSignInReason(product);
+  if (a.pinnedTo.length > 0) return pinnedReason(product);
   return null;
 }
 
@@ -393,8 +407,9 @@ export function failureKind(status: number | undefined, error: string): TokensFa
   return "error";
 }
 
-export function unsupportedText(serverLabel: string): string {
-  return `${serverLabel || "This server"}'s K2 doesn't support usage yet. Update K2 on that computer to see its subscriptions here.`;
+export function unsupportedText(serverLabel: string, product?: string | null): string {
+  const p = productOr(product);
+  return `${serverLabel || "This server"}'s ${p} doesn't support usage yet. Update ${p} on that computer to see its subscriptions here.`;
 }
 
 export function forbiddenListText(serverLabel: string): string {

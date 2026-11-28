@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { scopeFor } from "../api/scope";
+import { productNameOf } from "../lib/serverBrand";
 import {
-  ADD_ON_DESKTOP_NOTE,
+  addOnDesktopNote,
   FORBIDDEN_SWITCH_TEXT,
   STATE_COLORS,
   STATE_LABELS,
@@ -62,6 +63,7 @@ type Phase =
 export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () => void }) {
   const scope = scopeFor(serverId);
   const serverLabel = scope.label;
+  const product = productNameOf(scope);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [doc, setDoc] = useState<LlmTokensDoc | null>(null);
   const [reloadError, setReloadError] = useState<string | null>(null);
@@ -267,7 +269,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
             <line x1="12" y1="8" x2="12.01" y2="8" />
           </svg>
           <p className="text-[14px]" style={{ lineHeight: 1.4 }}>
-            {ADD_ON_DESKTOP_NOTE}
+            {addOnDesktopNote(product)}
           </p>
         </div>
         {doc?.switchNote ? (
@@ -296,7 +298,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
         ) : phase.kind === "failed" ? (
           <Banner color={phase.failure === "error" ? RED : MUTED} testId={`usage-${phase.failure}`}>
             {phase.failure === "unsupported"
-              ? unsupportedText(serverLabel)
+              ? unsupportedText(serverLabel, product)
               : phase.failure === "forbidden"
                 ? forbiddenListText(serverLabel)
                 : `Couldn't load subscriptions from ${serverLabel || "this server"}: ${phase.error}`}
@@ -311,6 +313,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
               key={tool.tool}
               tool={tool}
               doc={doc}
+              product={product}
               now={now}
               switchingId={switchingId}
               switchDenied={switchDenied}
@@ -431,6 +434,7 @@ function Banner({ color, testId, children }: { color: string; testId: string; ch
 function ToolSection({
   tool,
   doc,
+  product,
   now,
   switchingId,
   switchDenied,
@@ -440,6 +444,8 @@ function ToolSection({
 }: {
   tool: LlmTokenTool;
   doc: LlmTokensDoc | null;
+  /** The server's product name. */
+  product: string;
   now: number;
   switchingId: string | null;
   switchDenied: string | null;
@@ -470,6 +476,7 @@ function ToolSection({
             token={t}
             tool={tool}
             doc={doc}
+            product={product}
             now={now}
             first={i === 0 && !!active}
             last={i === rows.length - 1}
@@ -495,6 +502,7 @@ function TokenRow({
   token,
   tool,
   doc,
+  product,
   now,
   first,
   last,
@@ -508,6 +516,7 @@ function TokenRow({
   token: LlmToken;
   tool: LlmTokenTool;
   doc: LlmTokensDoc | null;
+  product: string;
   now: number;
   first: boolean;
   last: boolean;
@@ -520,7 +529,7 @@ function TokenRow({
 }) {
   const who = [token.email, token.org].filter(Boolean).join(" · ");
   const pinned = pinnedToText(token);
-  const blocked = token.active ? null : switchBlockReason(doc, token);
+  const blocked = token.active ? null : switchBlockReason(doc, token, product);
   const switchable = canSwitchTo(doc, token);
   const usedUp = switchable ? exhaustedWindows(token, now) : [];
   return (

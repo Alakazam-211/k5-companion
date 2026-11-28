@@ -15,6 +15,7 @@
 // draws only on a server that lists the feature (`drawnNotice`).
 
 import type { CardAuthor } from "./threadModel";
+import { DEFAULT_PRODUCT_NAME, productOr } from "../lib/serverBrand";
 
 /** The `/boot-status` key of a server that posts these. */
 export const FEATURE_THREAD_SYSTEM_NOTICE = "thread-system-notice-v1" as const;
@@ -90,12 +91,18 @@ export const HEARTBEAT_ENABLE_ROUTE = "heartbeat/enable";
 /** The most buttons one notice draws. */
 const MAX_ACTIONS = 4;
 
-/** The old text lead on K2's lines. */
-const LEAD = /^(?:K2:|\[K2\])\s*/;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** `text` without one leading "K2: " or "[K2] ". */
-export function stripSystemLead(text: string): string {
-  return text.replace(LEAD, "");
+/** `text` without one leading "<product>: " or "[<product>] " (a K5
+ *  server stamps its notices with its own productName), nor "K2: " /
+ *  "[K2] " (older servers). Case-insensitive, at the start only.
+ *  `product` is the notice's server's product name. */
+export function stripSystemLead(text: string, product?: string | null): string {
+  const names = [DEFAULT_PRODUCT_NAME];
+  const own = productOr(product);
+  if (own.toLowerCase() !== DEFAULT_PRODUCT_NAME.toLowerCase()) names.unshift(own);
+  const alt = names.map(escapeRe).join("|");
+  return text.replace(new RegExp(`^(?:(?:${alt}):|\\[(?:${alt})\\])\\s*`, "i"), "");
 }
 
 /** A button's route without its `/cli/` (`thread/resend`), from
@@ -189,7 +196,7 @@ function noticeField(doc: Record<string, unknown>): Record<string, unknown> | nu
 /** The notice a Thread doc is, or null when it isn't K2's own (no system
  *  stamp or no `systemNotice`, whatever its words or other fields say), is
  *  a card, or was deleted. A kind this app doesn't know reads as info. */
-export function parseSystemNotice(doc: unknown): SystemNotice | null {
+export function parseSystemNotice(doc: unknown, product?: string | null): SystemNotice | null {
   if (!isRecord(doc)) return null;
   const n = noticeField(doc);
   if (!n) return null;
@@ -199,7 +206,7 @@ export function parseSystemNotice(doc: unknown): SystemNotice | null {
     .filter((a): a is SystemNoticeAction => a !== null)
     .slice(0, MAX_ACTIONS);
   const body = typeof doc.body === "string" ? doc.body : typeof doc.text === "string" ? doc.text : "";
-  const notice: SystemNotice = { kind, code: str(n.code), text: stripSystemLead(body), actions };
+  const notice: SystemNotice = { kind, code: str(n.code), text: stripSystemLead(body, product), actions };
   // Additive (K2 0.46.19): set only when sent, so older servers' notices
   // keep their exact shape.
   const subject = str(n.subject);
@@ -261,16 +268,21 @@ export function resendDoneText(done: SystemNoticeDone | "you", who: (a: CardAuth
 }
 
 /** A desktop step this app can't take: what the row says instead of a
- *  button. */
-export function desktopOnlyWords(call: SystemNoticeCall): string | null {
-  if (call.kind === "link_calendar") return "Link the calendar from K2 on your desktop.";
-  if (call.kind === "add_login") return "Add a login from K2 on your desktop.";
+ *  button. `product` is the notice's server's product name. */
+export function desktopOnlyWords(call: SystemNoticeCall, product?: string | null): string | null {
+  const p = productOr(product);
+  if (call.kind === "link_calendar") return `Link the calendar from ${p} on your desktop.`;
+  if (call.kind === "add_login") return `Add a login from ${p} on your desktop.`;
   return null;
 }
 
 /** When Open its terminal names another agent, or this chat has no
  *  terminal to open. */
-export const TERMINAL_ELSEWHERE_WORDS = "Open its terminal from K2 on your desktop.";
+export function terminalElsewhereWords(product?: string | null): string {
+  return `Open its terminal from ${productOr(product)} on your desktop.`;
+}
 
-/** The label on every notice. */
-export const SYSTEM_NOTICE_LABEL = "K2 · system";
+/** The label on every notice: the server's product name (`K5 · system`). */
+export function systemNoticeLabel(product?: string | null): string {
+  return `${productOr(product)} · system`;
+}

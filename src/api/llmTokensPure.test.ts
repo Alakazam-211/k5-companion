@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  API_TOKEN_REASON,
-  NEEDS_SIGN_IN_REASON,
-  PINNED_REASON,
+  apiTokenReason,
+  needsSignInReason,
+  pinnedReason,
   SIGNING_IN_REASON,
+  unsupportedText,
   canSwitchTo,
   checkedAgoText,
   exhaustedWindows,
@@ -126,11 +127,20 @@ describe("what the page shows", () => {
     expect(switchBlockReason(doc, byId("acc_home"))).toBeNull();
     expect(canSwitchTo(doc, byId("acc_work"))).toBe(false);
     expect(switchBlockReason(doc, byId("acc_work"))).toBeNull();
-    expect(switchBlockReason(doc, byId("acc_team"))).toBe(PINNED_REASON);
-    expect(switchBlockReason(doc, byId("acc_key"))).toBe(API_TOKEN_REASON);
-    expect(switchBlockReason(doc, byId("acc_cx"))).toBe(NEEDS_SIGN_IN_REASON);
+    expect(switchBlockReason(doc, byId("acc_team"))).toBe(pinnedReason());
+    expect(switchBlockReason(doc, byId("acc_key"))).toBe(apiTokenReason());
+    expect(switchBlockReason(doc, byId("acc_cx"))).toBe(needsSignInReason());
     const signing = { ...doc, signingInIds: ["acc_home"] };
     expect(switchBlockReason(signing, byId("acc_home"))).toBe(SIGNING_IN_REASON);
+  });
+
+  it("names the server's product: K2 by default, K5 when the server says so", () => {
+    expect(needsSignInReason()).toBe("Needs sign-in. Sign it in again from K2 on your desktop.");
+    expect(switchBlockReason(doc, byId("acc_cx"), "K5")).toBe("Needs sign-in. Sign it in again from K5 on your desktop.");
+    expect(switchBlockReason(doc, byId("acc_key"), "K5")).toMatch(/from K5 on your desktop/);
+    expect(switchBlockReason(doc, byId("acc_team"), "K5")).toMatch(/from K5 on your desktop first/);
+    expect(unsupportedText("Box")).toBe("Box's K2 doesn't support usage yet. Update K2 on that computer to see its subscriptions here.");
+    expect(unsupportedText("Box", "K5")).toMatch(/^Box's K5 .*Update K5 on that computer/);
   });
 
   it("pinnedToText", () => {

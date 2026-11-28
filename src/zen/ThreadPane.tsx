@@ -117,7 +117,8 @@ import {
 import { ThreadWorkingStrip } from "./ThreadWorkingStrip";
 import { isSendableAddr } from "./sendGate";
 import { sourceWord, useZenStore, type LoadEarlierResult } from "./zenStore";
-import { SESSION_UNAVAILABLE } from "./sessionReturn";
+import { isSessionUnavailable, sessionUnavailableText } from "./sessionReturn";
+import { productNameOf } from "../lib/serverBrand";
 import { zenTextPx } from "./zenFont";
 import { useZenScope, zenScope } from "./zenScope";
 import { projectChatPagingSupported, type ServerScope } from "../api/scope";
@@ -680,6 +681,7 @@ function ThreadApprovalCard({ card }: { card: ApprovalCardModel }) {
       card={card}
       server={scope.id}
       url={url}
+      product={productNameOf(scope)}
       onClosed={() => void useZenStore.getState().refreshOpenThread()}
     />
   );
@@ -3389,13 +3391,13 @@ export function ThreadPane({
             </span>
           ) : (
             <>
-              {source === "error" && error && (doneMode || error === SESSION_UNAVAILABLE) ? (
+              {source === "error" && error && (doneMode || isSessionUnavailable(error)) ? (
                 <div
                   className="flex flex-col items-start gap-2 px-2"
                   data-testid="thread-unavailable"
                 >
                   <span className="text-[13px] text-[var(--color-text-muted)] leading-snug">
-                    {SESSION_UNAVAILABLE}
+                    {sessionUnavailableText(productNameOf(roomScope))}
                   </span>
                   {doneMode ? (
                     <button

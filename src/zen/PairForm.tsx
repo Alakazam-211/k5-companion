@@ -6,6 +6,8 @@ import { tryHostKey } from "../lib/hostKey";
 import { pairServer, type PairStep } from "./pairFlow";
 import { SetPasswordStep } from "./SetPasswordStep";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
+import { APP_NAME, CONNECT_NAME, appSettingsPath } from "../lib/brand";
+import { productNameForServer } from "../api/scope";
 
 /** "Pair with a code" (K2 0.46.4 `companion-pairing-v1`), inside
  *  OverlayAddServer. Two steps: the code (typed, pasted, scanned, or from a
@@ -74,6 +76,9 @@ export function PairForm({
   const replacing = editing ?? other ?? null;
   // Pairing over a signed-in server signs that session out first.
   const signsOut = !!replacing && !!tokens[replacing.id];
+  // The server's product name when it is one this phone already knows
+  // (pairing again); a new server is K2 until its /boot-status says.
+  const product = productNameForServer(replacing?.id);
 
   /** The code's login has a temporary password: it sets its own here,
    *  then signs in with it (a new code can pair this phone later). K2
@@ -150,7 +155,7 @@ export function PairForm({
     setError(null);
     const r = await scanQr();
     if (r.kind === "denied") {
-      setError("The camera is off for K2. Turn it on in Settings → K2, or type the code.");
+      setError(`The camera is off for ${APP_NAME}. Turn it on in ${appSettingsPath()}, or type the code.`);
       return;
     }
     if (r.kind === "failed") {
@@ -160,7 +165,7 @@ export function PairForm({
     if (r.kind !== "text") return;
     const parsed = parsePairText(r.text);
     if (!parsed) {
-      setError("That QR code isn't a K2 pairing code.");
+      setError(`That QR code isn't a ${product} pairing code.`);
       return;
     }
     const nextUrl = parsed.serverUrl ?? url;
@@ -335,7 +340,7 @@ export function PairForm({
             })}
           </div>
           <p className="text-[13px] text-center" style={{ color: "var(--color-text-muted)" }}>
-            This can take a few seconds. Keep K2 open.
+            This can take a few seconds. Keep {APP_NAME} open.
           </p>
         </div>
       );
@@ -429,7 +434,7 @@ export function PairForm({
     >
       {noticeLine}
       <p className="text-[13px]" style={{ color: "var(--color-text-muted)" }}>
-        On your computer, open K2 Settings → K2 Companion and choose Pair a phone (or your profile → Your phones). Then scan its QR code or type the code.
+        On your computer, open {product} Settings → K2 Companion and choose Pair a phone (or your profile → Your phones). Then scan its QR code or type the code.
       </p>
       {qrScannerAvailable() ? (
         <button
@@ -459,7 +464,7 @@ export function PairForm({
         />
       </label>
       <label className="flex flex-col gap-1.5">
-        {label("K2 Connect address")}
+        {label(`${CONNECT_NAME} address`)}
         <input
           value={serverUrl}
           onChange={(e) => {

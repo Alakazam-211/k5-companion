@@ -1,6 +1,7 @@
 import { getThread } from "../api/client";
 import { fetchProjectGroupMessages } from "../api/projectGroups";
 import type { ServerScope } from "../api/scope";
+import { productNameOf } from "../lib/serverBrand";
 import {
   DELTA_LIMIT,
   deltaSupported,
@@ -186,8 +187,9 @@ export async function fetchThreadRead(
   deps: ReadDeps = defaultReadDeps
 ): Promise<ChatRead> {
   const username = scope.username();
+  const product = productNameOf(scope);
   const norm = (raw: unknown[]) =>
-    raw.map((it) => normaliseThreadItem(it as never, username)).filter((m): m is ThreadMessage => !!m);
+    raw.map((it) => normaliseThreadItem(it as never, username, product)).filter((m): m is ThreadMessage => !!m);
 
   const pageRead = async (mode: "page" | "reset" | "replace", pages = 0): Promise<ChatRead> => {
     const r = await deps.getThread(scope, addr); // the newest PAGE_LIMIT (its default)

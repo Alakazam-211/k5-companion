@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import type { ServerScope } from "../api/scope";
 import { setupGitAccess, type GitAccessSetup } from "../api/permissionCards";
 import { useBackHandler } from "../lib/androidBack";
+import { APP_NAME } from "../lib/brand";
 import { useViewport } from "../lib/useViewportHeight";
 import { isUnsupportedPick, nativePick, nativePickerAvailable } from "../lib/nativePicker";
 
@@ -89,7 +90,7 @@ export function GitAccessSetupSheet({
       keyRef.current.value = await file.text();
       setError(null);
     } catch {
-      setError("K2 couldn't read that file. Paste the key instead.");
+      setError(`${APP_NAME} couldn't read that file. Paste the key instead.`);
     }
   };
 

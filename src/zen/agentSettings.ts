@@ -6,7 +6,7 @@
 // twelve switches from `agentAccessSwitches`; what the phone may do with
 // them lives in zen/agentAccess.
 
-import { ABOUT } from "../lib/about";
+import { productOr } from "../lib/serverBrand";
 
 export type AgentInfoRow = { label: string; value: string };
 
@@ -100,7 +100,8 @@ export type AccessSwitch = {
 };
 
 type Spec = {
-  label: string;
+  /** A function when it names the server's product. */
+  label: string | ((product: string) => string);
   toggle: Exclude<AccessToggle, "app_core">;
   key: string;
   master?: boolean;
@@ -136,9 +137,9 @@ const AFTER_CORES: Spec[] = [
   { label: "Let this agent use compute nodes", toggle: "compute", key: "agentsCanUseCompute" },
   { label: "Let this agent operate compute nodes (Beta)", toggle: "compute_operate", key: "agentsCanOperateCompute", hiddenFromMembers: true },
   {
-    // The product's name from the one place it lives (a partner brand
-    // renames it there).
-    label: `Let this agent manage ${ABOUT.app} projects`,
+    // The SERVER's product (its `/boot-status` productName), not this
+    // app's name.
+    label: (product) => `Let this agent manage ${product} projects`,
     toggle: "projects_manage",
     key: "agentsCanManageProjects",
     // An older row without the field: on (the desktop's default).
@@ -174,9 +175,11 @@ export function appCoresOf(v: unknown): Set<AppCore> | null {
 /** The desktop's twelve switches (5d as one sub-switch per core), in its
  *  order. `member`: a Member doesn't see Operate compute nodes, as on the
  *  desktop. A switch the row doesn't carry (an older server) has no row,
- *  except projects_manage (missing = on). */
-export function agentAccessSwitches(p: Row, member: boolean): AccessSwitch[] {
+ *  except projects_manage (missing = on). `product`: the server's product
+ *  name (K2 when not given). */
+export function agentAccessSwitches(p: Row, member: boolean, product?: string | null): AccessSwitch[] {
   const masters = masterAllowsOf(p);
+  const name = productOr(product);
   const one = (s: Spec): AccessSwitch[] => {
     if (s.hiddenFromMembers && member) return [];
     const state = (s.read ?? flag)(p[s.key]);
@@ -184,7 +187,7 @@ export function agentAccessSwitches(p: Row, member: boolean): AccessSwitch[] {
     return [
       {
         id: s.toggle,
-        label: s.label,
+        label: typeof s.label === "function" ? s.label(name) : s.label,
         toggle: s.toggle,
         on: state,
         masterAllowed: !!s.master && masters.has(s.toggle),

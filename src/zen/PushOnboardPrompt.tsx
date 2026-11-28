@@ -10,6 +10,7 @@ import { acceptPushOnboard, decidePushOnboard, dismissPushOnboard } from "../lib
 import { useCallScreen } from "./voice/callScreen";
 import { useVoiceCall } from "./voice/voiceCall";
 import { useDmCalls } from "./calls/dmCall";
+import { APP_NAME } from "../lib/brand";
 
 /** After launch, before the first look (launch animations, the list
  *  settling). */
@@ -19,8 +20,8 @@ export const PUSH_ONBOARD_RETRY_MS = 1000;
 
 export const PUSH_ONBOARD_COPY = {
   title: "Would you like push notifications from your agents?",
-  body: "K2 can tell you when an agent replies or needs you.",
-  denied: "Notifications are off in iOS Settings for K2.",
+  body: `${APP_NAME} can tell you when an agent replies or needs you.`,
+  denied: `Notifications are off in iOS Settings for ${APP_NAME}.`,
   yes: "Turn on notifications",
   yesDenied: "Turn on in Settings",
   no: "Not now",

@@ -11,6 +11,7 @@ import { mustChangeHeld } from "../api/scope";
 import { PairForm } from "./PairForm";
 import { useZenStore } from "./zenStore";
 import { useBackHandler } from "../lib/androidBack";
+import { CONNECT_NAME } from "../lib/brand";
 import { pool } from "./multi/pool";
 import { EyeIcon, EyeOffIcon } from "./PasswordEye";
 import { SetPasswordStep } from "./SetPasswordStep";
@@ -303,7 +304,7 @@ export function OverlayAddServer({
       >
         <label className="flex flex-col gap-1.5">
           <span className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-text-muted)" }}>
-            K2 Connect address
+            {CONNECT_NAME} address
           </span>
           <input
             value={serverUrl}
@@ -427,7 +428,7 @@ export function OverlayAddServer({
           )
         ) : null}
         <p className="text-[11px] text-center" style={{ color: "var(--color-text-muted)" }}>
-          Sign in with your K2 Connect account to reach your machine
+          Sign in with your {CONNECT_NAME} account to reach your machine
         </p>
       </form>
       )}

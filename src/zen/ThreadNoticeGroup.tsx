@@ -16,7 +16,9 @@
 //   - Unread members: the 6px accent dot on the count.
 
 import { memo, type ReactNode } from "react";
-import { SYSTEM_NOTICE_LABEL } from "./systemNotice";
+import { systemNoticeLabel } from "./systemNotice";
+import { useZenScope } from "./zenScope";
+import { productNameOf } from "../lib/serverBrand";
 import { SYSTEM_NOTICE_TONE } from "./ThreadSystemNotice";
 import { groupAriaLabel, type GroupWords } from "./noticeGroups";
 import { zenTextPx } from "./zenFont";
@@ -68,6 +70,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
   children?: ReactNode;
 }) {
   const tone = SYSTEM_NOTICE_TONE.info;
+  const label = systemNoticeLabel(productNameOf(useZenScope()));
   const kids = `notice-group-${groupId}`;
   return (
     <>
@@ -97,7 +100,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
             style={{ color: tone.ink, border: `1px solid ${tone.edge}`, background: tone.fill, letterSpacing: "0.01em" }}
             data-notice-label=""
           >
-            {SYSTEM_NOTICE_LABEL}
+            {label}
           </span>
           <span className="flex items-center min-w-0" style={{ gap: 10 }}>
             <span className="flex-1 min-w-3 h-px" style={{ background: tone.rule }} />

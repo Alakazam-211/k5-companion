@@ -18,6 +18,8 @@ import { BackArrowButton } from "./BackArrowButton";
 import { approverKeyStatus, openApproverKeys } from "./approvals";
 import { isIosWebView } from "../lib/nativePicker";
 import { ShareIntroSheet } from "./ShareIntroSheet";
+import { useZenScope } from "./zenScope";
+import { productNameOf } from "../lib/serverBrand";
 
 const MUTED = "var(--color-text-muted)";
 const HAIRLINE = "0.5px solid var(--color-wash-2)";
@@ -41,6 +43,9 @@ export function ZenSettings({ onClose }: { onClose: () => void }) {
   const [notices, setNotices] = useState(false);
   const [themes, setThemes] = useState(false);
   const [shareIntro, setShareIntro] = useState(false);
+  // The current server's product (an agent's release request is that
+  // server's); K2 with no server.
+  const product = productNameOf(useZenScope());
   return (
     <div
       ref={swipeRef}
@@ -127,7 +132,7 @@ export function ZenSettings({ onClose }: { onClose: () => void }) {
           <Group
             label="Approvals"
             testId="settings-approvals"
-            footnote="Lets you approve an agent's request, such as a K2 release, on this iPhone with Face ID or your passcode."
+            footnote={`Lets you approve an agent's request, such as a ${product} release, on this iPhone with Face ID or your passcode.`}
           >
             <ApproverKeysRow />
           </Group>

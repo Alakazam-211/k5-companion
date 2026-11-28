@@ -34,6 +34,13 @@ import { isConnectionLevelError } from "../lib/netRetry";
 import { isPossibleAuthFailure, reviveServerSession } from "../lib/revive";
 import { scopedFetch } from "./scopedFetch";
 import { tryHostKey } from "../lib/hostKey";
+import {
+  DEFAULT_CLI_NAME,
+  DEFAULT_PRODUCT_NAME,
+  cliNameOf,
+  parseBrandName,
+  productNameOf,
+} from "../lib/serverBrand";
 
 /** K2 0.46.19/20: two-tier permission cards. `cards=3` is a superset of
  *  `cards=2` (every card doc adds `cardTier`, `cardKind`, `shownSha256`,
@@ -301,6 +308,21 @@ export interface ServerScope {
   supports(feature: DaemonFeature): boolean;
   /** This server's version from `/boot-status`, or null while unknown. */
   version(): string | null;
+  /** How this server names its product (`/boot-status` `productName`,
+   *  K2 0.46.15+), trimmed; "K2" when absent or unknown. Only this
+   *  server's own answer, never another server's. For copy that names the
+   *  server's product ("K5 · system", "runs K5 0.47.0"). */
+  productName(): string;
+  /** This server's command name (`/boot-status` `cliName`: `k2` | `k5`),
+   *  trimmed; "k2" when absent or unknown. For commands the PHONE writes. */
+  cliName(): string;
+}
+
+export { DEFAULT_CLI_NAME, DEFAULT_PRODUCT_NAME, cliNameOf, parseBrandName, productNameOf };
+
+/** The product name of the saved server `serverId` (no scope at hand). */
+export function productNameForServer(serverId: string | null | undefined): string {
+  return serverId ? productNameOf(scopeFor(serverId)) : DEFAULT_PRODUCT_NAME;
 }
 
 // ─── Boot-status memory (per server id) ───
@@ -328,6 +350,11 @@ export interface BootInfo {
   /** The protocol range the box speaks (`protocolMin` from 0.46.3). */
   protocol?: number | null;
   protocolMin?: number | null;
+  /** K2 0.46.15: how the server names its product (`K2` | `K5`), trimmed;
+   *  null when absent (an older server: K2). */
+  productName?: string | null;
+  /** K2 0.46.15: the server's command name (`k2` | `k5`); null when absent. */
+  cliName?: string | null;
   at: number;
 }
 
@@ -352,6 +379,91 @@ export function protocolOutOfRange(info: Pick<BootInfo, "protocol" | "protocolMi
 }
 
 const bootInfo = new Map<string, BootInfo>();
+
+// ─── Product names, kept across launches (per saved server id) ───
+//
+// The boot-status memory above lasts one launch. The names a server gave
+// are kept in localStorage too, so a cold start offline (cached chats, a
+// server that is down) still names that server's product its own way.
+// Keyed by saved server id; dropped when the server is forgotten.
+
+export const SERVER_BRANDS_KEY = "k2.server.brands.v1";
+
+interface SavedBrand {
+  productName?: string;
+  cliName?: string;
+}
+
+let savedBrands: Record<string, SavedBrand> | null = null;
+
+function brands(): Record<string, SavedBrand> {
+  if (savedBrands) return savedBrands;
+  const out: Record<string, SavedBrand> = {};
+  try {
+    const raw = localStorage.getItem(SERVER_BRANDS_KEY);
+    const j = raw ? (JSON.parse(raw) as unknown) : null;
+    if (j && typeof j === "object") {
+      for (const [id, v] of Object.entries(j as Record<string, unknown>)) {
+        if (!v || typeof v !== "object") continue;
+        const r = v as Record<string, unknown>;
+        const productName = parseBrandName(r.productName);
+        const cliName = parseBrandName(r.cliName);
+        if (productName || cliName) {
+          out[id] = {
+            ...(productName ? { productName } : {}),
+            ...(cliName ? { cliName } : {}),
+          };
+        }
+      }
+    }
+  } catch {
+    /* nothing kept */
+  }
+  savedBrands = out;
+  return out;
+}
+
+function writeBrands(): void {
+  try {
+    localStorage.setItem(SERVER_BRANDS_KEY, JSON.stringify(savedBrands ?? {}));
+  } catch {
+    /* lasts this launch */
+  }
+}
+
+function keepBrand(serverId: string, productName: string | null, cliName: string | null): void {
+  const all = brands();
+  const prev = all[serverId];
+  if ((prev?.productName ?? null) === productName && (prev?.cliName ?? null) === cliName) return;
+  if (!productName && !cliName) delete all[serverId];
+  else
+    all[serverId] = {
+      ...(productName ? { productName } : {}),
+      ...(cliName ? { cliName } : {}),
+    };
+  writeBrands();
+}
+
+function forgetBrand(serverId: string): void {
+  const all = brands();
+  if (!(serverId in all)) return;
+  delete all[serverId];
+  writeBrands();
+}
+
+/** This saved server's product name: its `/boot-status` this launch, else
+ *  the one kept from an earlier launch, else "K2". */
+function productNameFor(serverId: string): string {
+  const info = bootInfo.get(serverId);
+  if (info && info.productName !== undefined) return info.productName ?? DEFAULT_PRODUCT_NAME;
+  return brands()[serverId]?.productName ?? DEFAULT_PRODUCT_NAME;
+}
+
+function cliNameFor(serverId: string): string {
+  const info = bootInfo.get(serverId);
+  if (info && info.cliName !== undefined) return info.cliName ?? DEFAULT_CLI_NAME;
+  return brands()[serverId]?.cliName ?? DEFAULT_CLI_NAME;
+}
 
 /** A box id as `/boot-status` spells it: 16 hex characters (lowercased). */
 export function parseBoxServerId(v: unknown): string | null {
@@ -400,6 +512,8 @@ export function noteBootStatus(serverId: string, body: unknown): BootInfo {
     view,
     protocol: num(b.protocol),
     protocolMin: num(b.protocolMin),
+    productName: parseBrandName(b.productName),
+    cliName: parseBrandName(b.cliName),
     at: Date.now(),
   };
   // K2 0.46.3: a stranger's view (no credential, or one the box no longer
@@ -414,8 +528,11 @@ export function noteBootStatus(serverId: string, body: unknown): BootInfo {
     if (!has("installKind")) info.installKind = prev?.installKind ?? null;
     if (!has("serverId")) info.serverId = prev?.serverId ?? null;
     if (!has("publicHost")) info.publicHost = prev?.publicHost ?? null;
+    if (!has("productName")) info.productName = prev?.productName ?? brands()[serverId]?.productName ?? null;
+    if (!has("cliName")) info.cliName = prev?.cliName ?? brands()[serverId]?.cliName ?? null;
   }
   bootInfo.set(serverId, info);
+  keepBrand(serverId, info.productName ?? null, info.cliName ?? null);
   for (const fn of [...bootListeners]) {
     try {
       fn(serverId, info);
@@ -477,6 +594,12 @@ function makeScope(serverId: string): ServerScope {
     version(): string | null {
       return bootInfo.get(serverId)?.version ?? null;
     },
+    productName(): string {
+      return productNameFor(serverId);
+    },
+    cliName(): string {
+      return cliNameFor(serverId);
+    },
   };
 }
 
@@ -492,6 +615,8 @@ export const NO_SERVER_SCOPE: ServerScope = {
   username: () => "",
   supports: () => false,
   version: () => null,
+  productName: () => DEFAULT_PRODUCT_NAME,
+  cliName: () => DEFAULT_CLI_NAME,
 };
 
 const scopes = new Map<string, ServerScope>();
@@ -764,13 +889,27 @@ onServerForget((id, reason) => {
   bootInflight.delete(id);
   staleRecheckAt.delete(id);
   mustChangeToken.delete(id);
+  forgetBrand(id);
   if (reason === "removed") scopes.delete(id);
 });
+
+/** Tests only: a new launch — this launch's boot-status memory and the
+ *  in-memory copy of the kept product names go; localStorage stays. */
+export function __relaunchForTests(): void {
+  bootInfo.clear();
+  savedBrands = null;
+}
 
 /** Tests only. */
 export function __resetScopesForTests(): void {
   scopes.clear();
   bootInfo.clear();
+  savedBrands = null;
+  try {
+    localStorage.removeItem(SERVER_BRANDS_KEY);
+  } catch {
+    /* no storage */
+  }
   staleRecheckAt.clear();
   mustChangeToken.clear();
   bootInflight.clear();
