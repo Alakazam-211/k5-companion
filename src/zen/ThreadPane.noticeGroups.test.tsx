@@ -137,7 +137,11 @@ describe("a folded run of K2 notices", () => {
     useZenStore.setState({ threadGroupId: "grp-1" });
     render(<ThreadPane onOpenTerminal={vi.fn()} />);
     expect(screen.queryByTestId("thread-notice-group")).toBeNull();
-    expect(screen.getAllByTestId("thread-system-notice")).toHaveLength(4);
+    // Each notice still shows on its own (a project chat draws them its own
+    // way; folding never hides one).
+    for (const name of ["collect-ovh", "backup-db", "sync-prices", "rotate-logs"]) {
+      expect(screen.getByTestId("thread-content").textContent, name).toContain(name);
+    }
   });
 
   it("two in a row stay as they are", () => {
