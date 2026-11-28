@@ -176,10 +176,17 @@ export function mentionsViewer(n: SystemNotice, viewer: readonly string[]): bool
   let text = n.text;
   const by = actorMatch(text);
   if (by) text = text.slice(0, by.start) + text.slice(by.end);
-  return names.some((name) =>
-    // Not inside a longer name or path: `pat-backup`, `job:pat.sh`.
-    new RegExp(`(^|[^\\w.:/-])@?${escapeRe(name)}(?![\\w-]|\\.\\w)`, "i").test(text)
-  );
+  // Not inside a longer name or path: `pat-backup`, `job:pat.sh`.
+  const wordRe = (name: string, flags: string) => new RegExp(`(^|[^\\w.:/-])@?${escapeRe(name)}(?![\\w-]|\\.\\w)`, flags);
+  // Being the actor isn't a mention. When the words don't say "by <you>"
+  // (e.g. a summary line) but the actor field names a person who is the
+  // viewer, their one appearance is the actor's, not a mention.
+  if (!by && n.actor && n.actor.kind.toLowerCase() === "user") {
+    const actor = n.actor.login.trim().toLowerCase();
+    const me = names.find((name) => name.toLowerCase() === actor);
+    if (me) text = text.replace(wordRe(me, "i"), "$1");
+  }
+  return names.some((name) => wordRe(name, "i").test(text));
 }
 
 // ── Folding ───────────────────────────────────────────────────────────

@@ -181,6 +181,21 @@ describe("the mention rule", () => {
     const mine = [job("added", "a", "pat"), job("added", "b", "pat"), job("removed", "c", "pat")];
     expect(kinds(foldNotices(mine, ["pat"]))).toEqual(["G0-3"]);
   });
+
+  it("a summary line not worded 'by <you>': the actor field says it's you, so it still isn't a mention", () => {
+    const summary = (name: string) =>
+      note("job.changes_summary", `job **${name}** changed 3 times since 07:02 (pat); now runs \`x\`.`, {
+        actor: { kind: "user", login: "pat" },
+      });
+    expect(mentionsViewer(summary("a"), ["pat"])).toBe(false);
+    expect(kinds(foldNotices([summary("a"), summary("b"), summary("c")], ["pat"]))).toEqual(["G0-3"]);
+    // Someone else's change that names the viewer still is one.
+    const other = note("job.changes_summary", "job **a** changed 3 times (sam) for pat.", { actor: { kind: "user", login: "sam" } });
+    expect(mentionsViewer(other, ["pat"])).toBe(true);
+    // The viewer's own change that names them a second time: still a mention.
+    const twice = note("job.changes_summary", "job **a** changed (pat); ask pat first.", { actor: { kind: "user", login: "pat" } });
+    expect(mentionsViewer(twice, ["pat"])).toBe(true);
+  });
 });
 
 describe("subject and actor", () => {

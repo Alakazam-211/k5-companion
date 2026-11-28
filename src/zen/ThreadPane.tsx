@@ -3007,9 +3007,12 @@ export function ThreadPane({
   // Notice groups (noticeGroups.ts): 3+ same-family K2 notices in a row
   // fold into one row. Over the whole loaded list, before the window, so
   // the window never cuts one.
+  // The agent's own Thread only (K2 Design): a project chat (groupId) and
+  // a shared agent's conversation never fold; their notices draw as today.
   const viewerLogin = roomScope.username();
+  const foldOn = !groupId && !sharedRoom;
   const noticeFold = useMemo(() => {
-    const notices = thread.map((m) => drawnNotice(m, noticesOn));
+    const notices = thread.map((m) => (foldOn ? drawnNotice(m, noticesOn) : null));
     const items = foldNotices(notices, viewerLogin ? [viewerLogin] : []);
     const groups = new Map<number, { end: number; words: GroupWords }>();
     for (const it of items) {
@@ -3018,7 +3021,7 @@ export function ThreadPane({
       groups.set(it.start, { end: it.end, words: groupWords(it.family, members) });
     }
     return { spans: groupSpans(items), groups };
-  }, [thread, noticesOn, viewerLogin]);
+  }, [thread, noticesOn, viewerLogin, foldOn]);
   // Each row's group start (-1: none), and the keys behind each group.
   const groupStartOf = new Int32Array(thread.length).fill(-1);
   const groupRest = new Map<string, string[]>();

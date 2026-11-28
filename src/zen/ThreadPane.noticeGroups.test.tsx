@@ -131,6 +131,15 @@ describe("a folded run of K2 notices", () => {
     expect(screen.getAllByTestId("thread-bubble")).toHaveLength(1);
   });
 
+  it("the agent's own Thread only: a project chat's notices never fold (K2 Design)", () => {
+    const thread = FOUR();
+    openRoom(thread);
+    useZenStore.setState({ threadGroupId: "grp-1" });
+    render(<ThreadPane onOpenTerminal={vi.fn()} />);
+    expect(screen.queryByTestId("thread-notice-group")).toBeNull();
+    expect(screen.getAllByTestId("thread-system-notice")).toHaveLength(4);
+  });
+
   it("two in a row stay as they are", () => {
     openRoom([agentMsg(1, "Two jobs."), jobNotice(2, "a"), jobNotice(3, "b")]);
     render(<ThreadPane onOpenTerminal={vi.fn()} />);
