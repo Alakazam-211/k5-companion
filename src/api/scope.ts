@@ -48,6 +48,12 @@ export const FEATURE_PERMISSION_CARD_TIERS = "cards-v3" as const;
  *  every switch read-only, as before. */
 export const FEATURE_AGENT_ACCESS_WRITE = "agent-access-write-v1" as const;
 
+/** K2: Postal friend requests take the 6-digit code from a phone
+ *  (`GET /cli/postal/code`, `POST /cli/postal/decide`). Not
+ *  `postal-label`. Absent → the friend card says to set it up in K2 on a
+ *  computer, as before (zen/postalCard). */
+export const FEATURE_POSTAL = "postal" as const;
+
 /** Every key the daemon reports in `/boot-status` `features` (K2 0.45.5,
  *  `boot_status.rs` `features()`). Phone consumers today:
  *    - `daemon-activity` — `GET /cli/activity/snapshot` + `thread/activity`
@@ -214,6 +220,10 @@ export const DAEMON_FEATURES = [
   // (`/cli/agent-access/set`). Read by the drawer's Agent tab
   // (zen/agentAccess); absent → read-only switches, nothing sent.
   FEATURE_AGENT_ACCESS_WRITE,
+  // K2: Postal. Read by the friend card's code box (zen/PostalCodeBox);
+  // absent → Allow is refused `postal_code_needed` and the card says to
+  // set it up on a computer.
+  FEATURE_POSTAL,
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
@@ -771,6 +781,16 @@ export function permissionCardTiersOn(scope: ServerScope): boolean {
 export function agentAccessWriteOn(scope: ServerScope): boolean {
   try {
     return !!scope.id && scope.supports(FEATURE_AGENT_ACCESS_WRITE);
+  } catch {
+    return false;
+  }
+}
+
+/** Does `scope`'s server take a Postal friend's code from a phone?
+ *  Unknown / removed → false. */
+export function postalOn(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports(FEATURE_POSTAL);
   } catch {
     return false;
   }

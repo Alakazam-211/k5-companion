@@ -11,6 +11,8 @@
 // credential card opens that form here (GitAccessSetupSheet) and sends Allow
 // once it's saved, like desktop; any other form card, or an Allow refused
 // `*_form_first`, shows "Set this up in K2 on your computer." and Deny.
+// A Postal friend card with code pairing, on a server listing `postal`,
+// draws the code box in place of Allow (PostalCodeBox, postalCard.ts).
 // K2 0.46.19/20 card tiers (`cards=3`, `tiers`): the Admin mark and "For …"
 // line on top; every answer echoes the drawn doc's `shownSha256`; a 409
 // `card_changed` redraws from the doc it carries (`onChanged`) with "This
@@ -20,7 +22,7 @@
 // wherever the view offers it.
 
 import { memo, useRef, useState, type ReactNode } from "react";
-import type { ServerScope } from "../api/scope";
+import { postalOn, type ServerScope } from "../api/scope";
 import {
   CARD_CHANGED,
   answerPermission,
@@ -48,6 +50,8 @@ import {
 } from "./permissionCardModel";
 import { PermissionConfirmSheet } from "./PermissionConfirmSheet";
 import { GitAccessSetupSheet } from "./GitAccessSetupSheet";
+import { PostalCodeBox } from "./PostalCodeBox";
+import { postalPairing } from "./postalCard";
 
 // Inside the agent bubble (--color-bubble-agent): its quieter words.
 const MUTED = "var(--color-text-secondary)";
@@ -82,6 +86,9 @@ type Props = {
 };
 
 type Confirm = { action: string; secretId: string; headline: string; item?: string };
+
+/** What stands in for Allow (see PermissionCard's `allowMode`). */
+type AllowMode = "git" | "postal" | "elsewhere" | null;
 
 /** The card's key for per-request state: the batch item, or the card. */
 const CARD_KEY = "";
@@ -130,9 +137,13 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
   const answer = (label: string, opts: { item?: string; reason?: string; confirmToken?: string } = {}) =>
     write(() => answerPermission(scope, addr, id, label, { ...opts, shownSha256: tiers?.shownSha256 }), opts.item ?? CARD_KEY);
 
-  /** What stands in for Allow: the GitHub form, "set it up on your
-   *  computer", or nothing (plain Allow). */
-  const allowMode = (item: PermissionItem, key: string): "git" | "elsewhere" | null => {
+  /** A Postal friend card on a server that takes the code from a phone. */
+  const postal = postalOn(scope) ? postalPairing(card.kind === "permission" ? card.item : { action: "", values: [], requestId: "" }) : null;
+
+  /** What stands in for Allow: the GitHub form, the Postal code box, "set
+   *  it up on your computer", or nothing (plain Allow). */
+  const allowMode = (item: PermissionItem, key: string): AllowMode => {
+    if (key === CARD_KEY && postal) return "postal";
     const form = cardForm(item);
     if (form === "elsewhere") return "elsewhere";
     if (form === "git-access-setup" && !gitSet) return key === CARD_KEY ? "git" : "elsewhere";
@@ -158,7 +169,17 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
     >
       <CardTierHeader tiers={tiers} />
       {card.kind === "permission" ? (
-        <Single card={card} enabled={enabled && !busy} readOnly={readOnly} allowMode={allowMode(card.item, CARD_KEY)} onSetUp={() => setGitForm(true)} onAllow={() => allow(card.item)} onDeny={(reason) => void answer(DENY, reason ? { reason } : {})} onClose={() => void answer(CLOSE)} onUndo={() => void write(() => undoPermission(scope, addr, id))} onNote={(text) => write(() => notePermission(scope, addr, id, text))} />
+        <Single
+          card={card}
+          enabled={enabled && !busy}
+          readOnly={readOnly}
+          allowMode={allowMode(card.item, CARD_KEY)}
+          postalBox={
+            postal ? (
+              <PostalCodeBox scope={scope} workspace={postal.workspace} id={postal.id} whatChanges={card.item.whatChanges || card.item.setting} enabled={enabled && !busy} onWritten={onWritten} />
+            ) : null
+          }
+          onSetUp={() => setGitForm(true)} onAllow={() => allow(card.item)} onDeny={(reason) => void answer(DENY, reason ? { reason } : {})} onClose={() => void answer(CLOSE)} onUndo={() => void write(() => undoPermission(scope, addr, id))} onNote={(text) => write(() => notePermission(scope, addr, id, text))} />
       ) : (
         <Batch
           card={card}
@@ -293,6 +314,7 @@ function Single({
   enabled,
   readOnly,
   allowMode,
+  postalBox,
   onSetUp,
   onAllow,
   onDeny,
@@ -304,8 +326,9 @@ function Single({
   enabled: boolean;
   /** `cards=3` `canAnswer: false`: no answer buttons, no note box. */
   readOnly: boolean;
-  /** What stands in for Allow (see PermissionCard's `allowMode`). */
-  allowMode: "git" | "elsewhere" | null;
+  allowMode: AllowMode;
+  /** The Postal code box, drawn in place of Allow (`allowMode: "postal"`). */
+  postalBox: ReactNode;
   onSetUp: () => void;
   onAllow: () => void;
   onDeny: (reason: string) => void;
@@ -358,6 +381,7 @@ function Single({
           </div>
         ) : (
           <div className="flex flex-col" style={{ gap: 6 }}>
+            {allowMode === "postal" ? postalBox : null}
             <div className="flex flex-wrap items-center" style={{ gap: 6 }}>
               {allowMode === "git" ? (
                 <Button label="Set up GitHub access" primary onClick={onSetUp} disabled={!enabled} testId="permission-git-setup" />
@@ -448,7 +472,7 @@ function Batch({
   enabled: boolean;
   /** `cards=3` `canAnswer: false`: no answer buttons. */
   readOnly: boolean;
-  allowMode: (it: PermissionItem) => "git" | "elsewhere" | null;
+  allowMode: (it: PermissionItem) => AllowMode;
   onAllow: (it: PermissionItem) => void;
   onDeny: (it: PermissionItem) => void;
   onAllowAll: () => void;

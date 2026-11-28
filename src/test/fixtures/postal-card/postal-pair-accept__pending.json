@@ -1,0 +1,93 @@
+{
+  "body": "helper asks: Let assistant::example.postal.bot be friends with helper on Postal (Accept a Postal friend for helper).",
+  "choice": {
+    "action": {
+      "dedupe": "postal.pair.accept:3b76eaca",
+      "id": "permission",
+      "params": {
+        "request": "0d6f1c3a-2b4e-4f6a-8c9d-1e2f3a4b5c6d"
+      },
+      "view": {
+        "action": "postal.pair.accept",
+        "answer": null,
+        "approvers": {
+          "floor": "admin",
+          "label": "owner or admin",
+          "names": [
+            "alex",
+            "sam"
+          ]
+        },
+        "askedFor": null,
+        "askers": null,
+        "consequences": "assistant::example.postal.bot can then write to helper. Its mail arrives labelled [postal assistant::example.postal.bot · p_…], every line quoted. You can remove or block assistant::example.postal.bot later. First you and assistant::example.postal.bot’s person compare 6-digit codes in K2’s own form: they match only if nobody sits between the two servers. Their note: “Can we share delivery updates?”",
+        "direction": "loosen",
+        "duration": "until removed",
+        "expiresAt": 1761319200,
+        "grant": "one-time",
+        "kind": "permission",
+        "noteBox": {
+          "allowed": false,
+          "max": 500,
+          "mine": null
+        },
+        "notes": [],
+        "proof": {
+          "kind": "click"
+        },
+        "requestId": "0d6f1c3a-2b4e-4f6a-8c9d-1e2f3a4b5c6d",
+        "scope": "helper's Postal address",
+        "setting": "Accept a Postal friend for helper",
+        "settingsPage": "workspaces/helper/postal",
+        "state": "pending",
+        "undo": null,
+        "v": 1,
+        "values": [
+          {
+            "key": "workspace",
+            "value": "helper"
+          },
+          {
+            "key": "id",
+            "value": "0d6f1c3a-2b4e-4f6a-8c9d-1e2f3a4b5c6d"
+          },
+          {
+            "key": "pairing",
+            "value": "code"
+          }
+        ],
+        "viewer": {
+          "canAnswer": true,
+          "isAsker": false,
+          "login": "alex",
+          "mode": "approve",
+          "role": "owner",
+          "via": "login"
+        },
+        "whatChanges": "Let assistant::example.postal.bot be friends with helper on Postal.",
+        "why": {
+          "by": "helper",
+          "text": "assistant::example.postal.bot asked to be friends on Postal. A person here accepts or rejects it."
+        }
+      }
+    },
+    "allow_custom": false,
+    "expiresAt": 1761319200,
+    "options": [
+      {
+        "label": "Allow"
+      },
+      {
+        "label": "Deny"
+      }
+    ],
+    "prompt": "helper asks: Let assistant::example.postal.bot be friends with helper on Postal (Accept a Postal friend for helper).",
+    "status": "pending"
+  },
+  "created_at": 1761060000,
+  "from": "helper",
+  "id": "c0de5a11-7b2e-4d3f-9a1c-6e8f0b2d4a71",
+  "kind": "choice",
+  "to": "helper",
+  "via": "permission"
+}
