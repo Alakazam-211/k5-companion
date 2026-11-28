@@ -30,9 +30,13 @@ export type NoticeFamily = "job" | "job-ran" | "heartbeat" | "reminder-set" | "r
 /** The allowlist: code → family. Only job.* is posted to the Thread
  *  today; the others are for when those notices exist. */
 const FAMILY_BY_CODE: Readonly<Record<string, NoticeFamily>> = {
+  // K2's codes (0.46.19): an edit is job.changed; the same-job 30-minute
+  // summary is job.changes_summary. job.secrets_paused and
+  // job.grant_added are deliberately NOT here: they never fold.
   "job.added": "job",
-  "job.edited": "job",
+  "job.changed": "job",
   "job.removed": "job",
+  "job.changes_summary": "job",
   "job.ran": "job-ran",
   "reminder.set": "reminder-set",
   "reminder.fired": "reminder-fired",
@@ -246,7 +250,8 @@ export function snapPast(idx: number, spans: readonly GroupSpan[]): number {
 
 const VERB_BY_CODE: Readonly<Record<string, string>> = {
   "job.added": "added",
-  "job.edited": "edited",
+  "job.changed": "changed",
+  "job.changes_summary": "changed",
   "job.removed": "removed",
   "sidecar.landed": "landed",
   "sidecar.retired": "retired",

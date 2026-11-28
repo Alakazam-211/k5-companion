@@ -29,7 +29,7 @@ const note = (code: string, text: string, extra: Partial<SystemNotice> = {}): Sy
 });
 
 /** A job change as the daemon words it (straight apostrophe). */
-const job = (verb: "added" | "edited" | "removed", name: string, actor = AGENT_WORDS, extra: Partial<SystemNotice> = {}) =>
+const job = (verb: "added" | "changed" | "removed", name: string, actor = AGENT_WORDS, extra: Partial<SystemNotice> = {}) =>
   note(
     `job.${verb}`,
     verb === "removed"
@@ -48,7 +48,7 @@ describe("what folds", () => {
   });
 
   it("job added, edited and removed are one family; the actor doesn't split a run", () => {
-    const run = [job("added", "a"), job("edited", "b", "pat"), job("removed", "c", "Owner")];
+    const run = [job("added", "a"), job("changed", "b", "pat"), job("removed", "c", "Owner")];
     expect(kinds(foldNotices(run, []))).toEqual(["G0-3"]);
   });
 
@@ -105,7 +105,7 @@ describe("what folds", () => {
 
   it("the family table", () => {
     expect(noticeFamily("job.added")).toBe("job");
-    expect(noticeFamily("job.edited")).toBe("job");
+    expect(noticeFamily("job.changed")).toBe("job");
     expect(noticeFamily("job.removed")).toBe("job");
     expect(noticeFamily("job.ran")).toBe("job-ran");
     expect(noticeFamily("heartbeat.changed.schedule")).toBe("heartbeat");
@@ -115,6 +115,29 @@ describe("what folds", () => {
     expect(noticeFamily("sidecar.retired")).toBe("sidecar");
     expect(noticeFamily("heartbeat.auto_disabled")).toBeNull();
     expect(noticeFamily("job.added.extra")).toBeNull();
+    // K2's codes (0.46.19): the summary folds; secrets and grants never do;
+    // there's no job.edited code (unknown → never folds).
+    expect(noticeFamily("job.changes_summary")).toBe("job");
+    expect(noticeFamily("job.secrets_paused")).toBeNull();
+    expect(noticeFamily("job.grant_added")).toBeNull();
+    expect(noticeFamily("job.edited")).toBeNull();
+    expect(noticeFamily("heartbeat.when.renamed")).toBeNull();
+  });
+
+  it("an edit that pauses secrets: job.changed folds, its job.secrets_paused breaks the run", () => {
+    const paused = note("job.secrets_paused", "job **b** secrets paused by K2.", {
+      actor: { kind: "system", login: "k2" },
+    } as Partial<SystemNotice>);
+    const items = [job("added", "a"), job("changed", "b"), paused, job("added", "c"), job("added", "d"), job("added", "e")];
+    expect(kinds(foldNotices(items, []))).toEqual(["n0", "n1", "n2", "G3-6"]);
+  });
+
+  it("the 30-minute summary line folds with other job changes, worded as changed", () => {
+    const summary = (name: string) =>
+      note("job.changes_summary", `job **${name}** changed 8 times since 07:02 by this workspace's agent; now runs \`x\`.`);
+    const items = [summary("a"), summary("b"), job("changed", "c")];
+    expect(kinds(foldNotices(items, []))).toEqual(["G0-3"]);
+    expect(groupWords("job", items).text).toMatch(/^3 jobs changed/);
   });
 
   it("a notice with nothing to name it by stands alone", () => {
@@ -220,7 +243,7 @@ describe("the words", () => {
     expect(groupWords("job", [job("removed", "a"), job("removed", "b"), job("removed", "c")]).text).toBe(
       "3 jobs removed by this workspace’s agent: a, b and c"
     );
-    const mixed = [job("added", "a"), job("added", "b"), job("added", "c"), job("edited", "d")];
+    const mixed = [job("added", "a"), job("added", "b"), job("added", "c"), job("changed", "d")];
     const w = groupWords("job", mixed);
     expect(w.count).toBe("4 job changes");
     expect(w.text).toBe("4 job changes by this workspace’s agent: a, b, c and d");
@@ -255,13 +278,13 @@ describe("the words", () => {
   });
 
   it("each name once (a daemon summary line for the same job)", () => {
-    const w = groupWords("job", [job("edited", "a"), job("edited", "b"), job("edited", "a")]);
+    const w = groupWords("job", [job("changed", "a"), job("changed", "b"), job("changed", "a")]);
     expect(w.names).toEqual(["a", "b"]);
-    expect(w.text).toBe("3 jobs edited by this workspace’s agent: a and b");
+    expect(w.text).toBe("3 jobs changed by this workspace’s agent: a and b");
   });
 
   it("the spoken label", () => {
-    const w = groupWords("job", [job("added", "a"), job("added", "b"), job("edited", "c"), job("added", "d")]);
+    const w = groupWords("job", [job("added", "a"), job("added", "b"), job("changed", "c"), job("added", "d")]);
     expect(groupAriaLabel(w, false, false)).toBe("4 job changes by this workspace’s agent. Show them.");
     expect(groupAriaLabel(w, true, false)).toBe("4 job changes by this workspace’s agent. Hide them.");
     expect(groupAriaLabel(w, false, true)).toBe("4 job changes by this workspace’s agent, new. Show them.");

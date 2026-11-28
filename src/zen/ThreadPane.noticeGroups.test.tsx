@@ -167,7 +167,7 @@ describe("a folded run of K2 notices", () => {
     render(<ThreadPane onOpenTerminal={vi.fn()} />);
     const row = screen.getByTestId("thread-notice-group");
     expect(screen.getByTestId("thread-notice-group-count").textContent).toBe("3 jobs added");
-    const next = jobNotice(5, "rotate-logs", "edited");
+    const next = jobNotice(5, "rotate-logs", "changed");
     act(() => useZenStore.setState({ thread: [...thread, next] }));
     expect(screen.getByTestId("thread-notice-group")).toBe(row);
     expect(screen.getAllByTestId("thread-notice-group")).toHaveLength(1);
