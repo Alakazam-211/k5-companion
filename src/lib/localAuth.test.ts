@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const invoke = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const invoke = vi.fn(async (_cmd: string, _args?: Record<string, unknown>): Promise<unknown> => null);
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (cmd: string, args?: Record<string, unknown>) => invoke(cmd, args),
+}));
 
 import { confirmWithDevice, deviceCheckText } from "./localAuth";
 
@@ -28,7 +30,9 @@ describe("confirmWithDevice", () => {
   });
 
   it("no command (not iOS, an older build): unavailable", async () => {
-    invoke.mockRejectedValue(new Error("not found"));
+    invoke.mockImplementation(async () => {
+      throw new Error("not found");
+    });
     expect(await confirmWithDevice("r")).toBe("unavailable");
   });
 
