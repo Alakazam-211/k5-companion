@@ -109,8 +109,8 @@ describe("what folds", () => {
     expect(noticeFamily("job.removed")).toBe("job");
     expect(noticeFamily("job.ran")).toBe("job-ran");
     expect(noticeFamily("heartbeat.changed.schedule")).toBe("heartbeat");
-    expect(noticeFamily("reminder.set")).toBe("reminder-set");
-    expect(noticeFamily("reminder.fired")).toBe("reminder-fired");
+    expect(noticeFamily("reminder.set")).toBe("reminder");
+    expect(noticeFamily("reminder.fired")).toBe("reminder");
     expect(noticeFamily("sidecar.landed")).toBe("sidecar");
     expect(noticeFamily("sidecar.retired")).toBe("sidecar");
     expect(noticeFamily("heartbeat.auto_disabled")).toBeNull();
@@ -277,9 +277,13 @@ describe("the words", () => {
   it("jobs ran never say by; other families' words", () => {
     const ran = ["a", "b", "c"].map((x) => note("job.ran", `job **${x}** ran by pat: finished.`));
     expect(groupWords("job-ran", ran).text).toBe("3 jobs ran: a, b and c");
-    expect(groupWords("reminder-fired", ["a", "b", "c"].map((x) => note("reminder.fired", `reminder **${x}** went off.`))).text).toBe(
-      "3 reminders went off: a, b and c"
-    );
+    // K2 Design's one family table: reminders set and fired are one family.
+    const fired = (x: string) => note("reminder.fired", `reminder **${x}** fired.`);
+    const set = (x: string) => note("reminder.set", `reminder **${x}** set.`);
+    expect(groupWords("reminder", ["a", "b", "c"].map(fired)).text).toBe("3 reminders fired: a, b and c");
+    expect(groupWords("reminder", ["a", "b", "c"].map(set)).count).toBe("3 reminders set");
+    expect(groupWords("reminder", [set("a"), fired("b"), set("c")]).count).toBe("3 reminder updates");
+    expect(kinds(foldNotices([set("a"), fired("b"), set("c")], []))).toEqual(["G0-3"]);
     expect(groupWords("sidecar", [note("sidecar.landed", "**a** landed."), note("sidecar.retired", "**b** retired."), note("sidecar.landed", "**c** landed.")]).count).toBe(
       "3 sidecar changes"
     );

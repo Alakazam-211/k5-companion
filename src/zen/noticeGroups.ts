@@ -25,7 +25,7 @@ import type { SystemNotice } from "./systemNotice";
 /** The fewest notices that fold. Two in a row stay as they are. */
 export const MIN_GROUP = 3;
 
-export type NoticeFamily = "job" | "job-ran" | "heartbeat" | "reminder-set" | "reminder-fired" | "sidecar";
+export type NoticeFamily = "job" | "job-ran" | "heartbeat" | "reminder" | "sidecar";
 
 /** The allowlist: code → family. Only job.* is posted to the Thread
  *  today; the others are for when those notices exist. */
@@ -38,8 +38,8 @@ const FAMILY_BY_CODE: Readonly<Record<string, NoticeFamily>> = {
   "job.removed": "job",
   "job.changes_summary": "job",
   "job.ran": "job-ran",
-  "reminder.set": "reminder-set",
-  "reminder.fired": "reminder-fired",
+  "reminder.set": "reminder",
+  "reminder.fired": "reminder",
   "sidecar.landed": "sidecar",
   "sidecar.retired": "sidecar",
 };
@@ -261,6 +261,8 @@ export function snapPast(idx: number, spans: readonly GroupSpan[]): number {
 const VERB_BY_CODE: Readonly<Record<string, string>> = {
   "job.added": "added",
   "job.changed": "changed",
+  "reminder.set": "set",
+  "reminder.fired": "fired",
   // job.changes_summary has no verb of its own: any group with one reads
   // "N job changes" (K2 Design).
   "job.removed": "removed",
@@ -284,10 +286,8 @@ function countPhrase(family: NoticeFamily, members: readonly SystemNotice[]): st
       return `${n} jobs ran`;
     case "heartbeat":
       return `${n} heartbeat changes`;
-    case "reminder-set":
-      return `${n} reminders set`;
-    case "reminder-fired":
-      return `${n} reminders went off`;
+    case "reminder":
+      return verb ? `${n} reminders ${verb}` : `${n} reminder updates`;
   }
 }
 
