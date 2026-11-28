@@ -335,6 +335,7 @@ describe("agent drawer: Agent tab, ON through a signed approval", () => {
   });
 
   it("desktop-only for ON keeps the desktop line (vault_manage)", async () => {
+    row = { ...ROW, agentsCanManageVault: 0 };
     open(SIGNED);
     await screen.findByTestId("agent-access-switches");
     expect(row$("vault_manage").dataset.tappable).toBe("0");
