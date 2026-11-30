@@ -520,13 +520,14 @@ describe("registration", () => {
     await registerAllSignedIn();
     expect(posts().map((p) => p.url)).toEqual(["https://riley.k2.dev/cli/push/register-device"]);
     tauriFetch.mockClear();
+    vi.mocked(getBootStatus).mockClear();
     const t0 = Date.now();
     // Not before its first pause.
     expect(registerOnForeground(t0 + 60_000)).toBeNull();
     // Still unreachable at 2 min: only it is asked (no POST anywhere).
     await registerOnForeground(t0 + PUSH_RETRY_MS[0] + 1_000);
     expect(posts()).toHaveLength(0);
-    expect(vi.mocked(getBootStatus).mock.calls.map(([s]) => s.id)).toEqual(["s2", "s4", "s2"]);
+    expect(vi.mocked(getBootStatus).mock.calls.map(([s]) => s.id)).toEqual(["s2"]);
     // Next pause is 10 min.
     const t1 = Date.now();
     expect(registerOnForeground(t1 + PUSH_RETRY_MS[0] + 1_000)).toBeNull();
