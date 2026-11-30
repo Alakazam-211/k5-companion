@@ -62,6 +62,7 @@ import {
   registerOnForeground,
   resetPushRegisterState,
   PUSH_REREGISTER_MS,
+  PUSH_RETRY_MS,
   routeTap,
   approvalTapRequest,
   agentInSelectedHome,
@@ -514,27 +515,84 @@ describe("registration", () => {
     expect(posts()).toHaveLength(2);
   });
 
-  it("foreground retries at once after a server could not be reached", async () => {
+  it("a server that could not be reached: the foreground retries only it, on its backoff (2, 10, 30 min)", async () => {
     boot({ s2: null, s4: [] });
     await registerAllSignedIn();
     expect(posts().map((p) => p.url)).toEqual(["https://riley.k2.dev/cli/push/register-device"]);
     tauriFetch.mockClear();
+    const t0 = Date.now();
+    // Not before its first pause.
+    expect(registerOnForeground(t0 + 60_000)).toBeNull();
+    // Still unreachable at 2 min: only it is asked (no POST anywhere).
+    await registerOnForeground(t0 + PUSH_RETRY_MS[0] + 1_000);
+    expect(posts()).toHaveLength(0);
+    expect(vi.mocked(getBootStatus).mock.calls.map(([s]) => s.id)).toEqual(["s2", "s4", "s2"]);
+    // Next pause is 10 min.
+    const t1 = Date.now();
+    expect(registerOnForeground(t1 + PUSH_RETRY_MS[0] + 1_000)).toBeNull();
     boot({ s2: ["thread-push-v1"], s4: [] });
-    await registerOnForeground(Date.now() + 1_000);
-    expect(posts().map((p) => p.url).sort()).toEqual([
-      "https://riley.k2.dev/cli/push/register-device",
-      "https://work.k2.dev/cli/push/register-device",
-    ]);
+    await registerOnForeground(t1 + PUSH_RETRY_MS[1] + 1_000);
+    expect(posts().map((p) => p.url)).toEqual(["https://work.k2.dev/cli/push/register-device"]);
+    // Every server took it now: the 30-min throttle holds for all.
+    expect(registerOnForeground(Date.now() + 60_000)).toBeNull();
+    expect(registerOnForeground(Date.now() + PUSH_RETRY_MS[1] + 1_000)).toBeNull();
   });
 
-  it("foreground retries at once after a register POST failed", async () => {
+  it("a register POST that failed: only that server retries, after 2 min; the rest keep the 30-min throttle", async () => {
     boot({ s2: ["thread-push-v1"], s4: [] });
-    tauriFetch.mockResolvedValueOnce({ ok: false, status: 502, text: async () => "" });
+    tauriFetch.mockImplementation(async (url: string) =>
+      String(url).startsWith("https://work.k2.dev")
+        ? { ok: false, status: 502, text: async () => "" }
+        : { ok: true, status: 200, text: async () => "{}" }
+    );
     await registerAllSignedIn();
     tauriFetch.mockClear();
     tauriFetch.mockResolvedValue({ ok: true, status: 200, text: async () => "{}" });
-    await registerOnForeground(Date.now() + 1_000);
+    expect(registerOnForeground(Date.now() + 1_000)).toBeNull();
+    await registerOnForeground(Date.now() + PUSH_RETRY_MS[0] + 1_000);
+    expect(posts().map((p) => p.url)).toEqual(["https://work.k2.dev/cli/push/register-device"]);
+    tauriFetch.mockClear();
+    expect(registerOnForeground(Date.now() + PUSH_RETRY_MS[0] + 1_000)).toBeNull();
+    // Once the throttle runs out everywhere: one run on every server.
+    await registerOnForeground(Date.now() + PUSH_REREGISTER_MS + 1);
     expect(posts()).toHaveLength(2);
+  });
+
+  it("the backoff stays at 30 min after three misses in a row", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // Only the unreachable server is signed in (the rest would come due
+      // on their own 30-min throttle meanwhile).
+      useServersStore.setState({ tokens: { s2: "t2" } });
+      boot({ s2: null });
+      await registerAllSignedIn();
+      for (const pause of PUSH_RETRY_MS) {
+        const t = Date.now();
+        expect(registerOnForeground(t + pause - 1_000)).toBeNull();
+        vi.setSystemTime(t + pause + 1_000);
+        await registerOnForeground();
+      }
+      const t = Date.now();
+      expect(registerOnForeground(t + PUSH_RETRY_MS[2] - 1_000)).toBeNull();
+      vi.setSystemTime(t + PUSH_RETRY_MS[2] + 1_000);
+      const run = registerOnForeground();
+      expect(run).not.toBeNull();
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the homeChatArrived plugin event reaches the Home chat listeners", async () => {
+    const { onHomeChatPushArrived } = await import("./homeChatPush");
+    const heard: Array<[string, string]> = [];
+    const off = onHomeChatPushArrived((s, c) => heard.push([s, c]));
+    const detach = await attachPushNavigation(vi.fn());
+    listeners.homeChatArrived?.({ server: "s2", conv: "55" });
+    listeners.homeChatArrived?.({ server: "s2" });
+    expect(heard).toEqual([["s2", "55"]]);
+    off();
+    detach();
   });
 
   it("concurrent calls share one run", async () => {

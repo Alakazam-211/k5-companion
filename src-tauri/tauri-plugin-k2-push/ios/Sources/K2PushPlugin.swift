@@ -1233,6 +1233,24 @@ class K2PushPlugin: Plugin {
     }
   }
 
+  /// A Home chat push while the app is in front: the webview hears it as
+  /// `homeChatArrived {server, conv}` (the saved server id). The daemon
+  /// only pushes when no socket holds the chat's viewing lease, so for the
+  /// chat on screen its socket is not carrying frames: the chat reads its
+  /// newest (lib/homeChatPush.ts).
+  fileprivate func handleHomeChatArrived(_ userInfo: [AnyHashable: Any]) {
+    guard (userInfo["kind"] as? String) == "home_chat",
+      let server = (userInfo["k2ServerId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+      let conv = (userInfo["conversationId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+      !server.isEmpty, !conv.isEmpty
+    else { return }
+    DispatchQueue.main.async {
+      if let data = JSTypes.coerceDictionaryToJSObject(["server": server, "conv": conv]) {
+        self.trigger("homeChatArrived", data: data)
+      }
+    }
+  }
+
   /// Decline from the ring's button, the app in the background: the POST
   /// here (K2CallPush); what can't be sent here goes to the webview.
   fileprivate func handleCallDecline(_ userInfo: [AnyHashable: Any], title: String, done: @escaping () -> Void) {
@@ -1461,6 +1479,9 @@ private class K2PushTapDelegate: NSObject, UNUserNotificationCenterDelegate {
       return
     }
     plugin?.handlePresentedTotals(notification.request.content.userInfo)
+    // A Home chat push in front: the webview hears it (its socket may be
+    // down; the chat on screen reads its newest, others their badges).
+    plugin?.handleHomeChatArrived(notification.request.content.userInfo)
     // A Home chat push for the chat on screen: the chat shows it already.
     if K2PushPlugin.isHomeChatOnScreen(notification.request.content.userInfo) {
       completionHandler([])

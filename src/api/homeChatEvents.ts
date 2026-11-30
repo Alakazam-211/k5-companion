@@ -40,13 +40,20 @@
 // socket) asks for the same one re-read as the app socket's copy. Dials
 // go through the dial queue; the app's background closes the socket and
 // the foreground reopens it; the `recovered` server signal redials at once.
+//
+// Wake on interest: an open conversation subscribes `interactive`. Its
+// subscribe, and each return to the foreground while it is open, dial at
+// once (backoff reset) a socket waiting out a pause, parked after 4 dead
+// dials, or stopped by a repeated 4003 whose login still stood. A socket
+// stopped because the login is gone (or the server was removed) stays
+// stopped. The background watchers (call rings, Home's rows) never wake it.
 
 import type { ServerScope } from "./scope";
 import { queueDial, type DialTicket } from "./dialQueue";
 import { onServerSignal } from "./serverSignals";
 import { inBackground, onAppLifecycle } from "../lib/appLifecycle";
 import { jittered, STABLE_OPEN_MS } from "../lib/reconnect";
-import { openSocket } from "../lib/netStats";
+import { noteServerEvent, openSocket } from "../lib/netStats";
 import { checkAfterRevoked, isAccessChangedFrame, noteAccessChanged } from "./accessLive";
 import {
   arr,
@@ -261,6 +268,8 @@ export interface HomeChatLinkInfo {
 interface Sub {
   onFrame: (frame: HomeChatFrame) => void;
   onLink?: (info: HomeChatLinkInfo) => void;
+  /** An open conversation (see "Wake on interest"). */
+  interactive: boolean;
 }
 
 interface Hub {
@@ -279,6 +288,9 @@ interface Hub {
   parked: boolean;
   /** The login is dead here: no dials until a `recovered` signal. */
   dead: boolean;
+  /** Dead only because 4003 came again while the login stood (verdict
+   *  `stop`): an open conversation may try once more. */
+  deadButValid: boolean;
   stopped: boolean;
   checking: boolean;
   /** Closed 4003 and not open long since: a second 4003 stops it. */
@@ -377,6 +389,7 @@ async function afterRevoked(hub: Hub): Promise<void> {
     if (hub.stopped) return;
     if (verdict !== "reconnect") {
       hub.dead = true;
+      hub.deadButValid = verdict === "stop";
       return;
     }
     schedule(hub, jittered(homeChatRetryMs(hub.attempt++)));
@@ -500,6 +513,41 @@ function wake(hub: Hub): void {
   open(hub);
 }
 
+function hasInteractive(hub: Hub): boolean {
+  for (const s of hub.subs) if (s.interactive) return true;
+  return false;
+}
+
+/** An open conversation wants this socket now: dial at once (backoff
+ *  reset) unless it is open or dialling, the app is in the background, or
+ *  the login is gone here. */
+function wakeForInterest(hub: Hub, why: "subscribe" | "foreground"): void {
+  if (hub.stopped || hub.ws || hub.dial || hub.checking) return;
+  if (inBackground()) return;
+  if (hub.dead && !hub.deadButValid) return;
+  const was = hub.dead ? "stopped" : hub.parked ? "parked" : hub.paused ? "paused" : hub.timer ? "backoff" : null;
+  hub.paused = false;
+  hub.parked = false;
+  hub.dead = false;
+  hub.deadButValid = false;
+  if (was) noteServerEvent(hub.scope, `chat socket woken (${why}, ${was})`);
+  wake(hub);
+}
+
+// The foreground for open conversations even with the app lifecycle off
+// (no `onAppLifecycle` then): iOS kills a suspended app's socket, and its
+// retry timer waited in the background. With the lifecycle on, its own
+// foreground listener does the same (whichever runs second finds the dial).
+let visibilityHooked = false;
+function hookVisibility(): void {
+  if (visibilityHooked || typeof document === "undefined") return;
+  visibilityHooked = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    for (const hub of hubs.values()) if (hasInteractive(hub)) wakeForInterest(hub, "foreground");
+  });
+}
+
 function makeHub(scope: ServerScope): Hub {
   const hub: Hub = {
     scope,
@@ -515,6 +563,7 @@ function makeHub(scope: ServerScope): Hub {
     paused: false,
     parked: false,
     dead: false,
+    deadButValid: false,
     stopped: false,
     checking: false,
     revoked: false,
@@ -536,6 +585,8 @@ function makeHub(scope: ServerScope): Hub {
       if (phase === "background") {
         hub.paused = true;
         stopSocket(hub);
+      } else if (hasInteractive(hub)) {
+        wakeForInterest(hub, "foreground");
       } else if (hub.paused) {
         hub.paused = false;
         wake(hub);
@@ -544,6 +595,7 @@ function makeHub(scope: ServerScope): Hub {
     onServerSignal((id, signal) => {
       if (id !== scope.id || signal !== "recovered") return;
       hub.dead = false;
+      hub.deadButValid = false;
       wake(hub);
     }),
     onHomeChatGate((id, gate) => {
@@ -558,11 +610,13 @@ function makeHub(scope: ServerScope): Hub {
 /** Hear `scope`'s Home chat frames. The first subscriber opens the
  *  server's one socket; the last unsubscribe closes it. `onLink` hears the
  *  socket open and close (at once with `up: true` if it already is).
+ *  `interactive`: an open conversation (it wakes a waiting, parked or
+ *  stopped-but-valid socket now, and again on each foreground).
  *  Gate first (`homeChatOffered`): this never checks it before dialling. */
 export function subscribeHomeChat(
   scope: ServerScope,
   onFrame: (frame: HomeChatFrame) => void,
-  opts: { onLink?: (info: HomeChatLinkInfo) => void } = {}
+  opts: { onLink?: (info: HomeChatLinkInfo) => void; interactive?: boolean } = {}
 ): () => void {
   const key = scope.id;
   let hub = hubs.get(key);
@@ -570,7 +624,7 @@ export function subscribeHomeChat(
     hub = makeHub(scope);
     hubs.set(key, hub);
   }
-  const sub: Sub = { onFrame, onLink: opts.onLink };
+  const sub: Sub = { onFrame, onLink: opts.onLink, interactive: opts.interactive === true };
   hub.subs.add(sub);
   if (hub.up) {
     try {
@@ -580,6 +634,10 @@ export function subscribeHomeChat(
     }
   }
   if (hub.subs.size === 1) open(hub);
+  if (sub.interactive) {
+    hookVisibility();
+    wakeForInterest(hub, "subscribe");
+  }
   const h = hub;
   let done = false;
   return () => {

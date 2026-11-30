@@ -41,7 +41,11 @@
 //     screen and the app in front, the viewing lease on the events socket
 //     (the daemon holds this chat's pushes) and the native side's "on
 //     screen" (a push for it that slips through shows no banner); reading
-//     it clears its notifications here too.
+//     it clears its notifications here too;
+//   - live without its socket (homeChatLive.ts): an open chat subscribes
+//     `interactive` (a stalled socket is dialled now); while the socket is
+//     down it reads the newest on a timer, and a push for it that reached
+//     the app in front reads it at once.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { scopeFor } from "../../api/scope";
@@ -130,6 +134,7 @@ import {
   sendHomeChat,
   toggleHomeChatReaction,
 } from "./homeChatActions";
+import { createNewestReader, startHomeChatFallback, type NewestReader } from "./homeChatLive";
 import { HomeChatCallLine, HomeChatMessageRow, HomeChatSeenSheet, type HomeChatRowActions } from "./HomeChatMessageRow";
 import { HomeChatImageSheet, type OpenHomeChatImage } from "./HomeChatImageSheet";
 import { homeChatAttachLimits } from "./homeChatAttach";
@@ -279,9 +284,15 @@ export function HomeChatView({
     if (!conv || dm) return;
     void loadHomeChatChannel(scope, conv);
   }, [scope, conv, dm]);
+  // The socket is open (onLink): while it is not, the fallback reads.
+  const [linkUp, setLinkUp] = useState(false);
+  const readerRef = useRef<NewestReader | null>(null);
   useEffect(() => {
     if (!conv) return;
-    void loadHomeChatNewest(scope, conv);
+    const reader = createNewestReader(scope, conv);
+    readerRef.current = reader;
+    setLinkUp(false);
+    void reader.read("open");
     void viewHomeChat(scope, conv, true);
     const unsub = subscribeHomeChat(
       scope,
@@ -296,14 +307,18 @@ export function HomeChatView({
         if (f.type === "member_removed" && f.conv === conv && !dm) void loadHomeChatChannel(scope, conv);
       },
       {
+        // An open conversation: a waiting, parked or stopped socket is
+        // dialled now (and on each foreground), not left as it is.
+        interactive: true,
         // Back after a drop: frames may be missing. Read what came after.
         onLink: (info) => {
           // The lease goes again at once on every (re)opened socket: the
           // daemon dropped it with the old one.
           sendRef.current = info.up ? (info.send ?? null) : null;
+          setLinkUp(info.up);
           if (info.up) leaseRef.current?.linked();
           if (info.up && info.reopened) {
-            void loadHomeChatNewest(scope, conv);
+            void reader.read("reopen");
             void viewHomeChat(scope, conv, true);
           }
         },
@@ -314,10 +329,21 @@ export function HomeChatView({
     return () => {
       unsub();
       sendRef.current = null;
+      reader.dispose();
+      if (readerRef.current === reader) readerRef.current = null;
       clearInterval(prune);
       void viewHomeChat(scope, conv, false);
     };
   }, [scope, serverId, conv, dm]);
+
+  // The socket is down: read the newest on a timer (homeChatLive.ts) until
+  // it opens. Not while chat is off here (its line says so).
+  useEffect(() => {
+    const reader = readerRef.current;
+    if (!conv || linkUp || gateOff || !reader) return;
+    return startHomeChatFallback(reader);
+    // The reader's own deps too: it is made anew with the effect above.
+  }, [scope, serverId, conv, dm, linkUp, gateOff]);
 
   // On screen and in front: the lease (every 30 s), and the native side's
   // "this chat is open". Hidden or gone: `visible:false` at once.

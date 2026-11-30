@@ -31,7 +31,8 @@ import {
   refreshHomeChatGate,
   type HomeChatGate,
 } from "../../api/homeChat";
-import { subscribeHomeChat } from "../../api/homeChatEvents";
+import { homeChatLinkUp, subscribeHomeChat } from "../../api/homeChatEvents";
+import { homeChatOpenHere, onHomeChatPushArrived } from "../../lib/homeChatPush";
 import { homeChatRowNoChatLine, type HomeChatChannel, type HomeChatPeople, type HomeChatSummary } from "../../api/homeChatPure";
 import { onServerForget, useServersStore } from "../../stores/servers";
 import { openHomeChat, type OpenHomeChatTarget } from "./openHomeChat";
@@ -209,6 +210,15 @@ onHomeChatMoved((m) => {
   const ext = m.ext ?? Object.keys(st.dms).find((k) => st.dms[k] === m.from) ?? null;
   if (ext) noteChatDm(m.serverId, ext, m.to);
   void refreshChatSummary(m.serverId);
+});
+
+// A Home chat push that reached the app in front (lib/homeChatPush.ts) for
+// a conversation not on screen: its badge, unless the server's socket is
+// open (its `summary_changed` says so already). The open chat reads its
+// own newest (homeChatLive.ts).
+onHomeChatPushArrived((serverId, conv) => {
+  if (homeChatOpenHere(serverId, conv) || homeChatLinkUp(serverId)) return;
+  void refreshChatSummary(serverId);
 });
 
 const NOTE_MS = 4_000;

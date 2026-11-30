@@ -119,6 +119,67 @@ export function homeChatTapTarget(tap: HomeChatTap, serverId: string): HomeChatT
   return { serverId, kind: "channel", conversationId: conv, title: str(tap.channelName), inviteOnly: null };
 }
 
+// ─── A Home chat push while the app is in front ───
+//
+// The native side (K2PushPlugin.swift `willPresent`) sends every Home chat
+// push that reaches the app in front as the plugin event `homeChatArrived
+// {server, conv}` (server: the saved server id). For the chat on screen
+// it means that chat's socket is not carrying its frames (the daemon only
+// pushes when no socket holds its viewing lease): the chat reads its
+// newest (homeChatLive.ts). Any other conversation: its server's summary
+// is read again (the badges; homeChatRowsStore.ts).
+
+type ArrivedFn = (serverId: string, conv: string) => void;
+const arrivedFns = new Set<ArrivedFn>();
+const openChats = new Map<string, number>();
+
+/** Hear Home chat pushes that reach the app in front. */
+export function onHomeChatPushArrived(fn: ArrivedFn): () => void {
+  arrivedFns.add(fn);
+  return () => {
+    arrivedFns.delete(fn);
+  };
+}
+
+/** The plugin event's payload (junk is dropped). */
+export function noteHomeChatPushArrived(data: unknown): void {
+  const d = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+  const server = str(d.server);
+  const conv = str(d.conv);
+  if (!server || !isSewId(conv)) return;
+  for (const fn of [...arrivedFns]) {
+    try {
+      fn(server, conv);
+    } catch {
+      /* one listener never blocks the rest */
+    }
+  }
+}
+
+/** A Home chat view is open on `conv` (counted: two views of one chat). */
+export function noteHomeChatOpen(serverId: string, conv: string): () => void {
+  const k = `${serverId}|${conv}`;
+  openChats.set(k, (openChats.get(k) ?? 0) + 1);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    const n = (openChats.get(k) ?? 1) - 1;
+    if (n > 0) openChats.set(k, n);
+    else openChats.delete(k);
+  };
+}
+
+/** Is a Home chat view open on `conv` of `serverId`? */
+export function homeChatOpenHere(serverId: string, conv: string): boolean {
+  return openChats.has(`${serverId}|${conv}`);
+}
+
+/** Tests only: forget the open chats (module listeners stay). */
+export function __resetHomeChatOpenForTests(): void {
+  openChats.clear();
+}
+
 /** Tell the native side which Home chat is on screen (null: none), so a
  *  push for it shows no banner while the app is in front. iOS only; quiet
  *  everywhere else. */

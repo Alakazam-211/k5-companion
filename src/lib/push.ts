@@ -21,7 +21,7 @@ import { entryMatchesHomeHost } from "../zen/homeServerIds";
 import { zenProjectPath, zenTicketPath } from "../zen/terminalJump";
 import { pushAvailability, pushIsAvailable } from "./pushAvailability";
 import { routeCallTap } from "../zen/calls/dmCall";
-import { HOME_CHAT_PUSH_KIND, homeChatTapTarget } from "./homeChatPush";
+import { HOME_CHAT_PUSH_KIND, homeChatTapTarget, noteHomeChatPushArrived } from "./homeChatPush";
 import type { HomeChatTarget } from "../zen/homeChat/homeChatModel";
 import type { PushNavigate, PushRoute } from "../zen/pushReturn";
 import { badgeKeyFromReply, learnBadgeKey, normalizeBadgeKey, readBadgeKeys } from "./badgeKeys";
@@ -565,12 +565,15 @@ export async function registrationTargets(): Promise<ServerEntry[]> {
   return (await sortTargets()).targets;
 }
 
-/** `registrationTargets`, plus how many signed-in servers could not be
- *  checked (boot-status unreadable: offline, tunnel timeout). Those are
- *  misses to retry, unlike a server that answered without the feature. */
-async function sortTargets(): Promise<{ targets: ServerEntry[]; unknown: number }> {
+/** `registrationTargets` (of `only`, when given), plus the signed-in
+ *  servers that could not be checked (boot-status unreadable: offline,
+ *  tunnel timeout; misses to retry) and those that answered without the
+ *  feature (`skipped`). */
+async function sortTargets(
+  only: ReadonlySet<string> | null = null
+): Promise<{ targets: ServerEntry[]; unknownIds: string[]; skipped: string[] }> {
   const s = useServersStore.getState();
-  const signedIn = s.servers.filter((x) => s.tokens[x.id]);
+  const signedIn = s.servers.filter((x) => s.tokens[x.id] && (!only || only.has(x.id)));
   const keep = await Promise.all(
     signedIn.map(async (x): Promise<boolean | null> => {
       if (x.id === s.activeServerId) return true;
@@ -583,41 +586,67 @@ async function sortTargets(): Promise<{ targets: ServerEntry[]; unknown: number 
   );
   return {
     targets: signedIn.filter((_, i) => keep[i] === true),
-    unknown: keep.filter((k) => k === null).length,
+    unknownIds: signedIn.filter((_, i) => keep[i] === null).map((x) => x.id),
+    skipped: signedIn.filter((_, i) => keep[i] === false).map((x) => x.id),
   };
 }
 
-/** Re-register on foreground at most this often once every server took
- *  it; after a miss, the next foreground retries straight away. */
+/** Re-register on foreground at most this often on a server that took it
+ *  (or answered without `thread-push-v1`). */
 export const PUSH_REREGISTER_MS = 30 * 60_000;
+/** A server whose register (or boot-status read) failed: the foreground
+ *  retries THAT server after these pauses (the last repeats), never the
+ *  ones that took it. One flaky server no longer re-registers everywhere
+ *  on every foreground. */
+export const PUSH_RETRY_MS = [2 * 60_000, 10 * 60_000, 30 * 60_000] as const;
 
 let allRun: Promise<void> | null = null;
-let lastAllAt = 0;
-let lastAllMissed = false;
+/** Per server: the last run's time, and the misses in a row (0: took it). */
+const regMarks = new Map<string, { at: number; misses: number }>();
 
-/** Register on every signed-in server (see `registrationTargets`): on
- *  launch, foreground, server switch, after a login, and when the toggle
- *  turns on. Concurrent calls share one run. Never throws. */
-export function registerAllSignedIn(): Promise<void> {
+function markRegistration(id: string, ok: boolean, now: number): void {
+  regMarks.set(id, { at: now, misses: ok ? 0 : (regMarks.get(id)?.misses ?? 0) + 1 });
+}
+
+/** When the foreground may register on this server again. */
+function registrationDueAt(m: { at: number; misses: number }): number {
+  if (m.misses === 0) return m.at + PUSH_REREGISTER_MS;
+  return m.at + PUSH_RETRY_MS[Math.min(m.misses, PUSH_RETRY_MS.length) - 1];
+}
+
+/** One registration run, on every signed-in server or only `only`.
+ *  Concurrent calls share one run. Never throws. */
+function runRegistration(only: ReadonlySet<string> | null): Promise<void> {
   allRun ??= (async () => {
     try {
       const reg = await deviceRegistration();
       if (!reg) return;
       // A server whose boot-status could not be read (tunnel down) is not
-      // a target this time; count it as missed so the next foreground
-      // tries again instead of waiting out the throttle.
-      const { targets, unknown } = await sortTargets();
+      // a target this time; count it as missed so a later foreground tries
+      // it again (on its backoff) instead of waiting out the throttle.
+      const { targets, unknownIds, skipped } = await sortTargets(only);
       const ok = await Promise.all(targets.map((x) => registerWith(scopeFor(x.id), reg)));
-      lastAllMissed = ok.includes(false) || unknown > 0;
-      lastAllAt = Date.now();
+      const now = Date.now();
+      targets.forEach((x, i) => markRegistration(x.id, ok[i], now));
+      for (const id of unknownIds) markRegistration(id, false, now);
+      for (const id of skipped) markRegistration(id, true, now);
     } catch (e) {
-      lastAllMissed = true;
+      const now = Date.now();
+      const s = useServersStore.getState();
+      for (const x of s.servers) if (s.tokens[x.id] && (!only || only.has(x.id))) markRegistration(x.id, false, now);
       console.warn("[push] register skipped:", e);
     } finally {
       allRun = null;
     }
   })();
   return allRun;
+}
+
+/** Register on every signed-in server (see `registrationTargets`): on
+ *  launch, foreground, server switch, after a login, and when the toggle
+ *  turns on. Concurrent calls share one run. Never throws. */
+export function registerAllSignedIn(): Promise<void> {
+  return runRegistration(null);
 }
 
 /** Register everywhere again now, after any run already going (one that
@@ -629,10 +658,19 @@ export async function reregisterAllSignedIn(): Promise<void> {
 }
 
 /** Foreground re-register: a registration missed at launch (a server
- *  offline, a tunnel timeout) heals the next time the app is opened. */
+ *  offline, a tunnel timeout) heals on a later foreground. Only the servers
+ *  due go: one that took it after PUSH_REREGISTER_MS, one that missed on
+ *  its PUSH_RETRY_MS backoff, one never run yet at once. Null: none due. */
 export function registerOnForeground(now = Date.now()): Promise<void> | null {
-  if (!lastAllMissed && now - lastAllAt < PUSH_REREGISTER_MS) return null;
-  return registerAllSignedIn();
+  const s = useServersStore.getState();
+  const signedIn = s.servers.filter((x) => s.tokens[x.id]).map((x) => x.id);
+  const due = signedIn.filter((id) => {
+    const m = regMarks.get(id);
+    return !m || now >= registrationDueAt(m);
+  });
+  if (!due.length) return null;
+  if (due.length === signedIn.length) return registerAllSignedIn();
+  return runRegistration(new Set(due));
 }
 
 /** Test hook: forget the throttle state. */
@@ -640,8 +678,7 @@ export function resetPushRegisterState(): void {
   allRun = null;
   apsEnv = null;
   previewGens.clear();
-  lastAllAt = 0;
-  lastAllMissed = false;
+  regMarks.clear();
 }
 
 /** Register now, again on foreground (throttled; see
@@ -1192,6 +1229,10 @@ export async function attachPushNavigation(
     addPluginListener(PLUGIN, "voipToken", () => {
       // PushKit's token came (first launch) or changed: send it everywhere.
       void registerAllSignedIn();
+    }),
+    addPluginListener(PLUGIN, "homeChatArrived", (data: unknown) => {
+      // A Home chat push reached the app in front (lib/homeChatPush.ts).
+      noteHomeChatPushArrived(data);
     }),
   ]).catch(() => []);
 

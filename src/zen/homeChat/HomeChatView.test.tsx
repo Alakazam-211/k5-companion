@@ -30,7 +30,7 @@ const api = vi.hoisted(() => ({
   onHomeChatGate: vi.fn(() => () => {}),
 }));
 vi.mock("../../api/homeChat", () => ({ ...api, HOME_CHAT_PAGE_DEFAULT: 50, HOME_CHAT_PAGE_MAX: 100 }));
-const events = vi.hoisted(() => ({ subscribeHomeChat: vi.fn(() => () => {}) }));
+const events = vi.hoisted(() => ({ subscribeHomeChat: vi.fn(() => () => {}), homeChatLinkUp: vi.fn(() => false) }));
 vi.mock("../../api/homeChatEvents", () => events);
 
 import { HomeChatView } from "./HomeChatView";
@@ -39,6 +39,8 @@ import { __resetHomeChatActionsForTests } from "./homeChatActions";
 import { convKey, type HomeChatTarget } from "./homeChatModel";
 import { useServersStore } from "../../stores/servers";
 import { useStashStore } from "../stash/stashStore";
+import { noteHomeChatPushArrived } from "../../lib/homeChatPush";
+import { __resetNetStatsForTests, netSummary } from "../../lib/netStats";
 
 const ME = "1";
 const ANA = "2";
@@ -629,5 +631,134 @@ describe("the send motion (the Thread's, from the mobile chat kit)", () => {
     expect(screen.queryByTestId("send-fly-clone")).toBeNull();
     expect(bubbles()).toHaveLength(2);
     expect(bubbles()[1].style.visibility).toBe("");
+  });
+});
+
+describe("live without its socket (homeChatLive)", () => {
+  type LinkInfo = { up: boolean; reopened: boolean; send?: (t: string) => boolean };
+  type SubOpts = { onLink?: (i: LinkInfo) => void; interactive?: boolean };
+  const page = { ok: true, conv: "9", messages: [], hasMore: false };
+  const subOpts = (): SubOpts => {
+    const calls = events.subscribeHomeChat.mock.calls as unknown as Array<[unknown, unknown, SubOpts]>;
+    return calls[calls.length - 1][2];
+  };
+  const link = (up: boolean, reopened = false) => act(() => subOpts().onLink?.({ up, reopened, send: up ? () => true : undefined }));
+  const reads = () => api.fetchHomeChatMessages.mock.calls.length;
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  let vis: DocumentVisibilityState = "visible";
+  const setVis = (v: DocumentVisibilityState) =>
+    act(() => {
+      vis = v;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  const events_ = () => netSummary("x.invalid")?.events.map((e) => e.text) ?? [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vis = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => vis });
+    api.fetchHomeChatMessages.mockResolvedValue(page);
+    events.subscribeHomeChat.mockClear();
+    __resetNetStatsForTests();
+    seed([msg("10", ANA, "hi")]);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    delete (document as unknown as { visibilityState?: unknown }).visibilityState;
+  });
+
+  it("subscribes as an open conversation; socket down: reads the newest every 10 s, easing; stops once it opens", async () => {
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    await advance(0);
+    expect(subOpts().interactive).toBe(true);
+    expect(reads()).toBe(1); // the open's own read
+    await advance(9_999);
+    expect(reads()).toBe(1);
+    await advance(1);
+    expect(reads()).toBe(2);
+    expect(api.fetchHomeChatMessages).toHaveBeenLastCalledWith(expect.anything(), "9", { after: "10", limit: 100 });
+    await advance(15_000);
+    expect(reads()).toBe(3);
+    expect(events_()).toContain("chat read newest (fallback)");
+    link(true);
+    await advance(5 * 60_000);
+    expect(reads()).toBe(3);
+    // Down again: the fallback starts over.
+    link(false);
+    await advance(10_000);
+    expect(reads()).toBe(4);
+    // A reopen reads the newest itself.
+    link(true, true);
+    await advance(0);
+    expect(reads()).toBe(5);
+    await advance(5 * 60_000);
+    expect(reads()).toBe(5);
+  });
+
+  it("pauses in the background and reads at once on the foreground", async () => {
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    await advance(0);
+    expect(reads()).toBe(1);
+    setVis("hidden");
+    await advance(5 * 60_000);
+    expect(reads()).toBe(1);
+    setVis("visible");
+    await advance(0);
+    expect(reads()).toBe(2);
+    expect(events_()).toContain("chat read newest (foreground)");
+    await advance(10_000);
+    expect(reads()).toBe(3);
+  });
+
+  it("never two reads at once: a tick waits for the one running", async () => {
+    const pending: Array<() => void> = [];
+    api.fetchHomeChatMessages.mockImplementation(
+      () =>
+        new Promise((res) => {
+          pending.push(() => res(page));
+        })
+    );
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    await advance(0);
+    expect(reads()).toBe(1);
+    await advance(2 * 60_000);
+    expect(reads()).toBe(1);
+    setVis("hidden");
+    setVis("visible");
+    await advance(0);
+    expect(reads()).toBe(1);
+    // It answers: the foreground asked while it ran, so one more read
+    // follows (after it, never beside it).
+    await act(async () => {
+      pending.shift()!();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reads()).toBe(2);
+    await advance(60_000);
+    expect(reads()).toBe(2);
+  });
+
+  it("a push for this chat that reached the app in front reads the newest; another chat's doesn't", async () => {
+    render(<HomeChatView target={DM} onBack={() => {}} />);
+    await advance(0);
+    link(true);
+    expect(reads()).toBe(1);
+    act(() => noteHomeChatPushArrived({ server: "s1", conv: "77" }));
+    act(() => noteHomeChatPushArrived({ server: "s2", conv: "9" }));
+    act(() => noteHomeChatPushArrived({ server: "s1", conv: "junk" }));
+    await advance(0);
+    expect(reads()).toBe(1);
+    act(() => noteHomeChatPushArrived({ server: "s1", conv: "9" }));
+    await advance(0);
+    expect(reads()).toBe(2);
+    expect(events_()).toContain("chat read newest (push)");
+    cleanup();
+    act(() => noteHomeChatPushArrived({ server: "s1", conv: "9" }));
+    await advance(0);
+    expect(reads()).toBe(2);
   });
 });
