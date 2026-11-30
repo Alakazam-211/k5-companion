@@ -21,6 +21,7 @@ import { getDeviceId } from "../lib/push";
 import { hostLabel, onServerForget, useServersStore } from "../stores/servers";
 import { useHomeServerIds } from "./homeServerIds";
 import { onHomesLocalChange, setHomesWriterId, useHomesStore } from "./homes";
+import { PEOPLE_FEATURE } from "./groups/peopleGroup";
 import {
   applyRemote,
   changeKey,
@@ -297,6 +298,13 @@ interface HomesSyncState {
   /** The sync server's kept item kinds (its last pull's `kinds`), or null
    *  before a pull. Lists `person` / `channel` on K2 0.46.13+. */
   kinds: string[] | null;
+  /** The sync server's `/boot-status` lists `homes-people-group-v1` (it
+   *  seeds the People group and lands its own DMs there). Null: not read
+   *  this session. */
+  peopleFeature: boolean | null;
+  /** When a pull last finished this session (null: none yet). People
+   *  arrivals wait for one, so they see the other devices' removals. */
+  pulledAt: number | null;
 }
 
 function initialState(): HomesSyncState {
@@ -314,6 +322,8 @@ function initialState(): HomesSyncState {
     notice: readNotice(),
     busy: false,
     kinds: meta.kinds,
+    peopleFeature: null,
+    pulledAt: null,
   };
 }
 
@@ -482,7 +492,7 @@ function stopLocally(status: HomesSyncStatus = "off"): void {
   writeLocalOnly(null, localOnly);
   retryAttempt = 0;
   rejectedStamps.clear();
-  put({ serverId: null, status, error: null, outbox: [], lastSyncAt: null, kinds: null });
+  put({ serverId: null, status, error: null, outbox: [], lastSyncAt: null, kinds: null, peopleFeature: null, pulledAt: null });
 }
 
 /** 410 / a removed frame for this phone: stop, keep Homes, say so once. */
@@ -548,7 +558,7 @@ async function runOnce(): Promise<void> {
     return;
   }
   const on = boot.features.includes(FEATURE_HOMES_SYNC);
-  put({ feature: { ...st().feature, [serverId]: on } });
+  put({ feature: { ...st().feature, [serverId]: on }, peopleFeature: boot.features.includes(PEOPLE_FEATURE) });
   if (!on) {
     put({ status: "error", error: `${labelOf(serverId)} does not offer Home sync` });
     return;
@@ -670,7 +680,7 @@ async function runOnce(): Promise<void> {
   retryAttempt = 0;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
-  put({ status: "synced", error: null, lastSyncAt: now });
+  put({ status: "synced", error: null, lastSyncAt: now, pulledAt: now });
   saveMeta(now);
   if (st().outbox.length > 0) again = true;
 }
@@ -820,7 +830,7 @@ export async function enableHomesSync(serverId: string): Promise<boolean> {
     lsSet(HOMES_SYNC_SERVER_KEY, serverId);
     lsSet(HOMES_SYNC_NOTICE_KEY, null);
     retryAttempt = 0;
-    put({ serverId, status: "syncing", notice: null, outbox: [] });
+    put({ serverId, status: "syncing", notice: null, outbox: [], peopleFeature: boot.features.includes(PEOPLE_FEATURE), pulledAt: null });
     registered = true;
     localOnly = new Set();
     writeLocalOnly(serverId, localOnly);

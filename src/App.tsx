@@ -24,6 +24,7 @@ import { syncCallRing } from "./zen/calls/callRing";
 import { PushOnboardHost } from "./zen/PushOnboardPrompt";
 import { ShareIntroHost } from "./zen/ShareIntroPrompt";
 import { startShareTargets } from "./zen/shareTargetsWiring";
+import { startPeopleArrivals } from "./zen/homeChat/peopleArrivals";
 
 /** Cold-start home is always the overlay. Zero stored servers still
  *  open `/zen` (overlay Add server). Any unknown path lands here too —
@@ -75,7 +76,12 @@ function PushBridge() {
     syncCallRing();
     // The iOS share sheet's targets, copied to the App Group for K2Share.
     const stopShareTargets = startShareTargets();
+    // People arrivals: a new person who DMs you lands in Home's People
+    // group, on every server (the daemon covers only its own, and only
+    // when you sync Homes there).
+    const stopPeopleArrivals = startPeopleArrivals();
     return () => {
+      stopPeopleArrivals();
       cleanup?.();
       stopWatch();
       stopBadge();

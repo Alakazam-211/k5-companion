@@ -11,7 +11,8 @@
 //   "Group N", shown as the placeholder; a failed save keeps the text, edges
 //   the field and says so, with Try again), "Most recent at the top", the
 //   icon picker (search, the current icon, No icon, Recent, then all 244), and Delete group
-//   (confirmed once; off on the last group, with the reason).
+//   (confirmed once; off on the last group and on the People group, with
+//   the reason).
 //
 // Palette tokens only; the app's sheet tile and glass field.
 
@@ -24,6 +25,7 @@ import { Switch } from "../ZenSettings";
 import { GroupDot, GroupGlyph } from "./GroupGlyph";
 import { groupIcon, searchGroupIcons } from "./groupIcons";
 import { noteRecentIcon, readRecentIcons, useGroupsSheet, type GroupsSheetView } from "./groupsSheetStore";
+import { isPeopleGroup, PEOPLE_DELETE_TEXT } from "./peopleGroup";
 
 /** What a failed rename says, beside the field (desktop copy). */
 export const RENAME_FAILED_TEXT = "Couldn’t save the name. Your text is kept here.";
@@ -129,7 +131,8 @@ export function GroupsSheet({ at }: { at: GroupsSheetView }) {
             key={page.id}
             home={page}
             index={homes.findIndex((h) => h.id === page.id)}
-            canDelete={homes.length > 1}
+            canDelete={homes.length > 1 && !isPeopleGroup(page)}
+            whyNot={isPeopleGroup(page) ? PEOPLE_DELETE_TEXT : LAST_GROUP_TEXT}
             onDelete={() => onDelete(page)}
           />
         ) : (
@@ -280,11 +283,14 @@ function GroupPage({
   home,
   index,
   canDelete,
+  whyNot = LAST_GROUP_TEXT,
   onDelete,
 }: {
   home: Home;
   index: number;
   canDelete: boolean;
+  /** Why Delete is off (the last group; the People group). */
+  whyNot?: string;
   onDelete: () => void;
 }) {
   const uid = useId();
@@ -507,7 +513,7 @@ function GroupPage({
             </button>
             {!canDelete ? (
               <span id={`${uid}-why`} className="text-[14px]" style={{ color: "var(--color-text-muted)" }} data-testid="group-delete-why">
-                {LAST_GROUP_TEXT}
+                {whyNot}
               </span>
             ) : null}
           </div>

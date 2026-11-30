@@ -4,6 +4,7 @@ import { canonicalHomeHost } from "./homeServerIds";
 import { GROUP_ICON_NAME_RE } from "./groups/groupIconName";
 import { isOrderKey } from "./fracIndex";
 import { MAX_PINS, isPinned, pinKeys, pinnedRows } from "./groups/homeRowOrder";
+import { PEOPLE_ID, peopleSeedStamp, withPeopleArrivals } from "./groups/peopleGroup";
 import {
   diffLocal,
   markSyncedKeys,
@@ -478,8 +479,15 @@ export interface HomesState {
   /** The Groups sheet's live rename: an emptied name saves as the next
    *  "Group N"; `unsaved` when storage refused the write. */
   renameGroup: (id: string, name: string) => RenameResult;
-  /** False for the last Home (never deleted) or an unknown id. */
+  /** False for the last Home or the People group (never deleted), or an
+   *  unknown id. */
   deleteHome: (id: string) => boolean;
+  /** People arrivals (`./groups/peopleGroup`): person rows the person has
+   *  no row for (live or removed, any group) go on the end of People, one
+   *  synced edit. People is made (the server's defaults, stamped
+   *  `peopleSeedStamp`) when missing, only with `mayCreate`. The addresses
+   *  that landed (none: nothing changed). */
+  landPeople: (rows: readonly HomeRow[], opts: { mayCreate: boolean }) => string[];
   /** Undo a delete: put `home` (as it was: id, name, icon, rows, pins)
    *  back at `index` (clamped). Synced like a new Home, newer than its
    *  tombstone, so the same id lives again. False when that id is here or
@@ -588,10 +596,21 @@ export const useHomesStore = create<HomesState>((set, get) => {
   const commit = (
     next: Home[],
     selectedId = get().selectedId,
-    base: Pick<HomesState, "homes" | "tombstones" | "redirects"> = get()
+    base: Pick<HomesState, "homes" | "tombstones" | "redirects"> = get(),
+    /** Homes this edit made that keep a seed stamp (the People group:
+     *  `updatedAt` 1, so any device's edit wins), not `now`. */
+    seeded: Record<string, number> = {}
   ): boolean => {
     const now = Date.now();
     const diff = diffLocal(base.homes, next, { now, by: writerId, tombstones: base.tombstones });
+    if (Object.keys(seeded).length > 0) {
+      diff.homes = diff.homes.map((h) => (seeded[h.id] !== undefined && !base.homes.some((b) => b.id === h.id) ? { ...h, updatedAt: seeded[h.id] } : h));
+      diff.changes = diff.changes.map((c) =>
+        c.kind === "home" && !c.deleted && seeded[c.id] !== undefined && !base.homes.some((b) => b.id === c.id)
+          ? { ...c, updatedAt: seeded[c.id] }
+          : c
+      );
+    }
     const tombstones = pruneTombstones(
       withTombstones(base.tombstones, diff.tombstones, diff.revived),
       now
@@ -789,12 +808,22 @@ export const useHomesStore = create<HomesState>((set, get) => {
     deleteHome: (want) => {
       const id = resolveHomeId(get().redirects, want);
       const homes = get().homes;
-      if (homes.length <= 1 || !homes.some((h) => h.id === id)) return false;
+      // The People group can't be deleted (the server refuses it too).
+      if (homes.length <= 1 || id === PEOPLE_ID || !homes.some((h) => h.id === id)) return false;
       const i = homes.findIndex((h) => h.id === id);
       const next = homes.filter((h) => h.id !== id);
       const sel = get().selectedId === id ? next[Math.max(0, i - 1)].id : get().selectedId;
       commit(next, sel);
       return true;
+    },
+    landPeople: (rows, opts) => {
+      const st = get();
+      // Never overwrite storage we could not read or do not recognise.
+      if (!st.stored && rawState !== "missing") return [];
+      const res = withPeopleArrivals(st.homes, st.tombstones, rows, { mayCreate: opts.mayCreate, canon: canonicalHomeAddress });
+      if (!res) return [];
+      commit(res.homes, st.selectedId, st, res.created ? { [PEOPLE_ID]: peopleSeedStamp(st.tombstones) } : {});
+      return res.landed;
     },
     addRow: (homeId, row) => {
       const next = withRowAdded(get().homes, resolveHomeId(get().redirects, homeId), row);

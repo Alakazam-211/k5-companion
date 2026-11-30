@@ -2,6 +2,7 @@ import { useState } from "react";
 import { HOME_NAME_MAX, type Home } from "./homes";
 import { CheckIcon } from "./icons";
 import { GroupGlyph } from "./groups/GroupGlyph";
+import { isPeopleGroup, PEOPLE_DELETE_TEXT } from "./groups/peopleGroup";
 import { useBackHandler } from "../lib/androidBack";
 import { HOME_GRID_CHOICES, HOME_GRID_DEFAULT, homeGridLabel, type HomeGridSize } from "./homeGrid";
 
@@ -57,6 +58,10 @@ export function HomeMenu({
   const [mode, setMode] = useState<Mode>({ kind: "list" });
   const [name, setName] = useState("");
   const lastHome = homes.length <= 1;
+  // The People group (K2 0.46.16) is never deleted, like the last group.
+  const people = isPeopleGroup(current);
+  const noDelete = lastHome || people;
+  const noDeleteWhy = people ? PEOPLE_DELETE_TEXT : lastHome ? "The last group can’t be deleted." : undefined;
   // Android Back: the name form's Cancel (back to the list), else the
   // backdrop tap that closes the menu.
   useBackHandler(true, () => {
@@ -303,9 +308,9 @@ export function HomeMenu({
               <button
                 type="button"
                 role="menuitem"
-                aria-disabled={lastHome || undefined}
-                disabled={lastHome}
-                title={lastHome ? "The last group can’t be deleted." : undefined}
+                aria-disabled={noDelete || undefined}
+                disabled={noDelete}
+                title={noDeleteWhy}
                 className="w-full flex items-center text-left bg-transparent border-0 text-[16px] disabled:opacity-40"
                 style={{ ...ITEM, color: "var(--color-status-error)" }}
                 onClick={() => setMode({ kind: "delete" })}
