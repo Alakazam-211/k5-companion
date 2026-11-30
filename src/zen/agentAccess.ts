@@ -23,12 +23,14 @@ import { canCreateWorkspace } from "./newWorkspace";
 import { DEFAULT_CLI_NAME, parseCliName } from "../lib/serverBrand";
 
 /** Switches this app leaves to the desktop: the fence OFF, the vault
- *  send allowlist (either way), compute_manage ON and vault_manage ON.
- *  The one list the gate below reads. `value` absent = either way. */
+ *  send allowlist (either way), compute_manage ON, compute_operate ON
+ *  and vault_manage ON. The one list the gate below reads. `value`
+ *  absent = either way. */
 export const PHONE_DESKTOP_ONLY: readonly { toggle: string; value?: boolean }[] = [
   { toggle: "fence", value: false },
   { toggle: "vault_send_allowlist" },
   { toggle: "compute_manage", value: true },
+  { toggle: "compute_operate", value: true },
   { toggle: "vault_manage", value: true },
 ];
 

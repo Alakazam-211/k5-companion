@@ -102,7 +102,7 @@ describe("agent switch gate (OFF only, capability-gated)", () => {
   });
 
   it("PHONE_DESKTOP_ONLY is the one list the gate reads", () => {
-    expect(PHONE_DESKTOP_ONLY.map((e) => e.toggle)).toEqual(["fence", "vault_send_allowlist", "compute_manage", "vault_manage"]);
+    expect(PHONE_DESKTOP_ONLY.map((e) => e.toggle)).toEqual(["fence", "vault_send_allowlist", "compute_manage", "compute_operate", "vault_manage"]);
     expect(phoneMayWrite("fence", false)).toBe(false);
     expect(phoneMayWrite("vault_send_allowlist", false)).toBe(false);
     expect(phoneMayWrite("compute_manage", true)).toBe(false);
@@ -205,6 +205,12 @@ describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
     expect(canTurnOn("vault_manage", ON)).toBe(false);
     expect(canTurnOn("compute_manage", ON)).toBe(false);
     expect(canTurnOn("vault_send_allowlist", ON)).toBe(false);
+    // Operating compute nodes ON is desktop-only too, with the desktop
+    // line; OFF stays a tap.
+    expect(canTurnOn("compute_operate", ON)).toBe(false);
+    expect(offGate("compute_operate", { ...ON, identity: owner })).toEqual({ tappable: false, disabled: false, note: TURN_ON_FROM_DESKTOP });
+    expect(accessOnRequestBody("/w/alpha", offSw("compute_operate"), ON)).toBeNull();
+    expect(phoneMayWrite("compute_operate", false, ON)).toBe(true);
     expect(phoneMayWrite("vault_manage", true, ON)).toBe(false);
     expect(phoneMayWrite("dns_manage", true, ON)).toBe(true);
     expect(accessOnRequestBody("/w/alpha", offSw("vault_manage"), ON)).toBeNull();
