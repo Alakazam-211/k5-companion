@@ -106,7 +106,7 @@ final class ShareSendJob {
   private func loginToken() throws -> String {
     guard let token = K2SecureTokens.get(server: server.id), !token.isEmpty else {
       throw ShareFailure(
-        message: "K2 can't read your sign-in for \(server.label) here yet. Open K2 once, then share again.")
+        message: "K5 can't read your sign-in for \(server.label) here yet. Open K5 once, then share again.")
     }
     return token
   }
@@ -117,12 +117,12 @@ final class ShareSendJob {
     base: String, token: String, text: String, files: [SharedFile], progress: @escaping (String, Double?) -> Void
   ) async throws {
     guard let addr = conversation.addr, !addr.isEmpty else {
-      throw ShareFailure(message: "This agent can't take messages from here. Open K2 to send it.")
+      throw ShareFailure(message: "This agent can't take messages from here. Open K5 to send it.")
     }
     var paths: [String] = []
     if !files.isEmpty {
       guard let workspace = conversation.workspace, let dir = conversation.uploadDir, !workspace.isEmpty, !dir.isEmpty
-      else { throw ShareFailure(message: "Files can't go to this agent from here. Send the text only, or open K2.") }
+      else { throw ShareFailure(message: "Files can't go to this agent from here. Send the text only, or open K5.") }
       for (i, f) in files.enumerated() {
         if let done = uploaded[f.url] {
           paths.append(done)
@@ -170,7 +170,7 @@ final class ShareSendJob {
     async throws
   {
     guard let agent = conversation.addr, !agent.isEmpty else {
-      throw ShareFailure(message: "This agent can't take messages from here. Open K2 to send it.")
+      throw ShareFailure(message: "This agent can't take messages from here. Open K5 to send it.")
     }
     let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !words.isEmpty else { throw ShareFailure(message: "This server only takes text from your login.") }
@@ -194,7 +194,7 @@ final class ShareSendJob {
     guard !words.isEmpty || !files.isEmpty else {
       throw ShareFailure(message: "Write something or share a link to send here.")
     }
-    guard let first = conv, !first.isEmpty else { throw ShareFailure(message: "Open this chat in K2 once first.") }
+    guard let first = conv, !first.isEmpty else { throw ShareFailure(message: "Open this chat in K5 once first.") }
     if !files.isEmpty && server.homeChatFiles != true {
       throw ShareFailure(message: "Photos and files can't go to DMs and channels on \(server.label) yet.")
     }
@@ -537,9 +537,9 @@ final class ShareSendJob {
     let name = who.isEmpty ? "The agent" : who
     switch (r.status, r.code ?? "") {
     case (401, _):
-      return ShareFailure(message: "Your sign-in on \(server.label) has ended. Open K2 to sign in again.")
+      return ShareFailure(message: "Your sign-in on \(server.label) has ended. Open K5 to sign in again.")
     case (_, "role_required"):
-      return ShareFailure(message: "Your login on \(server.label) can't send this. Open K2 to check your access.")
+      return ShareFailure(message: "Your login on \(server.label) can't send this. Open K5 to check your access.")
     case (_, "agent_busy"):
       return ShareFailure(message: "\(name) is still answering your last message. Send this when it replies.")
     case (_, "rate_limited"):
@@ -556,7 +556,7 @@ final class ShareSendJob {
     case (_, "channel_archived"):
       return ShareFailure(message: "This channel is archived.")
     case (_, "conversation_gone"):
-      return ShareFailure(message: "This chat is gone. Open K2 to start it again.")
+      return ShareFailure(message: "This chat is gone. Open K5 to start it again.")
     default:
       let what = uploading.map { "Couldn't upload \($0)" } ?? "Couldn't send"
       let why = r.hint ?? r.code ?? "the server answered \(r.status)"

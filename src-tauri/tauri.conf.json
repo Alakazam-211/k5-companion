@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "K2",
+  "productName": "K5",
   "version": "4.3.3",
   "identifier": "com.alakazamlabs.k2so.companion",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "K2",
+        "title": "K5",
         "width": 400,
         "height": 800
       }

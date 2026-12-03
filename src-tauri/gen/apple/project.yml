@@ -10,7 +10,7 @@ configs:
 settingGroups:
   app:
     base:
-      PRODUCT_NAME: K2
+      PRODUCT_NAME: K5
       PRODUCT_BUNDLE_IDENTIFIER: com.alakazamlabs.k2so.companion
       DEVELOPMENT_TEAM: 36B8R93HXV
 targetTemplates:
@@ -88,9 +88,9 @@ targets:
         UIBackgroundModes: [remote-notification, audio, voip]
         # Composer attach menu: camera (capture input) and the sound of a
         # recorded video. Durable copy also in src-tauri/Info.ios.plist.
-        NSFaceIDUsageDescription: K2 uses Face ID to check it's you when you approve a request, such as a release.
-        NSCameraUsageDescription: K2 uses the camera so people in a voice room can see you when you turn your camera on, so you can attach a photo or video to a message, and to scan the pairing QR code from your computer.
-        NSMicrophoneUsageDescription: K2 uses the microphone for voice rooms, and to record sound when you attach a video to a message.
+        NSFaceIDUsageDescription: K5 uses Face ID to check it's you when you approve a request, such as a release.
+        NSCameraUsageDescription: K5 uses the camera so people in a voice room can see you when you turn your camera on, so you can attach a photo or video to a message, and to scan the pairing QR code from your computer.
+        NSMicrophoneUsageDescription: K5 uses the microphone for voice rooms, and to record sound when you attach a video to a message.
         ITSAppUsesNonExemptEncryption: false
         # Pair links (K2 0.46.4): k2companion://pair?server=<host>#<code>.
         # Durable copy also in src-tauri/Info.ios.plist.
@@ -194,7 +194,7 @@ targets:
     info:
       path: K2NotificationService/Info.plist
       properties:
-        CFBundleDisplayName: K2 Notification Service
+        CFBundleDisplayName: K5 Notification Service
         CFBundleShortVersionString: 4.3.3
         CFBundleVersion: "202611292220"
         NSExtension:
@@ -254,7 +254,7 @@ targets:
     info:
       path: K2Broadcast/Info.plist
       properties:
-        CFBundleDisplayName: K2
+        CFBundleDisplayName: K5
         CFBundleShortVersionString: 4.3.3
         CFBundleVersion: "202611292220"
         NSExtension:
@@ -330,7 +330,7 @@ targets:
     info:
       path: K2Share/Info.plist
       properties:
-        CFBundleDisplayName: K2
+        CFBundleDisplayName: K5
         CFBundleShortVersionString: 4.3.3
         CFBundleVersion: "202611292220"
         NSExtension:

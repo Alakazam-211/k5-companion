@@ -124,7 +124,7 @@ describe("the Agents list for a Voice & Chat only login", () => {
     await useZenStore.getState().hydrateAgents();
     const s = useZenStore.getState();
     expect(s.agentSource).toBe("error");
-    expect(s.agentError).toBe(sharedNeedsUpdateCopy("Box"));
+    expect(s.agentError).toBe(sharedNeedsUpdateCopy("Box", "K2"));
     expect(fetchSharedList).not.toHaveBeenCalled();
     expect(listReads()).toEqual([0, 0, 0, 0]);
   });

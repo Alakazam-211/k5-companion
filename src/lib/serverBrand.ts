@@ -1,19 +1,24 @@
 // A SERVER's product name and command name, as that server's own
-// `/boot-status` says them (`productName`, `cliName`; K2 0.46.15+). The
-// product is being renamed K2 → K5 server by server: a K5 phone on an old
-// K2 server says "K2" for that server's things, a K2 phone on a K5 server
-// says "K5". This phone app's OWN name is lib/brand, never this.
+// `/boot-status` says them (`productName`, `cliName`; K2 0.46.15+, in the
+// signed-in view). Shown where the UI names a server's product; never used
+// to decide what a server is or can do. A server that hasn't said one (an
+// older server, a signed-out view, not read yet) reads as the brand
+// (lib/brand APP_NAME). This phone app's OWN name is lib/brand.
 //
 // The values live on the scope (`scope.productName()` / `scope.cliName()`,
 // api/scope); these helpers read them safely from anything scope-shaped.
-// No imports beyond types, so tests that mock api/scope keep them.
+// No imports beyond types and lib/brand (which imports nothing), so tests
+// that mock api/scope keep them.
 
 import type { ServerScope } from "../api/scope";
+import { APP_NAME } from "./brand";
 
-/** The product name of a server that never said one (before 0.46.15, not
- *  read yet, unreachable, no server at all): it is K2. */
-export const DEFAULT_PRODUCT_NAME = "K2";
-/** The command name of such a server. */
+/** The product name of a server that never said one (before 0.46.15, a
+ *  signed-out view, not read yet, unreachable, no server at all): the
+ *  brand's. A name kept from an earlier answer comes first (api/scope). */
+export const DEFAULT_PRODUCT_NAME = APP_NAME;
+/** The command name of such a server. Commands keep `k2` until the server
+ *  says otherwise: an older server's command is k2. */
 export const DEFAULT_CLI_NAME = "k2";
 
 /** `productName` / `cliName` from a `/boot-status` body: a non-empty
@@ -27,7 +32,7 @@ export function parseBrandName(v: unknown): string | null {
 type BrandSource = Partial<Pick<ServerScope, "productName" | "cliName">> | null | undefined;
 
 /** `scope.productName()`, safe on anything: a test double without the
- *  method, a removed server, no scope at all → "K2". */
+ *  method, a removed server, no scope at all → DEFAULT_PRODUCT_NAME. */
 export function productNameOf(scope: BrandSource): string {
   try {
     const v = typeof scope?.productName === "function" ? scope.productName() : "";
@@ -59,8 +64,9 @@ export function cliNameOf(scope: BrandSource): string {
   }
 }
 
-/** A product name argument as given, else "K2" (copy helpers take an
- *  optional product so a caller with no server in hand reads K2). */
+/** A product name argument as given, else DEFAULT_PRODUCT_NAME (copy
+ *  helpers take an optional product so a caller with no server in hand
+ *  reads the brand). */
 export function productOr(product: string | null | undefined): string {
   return parseBrandName(product) ?? DEFAULT_PRODUCT_NAME;
 }

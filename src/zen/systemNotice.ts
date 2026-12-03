@@ -15,7 +15,7 @@
 // draws only on a server that lists the feature (`drawnNotice`).
 
 import type { CardAuthor } from "./threadModel";
-import { DEFAULT_PRODUCT_NAME, productOr } from "../lib/serverBrand";
+import { productOr } from "../lib/serverBrand";
 
 /** The `/boot-status` key of a server that posts these. */
 export const FEATURE_THREAD_SYSTEM_NOTICE = "thread-system-notice-v1" as const;
@@ -93,14 +93,19 @@ const MAX_ACTIONS = 4;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** `text` without one leading "<product>: " or "[<product>] " (a K5
- *  server stamps its notices with its own productName), nor "K2: " /
- *  "[K2] " (older servers). Case-insensitive, at the start only.
- *  `product` is the notice's server's product name. */
+/** The lead older servers put on their notices ("K2: " / "[K2] "). */
+const OLD_LEAD_NAME = "K2";
+
+/** `text` without one leading "<product>: " or "[<product>] " (a server
+ *  stamps its notices with its own productName; the brand when it hasn't
+ *  said one), nor "K2: " / "[K2] " (older servers).
+ *  Case-insensitive, at the start only. `product` is the notice's server's
+ *  product name. */
 export function stripSystemLead(text: string, product?: string | null): string {
-  const names = [DEFAULT_PRODUCT_NAME];
-  const own = productOr(product);
-  if (own.toLowerCase() !== DEFAULT_PRODUCT_NAME.toLowerCase()) names.unshift(own);
+  const names: string[] = [];
+  for (const n of [productOr(product), OLD_LEAD_NAME]) {
+    if (!names.some((m) => m.toLowerCase() === n.toLowerCase())) names.push(n);
+  }
   const alt = names.map(escapeRe).join("|");
   return text.replace(new RegExp(`^(?:(?:${alt}):|\\[(?:${alt})\\])\\s*`, "i"), "");
 }

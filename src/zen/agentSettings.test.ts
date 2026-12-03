@@ -91,8 +91,9 @@ describe("the twelve switches", () => {
       "Let this agent manage server-wide secrets",
       "Let this agent use compute nodes",
       "Let this agent operate compute nodes (Beta)",
-      // The server's product (K2 when it doesn't say), not this app's name.
-      "Let this agent manage K2 projects",
+      // The server's product (the brand when it doesn't say), not this
+      // app's name: the same word today, read from different places.
+      "Let this agent manage K5 projects",
       "Let this agent add connections",
     ]);
     expect(sw.every((s) => s.on)).toBe(true);
@@ -114,11 +115,11 @@ describe("the twelve switches", () => {
     expect(agentAccessSwitches({ allowRemoteInstruct: false }, false)[0].on).toBe(false);
   });
 
-  it("a K5 server: the projects switch names K5; the app's own name stays", () => {
+  it("the projects switch names the server's product; the app's own name stays", () => {
     const k5 = agentAccessSwitches(ALL_ON, false, "K5").find((s) => s.id === "projects_manage");
     expect(k5?.label).toBe("Let this agent manage K5 projects");
     expect(agentAccessSwitches(ALL_ON, false, "K2").find((s) => s.id === "projects_manage")?.label).toBe("Let this agent manage K2 projects");
-    expect(ABOUT.app).toBe("K2");
+    expect(ABOUT.app).toBe("K5");
   });
 
   it("projects_manage missing = on; another missing field has no row", () => {

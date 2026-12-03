@@ -77,6 +77,11 @@ describe("an answer from CallKit", () => {
     });
   });
 
+  it("reads the app's own name, old or new, as no caller name", () => {
+    expect(parseVoipAnswer({ ...answer, title: "K2" })?.title).toBe("");
+    expect(parseVoipAnswer({ ...answer, title: "K5" })?.title).toBe("");
+  });
+
   it("refuses an answer without a server or with ids that aren't Sew's", () => {
     expect(parseVoipAnswer(null)).toBeNull();
     expect(parseVoipAnswer({ ...answer, server: "" })).toBeNull();

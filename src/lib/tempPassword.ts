@@ -1,11 +1,15 @@
 // A login with a temporary password the phone can't replace itself (the
 // server offers no route for it, or refuses the change for a reason that
 // isn't what the person typed). Then this one sentence says what works,
-// instead of a generic refusal. No imports: every layer uses it.
+// instead of a generic refusal. Every layer uses it, so it imports only
+// lib/brand (which imports nothing).
 
-/** Where "Set your new password" can't take the person forward. */
-export const TEMP_PASSWORD_HELP =
-  "This password is temporary. Sign in on the desktop and choose a new one, then pair from Settings → Network → Companion with a QR code.";
+import { DESKTOP_PAIRING_PATH } from "./brand";
+
+/** Where "Set your new password" can't take the person forward. The
+ *  desktop's pairing page is lib/brand's, the same path the pairing steps
+ *  name. */
+export const TEMP_PASSWORD_HELP = `This password is temporary. Sign in on the desktop and choose a new one, then pair from ${DESKTOP_PAIRING_PATH} with a QR code.`;
 
 /** A server body that says the login must change its password first. */
 export function saysPasswordChangeRequired(text: string): boolean {

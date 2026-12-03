@@ -309,7 +309,7 @@ export interface ServerScope {
   /** This server's version from `/boot-status`, or null while unknown. */
   version(): string | null;
   /** How this server names its product (`/boot-status` `productName`,
-   *  K2 0.46.15+), trimmed; "K2" when absent or unknown. Only this
+   *  K2 0.46.15+), trimmed; the brand (lib/brand) when absent or unknown. Only this
    *  server's own answer, never another server's. For copy that names the
    *  server's product ("K5 · system", "runs K5 0.47.0"). */
   productName(): string;
@@ -452,7 +452,7 @@ function forgetBrand(serverId: string): void {
 }
 
 /** This saved server's product name: its `/boot-status` this launch, else
- *  the one kept from an earlier launch, else "K2". */
+ *  the one kept from an earlier launch, else DEFAULT_PRODUCT_NAME. */
 function productNameFor(serverId: string): string {
   const info = bootInfo.get(serverId);
   if (info && info.productName !== undefined) return info.productName ?? DEFAULT_PRODUCT_NAME;

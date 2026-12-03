@@ -75,7 +75,7 @@ export function parseVoipAnswer(v: unknown): VoipAnswer | null {
   if (!server || !DIGITS.test(conv) || !DIGITS.test(callId)) return null;
   const title = text(o.title);
   // No video flag: K2's call pushes carry none (a ring is audio first).
-  return { server, conv, callId, title: title === "K2" || title === "Incoming call" ? "" : title };
+  return { server, conv, callId, title: title === "K2" || title === "K5" || title === "Incoming call" ? "" : title };
 }
 
 /** A ring answered in CallKit before the webview could hear it (a cold
@@ -118,7 +118,7 @@ export function parseVoipGeneric(v: unknown): VoipGeneric | null {
   const title = text(o.title);
   return {
     uuid,
-    title: title === "K2" || title === "Incoming call" ? "" : title,
+    title: title === "K2" || title === "K5" || title === "Incoming call" ? "" : title,
     callId: DIGITS.test(callId) ? callId : null,
     conv: DIGITS.test(conv) ? conv : null,
     server: text(o.server) || null,

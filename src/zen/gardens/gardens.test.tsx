@@ -120,7 +120,7 @@ describe("the Gardens screen", () => {
   it("an unknown page schema asks for an update", async () => {
     api.page.mockResolvedValue({ ok: true, data: { ...body(), schema: 2 } });
     open("/zen/gardens?garden=g1");
-    expect((await screen.findByTestId("garden-problem")).textContent).toContain("Update K2");
+    expect((await screen.findByTestId("garden-problem")).textContent).toContain("Update K5");
   });
 
   it("a new mobile version appears on the next read; the same version leaves the page alone", async () => {

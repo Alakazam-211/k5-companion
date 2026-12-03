@@ -177,7 +177,7 @@ public enum K2VoipRing {
     let conv = callIdDigits(info["conversationId"])
     let server = string(info, "k2ServerId")
     var caller = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-    if caller.isEmpty || caller == "K2" {
+    if caller.isEmpty || caller == "K2" || caller == "K5" {
       let named = string(info, "callerName")
       caller = named.isEmpty ? genericCaller : named
     }

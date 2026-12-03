@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The one-time "Share to K2 from any app?" card: who sees it, once, what its
+// The one-time "Share to K5 from any app?" card: who sees it, once, what its
 // buttons do, and the Settings row that opens it again (lib/shareIntro.ts,
 // zen/ShareIntroPrompt.tsx, zen/ShareIntroSheet.tsx). The native call is
 // mocked at @tauri-apps/api/core.
@@ -83,7 +83,7 @@ describe("share intro card", () => {
   it("shows once on iOS at 4.3.2 with the copy, steps and both buttons", async () => {
     mount();
     const sheet = await screen.findByTestId("share-intro");
-    expect(sheet.textContent).toContain("Share to K2 from any app?");
+    expect(sheet.textContent).toContain("Share to K5 from any app?");
     expect(screen.getByTestId("share-intro-body").textContent).toBe(SHARE_INTRO_COPY.body);
     const steps = screen.getByTestId("share-intro-steps").querySelectorAll("li");
     expect(Array.from(steps).map((li) => li.textContent)).toEqual([...SHARE_INTRO_COPY.steps]);

@@ -180,11 +180,11 @@ public enum K2BroadcastFrames {
     /// The sentence iOS shows when the broadcast ends ("… stopped due to: ").
     public var message: String {
       switch self {
-      case .attach(-2): return "Join a call in K2 first, then share your screen."
+      case .attach(-2): return "Join a call in K5 first, then share your screen."
       case .attach(-3): return "Your screen is already being shared."
-      case .attach(-4): return "Update K2 to share your screen."
-      case .attach, .noGroup: return "K2 couldn't share your screen. Try again from the call."
-      case .stopped: return "K2 stopped sharing your screen."
+      case .attach(-4): return "Update K5 to share your screen."
+      case .attach, .noGroup: return "K5 couldn't share your screen. Try again from the call."
+      case .stopped: return "K5 stopped sharing your screen."
       case .broken: return "Screen sharing stopped. Share again from the call."
       }
     }

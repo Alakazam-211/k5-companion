@@ -147,7 +147,7 @@ describe("serverUpdateStore driver", () => {
     await startServerUpdate(scope(), { host: "Home", current: "0.46.0", latest: "0.46.1", installKind: "bundled-app" });
     await advance(BUNDLED_STALL_MS + 3000);
     expect(job().stage).toBe("failed");
-    expect(job().error).toBe("The desktop app didn't respond. Make sure K2 is open on Home.");
+    expect(job().error).toBe("The desktop app didn't respond. Make sure K5 is open on Home.");
   });
 
   it("comeback: slow at 4 min, gives up at 10 min", async () => {

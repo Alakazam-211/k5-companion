@@ -70,7 +70,7 @@ describe("the floating tile's camera button, from the kit", () => {
   });
 
   it("the permission refused: its iPhone sentence on the button, still pressable for after Settings", () => {
-    const text = "Camera access is off. Turn it on in Settings › K2 › Camera.";
+    const text = "Camera access is off. Turn it on in Settings › K5 › Camera.";
     const r = tileCameraOf(snap({ notice: { text, reason: "camera_permission_denied" } }), video());
     expect(r).toMatchObject({ state: "off", enabled: true, label: text });
     // Another notice is not the camera's.

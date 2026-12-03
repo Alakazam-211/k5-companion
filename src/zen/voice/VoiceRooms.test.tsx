@@ -104,7 +104,7 @@ describe("voice rooms on the phone", () => {
   it("Join in a build without call audio says so, and no call starts", async () => {
     render(<VoiceRoomsOverlay onClose={() => {}} />);
     fireEvent.click((await screen.findAllByTestId("voice-room-join"))[0]);
-    await waitFor(() => expect(screen.getByTestId("voice-notice").textContent).toMatch(/later K2 update/));
+    await waitFor(() => expect(screen.getByTestId("voice-notice").textContent).toMatch(/later K5 update/));
     expect(useVoiceCall.getState().phase).toBe("idle");
     expect(screen.queryByTestId("voice-call-bar")).toBeNull();
   });

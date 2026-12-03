@@ -1,5 +1,5 @@
 // LLM tokens (desktop Settings → LLMs → Tokens, "Subs / Tokens") — pure
-// wire types + helpers, Node-testable with zero imports (the
+// wire types + helpers, Node-testable, importing only lib/brand (the
 // feedbackPure.ts idiom). The fetch layer lives in llmTokens.ts.
 //
 // Source of truth: desktop K2 `stores/llm-accounts.ts` (parseAccountsDoc,
@@ -13,6 +13,8 @@
 //   GET  /cli/llm/accounts/list                    — this doc
 //   POST /cli/llm/accounts/switch   {id}           — make `id` the server default
 //   POST /cli/llm/accounts/refresh  {usage:true}   — re-read every token's usage
+
+import { APP_NAME } from "../lib/brand";
 
 /** One usage window of a subscription: 0–1 used; `resetsAt` ISO or "". */
 export interface TokenUsageWindow {
@@ -103,11 +105,11 @@ export const STATE_COLORS: Record<string, string> = {
   unknown: "var(--color-neutral)",
 };
 
-/** The server's product name as given, else K2 (lib/serverBrand
- *  `productOr`, inlined: this file has no imports). */
+/** The server's product name as given, else the brand (lib/serverBrand
+ *  `productOr`, inlined: this file imports only lib/brand, a leaf). */
 function productOr(product: string | null | undefined): string {
   const t = typeof product === "string" ? product.trim() : "";
-  return t || "K2";
+  return t || APP_NAME;
 }
 
 /** The page's standing note (owner, 2026-10-17). */

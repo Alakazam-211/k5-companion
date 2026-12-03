@@ -225,7 +225,7 @@ describe("startDmCall", () => {
     const out = await startDmCall("s1", "900", { name: "Alex" });
     expect(out).toMatchObject({ ok: false, raw: "not_supported" });
     expect(engine.join).not.toHaveBeenCalled();
-    expect(useDmCalls.getState().notice?.text).toMatch(/older K2 that can't make calls/);
+    expect(useDmCalls.getState().notice?.text).toMatch(/older K5 that can't make calls/);
   });
 
   it.each([

@@ -327,10 +327,10 @@ describe("a waiting secret card", () => {
     expect(useZenStore.getState().thread[0].secret!.status).toBe("pending");
   });
 
-  it("a sending this app can't show turns Save off with Update K2", () => {
+  it("a sending this app can't show turns Save off with Update K5", () => {
     openRoom([fetchCard({ inject: { dst: "cookie:sid", fmt: "{}" } })]);
     render(<ThreadPane />);
-    expect(screen.getByTestId("secret-update").textContent).toContain("Update K2 to answer this card.");
+    expect(screen.getByTestId("secret-update").textContent).toContain("Update K5 to answer this card.");
     type(VALUE);
     expect((screen.getByTestId("secret-save") as HTMLButtonElement).disabled).toBe(true);
   });

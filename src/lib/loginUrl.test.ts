@@ -59,7 +59,7 @@ describe("k2DevApexLabel", () => {
 describe("LOGIN_404_K2DEV_MESSAGE", () => {
   it("is the agreed D3 copy", () => {
     expect(LOGIN_404_K2DEV_MESSAGE).toBe(
-      "Sign-in through this server's web address failed (404). Make sure both K2 and the server are up to date.",
+      "Sign-in through this server's web address failed (404). Make sure both K5 and the server are up to date.",
     );
   });
 });

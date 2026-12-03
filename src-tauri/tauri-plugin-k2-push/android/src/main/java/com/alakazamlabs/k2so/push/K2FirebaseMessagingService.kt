@@ -50,8 +50,8 @@ class K2FirebaseMessagingService : FirebaseMessagingService() {
       )
 
       val built = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setSmallIcon(applicationInfo.icon)
-        .setContentTitle(notification.title ?: "K2")
+        .setSmallIcon(smallIcon())
+        .setContentTitle(notification.title ?: "K5")
         .setContentText(notification.body ?: "")
         .setAutoCancel(true)
         .setContentIntent(contentIntent)
@@ -62,12 +62,24 @@ class K2FirebaseMessagingService : FirebaseMessagingService() {
     }
   }
 
+  // The app's monochrome notification icon (ic_notification in the app
+  // module's drawable folders, which this library can't name at compile
+  // time), else the launcher icon.
+  private fun smallIcon(): Int {
+    val id = resources.getIdentifier("ic_notification", "drawable", packageName)
+    return if (id != 0) id else applicationInfo.icon
+  }
+
   private fun ensureChannel() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = getSystemService(NotificationManager::class.java) ?: return
-    if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-    manager.createNotificationChannel(
-      NotificationChannel(CHANNEL_ID, "K2 notifications", NotificationManager.IMPORTANCE_DEFAULT)
-    )
+    // Called for an existing channel too: with the same id Android updates
+    // only its name and description in place, so an older install shows the
+    // new name and keeps the person's importance, sound and other choices.
+    // Nothing here sets a sound or vibration, and the importance is the one
+    // the channel was made with, so nothing else can change.
+    val channel = NotificationChannel(CHANNEL_ID, "K5 notifications", NotificationManager.IMPORTANCE_DEFAULT)
+    channel.description = "Replies, messages and calls from your agents and people in K5."
+    manager.createNotificationChannel(channel)
   }
 }

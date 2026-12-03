@@ -119,7 +119,7 @@ expect(F.pushed(-1) == .skip, "-1 skips the frame")
 expect(F.pushed(-4) == .broken && F.pushed(-5) == .broken && F.pushed(-6) == .broken, "-4 and below -1 finish")
 expect(F.End.stopped.ringReason == 2 && F.End.broken.ringReason == 3 && F.End.attach(-2).ringReason == 3, "finish reasons")
 expect(F.End.attach(-2).message.contains("Join a call"), "no ring: join a call first")
-expect(!F.End.stopped.message.contains("K2SO"), "the product is K2")
+expect(!F.End.stopped.message.contains("K2SO") && !F.End.stopped.message.contains("K2"), "the product is K5")
 
 if failures > 0 {
   print("\(failures) failed")

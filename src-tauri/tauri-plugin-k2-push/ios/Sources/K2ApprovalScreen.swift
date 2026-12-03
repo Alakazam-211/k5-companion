@@ -207,11 +207,11 @@ final class K2ApprovalViewController: UIViewController {
       p = try K2ApprovalPayload.parse(got.bytes)
     } catch let r as K2ApprovalRefusal {
       return showMessage(
-        "K2 can't show this request",
+        "K5 can't show this request",
         "What it asks to approve breaks one of the rules approvals must follow (\(r.code.rawValue)), so it can't be approved on this phone.",
         decline: true)
     } catch {
-      return showMessage("K2 can't show this request", "\(error.localizedDescription)", decline: true)
+      return showMessage("K5 can't show this request", "\(error.localizedDescription)", decline: true)
     }
     payload = p
     clear()
@@ -231,7 +231,7 @@ final class K2ApprovalViewController: UIViewController {
     if let agent = got.requestedBy, !agent.isEmpty {
       stack.addArrangedSubview(
         label(
-          "K2 says \(agent) asked for this. That name isn't part of what you sign.", size: 15,
+          "K5 says \(agent) asked for this. That name isn't part of what you sign.", size: 15,
           color: UIColor(white: 1, alpha: 0.5)))
     }
 

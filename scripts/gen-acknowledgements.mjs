@@ -144,8 +144,8 @@ const dfn3Dir = join(ROOT, "src-tauri/resources/dfn3");
 const section = (title, body) => `${rule()}\n${title}\n${rule()}\n\n${body.trim()}\n`;
 
 const parts = [
-  "K2 is built with the open-source software and assets listed here.\nEach keeps its own licence, and those licences are reproduced below.\n",
-  section("K2", read(join(ROOT, "LICENSE"))),
+  "K5 is built with the open-source software and assets listed here.\nEach keeps its own licence, and those licences are reproduced below.\n",
+  section("K5", read(join(ROOT, "LICENSE"))),
   section("Bundled: Seti UI file icons", read(join(ROOT, "src/assets/seti/THIRD_PARTY_NOTICES.txt"))),
   section("Bundled: LLM provider icons (Lobe Icons)", read(join(ROOT, "src/assets/llm/NOTICE.md"))),
   section("Bundled: terminal key tables, ported from Orca", read(join(ROOT, "src/lib/terminalKeys.ts")).split("\n").filter((l) => l.startsWith("//")).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")),

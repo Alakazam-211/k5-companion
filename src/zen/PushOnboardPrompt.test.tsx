@@ -102,7 +102,7 @@ describe("push onboarding prompt", () => {
     mount();
     await screen.findByTestId("push-onboard");
     expect(screen.getByTestId("push-onboard-body").textContent).toBe(
-      `${PUSH_ONBOARD_COPY.body} Notifications are off in iOS Settings for K2.`
+      `${PUSH_ONBOARD_COPY.body} Notifications are off in iOS Settings for K5.`
     );
     expect(screen.getByTestId("push-onboard-yes").textContent).toBe("Turn on in Settings");
     fireEvent.click(screen.getByTestId("push-onboard-yes"));

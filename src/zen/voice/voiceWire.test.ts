@@ -207,7 +207,7 @@ describe("copy", () => {
     );
     expect(joinErrorText("signin_required", "Room 1", "skylab", null)).toBe("Sign in to skylab again to join.");
     expect(joinErrorText("e2ee_unsupported", "Room 1", "skylab", null)).toContain(
-      "Call audio arrives in a later K2 update"
+      "Call audio arrives in a later K5 update"
     );
   });
   it("a refusal without words here shows the daemon's hint", () => {

@@ -625,7 +625,7 @@ describe("with companion-password-ticket-v1: a saved login in must-change (row a
     await submit();
     await screen.findByTestId("pair-form");
     expect(screen.getByTestId("pair-notice").textContent).toBe(
-      "Password set. Now pair this phone: open K2 on your computer, get a pairing code, and enter it here."
+      "Password set. Now pair this phone: open K5 on your computer, get a pairing code, and enter it here."
     );
     expect((screen.getByTestId("pair-server") as HTMLInputElement).value).toBe("box.k2.dev");
     expect(screen.getByTestId("add-server-mode-pair").getAttribute("aria-selected")).toBe("true");

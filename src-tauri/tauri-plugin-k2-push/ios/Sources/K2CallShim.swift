@@ -530,7 +530,7 @@ public final class K2CallShim: NSObject {
       }
       return
     }
-    let update = incomingUpdate(name: "K2", handle: "k2-call", video: false)
+    let update = incomingUpdate(name: "K5", handle: "k2-call", video: false)
     provider.reportNewIncomingCall(with: id, update: update) { _ in
       self.queue.async {
         self.endRingNow(id, reason: reason)
@@ -547,7 +547,7 @@ public final class K2CallShim: NSObject {
   private func reportFailed(why: String, completion: @escaping () -> Void) {
     let id = UUID()
     emit(["event": "voip_push_failed", "why": why])
-    provider.reportNewIncomingCall(with: id, update: incomingUpdate(name: "K2", handle: "k2-call", video: false)) { error in
+    provider.reportNewIncomingCall(with: id, update: incomingUpdate(name: "K5", handle: "k2-call", video: false)) { error in
       if error == nil {
         self.provider.reportCall(with: id, endedAt: nil, reason: .failed)
       }
