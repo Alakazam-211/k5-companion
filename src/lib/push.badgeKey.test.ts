@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // badgeKey (K2 0.46.1): learned from register-device and the device
 // read-back; picks between two logins on one host when a tap carries it.
