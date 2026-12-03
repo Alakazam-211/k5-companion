@@ -107,6 +107,14 @@ describe("direct path (prd §7.1)", () => {
     expect(e2eLabel("https://custom.example.com", "riley.k2.dev")).toBeNull();
   });
 
+  it("k5.dev is direct too; its edge and unknown zones are not", () => {
+    expect(directLabel("https://Dana.k5.dev")).toBe("dana");
+    expect(directLabel("https://dana.app.k5.dev")).toBeNull();
+    expect(directLabel("https://dana.k5.dev:8443")).toBeNull();
+    expect(directLabel("https://dana.zone3.test")).toBeNull();
+    expect(e2eLabel("http://192.168.1.5:7777", "dana.k5.dev")).toBe("dana");
+  });
+
   it("reply e2e and rotation", () => {
     expect(parseE2eReply(JSON.stringify({ e2e: { active: true, enforce: true, keyId: "k", rotateAfter: 10 } }))).toEqual({
       active: true,

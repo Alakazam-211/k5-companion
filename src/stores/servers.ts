@@ -9,6 +9,7 @@ import {
 } from "../lib/loginUrl";
 import { loginErrorFromStatus } from "../lib/loginError";
 import { tryHostKey } from "../lib/hostKey";
+import { ADDRESS_EXAMPLE_ERROR } from "../lib/hostCopy";
 import { cliAuthHeaders } from "../api/cliAuth";
 import { noteServerRole, roleFromWhoami } from "../api/serverRole";
 import { syncSecureTokens, syncVoiceHosts } from "../lib/secureTokens";
@@ -93,7 +94,9 @@ export function withHostKey(entry: ServerEntry): ServerEntry {
 
 /** MS2: the saved server (other than `exceptId`) that already uses the
  *  host key of `url`, or null. Two saved entries for one server are
- *  refused on save. */
+ *  refused on save. One box under two hosted zones (`alice.k2.dev`,
+ *  `alice.k5.dev`) is two entries, each with its own sign-in: a token is
+ *  never sent to the other name. */
 export function duplicateServer(
   servers: ServerEntry[],
   url: string,
@@ -619,7 +622,7 @@ export async function loginAndSaveServer(input: {
 > {
   const url = normalizeServerUrl(input.url);
   const username = input.username.trim();
-  if (!tryHostKey(url)) return { ok: false, error: "Enter a server address like name.k2.dev" };
+  if (!tryHostKey(url)) return { ok: false, error: ADDRESS_EXAMPLE_ERROR };
 
   const before = useServersStore.getState();
   let id = input.id;
@@ -774,7 +777,7 @@ export async function commitPairedSession(input: {
   onStep?: (step: "leave" | "save") => void;
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const url = normalizeServerUrl(input.url);
-  if (!tryHostKey(url)) return { ok: false, error: "Enter a server address like name.k2.dev" };
+  if (!tryHostKey(url)) return { ok: false, error: ADDRESS_EXAMPLE_ERROR };
   const before = useServersStore.getState();
   const old = input.replaceId ? before.servers.find((s) => s.id === input.replaceId) : undefined;
   if (input.replaceId && !old) return { ok: false, error: "That server was removed from this phone." };

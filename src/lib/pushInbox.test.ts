@@ -109,6 +109,40 @@ describe("push inbox → chat cache", () => {
     expect(inboxServer({ subdomain: "", badgeKey: "" }, [RILEY], {})).toBeNull();
   });
 
+  it("server across hosted zones: fqdn, subdomain fallback, one login saved under both zones", () => {
+    const K2 = srv("k", "https://dana.k2.dev");
+    const Z2 = srv("z", "https://dana.k5.dev");
+    const OTHER = srv("o", "https://other.k5.dev");
+    const e = { subdomain: "dana", badgeKey: "" };
+    expect(parseInboxEntry({ msg: { id: "1" }, subdomain: "dana", fqdn: "Dana.K5.Dev" })?.fqdn).toBe(
+      "dana.k5.dev"
+    );
+    expect(inboxServer(e, [Z2, OTHER], {})?.id).toBe("z");
+    expect(inboxServer({ ...e, fqdn: "dana.k5.dev" }, [K2, OTHER], {})?.id).toBe("k");
+    expect(inboxServer({ ...e, fqdn: "junk host" }, [Z2, OTHER], {})?.id).toBe("z");
+    // One login under both zones: the active one, else the first.
+    expect(inboxServer(e, [K2, Z2], {})?.id).toBe("k");
+    expect(inboxServer(e, [K2, Z2], {}, "z")?.id).toBe("z");
+    // Two logins on one host stay ambiguous without a key.
+    expect(inboxServer(e, [K2, srv("k2", "https://dana.k2.dev")], {})).toBeNull();
+    // An exact fqdn picks that name's entry over the other zone's.
+    expect(inboxServer({ ...e, fqdn: "dana.k5.dev" }, [K2, Z2], {})?.id).toBe("z");
+  });
+
+  it("one box saved under both zones: the push's instanceId picks the entry when known", () => {
+    const K2 = srv("k", "https://dana.k2.dev");
+    const K5 = srv("z", "https://dana.k5.dev");
+    const e = { subdomain: "dana", badgeKey: "", instanceId: "inst-2" };
+    expect(parseInboxEntry({ msg: { id: "1" }, subdomain: "dana", instanceId: " inst-2 " })?.instanceId).toBe("inst-2");
+    expect(inboxServer(e, [K2, K5], {}, null, { k: "inst-1", z: "inst-2" })?.id).toBe("z");
+    expect(inboxServer(e, [K2, K5], {}, "k", { k: "inst-1", z: "inst-2" })?.id).toBe("z");
+    // Not known (or both the same box's id): the active one, else the first.
+    expect(inboxServer(e, [K2, K5], {}, "z", {})?.id).toBe("z");
+    expect(inboxServer(e, [K2, K5], {}, null, { k: "inst-2", z: "inst-2" })?.id).toBe("k");
+    // k2.dev only, one saved server: as before.
+    expect(inboxServer(e, [K2], {}, null, { k: "other" })?.id).toBe("k");
+  });
+
   it("entries without a message id are ignored", () => {
     expect(parseInboxEntry({ msg: { text: "x" } })).toBeNull();
     expect(parseInboxEntry(null)).toBeNull();

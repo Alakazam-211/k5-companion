@@ -5,8 +5,9 @@ import { mergeDelta } from "../zen/threadCacheMerge";
 import type { ThreadMessage } from "../zen/threadModel";
 import { useServersStore, type ServerEntry } from "../stores/servers";
 import { normalizeBadgeKey, readBadgeKeys } from "./badgeKeys";
-import { scopeFor } from "../api/scope";
+import { bootInfoFor, scopeFor } from "../api/scope";
 import { sharedAgentOfAddr, sharedPushAgent } from "../api/shared";
+import { pickAliasedServer, serversForPush } from "./hostedZones";
 
 // Messages that came inside sealed pushes (K2 0.46.3 `push-e2e-v1`, the
 // sealed Thread alert's `msg`), saved by the Notification Service
@@ -40,7 +41,13 @@ export type InboxEntry = {
     truncated: boolean;
   };
   subdomain: string;
+  /** The box's full host (`<label>.<zone>`) if a relay adds it; "" when
+   *  absent (today). */
+  fqdn: string;
   badgeKey: string;
+  /** The daemon's instanceId (a tiebreaker between saved servers that
+   *  share the label); "" when absent. */
+  instanceId: string;
   addr: string;
 };
 
@@ -65,32 +72,38 @@ export function parseInboxEntry(raw: unknown): InboxEntry | null {
       truncated: m.truncated === true,
     },
     subdomain: str(o.subdomain).toLowerCase(),
+    fqdn: str(o.fqdn).toLowerCase(),
     badgeKey: str(o.badgeKey),
+    instanceId: str(o.instanceId),
     addr: str(o.addr),
   };
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return "";
-  }
-}
-
-/** The one saved account this push came from, or null when unsure. */
+/** The one saved account this push came from, or null when unsure. By
+ *  `fqdn` / `subdomain` in any hosted zone (`serversForPush`), then the
+ *  badgeKey, then the instanceId where this app knows each server's; one
+ *  login saved under both hosted zones of one box: the active one, else
+ *  the first (`pickAliasedServer`). */
 export function inboxServer(
-  e: Pick<InboxEntry, "subdomain" | "badgeKey">,
+  e: Pick<InboxEntry, "subdomain" | "badgeKey"> & { fqdn?: string; instanceId?: string },
   servers: ServerEntry[],
-  badgeKeys: Record<string, string | null | undefined>
+  badgeKeys: Record<string, string | null | undefined>,
+  activeServerId?: string | null,
+  instanceIds: Record<string, string | null | undefined> = {}
 ): ServerEntry | null {
-  if (!e.subdomain) return null;
-  const hits = servers.filter((x) => hostOf(x.url) === `${e.subdomain}.k2.dev`);
-  if (hits.length === 1) return hits[0];
+  const hits = serversForPush(servers, e);
+  if (hits.length <= 1) return hits[0] ?? null;
   const key = normalizeBadgeKey(e.badgeKey);
-  if (!key) return null;
-  const byKey = hits.filter((x) => badgeKeys[x.id] === key);
-  return byKey.length === 1 ? byKey[0] : null;
+  const byKey = key ? hits.filter((x) => badgeKeys[x.id] === key) : [];
+  if (byKey.length === 1) return byKey[0];
+  let pool = byKey.length ? byKey : hits;
+  const inst = (e.instanceId ?? "").trim();
+  if (inst) {
+    const byInst = pool.filter((x) => instanceIds[x.id] === inst);
+    if (byInst.length === 1) return byInst[0];
+    if (byInst.length) pool = byInst;
+  }
+  return pickAliasedServer(pool, activeServerId);
 }
 
 /** A sealed message as the Thread draws it (an agent's text: not mine),
@@ -172,6 +185,9 @@ export async function mergeInbox(
     sharedAgent?: (serverId: string, addr: string) => Promise<string | null>;
     /** Such a push came in: its agent's row shows unread. */
     notePush?: (serverId: string, agent: string, conversationId: string, seq: number | null) => void;
+    activeServerId?: () => string | null;
+    /** A saved server's daemon instanceId, when known (its /boot-status). */
+    instanceIdOf?: (serverId: string) => string | null;
   }
 ): Promise<number> {
   let landed = 0;
@@ -180,12 +196,14 @@ export async function mergeInbox(
   const skip = (why: InboxSkip) => void (skipped[why] = (skipped[why] ?? 0) + 1);
   const servers = deps.servers();
   const keys = deps.badgeKeys();
+  const instanceIds: Record<string, string | null> = {};
+  if (deps.instanceIdOf) for (const s of servers) instanceIds[s.id] = deps.instanceIdOf(s.id);
   for (const e of entries) {
     if (e.msg.kind !== "text" || !e.msg.text || !e.addr) {
       skip("notText");
       continue;
     }
-    const server = inboxServer(e, servers, keys);
+    const server = inboxServer(e, servers, keys, deps.activeServerId?.() ?? null, instanceIds);
     if (!server) {
       skip("noServer");
       continue;
@@ -245,6 +263,8 @@ export async function drainPushInbox(): Promise<number> {
         void import("../zen/unreadStore")
           .then((m) => m.useUnreadStore.getState().noteSharedPush(serverId, agent, conversationId, seq))
           .catch(() => {}),
+      activeServerId: () => useServersStore.getState().activeServerId,
+      instanceIdOf: (serverId) => bootInfoFor(serverId)?.instanceId ?? null,
     });
   } catch {
     return 0;

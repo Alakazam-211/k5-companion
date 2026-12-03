@@ -578,8 +578,13 @@ E="$(ent_of "$ENT_DIR/Payload/K2.app")"
   || { echo "  ✗ K2.app lacks Communication Notifications"; ENT_FAIL=1; }
 [ "$(ent_get "$E" 'com\.apple\.developer\.usernotifications\.time-sensitive')" = "true" ] \
   || { echo "  ✗ K2.app lacks Time Sensitive notifications"; ENT_FAIL=1; }
-[ "$(ent_get "$E" 'com\.apple\.developer\.associated-domains.0')" = "applinks:*.k2.dev" ] \
-  || { echo "  ✗ K2.app lacks Associated Domains applinks:*.k2.dev"; ENT_FAIL=1; }
+# Pair links in every hosted zone (src/lib/hostedZones.ts), in this order.
+AD_INDEX=0
+for AD in "applinks:*.k2.dev" "applinks:k5.dev" "applinks:*.k5.dev" "applinks:*.app.k5.dev"; do
+  [ "$(ent_get "$E" "com\\.apple\\.developer\\.associated-domains.$AD_INDEX")" = "$AD" ] \
+    || { echo "  ✗ K2.app lacks Associated Domains $AD"; ENT_FAIL=1; }
+  AD_INDEX=$((AD_INDEX + 1))
+done
 rm -rf "$ENT_DIR"
 if [ -n "$ENT_FAIL" ]; then
   echo "Error: the exported IPA's signing or entitlements are wrong (above)."

@@ -1,6 +1,7 @@
 import { addPluginListener, invoke, isTauri } from "@tauri-apps/api/core";
 import { onServerForget, onServerLeave, useServersStore } from "../stores/servers";
 import { subdomainOfServerUrl } from "./avatarCache";
+import { pushFqdn, serversForPush } from "./hostedZones";
 import { badgeKeyOf, normalizeBadgeKey, onBadgeKeyChange } from "./badgeKeys";
 import { PUSH_PLUGIN, pushAvailability, type Availability } from "./pushAvailability";
 
@@ -133,7 +134,7 @@ function subdomainOfServer(serverId: string): string | null {
 }
 
 /** A saved server's App Group key: its badgeKey when known, else its
- *  tunnel label. Null for a server off `*.k2.dev` (or an unknown id). */
+ *  tunnel label. Null for a server off the hosted zones (or an unknown id). */
 export function badgeStoreKey(serverId: string): string | null {
   const sub = subdomainOfServer(serverId);
   if (!sub) return null;
@@ -355,19 +356,23 @@ export function summarizeBadgeDiagnostics(
 /** Which saved server a `badgeTotals` event is about: the server on the
  *  push's host whose learned badgeKey equals the push's; else (no key, or
  *  not learned yet) by tunnel label, preferring a login whose key is not
- *  known yet. No subdomain: by badgeKey alone (only a refresh hint). Pure. */
+ *  known yet. The host: the push's `fqdn` (or a cross-zone alias of it)
+ *  when it carries a valid one that names a saved server, else its
+ *  `subdomain` in any hosted zone (`lib/hostedZones` `serversForPush`).
+ *  Neither: by badgeKey alone (only a refresh hint). Pure. */
 export function serverForBadgeEvent(
-  ev: { subdomain: string; badgeKey: string | null },
+  ev: { subdomain: string; badgeKey: string | null; fqdn?: string | null },
   servers: { id: string; url: string }[],
   keyOf: (serverId: string) => string | null
 ): string | null {
   const sub = ev.subdomain.toLowerCase();
-  const onHost = sub ? servers.filter((s) => subdomainOfServerUrl(s.url) === sub) : servers;
+  const named = !!sub || !!pushFqdn(ev.fqdn, sub);
+  const onHost = named ? serversForPush(servers, { subdomain: sub, fqdn: ev.fqdn }) : servers;
   if (ev.badgeKey) {
     const hit = onHost.find((s) => keyOf(s.id) === ev.badgeKey);
     if (hit) return hit.id;
   }
-  if (!sub) return null;
+  if (!named) return null;
   const unlearned = ev.badgeKey ? onHost.find((s) => !keyOf(s.id)) : undefined;
   return (unlearned ?? onHost[0])?.id ?? null;
 }
@@ -381,10 +386,11 @@ export async function onBadgeTotals(cb: (e: BadgeTotalsEvent) => void): Promise<
     const l = await deps.listen("badgeTotals", (raw) => {
       const p = (raw ?? {}) as Record<string, unknown>;
       const subdomain = typeof p.subdomain === "string" ? p.subdomain.trim().toLowerCase() : "";
+      const fqdn = typeof p.fqdn === "string" ? p.fqdn : null;
       const badgeKey = normalizeBadgeKey(p.badgeKey);
       const unread = count(p.unread);
       if ((!subdomain && !badgeKey) || unread === null) return;
-      const serverId = serverForBadgeEvent({ subdomain, badgeKey }, deps.servers(), deps.badgeKeyOf);
+      const serverId = serverForBadgeEvent({ subdomain, badgeKey, fqdn }, deps.servers(), deps.badgeKeyOf);
       try {
         cb({
           subdomain,

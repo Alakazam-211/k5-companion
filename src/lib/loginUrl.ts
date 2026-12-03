@@ -12,54 +12,56 @@
 // revive probes stay on `https://<label>.k2.dev`. Every login call site
 // (add-server + silent revive, both via `loginToServer`) MUST build its
 // URL with {@link loginUrlFor}.
+//
+// The same holds in every hosted zone (`lib/hostedZones`): the edge for
+// `<label>.<zone>` is `<label>.app.<zone>`.
+
+import { hostedLabelOf, webEdgeHost } from "./hostedZones";
 
 import { APP_NAME } from "./brand";
 
 /**
- * Only an APEX label under `k2.dev` is a hosted tunnel host: exactly one
- * DNS label, `[a-z0-9-]`, then `.k2.dev`, no port, no path. Nested labels
- * (`example.app.k2.dev`, `a.b.k2.dev`), custom domains, LAN `ip:port`, plain
- * http and any explicit port are all "everything else".
+ * Only an APEX label under a hosted zone (`lib/hostedZones`: k2.dev,
+ * k5.dev) is a hosted tunnel host: `https://`, exactly one DNS label
+ * `[a-z0-9-]`, then `.<zone>`, no port, no path. Nested labels
+ * (`alice.app.<zone>`, `a.b.<zone>`), the reserved edge labels `app` /
+ * `www`, custom domains, LAN `ip:port`, plain http and any explicit port
+ * are all "everything else".
  */
-const K2_DEV_APEX_HTTPS = /^https:\/\/([a-z0-9-]+)\.k2\.dev$/i;
+export function hostedApexOf(hostBaseUrl: string): { label: string; zone: string } | null {
+  const base = hostBaseUrl.trim().replace(/\/+$/, "");
+  if (!/^https:\/\//i.test(base)) return null;
+  return hostedLabelOf(base);
+}
 
 /**
- * Labels reserved for the edge itself and never a tunnel subdomain.
- * Mapping `app` would yield `app.app.k2.dev`.
- */
-const RESERVED_EDGE_LABELS: ReadonlySet<string> = new Set(["app", "www"]);
-
-/**
- * The tunnel label when `hostBaseUrl` is an apex `https://<label>.k2.dev`
- * host, else null. Case-insensitive on the host; the returned label is
- * lowercased (the Worker signs the lowercase `sub`).
+ * The tunnel label when `hostBaseUrl` is an apex `https://<label>.<zone>`
+ * host in any hosted zone, else null. Case-insensitive on the host; the
+ * returned label is lowercased (the Worker signs the lowercase `sub`).
  */
 export function k2DevApexLabel(hostBaseUrl: string): string | null {
-  const m = K2_DEV_APEX_HTTPS.exec(hostBaseUrl.trim().replace(/\/+$/, ""));
-  if (!m) return null;
-  const label = m[1].toLowerCase();
-  if (RESERVED_EDGE_LABELS.has(label)) return null;
-  return label;
+  return hostedApexOf(hostBaseUrl)?.label ?? null;
 }
 
 /**
  * Where a client must POST `/cli/auth/login` for `hostBaseUrl`.
  *
- *   https://example.k2.dev        → https://example.app.k2.dev/cli/auth/login
- *   https://example.app.k2.dev    → https://example.app.k2.dev/cli/auth/login
+ *   https://example.k2.dev       → https://example.app.k2.dev/cli/auth/login
+ *   https://<label>.<zone>       → https://<label>.app.<zone>/cli/auth/login
+ *   https://example.app.k2.dev   → https://example.app.k2.dev/cli/auth/login
  *   http://192.168.1.50:60710    → http://192.168.1.50:60710/cli/auth/login
  *
  * Pure; no I/O. The first branch is the ONLY host change this rule makes.
  */
 export function loginUrlFor(hostBaseUrl: string): string {
   const base = hostBaseUrl.trim().replace(/\/+$/, "");
-  const label = k2DevApexLabel(base);
-  if (label) return `https://${label}.app.k2.dev/cli/auth/login`;
+  const apex = hostedApexOf(base);
+  if (apex) return `https://${webEdgeHost(apex.label, apex.zone)}/cli/auth/login`;
   return `${base}/cli/auth/login`;
 }
 
 /**
- * D3 copy: a `404` from login on a hosted `.k2.dev` host means the daemon
+ * D3 copy: a `404` from login on a hosted apex host means the daemon
  * refused password sign-in on this ingress (edge-only gate) and the client
  * did not reach it through the edge — or the edge is not yet signing.
  */

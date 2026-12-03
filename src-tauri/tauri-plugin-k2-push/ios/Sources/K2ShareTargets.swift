@@ -54,7 +54,7 @@ public enum K2ShareTargets {
 
   public struct Server: Codable, Equatable {
     public var id: String
-    /// The server's origin, `https://<name>.k2.dev`.
+    /// The server's origin, `https://<name>.k2.dev` (or another zone).
     public var url: String
     public var label: String
     /// `voice_chat` for a Voice & Chat only login; nil otherwise.

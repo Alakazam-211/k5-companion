@@ -12,7 +12,7 @@
 //     {"version":1,"days":{"YYYY-MM-DD":{"<subdomain>":{"silent":N,"alert":N,"lastAt":epochMs}}}}
 // Totals key = the push's `badgeKey` (K2 0.46.1: opaque, stable per person
 // per server, so two logins on one host get two entries) when present,
-// else its tunnel label (`<label>.k2.dev`, lowercased) for older daemons.
+// else its tunnel label (`<label>.k2.dev` or `<label>.k5.dev`, lowercased) for older daemons.
 // JS picks the same way (badgeTotals.ts: the learned badgeKey, else the
 // label) and moves a server off its label once it learns the key.
 // Diagnostics stay per tunnel label.

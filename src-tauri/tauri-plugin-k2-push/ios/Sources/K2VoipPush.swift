@@ -18,7 +18,7 @@
 //           is reported as audio);
 //       (b) clear: `{aps: {alert: {title: caller}}, kind: "call", callId,
 //           conversationId, callState, badgeKey, subdomain, instanceId}`,
-//           its server the saved one at `<subdomain>.k2.dev`
+//           its server the saved one at `<subdomain>.<zone>` (K2HostedZones)
 //           (K2CallPush.server);
 //       (c) no content: "K2" / "Incoming call", kind, badgeKey, subdomain,
 //           instanceId and no ids (sealed-only owners, a key table that

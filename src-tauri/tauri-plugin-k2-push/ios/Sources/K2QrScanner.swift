@@ -1,6 +1,6 @@
 // K2 Companion QR scanner — "Pair with a code" (K2 0.46.4
 // `companion-pairing-v1`): the desktop's "Pair a phone" shows a QR holding
-// `https://<label>.k2.dev/pair#K2P-…`; this reads it without leaving the app.
+// `https://<label>.<zone>/pair#K2P-…` (k2.dev, k5.dev); this reads it without leaving the app.
 //
 //   scanQr  A full-screen camera view (AVCaptureMetadataOutput, QR only)
 //           with a Cancel button. Resolves `{text, cancelled, denied}`

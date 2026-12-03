@@ -4,10 +4,11 @@ const { fetchMock, scoped } = vi.hoisted(() => ({ fetchMock: vi.fn(), scoped: vi
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: fetchMock }));
 vi.mock("./scopedFetch", () => ({ scopedFetch: (...a: unknown[]) => scoped(...a) }));
 
+
 import {
   checkPairCode,
   isDeviceSessionEnded,
-  isK2DevServer,
+  isHostedServer,
   normalizePairCode,
   pairDevice,
   pairErrorCode,
@@ -52,10 +53,10 @@ describe("pairing codes and links", () => {
   });
 
   it("warns on hosts outside k2.dev", () => {
-    expect(isK2DevServer("https://riley.k2.dev")).toBe(true);
-    expect(isK2DevServer("https://k2.dev.evil.com")).toBe(false);
-    expect(isK2DevServer("http://192.168.1.50:60710")).toBe(false);
-    expect(isK2DevServer("not a url")).toBe(false);
+    expect(isHostedServer("https://riley.k2.dev")).toBe(true);
+    expect(isHostedServer("https://k2.dev.evil.com")).toBe(false);
+    expect(isHostedServer("http://192.168.1.50:60710")).toBe(false);
+    expect(isHostedServer("not a url")).toBe(false);
   });
 
   it("names the phone for the device list", () => {
@@ -264,5 +265,29 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
       ok: false,
       kind: "must-change",
     });
+  });
+});
+
+describe("the k5.dev zone", () => {
+  it("maps the k5.dev web edge back to its apex, in the same zone", () => {
+    expect(parsePairText(`https://dana.k5.dev/pair#${CODE}`)).toEqual({ serverUrl: "https://dana.k5.dev", code: CODE });
+    expect(parsePairText(`https://dana.app.k5.dev/pair#${CODE}`)).toEqual({ serverUrl: "https://dana.k5.dev", code: CODE });
+    expect(parsePairText(`k2companion://pair?server=dana.app.k5.dev#${CODE}`)).toEqual({
+      serverUrl: "https://dana.k5.dev",
+      code: CODE,
+    });
+    // An unknown zone's edge-looking host stays as given.
+    expect(parsePairText(`https://dana.app.zone3.test/pair#${CODE}`)).toEqual({ serverUrl: "https://dana.app.zone3.test", code: CODE });
+  });
+
+  it("pairs through the k5.dev edge", () => {
+    expect(pairUrlFor("https://dana.k5.dev")).toBe("https://dana.app.k5.dev/cli/auth/device/pair");
+    expect(pairUrlFor("https://dana.zone3.test")).toBe("https://dana.zone3.test/cli/auth/device/pair");
+  });
+
+  it("no warning for a k5.dev host; still one for others", () => {
+    expect(isHostedServer("https://dana.k5.dev")).toBe(true);
+    expect(isHostedServer("https://dana.zone3.test")).toBe(false);
+    expect(isHostedServer("https://k5.dev.evil.test")).toBe(false);
   });
 });

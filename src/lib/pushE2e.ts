@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { load } from "@tauri-apps/plugin-store";
+import { hostedLabelOf } from "./hostedZones";
 
 // End-to-end encrypted pushes, the app's side (K2 0.46.3 `push-e2e-v1`,
 // prd-e2e-push-v1 rev 2 §7). iOS only, and only for a server whose
@@ -52,8 +53,9 @@ export type E2eReply = {
 };
 
 /** The tunnel label this phone reaches the box by, when that path is
- *  direct: `https://<label>.k2.dev` (never `<label>.app.k2.dev`, nested
- *  names or other domains). Null otherwise. */
+ *  direct: `https://<label>.<zone>` in any hosted zone (`lib/hostedZones`;
+ *  never `<label>.app.<zone>`, nested names or other domains). Null
+ *  otherwise. */
 export function directLabel(serverUrl: string): string | null {
   let u: URL;
   try {
@@ -62,9 +64,7 @@ export function directLabel(serverUrl: string): string | null {
     return null;
   }
   if (u.protocol !== "https:" || (u.port && u.port !== "443")) return null;
-  const m = /^([a-z0-9-]+)\.k2\.dev$/i.exec(u.hostname);
-  if (!m || m[1].toLowerCase() === "app") return null;
-  return m[1].toLowerCase();
+  return hostedLabelOf(u.hostname)?.label ?? null;
 }
 
 /** A private LAN address (`192.168.x`, `10.x`, `172.16–31.x`, `*.local`). */
@@ -85,7 +85,7 @@ export function isLanUrl(serverUrl: string): boolean {
 }
 
 /** The label sealed pushes name (`srv.sub`), or null when this server
- *  can't take a key from this phone: a direct `<label>.k2.dev` address,
+ *  can't take a key from this phone: a direct `<label>.<zone>` address,
  *  else a LAN address with the box's `publicHost` label known. */
 export function e2eLabel(serverUrl: string, publicHost: string | null | undefined): string | null {
   const direct = directLabel(serverUrl);

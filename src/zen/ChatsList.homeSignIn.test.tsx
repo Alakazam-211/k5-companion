@@ -94,6 +94,7 @@ import { __resetRemoteRowsForTests } from "./multi/remoteRows";
 import { resetRowPreviewMemo } from "./rowPreviewCache";
 import { FOCUS_OFF } from "./serverPins";
 import { resetThreadPreviewQueue, useZenStore } from "./zenStore";
+import { EXAMPLE_HOST } from "../lib/hostCopy";
 
 class MockWS {
   readyState = 0;
@@ -289,7 +290,7 @@ describe("a person row whose server is not saved on this phone", () => {
     expect(failureOf(row.address)?.textContent).toBe("Sign in on the server where this chat lives");
     fireEvent.click(actionOf(row.address)!);
     const sheet = screen.getByTestId("row-sign-in");
-    expect((within(sheet).getByPlaceholderText("your-name.k2.dev") as HTMLInputElement).value).toBe("");
+    expect((within(sheet).getByPlaceholderText(EXAMPLE_HOST) as HTMLInputElement).value).toBe("");
     expect(within(sheet).getByTestId("add-server-notice").textContent).toBe("Sign in on the server where this chat lives");
   });
 
@@ -374,7 +375,7 @@ describe("an agent row whose server is not saved on this phone", () => {
     expect(failureOf(address)?.textContent).toBe("Sign in on the server where this agent lives");
     fireEvent.click(actionOf(address)!);
     const sheet = screen.getByTestId("row-sign-in");
-    expect((within(sheet).getByPlaceholderText("your-name.k2.dev") as HTMLInputElement).value).toBe("");
+    expect((within(sheet).getByPlaceholderText(EXAMPLE_HOST) as HTMLInputElement).value).toBe("");
     expect(within(sheet).getByTestId("add-server-notice").textContent).toBe("Sign in on the server where this agent lives");
   });
 });

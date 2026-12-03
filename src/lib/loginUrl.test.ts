@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hostedApexOf,
   k2DevApexLabel,
   loginUrlFor,
   LOGIN_404_K2DEV_MESSAGE,
@@ -60,5 +61,33 @@ describe("LOGIN_404_K2DEV_MESSAGE", () => {
     expect(LOGIN_404_K2DEV_MESSAGE).toBe(
       "Sign-in through this server's web address failed (404). Make sure both K2 and the server are up to date.",
     );
+  });
+});
+
+describe("the k5.dev zone", () => {
+  it("routes a k5.dev apex through its own edge", () => {
+    expect(loginUrlFor("https://Dana.k5.dev/")).toBe("https://dana.app.k5.dev/cli/auth/login");
+    expect(loginUrlFor("https://dana.k2.dev")).toBe("https://dana.app.k2.dev/cli/auth/login");
+    expect(hostedApexOf("https://dana.k5.dev")).toEqual({ label: "dana", zone: "k5.dev" });
+  });
+
+  it("leaves nested names, ports, http and unknown zones alone", () => {
+    for (const h of [
+      "https://dana.app.k5.dev",
+      "https://a.b.k5.dev",
+      "https://app.k5.dev",
+      "http://dana.k5.dev",
+      "https://dana.k5.dev:8443",
+      "https://dana.zone3.test",
+    ]) {
+      expect(loginUrlFor(h), h).toBe(`${h}/cli/auth/login`);
+      expect(k2DevApexLabel(h), h).toBeNull();
+    }
+  });
+
+  it("look-alike hosts are not hosted", () => {
+    for (const h of ["https://evil.k5.dev.attacker.com", "https://k5.dev.evil.com", "https://dana.k5.dev."]) {
+      expect(loginUrlFor(h), h).toBe(`${h}/cli/auth/login`);
+    }
   });
 });
