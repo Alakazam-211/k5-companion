@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // badgeKey (K2 0.46.1): learned from register-device and the device
 // read-back; picks between two logins on one host when a tap carries it.
@@ -203,5 +203,58 @@ describe("learning the badgeKey", () => {
     learnBadgeKey("s2", "bkW");
     useServersStore.getState().removeServer("s2");
     expect(readBadgeKeys()).toEqual({});
+  });
+});
+
+describe("matchTapServer across hosted zones (fqdn, cross-zone aliases)", () => {
+  // One box, one login, saved under both zones; plus a second box.
+  const R_K2 = srv("rk", "https://dana.k2.dev", "dana");
+  const R_Z2 = srv("rz", "https://dana.k5.dev", "dana");
+  const OTHER_Z2 = srv("oz", "https://other.k5.dev");
+  const TAP = { kind: "thread", subdomain: "dana", addr: "k2/reviewer" };
+
+  it("no fqdn: the subdomain in any hosted zone", () => {
+    expect(matchTapServer(TAP, [R_Z2, OTHER_Z2])?.id).toBe("rz");
+    expect(matchTapServer(TAP, [R_K2, OTHER_Z2])?.id).toBe("rk");
+    expect(matchTapServer(TAP, [srv("u", "https://dana.zone3.test"), OTHER_Z2])).toBeNull();
+  });
+
+  it("fqdn present: exactly that host, else the same label in the other zone", () => {
+    expect(matchTapServer({ ...TAP, fqdn: "dana.k5.dev" }, [R_K2, R_Z2, WORK], { activeServerId: "s2" })?.id).toBe(
+      "rz"
+    );
+    expect(matchTapServer({ ...TAP, fqdn: "dana.k2.dev" }, [R_K2, R_Z2, WORK], { activeServerId: "rz" })?.id).toBe(
+      "rk"
+    );
+    // The fqdn names the other zone of the only saved alias.
+    expect(matchTapServer({ ...TAP, fqdn: "dana.k5.dev" }, [R_K2, WORK])?.id).toBe("rk");
+    expect(matchTapServer({ ...TAP, fqdn: "dana.k2.dev" }, [R_Z2, WORK])?.id).toBe("rz");
+    // fqdn without a subdomain still names the box.
+    expect(matchTapServer({ kind: "thread", fqdn: "other.k5.dev" }, [R_K2, OTHER_Z2])?.id).toBe("oz");
+  });
+
+  it("a junk fqdn (or one naming another label) falls back to the subdomain", () => {
+    for (const fqdn of ["not a host", "dana.k5.dev:443", "https://x.k5.dev", "other.k5.dev", "dana"]) {
+      expect(matchTapServer({ ...TAP, fqdn }, [R_Z2, OTHER_Z2])?.id, fqdn).toBe("rz");
+    }
+    // A valid fqdn in an unknown zone names no saved server: the subdomain.
+    expect(matchTapServer({ ...TAP, fqdn: "dana.zone3.test" }, [R_K2, OTHER_Z2])?.id).toBe("rk");
+  });
+
+  it("one box saved under both zones: instanceId when known, else the active one, else the first", () => {
+    const tap = { ...TAP, instanceId: "i-k5" };
+    expect(matchTapServer(tap, [R_K2, R_Z2], { instanceIds: { rk: "i-k2", rz: "i-k5" } })?.id).toBe("rz");
+
+    expect(matchTapServer(TAP, [R_K2, R_Z2], { activeServerId: "rz" })?.id).toBe("rz");
+    expect(matchTapServer(TAP, [R_K2, R_Z2], { activeServerId: "s2" })?.id).toBe("rk");
+    expect(matchTapServer(TAP, [R_Z2, R_K2], { activeServerId: null })?.id).toBe("rz");
+  });
+
+  it("still ambiguous: two logins on one host, or different logins across zones", () => {
+    const member = srv("mz", "https://dana.k5.dev", "carol");
+    expect(matchTapServer(TAP, [R_K2, member], { activeServerId: null })).toBeNull();
+    expect(matchTapServer(TAP, [R_OWNER, R_MEMBER, R_Z2], { activeServerId: null })).toBeNull();
+    // The badgeKey still picks the login.
+    expect(matchTapServer({ ...TAP, badgeKey: "bkB" }, [R_K2, member], { badgeKeys: { mz: "bkB" } })?.id).toBe("mz");
   });
 });

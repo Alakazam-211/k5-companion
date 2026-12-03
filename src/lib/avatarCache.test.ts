@@ -340,3 +340,13 @@ describe("Home chat people (person:<ext>)", () => {
     ]);
   });
 });
+
+describe("subdomain in the k5.dev zone", () => {
+  it("reads a k5.dev label the same as k2.dev's (one box, one key)", () => {
+    expect(subdomainOfServerUrl("https://Dana.k5.dev")).toBe("dana");
+    expect(subdomainOfServerUrl("https://dana.k2.dev")).toBe("dana");
+    expect(subdomainOfServerUrl("https://dana.app.k5.dev")).toBeNull();
+    expect(subdomainOfServerUrl("https://a.b.k5.dev")).toBeNull();
+    expect(subdomainOfServerUrl("https://dana.zone3.test")).toBeNull();
+  });
+});

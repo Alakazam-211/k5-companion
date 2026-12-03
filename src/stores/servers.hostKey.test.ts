@@ -184,3 +184,40 @@ describe("sign in without switching (MA3)", () => {
     expect(r.ok && useServersStore.getState().activeServerId).toBe(r.ok ? r.id : null);
   });
 });
+
+describe("one box under k2.dev and k5.dev: two saved servers, two sign-ins", () => {
+  it("a k5.dev name is a new entry beside the k2.dev one", () => {
+    const store = useServersStore.getState();
+    expect(store.upsertServer(entry({ id: "a", url: "https://alice.k2.dev" }))).toBe(true);
+    expect(store.upsertServer(entry({ id: "b", url: "https://alice.k5.dev" }))).toBe(true);
+    expect(duplicateServer(useServersStore.getState().servers, "alice.k5.dev", null)?.id).toBe("b");
+    expect(duplicateServer(useServersStore.getState().servers, "alice.k2.dev", null)?.id).toBe("a");
+    expect(serverForHostKey(useServersStore.getState(), "alice.k5.dev")?.id).toBe("b");
+  });
+
+  it("signing in at the k5.dev name goes through its own edge and never reuses the k2.dev token", async () => {
+    const store = useServersStore.getState();
+    store.upsertServer(entry({ id: "a", url: "https://alice.k2.dev", username: "u" }));
+    store.setToken("a", "tok-k2");
+    okLogin("tok-k5");
+    const r = await loginAndSaveServer({
+      nickname: "",
+      url: "alice.k5.dev",
+      username: "u",
+      password: "pw",
+      rememberPassword: false,
+    });
+    expect(r.ok).toBe(true);
+    const id = r.ok ? r.id : "";
+    expect(id).not.toBe("a");
+    expect(String(fetchMock.mock.calls[0][0])).toBe("https://alice.app.k5.dev/cli/auth/login");
+    const st = useServersStore.getState();
+    expect(st.servers.map((s) => s.url)).toEqual(["https://alice.k2.dev", "https://alice.k5.dev"]);
+    expect(st.tokens.a).toBe("tok-k2");
+    expect(st.tokens[id]).toBe("tok-k5");
+    // No request to the k5.dev name carried the k2.dev token.
+    for (const [url, init] of fetchMock.mock.calls) {
+      if (String(url).includes("k5.dev")) expect(JSON.stringify(init ?? {})).not.toContain("tok-k2");
+    }
+  });
+});

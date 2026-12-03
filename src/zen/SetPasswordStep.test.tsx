@@ -21,6 +21,7 @@ import { resolveRowStatus, rowFailure } from "./multi/rowStatus";
 import { OverlayAddServer } from "./OverlayAddServer";
 import { useZenStore } from "./zenStore";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
+import { EXAMPLE_HOST } from "../lib/hostCopy";
 
 const TEMP = "Temp-pass-0001";
 const NEW = "Brand-new-pass-42";
@@ -200,7 +201,7 @@ function storedText(): string {
 }
 
 async function signInWithTemp() {
-  fireEvent.change(screen.getByPlaceholderText("your-name.k2.dev"), { target: { value: "box.k2.dev" } });
+  fireEvent.change(screen.getByPlaceholderText(EXAMPLE_HOST), { target: { value: "box.k2.dev" } });
   fireEvent.change(screen.getByPlaceholderText("Username"), { target: { value: "ada" } });
   fireEvent.change(screen.getByPlaceholderText("Password"), { target: { value: TEMP } });
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Connect & save" })));

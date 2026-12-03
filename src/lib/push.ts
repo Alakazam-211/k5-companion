@@ -24,6 +24,7 @@ import { routeCallTap } from "../zen/calls/dmCall";
 import { HOME_CHAT_PUSH_KIND, homeChatTapTarget, noteHomeChatPushArrived } from "./homeChatPush";
 import type { HomeChatTarget } from "../zen/homeChat/homeChatModel";
 import type { PushNavigate, PushRoute } from "../zen/pushReturn";
+import { pickAliasedServer, serversForPush } from "./hostedZones";
 import { badgeKeyFromReply, learnBadgeKey, normalizeBadgeKey, readBadgeKeys } from "./badgeKeys";
 import {
   FEATURE_PUSH_ENVIRONMENT,
@@ -107,6 +108,11 @@ export interface TapPayload {
   /** The tunnel label of the server that sent the push. K2's relay
    *  overwrites it with the label it authenticated, so it is trusted. */
   subdomain?: string;
+  /** The box's full host (`<label>.<zone>`), next to `subdomain`, if a
+   *  relay adds it (none does today). When valid it picks the saved
+   *  servers at exactly that host, else under the same label in another
+   *  hosted zone (`lib/hostedZones` `serversForPush`). */
+  fqdn?: string;
   /** Thread pushes (K2 0.45.5 `thread-push-v1`). All values are strings.
    *  `instanceId` is daemon-chosen: a tiebreaker only, never a match. */
   instanceId?: string;
@@ -810,15 +816,6 @@ export function threadTapPath(tap: TapPayload): string | null {
   return `/zen?${q.toString()}`;
 }
 
-/** The host of a saved server URL, lowercased, without a port. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return "";
-  }
-}
-
 /** What a server's `/cli/auth/whoami` says about the saved account. */
 export interface TapIdentity {
   username?: string | null;
@@ -851,8 +848,13 @@ function isPrincipal(
 /**
  * Which saved server a push came from (K2 contract, TP28/TP29):
  *   1. `subdomain` — stamped by the relay from the label it authenticated,
- *      so trusted. Saved servers whose URL host is `<subdomain>.k2.dev`.
- *      Every later step only narrows THESE candidates (never another host).
+ *      so trusted. Saved servers whose URL host is `<subdomain>.<zone>` in
+ *      any hosted zone; or, when the push carries a valid `fqdn` that names
+ *      a saved server, those at exactly that host, else under its label in
+ *      another hosted zone (`lib/hostedZones` `serversForPush`). One box
+ *      saved under both zones is two entries with their own tokens; steps
+ *      1b-3 pick between them. Every later step only narrows
+ *      THESE candidates (never another host).
  *   1b. `badgeKey` (K2 0.46.1) — the recipient's per-person-per-server key.
  *      The candidates whose learned badgeKey equals it; exactly one wins.
  *      None (key unknown, not learned yet): fall through to step 2.
@@ -864,7 +866,8 @@ function isPrincipal(
  *      login and a member login on `example.k2.dev`.
  *   No `subdomain` match → null (ignore the tap). Never `projectId`.
  *   Still ambiguous after step 3: the active server if it is one of the
- *   candidates, otherwise null (ignore).
+ *   candidates; else, when the candidates are one login on one box saved
+ *   under several hosted zones, the first; otherwise null.
  */
 export function matchTapServer(
   tap: TapPayload,
@@ -877,10 +880,7 @@ export function matchTapServer(
     activeServerId?: string | null;
   } = {}
 ): ServerEntry | null {
-  const sub = str(tap.subdomain).toLowerCase();
-  if (!sub) return null;
-  const host = `${sub}.k2.dev`;
-  const hits = servers.filter((x) => hostOf(x.url) === host);
+  const hits = serversForPush(servers, tap);
   if (hits.length <= 1) return hits[0] ?? null;
   let pool = hits;
   const key = normalizeBadgeKey(tap.badgeKey);
@@ -901,7 +901,7 @@ export function matchTapServer(
     if (byPrincipal.length === 1) return byPrincipal[0];
     if (byPrincipal.length) pool = byPrincipal;
   }
-  return pool.find((x) => x.id === ctx.activeServerId) ?? null;
+  return pool.find((x) => x.id === ctx.activeServerId) ?? pickAliasedServer(pool);
 }
 
 const TAP_PROBE_MS = 4000;
@@ -929,10 +929,7 @@ async function tapWhoami(scope: ServerScope): Promise<TapIdentity | null> {
  *  restart), and whoami (role) when the push names a `principal`. */
 export async function resolveTapServer(tap: TapPayload): Promise<ServerEntry | null> {
   const s = useServersStore.getState();
-  const sub = str(tap.subdomain).toLowerCase();
-  const tied = sub
-    ? s.servers.filter((x) => hostOf(x.url) === `${sub}.k2.dev`)
-    : [];
+  const tied = serversForPush(s.servers, tap);
   const badgeKeys = readBadgeKeys();
   const instanceIds: Record<string, string | null> = {};
   const identities: Record<string, TapIdentity | null> = {};
@@ -1151,7 +1148,7 @@ export async function routeTap(
     // shows the wrong project (or none).
     const followServer =
       (TICKET_KINDS.has(kind) && useMultiServerPrefs.getState().multiServer) || kind === "project";
-    if (followServer && str(tap.subdomain)) {
+    if (followServer && (str(tap.subdomain) || str(tap.fqdn))) {
       try {
         const server = await resolveTapServer(tap);
         const active = useServersStore.getState().activeServerId;

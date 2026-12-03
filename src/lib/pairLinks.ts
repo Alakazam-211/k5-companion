@@ -7,7 +7,8 @@ import { isIosWebView } from "./nativePicker";
 
 // Pair links and the QR scanner (K2 0.46.4 `companion-pairing-v1`):
 //
-//   links    `https://<label>.k2.dev/pair#<code>` (universal link) and
+//   links    `https://<label>.<zone>/pair#<code>` (universal link; zones in
+//            lib/hostedZones) and
 //            `k2companion://pair?server=<host>#<code>` (the /pair page's
 //            Open button) wait natively (lib.rs `ios_links`) until taken
 //            here: at start, on `k2-open-url`, and on return to the

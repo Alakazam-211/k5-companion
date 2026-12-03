@@ -103,7 +103,9 @@ targets:
     #   k2so-companion_iOS.debug.entitlements  debug (aps development)
     # Both carry Communication Notifications, the App Group
     # group.com.alakazamlabs.k2so.companion and Associated Domains
-    # applinks:*.k2.dev (pair links; the AASA is on the k2.dev apex). release.sh only flips
+    # applinks:*.k2.dev, applinks:k5.dev, applinks:*.k5.dev and
+    # applinks:*.app.k5.dev (pair links; src/lib/hostedZones.ts zones).
+    # release.sh checks all four and only flips
     # aps-environment development -> production in the release file.
     scheme:
       environmentVariables:

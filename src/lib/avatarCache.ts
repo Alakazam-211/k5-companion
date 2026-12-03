@@ -3,6 +3,7 @@ import { netFetch as tauriFetch } from "./netStats";
 import { useServersStore } from "../stores/servers";
 import { iconRevOf, parseCliProjects } from "../zen/agentRow";
 import { PUSH_PLUGIN, pushAvailability } from "./pushAvailability";
+import { hostedLabelOf } from "./hostedZones";
 
 // Notification avatar cache — iOS Communication Notifications.
 //
@@ -14,7 +15,8 @@ import { PUSH_PLUGIN, pushAvailability } from "./pushAvailability";
 // workspace icons go to the k2-push plugin's `cache_avatars` command.
 //
 // Key: `<subdomain>|<projectId>` lowercased, where subdomain is the
-// server's tunnel label (`<label>.k2.dev`, the same rule `push.ts` uses
+// server's tunnel label (`<label>.<zone>` in any hosted zone, the same
+// rule `push.ts` uses
 // to match a tap). Servers on any other host never get a push with a
 // subdomain, so they are skipped. `rev` = the row's `iconRev` when K2
 // sends it, else a hash of the icon string.
@@ -121,8 +123,10 @@ export function avatarKey(subdomain: string, projectId: string): string {
   return `${subdomain.trim()}|${projectId.trim()}`.toLowerCase();
 }
 
-/** The tunnel label of a `https://<label>.k2.dev` server URL, lowercased;
- *  null for any other host. Matches push.ts `matchTapServer`. */
+/** The tunnel label of a `https://<label>.<zone>` server URL in any hosted
+ *  zone (`lib/hostedZones`), lowercased; null for any other host. The same
+ *  label in two zones is one box, so the label alone keys it. Matches
+ *  push.ts `matchTapServer`. */
 export function subdomainOfServerUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   let host: string;
@@ -131,8 +135,7 @@ export function subdomainOfServerUrl(url: string | null | undefined): string | n
   } catch {
     return null;
   }
-  const m = /^([a-z0-9-]+)\.k2\.dev$/.exec(host);
-  return m ? m[1] : null;
+  return hostedLabelOf(host)?.label ?? null;
 }
 
 /** 32-bit FNV-1a over the UTF-16 code units, plus the length. Stable,

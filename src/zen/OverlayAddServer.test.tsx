@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useServersStore } from "../stores/servers";
 import { OverlayAddServer } from "./OverlayAddServer";
+import { EXAMPLE_HOST } from "../lib/hostCopy";
 
 afterEach(() => cleanup());
 
@@ -11,7 +12,7 @@ describe("OverlayAddServer", () => {
     render(<OverlayAddServer />);
     expect(screen.getByTestId("overlay-add-server")).not.toBeNull();
     expect(screen.getByText("Add server")).not.toBeNull();
-    expect(screen.getByPlaceholderText("your-name.k2.dev")).not.toBeNull();
+    expect(screen.getByPlaceholderText(EXAMPLE_HOST)).not.toBeNull();
     expect(screen.getByPlaceholderText("Username")).not.toBeNull();
     expect(screen.getByPlaceholderText("Password")).not.toBeNull();
     expect(screen.queryByText(/Remember password/i)).toBeNull();

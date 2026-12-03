@@ -531,6 +531,22 @@ describe("badgeTotals event → server (K2 0.46.1)", () => {
     expect(serverForBadgeEvent({ subdomain: "bob", badgeKey: "bkM" }, two, keyOf)).toBe("s2");
   });
 
+  it("k2.dev and k5.dev: the label in any zone, narrowed by a valid fqdn", () => {
+    const zones = [
+      { id: "k", url: "https://dana.k2.dev" },
+      { id: "z", url: "https://dana.k5.dev" },
+      { id: "b", url: "https://carol.k5.dev" },
+    ];
+    const none = () => null;
+    expect(serverForBadgeEvent({ subdomain: "carol", badgeKey: null }, zones, none)).toBe("b");
+    expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null }, zones, none)).toBe("k");
+    expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null, fqdn: "dana.k5.dev" }, zones, none)).toBe(
+      "k"
+    );
+    expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null, fqdn: "bad host" }, zones, none)).toBe("k");
+    expect(serverForBadgeEvent({ subdomain: "", badgeKey: null, fqdn: "carol.k5.dev" }, zones, none)).toBe("b");
+  });
+
   it("falls back to the tunnel label, preferring a login whose key is unknown", () => {
     const keyOf = (id: string) => ({ own: "bkO" })[id] ?? null;
     expect(serverForBadgeEvent({ subdomain: "riley", badgeKey: "bkNew" }, two, keyOf)).toBe("mem");

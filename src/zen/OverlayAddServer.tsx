@@ -15,6 +15,7 @@ import { CONNECT_NAME } from "../lib/brand";
 import { pool } from "./multi/pool";
 import { EyeIcon, EyeOffIcon } from "./PasswordEye";
 import { SetPasswordStep } from "./SetPasswordStep";
+import { EXAMPLE_HOST } from "../lib/hostCopy";
 import type { SetPasswordTarget } from "./setPasswordFlow";
 
 /** "Set your new password" in this sheet: after a sign-in that answered
@@ -309,7 +310,7 @@ export function OverlayAddServer({
           <input
             value={serverUrl}
             onChange={(e) => setServerUrl(e.target.value)}
-            placeholder="your-name.k2.dev"
+            placeholder={EXAMPLE_HOST}
             autoCapitalize="off"
             autoCorrect="off"
             className="k2-tile"

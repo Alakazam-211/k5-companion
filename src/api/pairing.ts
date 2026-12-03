@@ -5,13 +5,14 @@
 //
 //   code   K2P-XXXXX-XXXXX-XXXXX-XXXXX (any case, dashes optional),
 //          single use, 10 minutes; a daemon restart drops it
-//   link   https://<label>.k2.dev/pair#<code>            (the QR)
-//          k2companion://pair?server=<label>.k2.dev#<code> (the /pair page)
+//   link   https://<label>.<zone>/pair#<code>            (the QR)
+//          k2companion://pair?server=<label>.<zone>#<code> (the /pair page)
+//          <zone>: any hosted zone (lib/hostedZones: k2.dev, k5.dev)
 //          The code rides in the fragment: it never reaches a server.
 //   check  POST /cli/auth/device/pair/check {code} → {user, host,
 //          expiresInSecs}; does not use the code up (K2 m_RFURuuaXzV)
 //   pair   POST /cli/auth/device/pair {code, device:{id, name}}, no auth,
-//          through <label>.app.k2.dev (exempt from the web-off gate) or
+//          through <label>.app.<zone> (exempt from the web-off gate) or
 //          direct → {token, username, role, expiresAt, maxExpiresAt, …};
 //          0.46.6 adds `serverName` (the computer's friendly name, else
 //          its host) for the "Paired" screen (K2 m_ZypN68RDln)
@@ -31,14 +32,16 @@
 //
 // Security (K2's review): any page can fire a pair link at any server, so
 // the phone always shows the host and the login and asks first, never
-// silently replaces a saved server, and warns on a host outside *.k2.dev.
+// silently replaces a saved server, and warns on a host outside the hosted
+// zones (`lib/hostedZones`).
 
 import { netFetch as tauriFetch } from "../lib/netStats";
 import { withNetRetry } from "../lib/netRetry";
 import { apiErrorText } from "../lib/apiError";
-import { k2DevApexLabel } from "../lib/loginUrl";
 import { deviceKeepRequired } from "../lib/ownerKeep";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
+import { hostedApexOf } from "../lib/loginUrl";
+import { appEdgeLabelOf, isHostedHost, webEdgeHost } from "../lib/hostedZones";
 import type { ServerScope } from "./scope";
 import { productNameOf, productOr } from "../lib/serverBrand";
 import { scopedFetch } from "./scopedFetch";
@@ -56,13 +59,14 @@ export function normalizePairCode(input: string): string | null {
   return `K2P-${s.slice(0, 5)}-${s.slice(5, 10)}-${s.slice(10, 15)}-${s.slice(15, 20)}`;
 }
 
-/** A server host from a link: `<label>.k2.dev` (an `app.` label maps back
- *  to the box), or any other host as given. */
+/** A server host from a link: `<label>.<zone>` (a web-edge
+ *  `<label>.app.<zone>` maps back to the box, in the same zone), or any
+ *  other host as given. */
 function serverUrlFromHost(host: string): string | null {
   const h = host.trim().toLowerCase().replace(/\/+$/, "");
   if (!h || /[^a-z0-9.:-]/.test(h)) return null;
-  const app = /^([a-z0-9-]+)\.app\.k2\.dev$/.exec(h);
-  return `https://${app ? `${app[1]}.k2.dev` : h}`;
+  const app = appEdgeLabelOf(h);
+  return `https://${app ? `${app.label}.${app.zone}` : h}`;
 }
 
 /** What a scanned or pasted text holds: the server (null for a bare code)
@@ -90,19 +94,19 @@ export function parsePairText(text: string): { serverUrl: string | null; code: s
 }
 
 /** Where to POST a pairing route (`/cli/auth/device/pair[/check]`):
- *  through the edge for a hosted apex `https://<label>.k2.dev`, else the
- *  server itself. */
+ *  through the edge (`<label>.app.<zone>`) for a hosted apex
+ *  `https://<label>.<zone>`, else the server itself. */
 export function pairUrlFor(serverUrl: string, path = "/cli/auth/device/pair"): string {
   const base = serverUrl.trim().replace(/\/+$/, "");
-  const label = k2DevApexLabel(base);
-  return label ? `https://${label}.app.k2.dev${path}` : `${base}${path}`;
+  const apex = hostedApexOf(base);
+  return apex ? `https://${webEdgeHost(apex.label, apex.zone)}${path}` : `${base}${path}`;
 }
 
-/** A hosted K2 address (`<label>.k2.dev`). Anything else gets a warning
- *  before pairing. */
-export function isK2DevServer(serverUrl: string): boolean {
+/** A hosted address (any name under a hosted zone, `lib/hostedZones`). Anything
+ *  else gets a warning before pairing. */
+export function isHostedServer(serverUrl: string): boolean {
   try {
-    return /(^|\.)k2\.dev$/i.test(new URL(serverUrl).hostname);
+    return isHostedHost(new URL(serverUrl).hostname);
   } catch {
     return false;
   }
@@ -136,7 +140,7 @@ function oldServerText(product?: string | null): string {
   return `This server can't pair phones yet. It needs ${productOr(product)} 0.46.4 or newer.`;
 }
 
-/** The k2.dev edge has no live tunnel for this address: its own HTML "Not
+/** The hosted edge has no live tunnel for this address: its own HTML "Not
  *  Found" page, which a daemon never sends (a daemon 404 is JSON). Not an
  *  old server: K2 is closed, offline, or the address is wrong. */
 function isEdgeNotFound(status: number, text: string): boolean {

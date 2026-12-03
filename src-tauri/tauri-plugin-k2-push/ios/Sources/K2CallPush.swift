@@ -86,14 +86,45 @@ enum K2CallPush {
     UserDefaults(suiteName: appGroupId)?.object(forKey: ringKey) as? Bool ?? true
   }
 
+  private static func hostOf(_ url: String) -> String {
+    URL(string: url)?.host?.lowercased() ?? ""
+  }
+
   /// The saved server a call push came from: the sealed push's own key
-  /// names it (`k2ServerId`, K2PushSealed); else the one saved server whose
-  /// host is `<subdomain>.k2.dev` (the relay stamps `subdomain`).
-  static func server(for info: [AnyHashable: Any], hosts: [String: String]) -> String? {
+  /// names it (`k2ServerId`, K2PushSealed). Else by host: the push's `fqdn`
+  /// (if a relay adds it) when a saved server is at exactly that host, else
+  /// under the same label in another hosted zone; else `<subdomain>.<zone>`
+  /// in any hosted zone (K2HostedZones; the relay stamps `subdomain`). One
+  /// hit wins. Several that are one box saved under different zones (no
+  /// two on one host) give the lowest id, for a stable pick: each keeps
+  /// its own token, so a Decline goes to that entry's own address. Anything
+  /// else is ambiguous.
+  static func server(for info: [AnyHashable: Any], hosts: [String: String], zones: [String] = K2HostedZones.zones) -> String? {
     if let id = info["k2ServerId"] as? String, hosts[id] != nil { return id }
-    guard let sub = (info["subdomain"] as? String)?.lowercased(), !sub.isEmpty else { return nil }
-    let hits = hosts.filter { URL(string: $0.value)?.host?.lowercased() == "\(sub).k2.dev" }
-    return hits.count == 1 ? hits.first?.key : nil
+    let sub = ((info["subdomain"] as? String) ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+    var hits: [String: String] = [:]
+    if let fqdn = K2HostedZones.fqdn(info["fqdn"]) {
+      let label = K2HostedZones.label(ofHost: fqdn, zones: zones)
+      if sub.isEmpty || label == nil || label == sub {
+        hits = hosts.filter { hostOf($0.value) == fqdn }
+        if hits.isEmpty, let label = label {
+          hits = hosts.filter { K2HostedZones.label(ofHost: hostOf($0.value), zones: zones) == label }
+        }
+      }
+    }
+    if hits.isEmpty {
+      guard !sub.isEmpty else { return nil }
+      let names = Set(zones.map { "\(sub).\($0)" })
+      hits = hosts.filter { entry in names.contains(hostOf(entry.value)) }
+    }
+    if hits.count == 1 { return hits.first?.key }
+    guard hits.count > 1 else { return nil }
+    let hitHosts = hits.values.map { hostOf($0) }
+    let labels = Set(hitHosts.compactMap { K2HostedZones.label(ofHost: $0, zones: zones) })
+    guard Set(hitHosts).count == hits.count, labels.count == 1,
+      hitHosts.allSatisfy({ K2HostedZones.label(ofHost: $0, zones: zones) != nil })
+    else { return nil }
+    return hits.keys.sorted().first
   }
 
   private static func digits(_ v: Any?) -> String? {

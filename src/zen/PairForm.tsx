@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { checkPairCode, isK2DevServer, normalizePairCode, parsePairText, phoneName } from "../api/pairing";
+import { checkPairCode, isHostedServer, normalizePairCode, parsePairText, phoneName } from "../api/pairing";
 import { qrScannerAvailable, scanQr } from "../lib/pairLinks";
 import { duplicateServer, hostLabel, normalizeServerUrl, useServersStore } from "../stores/servers";
 import { tryHostKey } from "../lib/hostKey";
+import { EXAMPLE_HOST, NOT_HOSTED_PAIR_WARNING } from "../lib/hostCopy";
 import { pairServer, type PairStep } from "./pairFlow";
 import { SetPasswordStep } from "./SetPasswordStep";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
@@ -368,9 +369,9 @@ export function PairForm({
             </span>
           </div>
         </div>
-        {!isK2DevServer(url) ? (
+        {!isHostedServer(url) ? (
           <p className="text-[13px]" style={{ color: "var(--color-status-warn-text)" }} data-testid="pair-warn-host">
-            This isn't a k2.dev address. Only pair with a computer you own or trust.
+            {NOT_HOSTED_PAIR_WARNING}
           </p>
         ) : null}
         {codeElsewhere ? (
@@ -471,7 +472,7 @@ export function PairForm({
             setServerUrl(e.target.value);
             setError(null);
           }}
-          placeholder="your-name.k2.dev"
+          placeholder={EXAMPLE_HOST}
           autoCapitalize="off"
           autoCorrect="off"
           className="k2-tile"
