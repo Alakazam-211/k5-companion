@@ -152,7 +152,8 @@ describe("which cards need a form", () => {
     draw(cardDoc("publish.pin"));
     expect(screen.queryByTestId("permission-allow")).toBeNull();
     expect(screen.getByTestId("permission-form-elsewhere").textContent).toBe(formElsewhereText());
-    expect(formElsewhereText()).toBe("Set this up in K2 on your computer.");
+    expect(formElsewhereText()).toBe("Set this up in K5 on your computer.");
+    expect(formElsewhereText("K2")).toBe("Set this up in K2 on your computer.");
   });
 
   it("a K5 server: the quiet line names K5 (its /boot-status productName)", () => {

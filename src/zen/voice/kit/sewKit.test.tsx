@@ -992,7 +992,7 @@ describe("Sew's call kit on the phone", () => {
       expect(calls("request_camera_permission")).toHaveLength(1);
     });
 
-    it("a denial says where to turn it on (Settings › K2 › Camera), and the camera stays off", async () => {
+    it("a denial says where to turn it on (Settings › K5 › Camera), and the camera stays off", async () => {
       plugin.answers["plugin:sew-voice|camera_permission"] = "denied";
       await inCall();
       render(<KitCall />);

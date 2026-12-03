@@ -127,7 +127,7 @@ describe("Servers sheet gear → Server settings", () => {
     expect(within(page).getByTestId("server-settings-username").textContent).toBe("jamie");
     expect(within(page).getByTestId("server-settings-status").textContent).toBe("reconnecting…");
     await waitFor(() =>
-      expect(within(page).getByTestId("server-version").textContent).toBe("K2 0.46.0")
+      expect(within(page).getByTestId("server-version").textContent).toBe("K5 0.46.0")
     );
     const hosts = tauriFetch.mock.calls.map((c) => new URL(c[0] as string).host);
     expect(hosts.every((h) => h === "other.k2.dev")).toBe(true);
@@ -143,7 +143,7 @@ describe("Servers sheet gear → Server settings", () => {
     expect(within(page).getByTestId("server-settings-username").textContent).toBe("bob");
     expect(within(page).getByTestId("server-settings-status").textContent).toBe("Connected");
     await waitFor(() =>
-      expect(within(page).getByTestId("server-version").textContent).toBe("K2 0.47.1")
+      expect(within(page).getByTestId("server-version").textContent).toBe("K5 0.47.1")
     );
   });
 

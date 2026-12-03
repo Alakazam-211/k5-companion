@@ -9,16 +9,18 @@
 //     from that server's own `/boot-status` `productName` (K2 0.46.15+).
 //     A K5 phone on an older K2 server says K2 for that server's things.
 //
-// "K5 Connect" is one global service the app's makers run; it follows the
-// app's brand, not any server's productName. It may change after trademark
-// review: the UI reads it from here, never a copy. Native code doesn't say
-// it today; if it ever does, keep its string in step with this one.
+// The Connect service is one global service the app's makers run; its name
+// is one value here (CONNECT_NAME), not any server's productName, and it
+// flips in one line once its new name is cleared. The UI reads it from here,
+// never a copy. Native code doesn't say it today; if it ever does, keep its
+// string in step with this one.
 
 /** This phone app's name (iOS display name, About → App). */
 export const APP_NAME = "K5";
 
-/** The global tunnel / sign-in service. Follows APP_NAME. */
-export const CONNECT_NAME = `${APP_NAME} Connect`;
+/** The global tunnel / sign-in service. Its new name isn't cleared yet:
+ *  it stays the old one until then (one line to flip). */
+export const CONNECT_NAME = "K2 Connect";
 
 /** The iOS Settings path to this app's switches: `Settings › K5`, plus
  *  any sub-pages (`appSettingsPath("Camera")` → `Settings › K5 › Camera`). */
@@ -27,9 +29,9 @@ export function appSettingsPath(...sub: string[]): string {
 }
 
 /** The desktop Settings page that pairs a phone, as the pairing steps name
- *  it: the server's desktop app labels it with its own product name
- *  (`productNameOf(scope)`), "K5 Companion" on a K5 desktop and "K2
- *  Companion" on an older one. Keep in step with the desktop's label. */
-export function desktopCompanionPage(product: string): string {
-  return `${product} Companion`;
-}
+ *  it. Keep in step with the desktop's own label. */
+export const DESKTOP_COMPANION_PAGE = `${APP_NAME} Companion`;
+
+/** Where that page is in the desktop's Settings (its Network group). Every
+ *  step that sends a person there says this. */
+export const DESKTOP_PAIRING_PATH = `Settings → Network → ${DESKTOP_COMPANION_PAGE}`;

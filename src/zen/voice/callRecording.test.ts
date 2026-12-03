@@ -274,7 +274,7 @@ describe("Record and Stop (K2 0.46.11, plugin 0.9.1)", () => {
     expect(recordingErrorText("start", "recording_active")).toBe("This call is already being recorded.");
     expect(recordingErrorText("start", "recording_disabled")).toBe("Recording is off on this server.");
     expect(recordingErrorText("stop", "recording_required")).toMatch(/keeps going while two or more are here/);
-    expect(recordingErrorText("stop", "boom")).toBe("K2 couldn't stop the recording.");
+    expect(recordingErrorText("stop", "boom")).toBe("K5 couldn't stop the recording.");
     expect(recordUnavailableText(null)).toBeNull();
     expect(recordUnavailableText("recording_capacity")).toMatch(/busy/);
     expect(recordUnavailableText("recorder_unavailable")).toMatch(/recorder isn't available/);

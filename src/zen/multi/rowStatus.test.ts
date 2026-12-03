@@ -138,16 +138,17 @@ describe("resolveRowStatus — fold order (desktop home-status)", () => {
     expect(kind({ entry: probe({ boot: { ...probe({}).boot!, protocol: 1, protocolMin: 1 } }) })).toBe("live");
   });
 
-  it("names the server's product the way the server does (productName), K2 when it doesn't say", () => {
+  it("names the server's product the way the server does (productName), the brand when it doesn't say", () => {
     expect(serverTooOldCopy("Bravo", "0.47.0", "K5")).toBe("Bravo runs K5 0.47.0. The phone needs 0.41.6 or later.");
-    expect(serverTooOldCopy("Bravo", "0.40.0")).toBe("Bravo runs K2 0.40.0. The phone needs 0.41.6 or later.");
+    expect(serverTooOldCopy("Bravo", "0.40.0")).toBe("Bravo runs K5 0.40.0. The phone needs 0.41.6 or later.");
+    expect(serverTooOldCopy("Bravo", "0.46.15", "K2")).toBe("Bravo runs K2 0.46.15. The phone needs 0.41.6 or later.");
     const k5 = probe({ boot: { ...probe({}).boot!, version: "0.40.0", productName: "K5" } });
     expect(resolveRowStatus({ ...base, entry: k5 }).detail).toBe("Box B runs K5 0.40.0. The phone needs 0.41.6 or later.");
     const k2 = probe({ boot: { ...probe({}).boot!, version: "0.40.0" } });
-    expect(resolveRowStatus({ ...base, entry: k2 }).detail).toBe("Box B runs K2 0.40.0. The phone needs 0.41.6 or later.");
+    expect(resolveRowStatus({ ...base, entry: k2 }).detail).toBe("Box B runs K5 0.40.0. The phone needs 0.41.6 or later.");
     // This app being too old names THIS app, whatever the server is called.
     const appOld = probe({ boot: { ...probe({}).boot!, version: "0.47.0", protocol: 2, protocolMin: 2, productName: "K5" } });
-    expect(resolveRowStatus({ ...base, entry: appOld }).detail).toBe("Box B needs a newer K2 app. Update K2 to use it.");
+    expect(resolveRowStatus({ ...base, entry: appOld }).detail).toBe("Box B needs a newer K5 app. Update K5 to use it.");
   });
 
   it("parseBoot keeps productName; a stranger's view without it keeps the last one", () => {

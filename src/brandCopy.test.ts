@@ -38,6 +38,8 @@ const KEEP: Keep[] = [
     text: /Approve K2 release|K2 has no built-in wording/,
     why: "signed-approval screen text, shared with the server's describe.rs vectors",
   },
+  { file: "src/lib/brand.ts", text: /^K2 Connect$/, why: "the Connect service's name until its new one is cleared (one line)" },
+  { file: "src/zen/systemNotice.ts", text: /^K2$/, why: "older servers' notice lead (K2: / [K2]), read and hidden" },
   { file: "src-tauri/src/lib.rs", text: /error while building K2 Companion/, why: "a panic message, never shown" },
   { file: "src-tauri/src/voice.rs", text: /^"K2's notice is OK or leave/, why: "a Rust test's message" },
 ];
@@ -55,59 +57,74 @@ const walk = (dir: string, ok: (f: string) => boolean, out: string[] = []): stri
 };
 const rel = (p: string): string => path.relative(ROOT, p).split(path.sep).join("/");
 
-/** The web UI's strings that say K2 and aren't kept. */
-function webLeftovers(): string[] {
-  const files = walk(path.join(ROOT, "src"), (f) => /\.(ts|tsx)$/.test(f) && !/\.d\.ts$|\.test\.|[\\/]test[\\/]/.test(f));
-  const out: string[] = [];
-  for (const f of files) {
-    const src: string = fs.readFileSync(f, "utf8");
-    const kind = f.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const sf = ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true, kind);
-    const visit = (n: Any): void => {
-      const lit =
-        ts.isStringLiteral(n) ||
-        ts.isNoSubstitutionTemplateLiteral(n) ||
-        ts.isTemplateHead(n) ||
-        ts.isTemplateMiddle(n) ||
-        ts.isTemplateTail(n) ||
-        ts.isJsxText(n);
-      if (lit && K2.test(n.text) && !kept(rel(f), n.text)) {
-        const line = sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
-        out.push(`${rel(f)}:${line}: ${JSON.stringify(n.text.trim())}`);
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(sf);
-  }
+/** The web UI's source files (no tests, no test helpers). */
+const webFiles = (): string[] =>
+  walk(path.join(ROOT, "src"), (f) => /\.(ts|tsx)$/.test(f) && !/\.d\.ts$|\.test\.|[\\/]test[\\/]/.test(f));
+
+/** A web file's string literals and JSX text, with their lines. */
+function webLiterals(f: string): { line: number; text: string }[] {
+  const src: string = fs.readFileSync(f, "utf8");
+  const kind = f.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true, kind);
+  const out: { line: number; text: string }[] = [];
+  const visit = (n: Any): void => {
+    const lit =
+      ts.isStringLiteral(n) ||
+      ts.isNoSubstitutionTemplateLiteral(n) ||
+      ts.isTemplateHead(n) ||
+      ts.isTemplateMiddle(n) ||
+      ts.isTemplateTail(n) ||
+      ts.isJsxText(n);
+    if (lit) out.push({ line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1, text: n.text });
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
   return out;
 }
 
-/** Native string literals (Swift, Kotlin, Rust) that say K2 and aren't kept.
+/** The web UI's strings that say K2 and aren't kept. */
+function webLeftovers(): string[] {
+  return webFiles().flatMap((f) =>
+    webLiterals(f)
+      .filter((l) => K2.test(l.text) && !kept(rel(f), l.text))
+      .map((l) => `${rel(f)}:${l.line}: ${JSON.stringify(l.text.trim())}`)
+  );
+}
+
+const NATIVE_DIRS = [
+  "src-tauri/src",
+  "src-tauri/gen/apple/K2Share",
+  "src-tauri/gen/apple/K2NotificationService",
+  "src-tauri/gen/apple/K2Broadcast",
+  "src-tauri/tauri-plugin-k2-push/ios/Sources",
+  "src-tauri/tauri-plugin-k2-push/ios/Approval",
+  "src-tauri/tauri-plugin-k2-push/ios/BroadcastFrames",
+  "src-tauri/tauri-plugin-k2-push/ios/VideoFrames",
+  "src-tauri/tauri-plugin-k2-push/android/src",
+];
+
+/** A native file's string literals (Swift, Kotlin, Rust), with their lines.
  *  Line-based: comment lines are skipped. */
-function nativeLeftovers(): string[] {
-  const dirs = [
-    "src-tauri/src",
-    "src-tauri/gen/apple/K2Share",
-    "src-tauri/gen/apple/K2NotificationService",
-    "src-tauri/gen/apple/K2Broadcast",
-    "src-tauri/tauri-plugin-k2-push/ios/Sources",
-    "src-tauri/tauri-plugin-k2-push/ios/Approval",
-    "src-tauri/tauri-plugin-k2-push/ios/BroadcastFrames",
-    "src-tauri/tauri-plugin-k2-push/android/src",
-  ];
-  const out: string[] = [];
-  for (const d of dirs) {
-    for (const f of walk(path.join(ROOT, d), (p) => /\.(swift|kt|rs)$/.test(p))) {
-      (fs.readFileSync(f, "utf8") as string).split("\n").forEach((line, i) => {
-        if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-        const code = line.replace(/\s\/\/.*$/, "");
-        for (const s of code.match(/"(?:[^"\\]|\\.)*"/g) ?? []) {
-          if (K2.test(s) && !kept(rel(f), s)) out.push(`${rel(f)}:${i + 1}: ${s}`);
-        }
-      });
-    }
-  }
+function nativeLiterals(f: string): { line: number; text: string }[] {
+  const out: { line: number; text: string }[] = [];
+  (fs.readFileSync(f, "utf8") as string).split("\n").forEach((line, i) => {
+    if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+    const code = line.replace(/\s\/\/.*$/, "");
+    for (const s of code.match(/"(?:[^"\\]|\\.)*"/g) ?? []) out.push({ line: i + 1, text: s });
+  });
   return out;
+}
+
+const nativeFiles = (): string[] =>
+  NATIVE_DIRS.flatMap((d) => walk(path.join(ROOT, d), (p) => /\.(swift|kt|rs)$/.test(p)));
+
+/** Native string literals that say K2 and aren't kept. */
+function nativeLeftovers(): string[] {
+  return nativeFiles().flatMap((f) =>
+    nativeLiterals(f)
+      .filter((l) => K2.test(l.text) && !kept(rel(f), l.text))
+      .map((l) => `${rel(f)}:${l.line}: ${l.text}`)
+  );
 }
 
 describe("the app's own name is K5", () => {
@@ -150,20 +167,27 @@ describe("the app's own name is K5", () => {
 
   it("spells the Connect name and the desktop's pairing page only in lib/brand.ts", async () => {
     const brand = await import("./lib/brand");
-    // The desktop's page follows the server's product (K5 Companion, or K2
-    // Companion on an older desktop): only lib/brand writes either.
-    const names = [brand.CONNECT_NAME, brand.desktopCompanionPage("K5"), brand.desktopCompanionPage("K2")];
-    const files = [
-      ...walk(path.join(ROOT, "src"), (f) => /\.(ts|tsx)$/.test(f) && !/\.test\.|[\\/]test[\\/]/.test(f)),
-      ...walk(path.join(ROOT, "src-tauri"), (f) => /\.(swift|kt|rs)$/.test(f) && !/[\\/](target|gen[\\/]android[\\/]app[\\/]build)[\\/]/.test(f)),
-    ];
-    const spelled = files
-      .filter((f) => rel(f) !== "src/lib/brand.ts")
-      .flatMap((f) => {
-        const text: string = fs.readFileSync(f, "utf8");
-        return names.filter((n) => text.includes(n)).map((n) => `${rel(f)}: ${n}`);
-      });
+    const names = [brand.CONNECT_NAME, brand.DESKTOP_COMPANION_PAGE];
+    // String literals only: old code comments still say "K2 Connect".
+    const spelled = [
+      ...webFiles().flatMap((f) => webLiterals(f).map((l) => ({ f, ...l }))),
+      ...nativeFiles().flatMap((f) => nativeLiterals(f).map((l) => ({ f, ...l }))),
+    ]
+      .filter(({ f }) => rel(f) !== "src/lib/brand.ts")
+      .flatMap(({ f, line, text }) => names.filter((n) => text.includes(n)).map((n) => `${rel(f)}:${line}: ${n}`));
     expect(spelled).toEqual([]);
+    expect(brand.DESKTOP_COMPANION_PAGE).toBe("K5 Companion");
+    expect(brand.DESKTOP_PAIRING_PATH).toBe("Settings → Network → K5 Companion");
+  });
+
+  it("never writes the uncleared Connect name", () => {
+    const uncleared = ["K5", "Connect"].join(" ");
+    const files = [
+      ...walk(path.join(ROOT, "src"), (f) => /\.(ts|tsx)$/.test(f) && rel(f) !== "src/brandCopy.test.ts"),
+      ...nativeFiles(),
+    ];
+    const found = files.filter((f) => (fs.readFileSync(f, "utf8") as string).includes(uncleared)).map(rel);
+    expect(found).toEqual([]);
   });
 
   it("names the archive and IPA after PRODUCT_NAME in the release scripts", () => {

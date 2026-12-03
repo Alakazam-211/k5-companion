@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The one-time "Share to K2 from any app?" card: who sees it, once, what its
+// The one-time "Share to K5 from any app?" card: who sees it, once, what its
 // buttons do, and the Settings row that opens it again (lib/shareIntro.ts,
 // zen/ShareIntroPrompt.tsx, zen/ShareIntroSheet.tsx). The native call is
 // mocked at @tauri-apps/api/core.

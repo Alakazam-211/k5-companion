@@ -134,12 +134,14 @@ describe("what the page shows", () => {
     expect(switchBlockReason(signing, byId("acc_home"))).toBe(SIGNING_IN_REASON);
   });
 
-  it("names the server's product: K2 by default, K5 when the server says so", () => {
-    expect(needsSignInReason()).toBe("Needs sign-in. Sign it in again from K2 on your desktop.");
+  it("names the server's product: the brand (K5) by default, K2 when the server says so", () => {
+    expect(needsSignInReason()).toBe("Needs sign-in. Sign it in again from K5 on your desktop.");
+    expect(needsSignInReason("K2")).toBe("Needs sign-in. Sign it in again from K2 on your desktop.");
     expect(switchBlockReason(doc, byId("acc_cx"), "K5")).toBe("Needs sign-in. Sign it in again from K5 on your desktop.");
     expect(switchBlockReason(doc, byId("acc_key"), "K5")).toMatch(/from K5 on your desktop/);
     expect(switchBlockReason(doc, byId("acc_team"), "K5")).toMatch(/from K5 on your desktop first/);
-    expect(unsupportedText("Box")).toBe("Box's K2 doesn't support usage yet. Update K2 on that computer to see its subscriptions here.");
+    expect(unsupportedText("Box")).toBe("Box's K5 doesn't support usage yet. Update K5 on that computer to see its subscriptions here.");
+    expect(unsupportedText("Box", "K2")).toMatch(/^Box's K2 .*Update K2 on that computer/);
     expect(unsupportedText("Box", "K5")).toMatch(/^Box's K5 .*Update K5 on that computer/);
   });
 

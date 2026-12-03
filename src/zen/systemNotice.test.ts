@@ -116,7 +116,8 @@ describe("parseSystemNotice", () => {
     expect(stripSystemLead("K5: K5 again", "K5")).toBe("K5 again");
     // A K2 server's lead only: "K5:" is words there.
     expect(stripSystemLead("K5: words", "K2")).toBe("K5: words");
-    expect(stripSystemLead("K5: words")).toBe("K5: words");
+    // No product known: the brand's lead (and K2's).
+    expect(stripSystemLead("K5: words")).toBe("words");
     // A product name with regex characters is matched literally.
     expect(stripSystemLead("K.5: x", "K.5")).toBe("x");
     expect(stripSystemLead("KX5: x", "K.5")).toBe("KX5: x");
@@ -125,7 +126,8 @@ describe("parseSystemNotice", () => {
       doc: { ...(INFO_NOTICES.jobRemoved as { doc: Record<string, unknown> }).doc, body: "K5: job **nightly-backup** removed by pat." },
     } as ThreadItem;
     expect(normaliseThreadItem(k5, "pat", "K5")?.systemNotice?.text).toBe("job **nightly-backup** removed by pat.");
-    expect(normaliseThreadItem(k5, "pat")?.systemNotice?.text).toBe("K5: job **nightly-backup** removed by pat.");
+    expect(normaliseThreadItem(k5, "pat", "K2")?.systemNotice?.text).toBe("K5: job **nightly-backup** removed by pat.");
+    expect(normaliseThreadItem(k5, "pat")?.systemNotice?.text).toBe("job **nightly-backup** removed by pat.");
   });
 
   it("draws an unknown code by its kind, and an unknown kind as info (never dropped)", () => {
@@ -250,14 +252,15 @@ describe("words", () => {
     expect(desktopOnlyWords({ kind: "post", route: "thread/resend", body: {} })).toBeNull();
   });
 
-  it("names the server's product: K2 by default (an older server), K5 on a K5 server", () => {
+  it("names the server's product: the brand (K5) when it doesn't say, K2 on a server that says K2", () => {
     const cal = { kind: "link_calendar", address: "a", provider: "gmail", workspace: "/w" } as const;
-    expect(desktopOnlyWords(cal)).toBe("Link the calendar from K2 on your desktop.");
+    expect(desktopOnlyWords(cal)).toBe("Link the calendar from K5 on your desktop.");
+    expect(desktopOnlyWords(cal, "K2")).toBe("Link the calendar from K2 on your desktop.");
     expect(desktopOnlyWords(cal, "K5")).toBe("Link the calendar from K5 on your desktop.");
     expect(desktopOnlyWords({ kind: "add_login", tool: "claude" }, "K5")).toBe("Add a login from K5 on your desktop.");
-    expect(terminalElsewhereWords()).toBe("Open its terminal from K2 on your desktop.");
+    expect(terminalElsewhereWords()).toBe("Open its terminal from K5 on your desktop.");
     expect(terminalElsewhereWords("K5")).toBe("Open its terminal from K5 on your desktop.");
-    expect(systemNoticeLabel()).toBe("K2 · system");
+    expect(systemNoticeLabel()).toBe("K5 · system");
     expect(systemNoticeLabel("K2")).toBe("K2 · system");
     expect(systemNoticeLabel("K5")).toBe("K5 · system");
   });

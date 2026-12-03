@@ -189,7 +189,7 @@ describe("postal card: the code box", () => {
     fetchMock.mockImplementation(async () => refused(409, { error: { code: "postal_code_needed" } }));
     draw([]);
     fireEvent.click(screen.getByTestId("permission-allow"));
-    expect(await screen.findByTestId("permission-form-elsewhere")).toHaveProperty("textContent", "Set this up in K2 on your computer.");
+    expect(await screen.findByTestId("permission-form-elsewhere")).toHaveProperty("textContent", "Set this up in K5 on your computer.");
   });
 
   it("Deny is the card's own answer, never decide", async () => {

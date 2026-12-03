@@ -95,7 +95,7 @@ function renderSection(role: string | null) {
 describe("ServerUpdateSection visibility", () => {
   it("a Member sees only the version: no controls, no check", async () => {
     renderSection("member");
-    expect((await screen.findByText("K2 0.46.0")).getAttribute("data-testid")).toBe("server-version");
+    expect((await screen.findByText("K5 0.46.0")).getAttribute("data-testid")).toBe("server-version");
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("server-update-check")).toBeNull();
     expect(screen.queryByTestId("server-update-result")).toBeNull();
@@ -143,7 +143,7 @@ describe("ServerUpdateSection check", () => {
   it("up to date", async () => {
     vi.mocked(checkDaemonUpdate).mockResolvedValue(checkBody({ available: false, latest: "0.46.0" }));
     renderSection("owner");
-    expect((await screen.findByTestId("server-update-result")).textContent).toBe("K2 is up to date (0.46.0)");
+    expect((await screen.findByTestId("server-update-result")).textContent).toBe("K5 is up to date (0.46.0)");
   });
 
   it("newer version without a build for the platform", async () => {
@@ -168,7 +168,7 @@ describe("ServerUpdateSection check", () => {
     expect((await screen.findByTestId("server-update-error")).textContent).toContain("Could not reach server");
     vi.mocked(checkDaemonUpdate).mockResolvedValueOnce(checkBody({ available: false, latest: "0.46.0" }));
     fireEvent.click(screen.getByTestId("server-update-retry"));
-    expect((await screen.findByTestId("server-update-result")).textContent).toBe("K2 is up to date (0.46.0)");
+    expect((await screen.findByTestId("server-update-result")).textContent).toBe("K5 is up to date (0.46.0)");
     expect(checkDaemonUpdate).toHaveBeenCalledTimes(2);
   });
 });
@@ -209,7 +209,7 @@ describe("ServerUpdateSection confirm + run", () => {
     expect(body).toContain("the server you're connected to (not this phone)");
     expect(body).toContain("Agents keep running through it.");
     expect(within(sheet).getByTestId("server-update-confirm-note").textContent).toBe(
-      "Agents restart only if \"Agents keep running through updates and restarts\" is off in K2's Settings."
+      "Agents restart only if \"Agents keep running through updates and restarts\" is off in K5's Settings."
     );
     expect(within(sheet).getByTestId("server-update-confirm-go").textContent).toBe("Download & install");
     fireEvent.click(within(sheet).getByTestId("server-update-confirm-cancel"));

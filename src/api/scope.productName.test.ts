@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // The server's product name and command name, per server, from its own
-// /boot-status (`productName` / `cliName`, K2 0.46.15+). A K2 phone on a
-// K5 server says K5 for that server's things; an older server (no field)
-// is K2 / k2. Kept across launches so offline and cached views have them.
+// /boot-status (`productName` / `cliName`, K2 0.46.15+). A K5 phone on a
+// K2 server says K2 for that server's things; a server that never said one
+// (older, or not read yet) reads as the brand (K5) / k2. Kept across
+// launches so offline and cached views have them.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -63,16 +64,16 @@ describe("scope.productName() / scope.cliName()", () => {
     expect(bootInfoFor("a")?.productName).toBe("K5");
   });
 
-  it("falls back to K2 / k2: not read yet, absent (before 0.46.15), empty, not a string", () => {
-    expect(scopeFor("a").productName()).toBe("K2");
+  it("falls back to the brand (K5) / k2: not read yet, absent (before 0.46.15), empty, not a string", () => {
+    expect(scopeFor("a").productName()).toBe("K5");
     expect(scopeFor("a").cliName()).toBe("k2");
     noteBootStatus("a", { version: "0.46.14", features: [] });
-    expect(scopeFor("a").productName()).toBe("K2");
+    expect(scopeFor("a").productName()).toBe("K5");
     expect(scopeFor("a").cliName()).toBe("k2");
     noteBootStatus("a", { version: "0.46.15", productName: "  ", cliName: 5, features: [] });
-    expect(scopeFor("a").productName()).toBe("K2");
+    expect(scopeFor("a").productName()).toBe("K5");
     expect(scopeFor("a").cliName()).toBe("k2");
-    expect(NO_SERVER_SCOPE.productName()).toBe("K2");
+    expect(NO_SERVER_SCOPE.productName()).toBe("K5");
     expect(NO_SERVER_SCOPE.cliName()).toBe("k2");
   });
 
@@ -85,14 +86,14 @@ describe("scope.productName() / scope.cliName()", () => {
     expect(scopeFor("b").cliName()).toBe("k5");
     expect(productNameForServer("b")).toBe("K5");
     expect(productNameForServer("a")).toBe("K2");
-    expect(productNameForServer(null)).toBe("K2");
+    expect(productNameForServer(null)).toBe("K5");
   });
 
   it("refreshBootStatus records them from the wire", async () => {
     fetchMock.mockResolvedValueOnce(json(200, { version: "0.47.0", productName: "K5", cliName: "k5", features: [], view: "full" }));
     await refreshBootStatus(scopeFor("b"));
     expect(scopeFor("b").productName()).toBe("K5");
-    expect(scopeFor("a").productName()).toBe("K2");
+    expect(scopeFor("a").productName()).toBe("K5");
   });
 
   it("a stranger's view (compat / public) without the field keeps what was known", () => {
@@ -100,9 +101,9 @@ describe("scope.productName() / scope.cliName()", () => {
     noteBootStatus("b", { view: "public", phase: "ready" });
     expect(scopeFor("b").productName()).toBe("K5");
     expect(scopeFor("b").cliName()).toBe("k5");
-    // A full answer without it: an older server again (K2).
+    // A full answer without it: an older server again (the brand).
     noteBootStatus("b", { version: "0.46.14", features: [], view: "full" });
-    expect(scopeFor("b").productName()).toBe("K2");
+    expect(scopeFor("b").productName()).toBe("K5");
   });
 
   it("is kept across launches (cached and offline views), per server, and forgotten with the server", () => {
@@ -112,14 +113,14 @@ describe("scope.productName() / scope.cliName()", () => {
     expect(bootInfoFor("b")).toBeNull();
     expect(scopeFor("b").productName()).toBe("K5");
     expect(scopeFor("b").cliName()).toBe("k5");
-    expect(scopeFor("a").productName()).toBe("K2");
+    expect(scopeFor("a").productName()).toBe("K5");
     // A public answer after a relaunch keeps the kept name.
     noteBootStatus("b", { view: "public" });
     expect(scopeFor("b").productName()).toBe("K5");
     useServersStore.getState().removeServer("b");
     expect(JSON.parse(localStorage.getItem(SERVER_BRANDS_KEY) || "{}")).toEqual({});
     __relaunchForTests();
-    expect(productNameForServer("b")).toBe("K2");
+    expect(productNameForServer("b")).toBe("K5");
   });
 
   it("an older server writes nothing to storage", () => {
@@ -129,14 +130,14 @@ describe("scope.productName() / scope.cliName()", () => {
 });
 
 describe("safe readers", () => {
-  it("productNameOf / cliNameOf: any scope-shaped thing, else K2 / k2", () => {
+  it("productNameOf / cliNameOf: any scope-shaped thing, else the brand (K5) / k2", () => {
     expect(productNameOf(fakeScope({ productName: "K5" }))).toBe("K5");
     expect(cliNameOf(fakeScope({ cliName: "k5" }))).toBe("k5");
     expect(productNameOf(fakeScope())).toBe("K2");
-    expect(productNameOf(null)).toBe("K2");
-    expect(productNameOf(undefined)).toBe("K2");
-    expect(productNameOf({} as never)).toBe("K2");
-    expect(productNameOf({ productName: () => { throw new Error("removed"); } })).toBe("K2");
+    expect(productNameOf(null)).toBe("K5");
+    expect(productNameOf(undefined)).toBe("K5");
+    expect(productNameOf({} as never)).toBe("K5");
+    expect(productNameOf({ productName: () => { throw new Error("removed"); } })).toBe("K5");
     expect(cliNameOf({ cliName: () => "" })).toBe("k2");
   });
 
@@ -153,20 +154,20 @@ describe("safe readers", () => {
     expect(parseBrandName("")).toBeNull();
     expect(parseBrandName(null)).toBeNull();
     expect(productOr("K5")).toBe("K5");
-    expect(productOr(undefined)).toBe("K2");
-    expect(productOr("  ")).toBe("K2");
+    expect(productOr(undefined)).toBe("K5");
+    expect(productOr("  ")).toBe("K5");
   });
 });
 
 describe("this app's own brand (lib/brand)", () => {
   it("is one module, separate from any server's product", () => {
-    expect(APP_NAME).toBe("K2");
+    expect(APP_NAME).toBe("K5");
     expect(ABOUT.app).toBe(APP_NAME);
     expect(CONNECT_NAME).toBe("K2 Connect");
-    expect(appSettingsPath()).toBe("Settings › K2");
-    expect(appSettingsPath("Camera")).toBe("Settings › K2 › Camera");
-    // A K5 server does not rename this app.
-    noteBootStatus("b", { version: "0.47.0", productName: "K5", features: [] });
-    expect(ABOUT.app).toBe("K2");
+    expect(appSettingsPath()).toBe("Settings › K5");
+    expect(appSettingsPath("Camera")).toBe("Settings › K5 › Camera");
+    // A server's product name does not rename this app.
+    noteBootStatus("b", { version: "0.46.15", productName: "K2", features: [] });
+    expect(ABOUT.app).toBe("K5");
   });
 });

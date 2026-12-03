@@ -65,9 +65,9 @@ describe("UsagePage", () => {
     render(<UsagePage serverId="s1" onBack={() => {}} />);
     expect(screen.getByTestId("usage-server").textContent).toBe("Home");
     expect(screen.getByTestId("usage-note").textContent).toBe(addOnDesktopNote());
-    expect(addOnDesktopNote()).toMatch(/use K2 on your desktop/);
+    expect(addOnDesktopNote()).toMatch(/use K5 on your desktop/);
     expect(addOnDesktopNote()).toMatch(/already active on your device\(s\)/);
-    expect(addOnDesktopNote("K5")).toMatch(/use K5 on your desktop/);
+    expect(addOnDesktopNote("K2")).toMatch(/use K2 on your desktop/);
 
     const claude = await screen.findByTestId("usage-tool-claude");
     const rows = within(claude).getAllByTestId(/^usage-token-acc_/);
@@ -203,7 +203,7 @@ describe("UsagePage", () => {
     render(<UsagePage serverId="s1" onBack={() => {}} />);
     const msg = await screen.findByTestId("usage-unsupported");
     expect(msg.textContent).toBe(
-      "Home's K2 doesn't support usage yet. Update K2 on that computer to see its subscriptions here."
+      "Home's K5 doesn't support usage yet. Update K5 on that computer to see its subscriptions here."
     );
     expect(screen.getByTestId("usage-note")).toBeTruthy();
     expect(calls("/cli/llm/accounts/refresh")).toHaveLength(0);

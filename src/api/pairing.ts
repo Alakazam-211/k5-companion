@@ -40,7 +40,7 @@ import { k2DevApexLabel } from "../lib/loginUrl";
 import { deviceKeepRequired } from "../lib/ownerKeep";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import type { ServerScope } from "./scope";
-import { productNameOf, productOr } from "../lib/serverBrand";
+import { DEFAULT_PRODUCT_NAME, productNameOf, productOr } from "../lib/serverBrand";
 import { scopedFetch } from "./scopedFetch";
 
 export const FEATURE_COMPANION_PAIRING = "companion-pairing-v1";
@@ -150,7 +150,7 @@ function unreachableText(serverUrl: string): string {
   } catch {
     /* keep as typed */
   }
-  return `Couldn't reach ${host}. Make sure K5 is open on that computer and online, then try again.`;
+  return `Couldn't reach ${host}. Make sure ${DEFAULT_PRODUCT_NAME} is open on that computer and online, then try again.`;
 }
 
 /** A daemon from before 0.46.4 has no pairing route, so its auth gate

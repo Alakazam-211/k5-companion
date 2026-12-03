@@ -1,10 +1,10 @@
 import { apiErrorText } from "./apiError";
+import { APP_NAME } from "./brand";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "./tempPassword";
 
 /** 401 = credentials. 403 = not a password problem. Do not collapse them. */
 /** /cli/auth/login 401: wrong credentials OR a temporary per-username lock. */
-export const LOGIN_401_TEXT =
-  "Wrong username or password. After a few misses K5 pauses sign-in for this username for 15 minutes, so if you're sure it's right, wait and try again.";
+export const LOGIN_401_TEXT = `Wrong username or password. After a few misses ${APP_NAME} pauses sign-in for this username for 15 minutes, so if you're sure it's right, wait and try again.`;
 
 export type LoginFailKind = "auth" | "forbidden" | "not-found" | "network";
 
@@ -49,7 +49,7 @@ export function loginErrorFromStatus(
       kind: "forbidden",
       webOff: true,
       error:
-        "This server has web access turned off, and the app signs in through K5's web sign-in. Ask the server's owner to turn web access on in the server's settings.",
+        `This server has web access turned off, and the app signs in through ${APP_NAME}'s web sign-in. Ask the server's owner to turn web access on in the server's settings.`,
     };
   }
   if (status === 403) {
@@ -66,7 +66,7 @@ export function loginErrorFromStatus(
       kind: "not-found",
       error: viaEdge
         ? edge404
-        : "Server returned 404. It may not be a K5 server.",
+        : `Server returned 404. It may not be a ${APP_NAME} server.`,
     };
   }
   if (status >= 400) {
