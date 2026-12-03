@@ -143,6 +143,32 @@ describe("push inbox → chat cache", () => {
     expect(inboxServer(e, [K2], {}, null, { k: "other" })?.id).toBe("k");
   });
 
+  it("a sealed push with a foreign fqdn lands on its own box or nowhere (never another saved server's Thread)", async () => {
+    // Alice's box seals a push naming corp's host and one of corp's agents,
+    // with no conversation id.
+    const ALICE = srv("a1", "https://alice.k2.dev");
+    const CORP = srv("corp", "https://corp.example.com");
+    cache.remember({ key: "corp|t:k2/ops", serverId: "corp", messages: [msg(5)], conversationId: "c-9", hasMore: false });
+    for (const fqdn of ["corp.example.com", "10.0.0.5", "x.app.k2.dev", "bob.k5.dev"]) {
+      const e = parseInboxEntry(raw({ subdomain: "alice", fqdn, addr: "k2/ops", conversationId: "" }, { conversationId: "", id: `f-${fqdn}` }))!;
+      expect(inboxServer(e, [ALICE, CORP], {}), fqdn).toBe(ALICE);
+      expect(inboxServer(e, [CORP], {}), fqdn).toBeNull();
+      expect(await mergeInbox([e], deps([ALICE, CORP]))).toBe(0);
+    }
+    const corp = (await cache.read("corp|t:k2/ops"))!.entry;
+    expect(corp.messages.map((m) => m.id)).toEqual(["m5"]);
+  });
+
+  it("the server whose key opened the push (k2ServerId) wins over its host fields", async () => {
+    const OTHER = srv("s2", "https://other.k5.dev");
+    const e = parseInboxEntry(raw({ subdomain: "other", k2ServerId: "s1" }))!;
+    expect(e.k2ServerId).toBe("s1");
+    expect(await mergeInbox([e], deps([RILEY, OTHER]))).toBe(1);
+    // An id this phone doesn't have: the host rules decide.
+    const lost = parseInboxEntry(raw({ k2ServerId: "gone" }, { id: "ov-2", seq: 419 }))!;
+    expect(await mergeInbox([lost], deps([RILEY]))).toBe(1);
+  });
+
   it("entries without a message id are ignored", () => {
     expect(parseInboxEntry({ msg: { text: "x" } })).toBeNull();
     expect(parseInboxEntry(null)).toBeNull();

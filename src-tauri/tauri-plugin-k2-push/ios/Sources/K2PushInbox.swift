@@ -29,7 +29,7 @@ public enum K2PushInbox {
   public static func entry(msg: [String: Any], userInfo: [String: Any], now: Date = Date()) -> [String: Any]? {
     guard let id = msg["id"] as? String, !id.isEmpty else { return nil }
     var e: [String: Any] = ["msg": msg, "receivedAt": now.timeIntervalSince1970]
-    for k in ["subdomain", "fqdn", "badgeKey", "instanceId", "addr", "conversationId", "projectId", "agentName"] {
+    for k in ["subdomain", "fqdn", "badgeKey", "instanceId", "k2ServerId", "addr", "conversationId", "projectId", "agentName"] {
       if let v = userInfo[k] as? String, !v.isEmpty { e[k] = v }
     }
     return e

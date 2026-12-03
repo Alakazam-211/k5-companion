@@ -1,7 +1,7 @@
 import { addPluginListener, invoke, isTauri } from "@tauri-apps/api/core";
 import { onServerForget, onServerLeave, useServersStore } from "../stores/servers";
 import { subdomainOfServerUrl } from "./avatarCache";
-import { pushFqdn, serversForPush } from "./hostedZones";
+import { serversForPush } from "./hostedZones";
 import { badgeKeyOf, normalizeBadgeKey, onBadgeKeyChange } from "./badgeKeys";
 import { PUSH_PLUGIN, pushAvailability, type Availability } from "./pushAvailability";
 
@@ -356,17 +356,17 @@ export function summarizeBadgeDiagnostics(
 /** Which saved server a `badgeTotals` event is about: the server on the
  *  push's host whose learned badgeKey equals the push's; else (no key, or
  *  not learned yet) by tunnel label, preferring a login whose key is not
- *  known yet. The host: the push's `fqdn` (or a cross-zone alias of it)
- *  when it carries a valid one that names a saved server, else its
- *  `subdomain` in any hosted zone (`lib/hostedZones` `serversForPush`).
- *  Neither: by badgeKey alone (only a refresh hint). Pure. */
+ *  known yet. The host: its `subdomain` in any hosted zone, or exactly its
+ *  `fqdn` when that is the subdomain's own label in a hosted zone
+ *  (`lib/hostedZones` `serversForPush`). No subdomain: by badgeKey alone
+ *  (only a refresh hint). Pure. */
 export function serverForBadgeEvent(
   ev: { subdomain: string; badgeKey: string | null; fqdn?: string | null },
   servers: { id: string; url: string }[],
   keyOf: (serverId: string) => string | null
 ): string | null {
   const sub = ev.subdomain.toLowerCase();
-  const named = !!sub || !!pushFqdn(ev.fqdn, sub);
+  const named = !!sub;
   const onHost = named ? serversForPush(servers, { subdomain: sub, fqdn: ev.fqdn }) : servers;
   if (ev.badgeKey) {
     const hit = onHost.find((s) => keyOf(s.id) === ev.badgeKey);

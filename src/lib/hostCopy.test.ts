@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADDRESS_EXAMPLE_ERROR, EXAMPLE_HOST, NOT_HOSTED_PAIR_WARNING } from "./hostCopy";
+import { ADDRESS_EXAMPLE_ERROR, EXAMPLE_HOST, NOT_HOSTED_PAIR_WARNING, ZONE_SITE_ERROR } from "./hostCopy";
 import { hostedLabelOf } from "./hostedZones";
 
 describe("address copy", () => {
@@ -12,5 +12,6 @@ describe("address copy", () => {
     expect(ADDRESS_EXAMPLE_ERROR).toBe("Enter a server address like your-name.k5.dev");
     expect(NOT_HOSTED_PAIR_WARNING).toBe("This isn't a hosted server address. Only pair with a computer you own or trust.");
     expect(NOT_HOSTED_PAIR_WARNING).not.toMatch(/k2\.dev|k5\.dev/);
+    expect(ZONE_SITE_ERROR).toBe("That's the website, not a server. Enter a server address like your-name.k5.dev");
   });
 });

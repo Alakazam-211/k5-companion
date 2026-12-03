@@ -1,19 +1,19 @@
-// This phone app's own brand. The one place its name lives, so the rename
-// (K2 → K5) flips this file and nothing else.
+// This phone app's own brand: the one place its name lives (now K5; it
+// was K2 before the rename).
 //
 // Two names, never mixed:
 //   - THIS app (the About screen, "Update K5", "Settings › K5", "K5 can't
 //     use your microphone") → APP_NAME here;
 //   - the SERVER's product (its version, "Set this up in K5 on your
-//     computer", "K5 · system") → `productNameOf(scope)` in api/scope, read
-//     from that server's own `/boot-status` `productName` (K2 0.46.15+).
-//     A K5 phone on an older K2 server says K2 for that server's things.
+//     computer", "K5 · system") → `productNameOf(scope)` (lib/serverBrand),
+//     the server's own `/boot-status` `productName` (K2 0.46.15+). A server
+//     that never said one reads as APP_NAME, except next to a version
+//     below 0.47.0, which shipped as K2 (`productForVersion`).
 //
 // The Connect service is one global service the app's makers run; its name
-// is one value here (CONNECT_NAME), not any server's productName, and it
-// flips in one line once its new name is cleared. The UI reads it from here,
-// never a copy. Native code doesn't say it today; if it ever does, keep its
-// string in step with this one.
+// is one value here (CONNECT_NAME), not any server's productName. It keeps
+// its old name until the new one is cleared (one line to flip). The UI
+// reads it from here, never a copy; native code doesn't say it today.
 
 /** This phone app's name (iOS display name, About → App). */
 export const APP_NAME = "K5";

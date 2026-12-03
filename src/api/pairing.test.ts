@@ -103,6 +103,8 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
     });
     expect(fetchMock.mock.calls[0][0]).toBe("https://riley.app.k2.dev/cli/auth/device/pair/check");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ code: CODE });
+    // Never follows a redirect (a 307/308 would resend the code).
+    expect(fetchMock.mock.calls[0][1].maxRedirections).toBe(0);
 
     fetchMock.mockResolvedValueOnce(res(401, { ok: false, error: { code: "pair_code_invalid" } }));
     expect(await checkPairCode("https://riley.k2.dev", CODE)).toMatchObject({ ok: false, kind: "code" });
@@ -132,7 +134,7 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
     expect(await pairDevice("https://riley.k2.dev", CODE, { id: "d", name: "iPhone" })).toMatchObject({
       ok: false,
       kind: "refused",
-      error: expect.stringContaining("0.46.4 or newer"),
+      error: "This server can't pair phones yet. It needs K2 0.46.4 or newer.",
     });
     fetchMock.mockResolvedValueOnce(res(403, { error: "Invalid or missing auth token" }));
     expect(await pairDevice("https://riley.k2.dev", CODE, { id: "d", name: "iPhone" })).toMatchObject({
@@ -228,6 +230,7 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
     expect(r).toMatchObject({ serverName: null });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ code: CODE, device: { id: "dev-1", name: "iPhone" } });
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined();
+    expect(fetchMock.mock.calls[0][1].maxRedirections).toBe(0);
 
     fetchMock.mockResolvedValueOnce(res(401, { ok: false, error: { code: "pair_code_invalid" } }));
     expect(await pairDevice("https://riley.k2.dev", CODE, { id: "d", name: "iPhone" })).toMatchObject({ ok: false, kind: "code" });
@@ -242,6 +245,7 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
     expect(scoped.mock.calls[0][1]).toBe("/cli/auth/device/pair-code");
     expect(JSON.parse(scoped.mock.calls[0][2].body)).toEqual({ password: "hunter2" });
     expect(scoped.mock.calls[0][2].revive).toBe(false);
+    expect(scoped.mock.calls[0][2].noRedirects).toBe(true);
 
     scoped.mockResolvedValueOnce({ ok: false, status: 401, text: JSON.stringify({ ok: false, error: { code: "password_invalid" } }) });
     expect(await requestPairCode({ id: "s1" } as never, "nope")).toMatchObject({ ok: false, kind: "password" });
@@ -289,5 +293,16 @@ describe("the k5.dev zone", () => {
     expect(isHostedServer("https://dana.k5.dev")).toBe(true);
     expect(isHostedServer("https://dana.zone3.test")).toBe(false);
     expect(isHostedServer("https://k5.dev.evil.test")).toBe(false);
+  });
+});
+
+describe("a hosted zone's own site is never a server", () => {
+  it("a pair link to the zone apex (or app./www.) is not a pair link", () => {
+    for (const host of ["k5.dev", "k2.dev", "app.k5.dev", "www.k2.dev", "K5.dev"]) {
+      expect(parsePairText(`https://${host}/pair#${CODE}`), host).toBeNull();
+      expect(parsePairText(`k2companion://pair?server=${host}#${CODE}`), host).toBeNull();
+    }
+    // A box under the zone still is.
+    expect(parsePairText(`https://alice.k5.dev/pair#${CODE}`)).toEqual({ serverUrl: "https://alice.k5.dev", code: CODE });
   });
 });

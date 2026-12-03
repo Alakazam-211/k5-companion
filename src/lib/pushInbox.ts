@@ -48,6 +48,9 @@ export type InboxEntry = {
   /** The daemon's instanceId (a tiebreaker between saved servers that
    *  share the label); "" when absent. */
   instanceId: string;
+  /** The saved server whose key opened the sealed push (set on this phone
+   *  by K2PushSealed, never by a server); "" when absent. */
+  k2ServerId: string;
   addr: string;
 };
 
@@ -75,6 +78,7 @@ export function parseInboxEntry(raw: unknown): InboxEntry | null {
     fqdn: str(o.fqdn).toLowerCase(),
     badgeKey: str(o.badgeKey),
     instanceId: str(o.instanceId),
+    k2ServerId: str(o.k2ServerId),
     addr: str(o.addr),
   };
 }
@@ -203,7 +207,10 @@ export async function mergeInbox(
       skip("notText");
       continue;
     }
-    const server = inboxServer(e, servers, keys, deps.activeServerId?.() ?? null, instanceIds);
+    // The server whose key opened it wins; else by host (inboxServer).
+    const server =
+      (e.k2ServerId ? servers.find((x) => x.id === e.k2ServerId) : undefined) ??
+      inboxServer(e, servers, keys, deps.activeServerId?.() ?? null, instanceIds);
     if (!server) {
       skip("noServer");
       continue;

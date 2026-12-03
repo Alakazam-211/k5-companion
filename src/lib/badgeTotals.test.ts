@@ -547,7 +547,9 @@ describe("badgeTotals event → server (K2 0.46.1)", () => {
       "k"
     );
     expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null, fqdn: "bad host" }, zones, none)).toBe("k");
-    expect(serverForBadgeEvent({ subdomain: "", badgeKey: null, fqdn: "carol.k5.dev" }, zones, none)).toBe("b");
+    // An fqdn without a subdomain names nothing; a foreign one is ignored.
+    expect(serverForBadgeEvent({ subdomain: "", badgeKey: null, fqdn: "carol.k5.dev" }, zones, none)).toBeNull();
+    expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null, fqdn: "carol.k5.dev" }, zones, none)).toBe("k");
   });
 
   it("falls back to the tunnel label, preferring a login whose key is unknown", () => {

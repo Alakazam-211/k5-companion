@@ -3,7 +3,8 @@ import { checkPairCode, isHostedServer, normalizePairCode, parsePairText, phoneN
 import { qrScannerAvailable, scanQr } from "../lib/pairLinks";
 import { duplicateServer, hostLabel, normalizeServerUrl, useServersStore } from "../stores/servers";
 import { tryHostKey } from "../lib/hostKey";
-import { EXAMPLE_HOST, NOT_HOSTED_PAIR_WARNING } from "../lib/hostCopy";
+import { EXAMPLE_HOST, NOT_HOSTED_PAIR_WARNING, ZONE_SITE_ERROR } from "../lib/hostCopy";
+import { isHostedZoneSite } from "../lib/hostedZones";
 import { pairServer, type PairStep } from "./pairFlow";
 import { SetPasswordStep } from "./SetPasswordStep";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
@@ -144,6 +145,10 @@ export function PairForm({
 
   const onContinue = () => {
     if (!isValid || busy || !normalized) return;
+    if (isHostedZoneSite(url)) {
+      setError(ZONE_SITE_ERROR);
+      return;
+    }
     if (editing && other) {
       // Editing one saved server onto another's address.
       setError(`Already saved as ${other.nickname || hostLabel(other.url)}.`);

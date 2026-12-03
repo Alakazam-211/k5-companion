@@ -131,6 +131,7 @@ describe("changeServerPassword", () => {
     expect(init.method).toBe("POST");
     expect(init.headers.Authorization).toBe("Bearer restricted");
     expect(JSON.parse(init.body)).toEqual({ currentPassword: "temp-pass", newPassword: "My-new-pass1" });
+    expect(init.maxRedirections).toBe(0);
     // Never through the login edge, never a k2skn_ pass.
     expect(String(url)).not.toContain("app.k2.dev");
     expect(init.body).not.toContain("k2skn_");
@@ -309,6 +310,7 @@ describe("requestPasswordTicket", () => {
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`https://box.k2.dev${DEFAULT_TICKET_PATH}`);
+    expect(init.maxRedirections).toBe(0);
     expect(String(url)).not.toContain("app.k2.dev");
     expect(init.method).toBe("POST");
     expect(init.headers.Authorization).toBeUndefined();

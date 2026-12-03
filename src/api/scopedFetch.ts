@@ -61,6 +61,9 @@ export interface ScopedFetchOptions {
   priority?: HttpPriority;
   /** Sent beside the auth headers. */
   headers?: Record<string, string>;
+  /** Follow no redirect (`maxRedirections: 0`): a request carrying a
+   *  password, which a 307/308 would resend to wherever it points. */
+  noRedirects?: boolean;
 }
 
 /** Routes the person is waiting on: the chat they opened (its read and
@@ -137,6 +140,7 @@ export async function scopedFetch(
               headers: { ...cliAuthHeaders(token), ...opts.headers },
               body: typeof opts.body === "string" ? opts.body || undefined : opts.body,
               ...(abort ? { signal: abort.signal } : {}),
+              ...(opts.noRedirects ? { maxRedirections: 0 } : {}),
             }),
             new Promise<never>((_, reject) => {
               timer = setTimeout(() => {

@@ -5,7 +5,16 @@
 // The list is the app's own constant, never taken from a server: a server
 // may name hosts, but the app only treats `<label>.<zone>` and
 // `<label>.app.<zone>` as hosted for a zone in HOSTED_ZONES, matched on
-// whole DNS labels. To add a partner zone, add one line to HOSTED_ZONES.
+// whole DNS labels.
+//
+// SHARED LABEL NAMESPACE: every zone in HOSTED_ZONES must share ONE label
+// space, so `bob.<zone A>` and `bob.<zone B>` are always the same box (true
+// of k2.dev and k5.dev: one tunnel service hands out both names). Push
+// matching, `sameHostedBox`, `pickAliasedServer` and the label-keyed badge
+// and avatar caches all rely on it. A zone with labels of its own (a
+// partner's) must NOT be added here as one more line: it needs its own
+// list, and those rules must key by zone as well as label, or
+// `bob.<partner>` would receive `bob.k2.dev`'s pushes.
 //
 // One box can answer under the same label in two zones (`alice.k2.dev`,
 // `alice.k5.dev`). The two names are NOT aliases for credentials: each is
@@ -34,9 +43,8 @@ export const HOSTED_ZONES: readonly string[] = Object.freeze([
 /** Labels reserved for the edge itself and never a tunnel subdomain
  *  (mapping `app` would yield `app.app.<zone>`). */
 const RESERVED_LABELS: ReadonlySet<string> = new Set(["app", "www"]);
-/** A tunnel label as the hosted rules have always read it. */
-const TUNNEL_LABEL = /^[a-z0-9-]+$/;
-/** A DNS label (push fqdn checks). */
+/** A tunnel label: one DNS label, 1 to 63 of `[a-z0-9-]`, a letter or
+ *  digit at both ends. */
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /** Every hosted zone (HOSTED_ZONES). */
@@ -44,7 +52,8 @@ export function hostedZones(): readonly string[] {
   return HOSTED_ZONES;
 }
 
-/** Is `zone` one of the app's hosted zones (exact, lowercase)? */
+/** Is `zone` one of the app's hosted zones (exact, lowercase)?
+ *  (Every one shares one label namespace: see the top of this file.) */
 export function isHostedZone(zone: string | null | undefined): boolean {
   return !!zone && HOSTED_ZONES.includes(zone);
 }
@@ -70,7 +79,7 @@ function splitApex(host: string): { label: string; zone: string } | null {
   if (dot <= 0) return null;
   const label = host.slice(0, dot);
   const zone = host.slice(dot + 1);
-  if (!TUNNEL_LABEL.test(label) || RESERVED_LABELS.has(label)) return null;
+  if (!DNS_LABEL.test(label) || RESERVED_LABELS.has(label)) return null;
   return hostedZones().includes(zone) ? { label, zone } : null;
 }
 
@@ -96,9 +105,29 @@ export function appEdgeLabelOf(hostOrUrl: string | null | undefined): { label: s
   if (!hostOrUrl) return null;
   const host = bareHost(hostOrUrl, ["https"]);
   if (!host) return null;
-  const m = /^([a-z0-9-]+)\.app\.(.+)$/.exec(host);
-  if (!m || RESERVED_LABELS.has(m[1]) || !hostedZones().includes(m[2])) return null;
+  const m = /^([^.]+)\.app\.(.+)$/.exec(host);
+  if (!m || !DNS_LABEL.test(m[1]) || RESERVED_LABELS.has(m[1]) || !hostedZones().includes(m[2])) return null;
   return { label: m[1], zone: m[2] };
+}
+
+/** The bare hostname of a host, host key or URL of any scheme, port
+ *  dropped; null for anything that isn't one (a path, a query, `@`,
+ *  characters a hostname can't have). */
+function hostnameOfAny(hostOrUrl: string): string | null {
+  const s = hostOrUrl.trim().toLowerCase();
+  let host: string;
+  if (/^[a-z][a-z0-9+.-]*:\/\//.test(s)) {
+    try {
+      host = new URL(s).hostname;
+    } catch {
+      return null;
+    }
+  } else {
+    const bare = s.replace(/\/$/, "");
+    if (!bare || /[/?#@\s]/.test(bare)) return null;
+    host = bare.replace(/:\d{1,5}$/, "");
+  }
+  return host && /^[a-z0-9.-]+$/.test(host) ? host : null;
 }
 
 /** Any name under (or equal to) a known zone: an apex, the web edge, a
@@ -106,16 +135,21 @@ export function appEdgeLabelOf(hostOrUrl: string | null | undefined): { label: s
  *  ignored. */
 export function isHostedHost(hostOrUrl: string | null | undefined): boolean {
   if (!hostOrUrl) return false;
-  let host: string;
-  try {
-    host = /^[a-z][a-z0-9+.-]*:\/\//i.test(hostOrUrl.trim())
-      ? new URL(hostOrUrl.trim()).hostname.toLowerCase()
-      : hostOrUrl.trim().toLowerCase().replace(/\/+$/, "").replace(/:\d+$/, "");
-  } catch {
-    return false;
-  }
+  const host = hostnameOfAny(hostOrUrl);
   if (!host) return false;
   return hostedZones().some((z) => host === z || host.endsWith(`.${z}`));
+}
+
+/** A zone's own site, never a box: the zone apex (`k5.dev`) or a reserved
+ *  name under it (`app.k5.dev`, `www.k5.dev`). Refused as a server address
+ *  (typed, pasted or from a pair link). */
+export function isHostedZoneSite(hostOrUrl: string | null | undefined): boolean {
+  if (!hostOrUrl) return false;
+  const host = hostnameOfAny(hostOrUrl);
+  if (!host) return false;
+  return hostedZones().some(
+    (z) => host === z || [...RESERVED_LABELS].some((l) => host === `${l}.${z}`)
+  );
 }
 
 /** Two host keys may be the same box: equal, or both apex hosted hosts
@@ -133,20 +167,20 @@ export function sameHostedBox(a: string | null | undefined, b: string | null | u
   return !!hy && hx.label === hy.label;
 }
 
-/** A push's `fqdn` (the box's full host) when it is a usable host key: a
- *  bare hostname, no port or path; lowercased. Null for junk. When the
- *  push also names a `subdomain` and the fqdn is a hosted apex, their
- *  labels must agree. */
+/** A push's `fqdn` (the box's full host), lowercased, one trailing dot
+ *  dropped, ONLY when it is a hosted apex (`<label>.<zone>`) whose label is
+ *  the push's own non-empty `subdomain`. It can then only choose between
+ *  the zones of the box the relay authenticated, never name another
+ *  server: a custom domain, an IP, a web-edge or nested name, another
+ *  label, or an fqdn without a subdomain → null (ignored). A sealed push's
+ *  data is the box's own choice, so this is the whole check. */
 export function pushFqdn(fqdn: unknown, subdomain?: string | null): string | null {
   if (typeof fqdn !== "string") return null;
-  const h = fqdn.trim().toLowerCase().replace(/\.$/, "");
-  if (!h || h.length > 253) return null;
-  const labels = h.split(".");
-  if (labels.length < 2 || !labels.every((l) => DNS_LABEL.test(l))) return null;
   const sub = (subdomain ?? "").trim().toLowerCase();
+  if (!sub) return null;
+  const h = fqdn.trim().toLowerCase().replace(/\.$/, "");
   const apex = hostedLabelOf(h);
-  if (sub && apex && apex.label !== sub) return null;
-  return h;
+  return apex && apex.label === sub ? `${apex.label}.${apex.zone}` : null;
 }
 
 function hostnameOf(url: string): string {
@@ -161,11 +195,11 @@ function hostnameOf(url: string): string {
  * The saved servers a push names. Pushes carry the relay's bare
  * `subdomain` (every app version reads it) and, if a later relay adds it,
  * `fqdn`: the box's full host (`<label>.<zone>`).
- *   - `fqdn` present and valid (`pushFqdn`): servers saved at exactly that
- *     host; none → servers saved under the same label in another hosted
- *     zone (`sameHostedBox`).
- *   - Otherwise, or when that names no saved server: servers whose host
- *     is `<subdomain>.<zone>` in any hosted zone.
+ *   - No subdomain: none (an fqdn alone names nothing).
+ *   - `fqdn` valid (`pushFqdn`: the subdomain's own label in a hosted
+ *     zone): servers saved at exactly that host, if any.
+ *   - Otherwise: servers whose host is `<subdomain>.<zone>` in any hosted
+ *     zone. Never a server on another label or a non-hosted host.
  * Several hits (one box saved under both zones, or two logins) are
  * narrowed by the caller: badgeKey, instanceId, then `pickAliasedServer`.
  */
@@ -174,14 +208,12 @@ export function serversForPush<T extends { url: string }>(
   push: { subdomain?: unknown; fqdn?: unknown }
 ): T[] {
   const sub = typeof push.subdomain === "string" ? push.subdomain.trim().toLowerCase() : "";
+  if (!sub) return [];
   const fqdn = pushFqdn(push.fqdn, sub);
   if (fqdn) {
     const exact = servers.filter((s) => tryHostKey(s.url) === fqdn);
     if (exact.length) return exact;
-    const hits = servers.filter((s) => sameHostedBox(tryHostKey(s.url), fqdn));
-    if (hits.length) return hits;
   }
-  if (!sub) return [];
   const names = new Set(hostedZones().map((z) => `${sub}.${z}`));
   return servers.filter((s) => names.has(hostnameOf(s.url)));
 }

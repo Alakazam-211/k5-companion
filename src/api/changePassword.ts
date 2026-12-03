@@ -356,6 +356,8 @@ export async function changeServerPassword(
         method: "POST",
         headers: { Authorization: `Bearer ${credential}`, "Content-Type": "application/json" },
         body: JSON.stringify({ currentPassword, newPassword }),
+        // Never follow a redirect: a 307/308 would resend the passwords.
+        maxRedirections: 0,
       }),
       timeout(CHANGE_TIMEOUT_MS, "change-password"),
     ]);
@@ -437,6 +439,8 @@ export async function requestPasswordTicket(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
+        // Never follow a redirect: a 307/308 would resend the password.
+        maxRedirections: 0,
       }),
       timeout(TICKET_TIMEOUT_MS, "password-ticket"),
     ]);

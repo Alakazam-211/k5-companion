@@ -29,7 +29,7 @@ import { roleListsAgents, type PoolEntry, type PresenceActivity } from "./pool";
 import { VOICE_CHAT_ROLE } from "../../api/serverRole";
 import { sharedNeedsUpdateCopy } from "../sharedChat";
 import { APP_NAME } from "../../lib/brand";
-import { productOr } from "../../lib/serverBrand";
+import { productForVersion } from "../../lib/serverBrand";
 
 /** Below this the phone's Thread room cannot work (owner compose). */
 export const PHONE_FLOOR = "0.41.6";
@@ -71,10 +71,11 @@ export function appTooOldCopy(server: string): string {
   return `${server} needs a newer ${APP_NAME} app. Update ${APP_NAME} to use it.`;
 }
 
-/** "Bravo runs K5 0.40.0. The phone needs 0.41.6 or later." — the
- *  server's own product name (`/boot-status` `productName`), K2 if none. */
+/** "Bravo runs K2 0.40.0. The phone needs 0.41.6 or later." — the
+ *  server's own product name (`/boot-status` `productName`); if none, K2
+ *  for a release below 0.47.0, else the brand (`productForVersion`). */
 export function serverTooOldCopy(server: string, version: string, product?: string | null): string {
-  return `${server} runs ${productOr(product)} ${version}. The phone needs ${PHONE_FLOOR} or later.`;
+  return `${server} runs ${productForVersion(version, product)} ${version}. The phone needs ${PHONE_FLOOR} or later.`;
 }
 
 /** The row label when THIS app is too old for the server. */

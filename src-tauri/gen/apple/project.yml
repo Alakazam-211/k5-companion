@@ -181,6 +181,8 @@ targets:
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2PushKeys.swift
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2PushReplay.swift
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2PushSealed.swift
+      # K2PushSealed's data filter (and the zone list). Foundation-only.
+      - path: ../../tauri-plugin-k2-push/ios/Sources/K2HostedZones.swift
       - path: ../../tauri-plugin-k2-push/ios/Sources/K2PushInbox.swift
       # A DM call's VoIP ring (K2VoipRing): a ring CallKit already shows rings
       # quietly here, and a done push ends the CallKit ring in the app.

@@ -20,7 +20,9 @@ import {
   serverHostKey,
   useServersStore,
   type ServerEntry,
+  commitPairedSession,
 } from "./servers";
+import { ZONE_SITE_ERROR } from "../lib/hostCopy";
 
 function entry(over: Partial<ServerEntry>): ServerEntry {
   return {
@@ -211,6 +213,8 @@ describe("one box under k2.dev and k5.dev: two saved servers, two sign-ins", () 
     const id = r.ok ? r.id : "";
     expect(id).not.toBe("a");
     expect(String(fetchMock.mock.calls[0][0])).toBe("https://alice.app.k5.dev/cli/auth/login");
+    // Never follows a redirect (a 307/308 would resend the password).
+    expect(fetchMock.mock.calls[0][1].maxRedirections).toBe(0);
     const st = useServersStore.getState();
     expect(st.servers.map((s) => s.url)).toEqual(["https://alice.k2.dev", "https://alice.k5.dev"]);
     expect(st.tokens.a).toBe("tok-k2");
@@ -219,5 +223,22 @@ describe("one box under k2.dev and k5.dev: two saved servers, two sign-ins", () 
     for (const [url, init] of fetchMock.mock.calls) {
       if (String(url).includes("k5.dev")) expect(JSON.stringify(init ?? {})).not.toContain("tok-k2");
     }
+  });
+});
+
+describe("a hosted zone's own site is never a server", () => {
+  it("https://k5.dev (and app./www., either zone) is refused before any request", async () => {
+    for (const url of ["https://k5.dev", "k5.dev", "https://k2.dev/", "app.k5.dev", "www.k2.dev"]) {
+      const r = await loginAndSaveServer({ nickname: "", url, username: "u", password: "pw", rememberPassword: false });
+      expect(r, url).toEqual({ ok: false, error: ZONE_SITE_ERROR });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(useServersStore.getState().servers).toEqual([]);
+  });
+
+  it("a pairing commit refuses it too", async () => {
+    const r = await commitPairedSession({ url: "https://k5.dev", nickname: "", username: "u", token: "t" });
+    expect(r).toEqual({ ok: false, error: ZONE_SITE_ERROR });
+    expect(useServersStore.getState().servers).toEqual([]);
   });
 });

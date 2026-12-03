@@ -6,6 +6,7 @@ import {
   hostedZones,
   isHostedHost,
   isHostedZone,
+  isHostedZoneSite,
   pickAliasedServer,
   pushFqdn,
   sameHostedBox,
@@ -66,6 +67,10 @@ describe("label and zone from a host", () => {
       "https://user@alice.k5.dev",
       "https://alice.zone3.test",
       "https://al_ice.k5.dev",
+      "https://-alice.k5.dev",
+      "https://alice-.k5.dev",
+      "https://-.k5.dev",
+      `https://${"a".repeat(64)}.k5.dev`,
       "",
       null,
     ]) {
@@ -98,8 +103,33 @@ describe("isHostedHost (the pairing warning)", () => {
   });
 
   it("is not a look-alike", () => {
-    for (const h of ["alice.zone3.test", "evilk5.dev", "k5.dev.evil.com", "https://evil.k5.dev.attacker.com", "http://192.168.1.5:47800", ""]) {
+    for (const h of [
+      "alice.zone3.test",
+      "evilk5.dev",
+      "k5.dev.evil.com",
+      "https://evil.k5.dev.attacker.com",
+      "http://192.168.1.5:47800",
+      "evil.com/x.k2.dev",
+      "evil.com?x.k2.dev",
+      "user@alice.k2.dev",
+      "https://evil.com/x.k2.dev",
+      "",
+    ]) {
       expect(isHostedHost(h), h).toBe(false);
+    }
+  });
+});
+
+describe("isHostedZoneSite: a zone's own site is never a server", () => {
+  it("is the zone apex and its reserved names", () => {
+    for (const h of ["k5.dev", "https://k5.dev", "https://K5.dev/", "k2.dev", "https://app.k5.dev", "www.k2.dev", "k5.dev:443"]) {
+      expect(isHostedZoneSite(h), h).toBe(true);
+    }
+  });
+
+  it("is not a box or another host", () => {
+    for (const h of ["alice.k5.dev", "https://alice.app.k5.dev", "evil.com/k5.dev", "k5.dev.evil.com", "example.com", ""]) {
+      expect(isHostedZoneSite(h), h).toBe(false);
     }
   });
 });
@@ -124,23 +154,49 @@ describe("push matching", () => {
   const OTHER = { id: "o", url: "https://other.k5.dev", username: "u" };
   const LAN = { id: "l", url: "http://192.168.1.5:47800", username: "u" };
 
-  it("reads a push's fqdn", () => {
+  it("reads a push's fqdn: only the subdomain's own label in a hosted zone", () => {
     expect(pushFqdn("Alice.K5.Dev", "alice")).toBe("alice.k5.dev");
-    expect(pushFqdn("alice.k5.dev.")).toBe("alice.k5.dev");
-    expect(pushFqdn("alice.k5.dev")).toBe("alice.k5.dev");
-    expect(pushFqdn("other.k5.dev", "alice")).toBeNull();
-    expect(pushFqdn("alice.k5.dev:443")).toBeNull();
-    expect(pushFqdn("https://alice.k5.dev")).toBeNull();
-    expect(pushFqdn("alice")).toBeNull();
-    expect(pushFqdn(7)).toBeNull();
+    expect(pushFqdn("alice.k5.dev.", "alice")).toBe("alice.k5.dev");
+    expect(pushFqdn("alice.k2.dev", "Alice")).toBe("alice.k2.dev");
+    for (const bad of [
+      "other.k5.dev",
+      "corp.example.com",
+      "10.0.0.5",
+      "x.app.k2.dev",
+      "alice.app.k5.dev",
+      "alice.k5.dev:443",
+      "https://alice.k5.dev",
+      "alice",
+    ]) {
+      expect(pushFqdn(bad, "alice"), bad).toBeNull();
+    }
+    // No subdomain: an fqdn alone names nothing.
+    expect(pushFqdn("alice.k5.dev")).toBeNull();
+    expect(pushFqdn("alice.k5.dev", "")).toBeNull();
+    expect(pushFqdn(7, "alice")).toBeNull();
   });
 
-  it("by fqdn: exactly that host first, else the same label in the other zone", () => {
+  it("by fqdn: exactly that host when saved, else the subdomain in any zone", () => {
     expect(serversForPush([K2, K5, OTHER], { subdomain: "alice", fqdn: "alice.k5.dev" })).toEqual([K5]);
-    expect(serversForPush([K2, K5, OTHER], { fqdn: "alice.k2.dev" })).toEqual([K2]);
+    expect(serversForPush([K2, K5, OTHER], { subdomain: "alice", fqdn: "alice.k2.dev" })).toEqual([K2]);
     expect(serversForPush([K2, OTHER], { subdomain: "alice", fqdn: "alice.k5.dev" })).toEqual([K2]);
     expect(serversForPush([K5, OTHER], { subdomain: "alice", fqdn: "alice.k2.dev" })).toEqual([K5]);
-    expect(serversForPush([K2, OTHER], { fqdn: "other.k5.dev" })).toEqual([OTHER]);
+    // An fqdn without a subdomain names nothing.
+    expect(serversForPush([K2, K5, OTHER], { fqdn: "alice.k2.dev" })).toEqual([]);
+    expect(serversForPush([K2, OTHER], { fqdn: "other.k5.dev" })).toEqual([]);
+  });
+
+  it("a foreign fqdn lands on the push's own box or nowhere", () => {
+    const CORP = { id: "c", url: "https://corp.example.com", username: "u" };
+    const IP = { id: "i", url: "https://10.0.0.5", username: "u" };
+    const EDGE = { id: "e", url: "https://x.app.k2.dev", username: "u" };
+    const BOB = { id: "b", url: "https://bob.k5.dev", username: "u" };
+    const saved = [K2, CORP, IP, EDGE, BOB];
+    for (const fqdn of ["corp.example.com", "10.0.0.5", "x.app.k2.dev", "bob.k5.dev"]) {
+      expect(serversForPush(saved, { subdomain: "alice", fqdn }), fqdn).toEqual([K2]);
+      expect(serversForPush([CORP, IP, EDGE, BOB], { subdomain: "alice", fqdn }), fqdn).toEqual([]);
+      expect(serversForPush(saved, { fqdn }), fqdn).toEqual([]);
+    }
   });
 
   it("by subdomain in any hosted zone when there is no usable fqdn", () => {

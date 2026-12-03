@@ -49,6 +49,7 @@ import {
   readBackPreviews,
   registerAllSignedIn,
   resetPushRegisterState,
+  resolveTapServer,
   routeTap,
 } from "./push";
 
@@ -229,8 +230,8 @@ describe("matchTapServer across hosted zones (fqdn, cross-zone aliases)", () => 
     // The fqdn names the other zone of the only saved alias.
     expect(matchTapServer({ ...TAP, fqdn: "dana.k5.dev" }, [R_K2, WORK])?.id).toBe("rk");
     expect(matchTapServer({ ...TAP, fqdn: "dana.k2.dev" }, [R_Z2, WORK])?.id).toBe("rz");
-    // fqdn without a subdomain still names the box.
-    expect(matchTapServer({ kind: "thread", fqdn: "other.k5.dev" }, [R_K2, OTHER_Z2])?.id).toBe("oz");
+    // An fqdn without a subdomain names nothing.
+    expect(matchTapServer({ kind: "thread", fqdn: "other.k5.dev" }, [R_K2, OTHER_Z2])).toBeNull();
   });
 
   it("a junk fqdn (or one naming another label) falls back to the subdomain", () => {
@@ -239,6 +240,25 @@ describe("matchTapServer across hosted zones (fqdn, cross-zone aliases)", () => 
     }
     // A valid fqdn in an unknown zone names no saved server: the subdomain.
     expect(matchTapServer({ ...TAP, fqdn: "dana.zone3.test" }, [R_K2, OTHER_Z2])?.id).toBe("rk");
+  });
+
+  it("a foreign fqdn (custom domain, IP, web edge, another label) lands on the push's own box or nowhere", () => {
+    const CORP = srv("corp", "https://corp.example.com");
+    const IP = srv("ip", "https://10.0.0.5");
+    const EDGE = srv("edge", "https://x.app.k2.dev");
+    for (const fqdn of ["corp.example.com", "10.0.0.5", "x.app.k2.dev", "other.k5.dev"]) {
+      expect(matchTapServer({ ...TAP, fqdn }, [R_K2, CORP, IP, EDGE, OTHER_Z2])?.id, fqdn).toBe("rk");
+      expect(matchTapServer({ ...TAP, fqdn }, [CORP, IP, EDGE, OTHER_Z2]), fqdn).toBeNull();
+    }
+  });
+
+  it("a sealed tap's k2ServerId (the key that opened it) wins over the payload", async () => {
+    const CORP = srv("corp", "https://corp.example.com");
+    useServersStore.setState({ servers: [R_K2, CORP], activeServerId: "corp", tokens: { rk: "t1", corp: "t2" } });
+    expect((await resolveTapServer({ ...TAP, fqdn: "corp.example.com", k2ServerId: "rk" }))?.id).toBe("rk");
+    expect((await resolveTapServer({ ...TAP, fqdn: "corp.example.com" }))?.id).toBe("rk");
+    // An unknown id is ignored: the host rules decide.
+    expect((await resolveTapServer({ ...TAP, k2ServerId: "gone" }))?.id).toBe("rk");
   });
 
   it("one box saved under both zones: instanceId when known, else the active one, else the first", () => {

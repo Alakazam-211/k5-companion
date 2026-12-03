@@ -9,7 +9,8 @@ import {
 } from "../lib/loginUrl";
 import { loginErrorFromStatus } from "../lib/loginError";
 import { tryHostKey } from "../lib/hostKey";
-import { ADDRESS_EXAMPLE_ERROR } from "../lib/hostCopy";
+import { ADDRESS_EXAMPLE_ERROR, ZONE_SITE_ERROR } from "../lib/hostCopy";
+import { isHostedZoneSite } from "../lib/hostedZones";
 import { cliAuthHeaders } from "../api/cliAuth";
 import { noteServerRole, roleFromWhoami } from "../api/serverRole";
 import { syncSecureTokens, syncVoiceHosts } from "../lib/secureTokens";
@@ -564,6 +565,8 @@ export async function loginToServer(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username: server.username, password }),
+          // Never follow a redirect: a 307/308 would resend the password.
+          maxRedirections: 0,
         }),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error("Request timed out")), 10000)
@@ -623,6 +626,7 @@ export async function loginAndSaveServer(input: {
   const url = normalizeServerUrl(input.url);
   const username = input.username.trim();
   if (!tryHostKey(url)) return { ok: false, error: ADDRESS_EXAMPLE_ERROR };
+  if (isHostedZoneSite(url)) return { ok: false, error: ZONE_SITE_ERROR };
 
   const before = useServersStore.getState();
   let id = input.id;
@@ -778,6 +782,7 @@ export async function commitPairedSession(input: {
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const url = normalizeServerUrl(input.url);
   if (!tryHostKey(url)) return { ok: false, error: ADDRESS_EXAMPLE_ERROR };
+  if (isHostedZoneSite(url)) return { ok: false, error: ZONE_SITE_ERROR };
   const before = useServersStore.getState();
   const old = input.replaceId ? before.servers.find((s) => s.id === input.replaceId) : undefined;
   if (input.replaceId && !old) return { ok: false, error: "That server was removed from this phone." };

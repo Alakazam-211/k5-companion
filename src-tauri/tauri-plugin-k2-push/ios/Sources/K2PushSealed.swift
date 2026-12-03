@@ -72,12 +72,8 @@ public enum K2PushSealed {
     guard K2PushReplay.accept(keyId: o.record.keyId, ctr: ctr, ts: ts, now: now.timeIntervalSince1970) else {
       return .failure(.replay)
     }
-    var info: [String: Any] = [:]
-    if let data = j["data"] as? [String: Any] {
-      for (k, v) in data {
-        if let s = v as? String { info[k] = s } else if let n = v as? NSNumber { info[k] = n.stringValue }
-      }
-    }
+    // Never the relay's keys or this phone's (K2HostedZones.relayOwnedKeys).
+    var info = K2HostedZones.sealedData(j["data"] as? [String: Any])
     let srv = j["srv"] as? [String: Any] ?? [:]
     info["subdomain"] = (srv["sub"] as? String) ?? o.record.subdomain
     if let iid = srv["iid"] as? String { info["instanceId"] = iid }

@@ -929,6 +929,11 @@ async function tapWhoami(scope: ServerScope): Promise<TapIdentity | null> {
  *  restart), and whoami (role) when the push names a `principal`. */
 export async function resolveTapServer(tap: TapPayload): Promise<ServerEntry | null> {
   const s = useServersStore.getState();
+  // A sealed push names the saved server whose key opened it (set on this
+  // phone, K2PushSealed): that wins over anything the payload says.
+  const sealedBy = str(tap.k2ServerId);
+  const opened = sealedBy ? s.servers.find((x) => x.id === sealedBy) : undefined;
+  if (opened) return opened;
   const tied = serversForPush(s.servers, tap);
   const badgeKeys = readBadgeKeys();
   const instanceIds: Record<string, string | null> = {};
@@ -1148,7 +1153,7 @@ export async function routeTap(
     // shows the wrong project (or none).
     const followServer =
       (TICKET_KINDS.has(kind) && useMultiServerPrefs.getState().multiServer) || kind === "project";
-    if (followServer && (str(tap.subdomain) || str(tap.fqdn))) {
+    if (followServer && str(tap.subdomain)) {
       try {
         const server = await resolveTapServer(tap);
         const active = useServersStore.getState().activeServerId;

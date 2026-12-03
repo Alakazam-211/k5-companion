@@ -41,9 +41,9 @@ import { apiErrorText } from "../lib/apiError";
 import { deviceKeepRequired } from "../lib/ownerKeep";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { hostedApexOf } from "../lib/loginUrl";
-import { appEdgeLabelOf, isHostedHost, webEdgeHost } from "../lib/hostedZones";
+import { appEdgeLabelOf, isHostedHost, isHostedZoneSite, webEdgeHost } from "../lib/hostedZones";
 import type { ServerScope } from "./scope";
-import { DEFAULT_PRODUCT_NAME, productNameOf, productOr } from "../lib/serverBrand";
+import { DEFAULT_PRODUCT_NAME, productForVersion } from "../lib/serverBrand";
 import { scopedFetch } from "./scopedFetch";
 
 export const FEATURE_COMPANION_PAIRING = "companion-pairing-v1";
@@ -85,9 +85,12 @@ export function parsePairText(text: string): { serverUrl: string | null; code: s
   if (!code) return null;
   if (url.protocol === `${PAIR_SCHEME}:`) {
     const server = url.searchParams.get("server");
+    // A zone's own site (`k5.dev`) is never a box: not a pair link.
+    if (server && isHostedZoneSite(server)) return null;
     return { serverUrl: server ? serverUrlFromHost(server) : null, code };
   }
   if (url.protocol === "https:" && url.pathname.replace(/\/+$/, "") === "/pair") {
+    if (isHostedZoneSite(url.host)) return null;
     return { serverUrl: serverUrlFromHost(url.host), code };
   }
   return null;
@@ -134,10 +137,13 @@ export function pairErrorCode(text: string): string {
 
 const CODE_TEXT = "That code didn't work. Codes last 10 minutes and work once. Get a new one.";
 const RATE_TEXT = "Too many tries. Wait a minute and try again.";
-/** A server too old to pair. It predates `productName` (0.46.15), so it
- *  is K2 unless the scope says otherwise. */
-function oldServerText(product?: string | null): string {
-  return `This server can't pair phones yet. It needs ${productOr(product)} 0.46.4 or newer.`;
+/** The first server release that pairs phones (`companion-pairing-v1`). */
+const PAIRING_MIN_VERSION = "0.46.4";
+
+/** A server too old to pair. The release it needs shipped as K2, so the
+ *  copy names it that (lib/serverBrand `productForVersion`). */
+function oldServerText(): string {
+  return `This server can't pair phones yet. It needs ${productForVersion(PAIRING_MIN_VERSION)} ${PAIRING_MIN_VERSION} or newer.`;
 }
 
 /** The hosted edge has no live tunnel for this address: its own HTML "Not
@@ -176,7 +182,13 @@ const PAIR_TIMEOUT_MS = 10000;
 async function postPairing(url: string, body: unknown): Promise<{ status: number; ok: boolean; text: string }> {
   const res = await withNetRetry(() =>
     Promise.race([
-      tauriFetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      tauriFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        // Never follow a redirect: a 307/308 would resend the code.
+        maxRedirections: 0,
+      }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Request timed out")), PAIR_TIMEOUT_MS)),
     ])
   );
@@ -319,6 +331,7 @@ export async function requestPairCode(
       method: "POST",
       body: JSON.stringify({ password }),
       revive: false,
+      noRedirects: true,
     });
     if (!r.ok) {
       const code = pairErrorCode(r.text);
@@ -327,7 +340,7 @@ export async function requestPairCode(
       // replace it, so say what works.
       if (saysPasswordChangeRequired(r.text)) return { ok: false, kind: "other", error: TEMP_PASSWORD_HELP };
       if (r.status === 429) return { ok: false, kind: "other", error: RATE_TEXT };
-      if (r.status === 404) return { ok: false, kind: "other", error: oldServerText(productNameOf(scope)) };
+      if (r.status === 404) return { ok: false, kind: "other", error: oldServerText() };
       return { ok: false, kind: "other", error: apiErrorText(r.text, `Could not get a pairing code (HTTP ${r.status})`) };
     }
     const j = JSON.parse(r.text) as Record<string, unknown>;

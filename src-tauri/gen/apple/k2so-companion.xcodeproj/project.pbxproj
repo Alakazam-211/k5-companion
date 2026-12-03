@@ -15,6 +15,7 @@
 		31D642292119BA1B3EF1142B /* K2PushReplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED9911D981925C6E9100ABE /* K2PushReplay.swift */; };
 		328FC875A6480DEF9D08E38A /* ShareSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = 959EC8C6B7CCEA0BBBBD56DF /* ShareSender.swift */; };
 		335B0E6813EBF7960E73D1AD /* ReplayKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 95BFC07FD093BE7B2F37EE74 /* ReplayKit.framework */; };
+		366B75FA7D710BE12D975AF6 /* K2HostedZones.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C099A4C66A7EB9D6DA3F0C /* K2HostedZones.swift */; };
 		37233E0D1225B040098B1443 /* K2NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9AD9136060A6AEEF2AE58122 /* K2NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		43F5B6CAFF4DF2CC5E246501 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 86B015769A2BEB0B33BEF777 /* LaunchScreen.storyboard */; };
 		44ED65F97FE308F39BEEAC4C /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BEE6F25A741F7415EAEF73CE /* UIKit.framework */; };
@@ -147,6 +148,7 @@
 		BACADD7F5717AFEB316B52CF /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
 		BEE6F25A741F7415EAEF73CE /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		BEF86B657167CD42CEF1A352 /* k2so-companion_iOS.debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "k2so-companion_iOS.debug.entitlements"; sourceTree = "<group>"; };
+		C2C099A4C66A7EB9D6DA3F0C /* K2HostedZones.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = K2HostedZones.swift; sourceTree = "<group>"; };
 		CF33F1AA78C71B34A952B909 /* K2Broadcast.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = K2Broadcast.entitlements; sourceTree = "<group>"; };
 		D2722F427E4A272C60FB14F9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DE0A5CF383FDF335E039BA8A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -372,6 +374,7 @@
 			isa = PBXGroup;
 			children = (
 				E5D61B127E0B1F7BC66EB0FD /* K2BadgeStore.swift */,
+				C2C099A4C66A7EB9D6DA3F0C /* K2HostedZones.swift */,
 				96E24D55CD1516F020380121 /* K2PushCrypto.swift */,
 				0E5AB52C2C68B1DDB9154F7F /* K2PushInbox.swift */,
 				E2C5B8D9FB8CC4023C4903C9 /* K2PushKeys.swift */,
@@ -623,6 +626,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				87869CD86E45CF3DF8E9BFF7 /* K2BadgeStore.swift in Sources */,
+				366B75FA7D710BE12D975AF6 /* K2HostedZones.swift in Sources */,
 				528A2CA0D2F2343E609EFB05 /* K2PushCrypto.swift in Sources */,
 				938FA044F25B2BD405A07042 /* K2PushInbox.swift in Sources */,
 				EE470A0522571709F4705614 /* K2PushKeys.swift in Sources */,

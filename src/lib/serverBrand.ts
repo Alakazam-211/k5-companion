@@ -70,3 +70,27 @@ export function cliNameOf(scope: BrandSource): string {
 export function productOr(product: string | null | undefined): string {
   return parseBrandName(product) ?? DEFAULT_PRODUCT_NAME;
 }
+
+/** The product's name before the rename: every release below
+ *  RENAMED_IN_VERSION shipped as K2. */
+export const PRE_RENAME_PRODUCT_NAME = "K2";
+export const RENAMED_IN_VERSION = "0.47.0";
+
+/** Is dotted `v` (`0.46.4`, `v0.46.15-dev`) below RENAMED_IN_VERSION?
+ *  Unparseable → false. */
+function beforeRename(v: string): boolean {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(v);
+  if (!m) return false;
+  const x = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const y = RENAMED_IN_VERSION.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return false;
+}
+
+/** The product name to put before a version in copy: the server's own
+ *  name when it said one; else K2 for a version below 0.47.0 (a minimum
+ *  like "needs K2 0.46.4", or an old server's own version: that release
+ *  was called K2), else the brand. */
+export function productForVersion(version: string, product?: string | null): string {
+  return parseBrandName(product) ?? (beforeRename(version) ? PRE_RENAME_PRODUCT_NAME : DEFAULT_PRODUCT_NAME);
+}
