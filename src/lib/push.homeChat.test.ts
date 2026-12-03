@@ -43,7 +43,7 @@ describe("a Home chat tap", () => {
     const nav = vi.fn();
     const open = vi.fn<Open>();
     await routeHomeChatTap(
-      { kind: "home_chat", conversationId: "901", convKind: "dm", senderExt: "k2:owner", senderName: "Alice", k2ServerId: "s2", subdomain: "fixture-b" },
+      { kind: "home_chat", conversationId: "901", convKind: "dm", senderExt: "k2:owner", senderName: "Alice", k2ServerId: "s2", k2KeyId: "k1", subdomain: "fixture-b" },
       nav,
       open
     );
@@ -69,16 +69,29 @@ describe("a Home chat tap", () => {
   it("a server this phone doesn't hold goes Home", async () => {
     const nav = vi.fn();
     const open = vi.fn();
-    await routeHomeChatTap({ kind: "home_chat", conversationId: "901", convKind: "dm", subdomain: "stranger", k2ServerId: "gone" }, nav, open);
+    await routeHomeChatTap({ kind: "home_chat", conversationId: "901", convKind: "dm", subdomain: "stranger", k2ServerId: "gone", k2KeyId: "k1" }, nav, open);
     expect(open).not.toHaveBeenCalled();
     expect(nav).toHaveBeenCalledWith("/zen");
+  });
+
+  it("a sealed push whose server is gone never falls back to its label", async () => {
+    const open = vi.fn();
+    // fixture-b is saved (s2): the label would match, the sealed id doesn't.
+    await routeHomeChatTap({ kind: "home_chat", conversationId: "901", convKind: "dm", subdomain: "fixture-b", k2ServerId: "gone", k2KeyId: "k1" }, vi.fn(), open);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("a clear push's own k2ServerId doesn't steer the tap: its label decides", async () => {
+    const open = vi.fn<Open>();
+    await routeHomeChatTap({ kind: "home_chat", conversationId: "901", convKind: "dm", senderName: "Alice", subdomain: "fixture-b", k2ServerId: "s1" }, vi.fn(), open);
+    expect(open.mock.calls[0][0]).toMatchObject({ serverId: "s2" });
   });
 
   it("a cold start goes Home first, then opens the chat over it", async () => {
     const nav = vi.fn();
     const open = vi.fn<Open>();
     await routeHomeChatTap(
-      { kind: "home_chat", conversationId: "901", convKind: "dm", senderExt: "k2:owner", senderName: "Alice", k2ServerId: "s2" },
+      { kind: "home_chat", conversationId: "901", convKind: "dm", senderExt: "k2:owner", senderName: "Alice", k2ServerId: "s2", k2KeyId: "k1" },
       nav,
       open,
       { cold: true }
@@ -93,5 +106,17 @@ describe("a Home chat tap", () => {
     const nav = vi.fn();
     await routeTap({ kind: "home_chat" }, nav);
     expect(nav).toHaveBeenCalledWith("/zen");
+  });
+
+  it("routeTap: a sealed push whose server is gone only opens the app", async () => {
+    for (const kind of ["thread", "project", "ticket", "home_chat"]) {
+      const nav = vi.fn();
+      await routeTap(
+        { kind, addr: "k2/reviewer", groupId: "g1", feedbackId: "f1", conversationId: "901", subdomain: "fixture-b", k2ServerId: "gone", k2KeyId: "k1" },
+        nav,
+        { cold: true }
+      );
+      expect(nav, kind).not.toHaveBeenCalled();
+    }
   });
 });

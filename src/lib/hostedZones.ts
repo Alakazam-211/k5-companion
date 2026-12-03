@@ -194,6 +194,28 @@ function hostnameOf(url: string): string {
 }
 
 /**
+ * A sealed push's saved server, by this phone's own id. K2PushSealed sets
+ * `k2ServerId` (the saved server whose key opened it) with `k2KeyId`
+ * (that key), and the native side keeps the id only when this phone holds
+ * that key (K2PushSealed.verified); a clear payload's own pair is stripped
+ * natively. So:
+ *   - no `k2KeyId`: not sealed (`undefined`); a `k2ServerId` without one
+ *     is ignored, and the host rules decide.
+ *   - `k2KeyId` and a saved `k2ServerId`: that id.
+ *   - `k2KeyId`, but the id is missing or not saved (removed, signed out,
+ *     key gone): `null`. Fail closed: nothing opens, never a host match.
+ */
+export function sealedPushServer(
+  push: { k2ServerId?: unknown; k2KeyId?: unknown },
+  known: (id: string) => boolean
+): string | null | undefined {
+  const keyId = typeof push.k2KeyId === "string" ? push.k2KeyId.trim() : "";
+  if (!keyId) return undefined;
+  const id = typeof push.k2ServerId === "string" ? push.k2ServerId.trim() : "";
+  return id && known(id) ? id : null;
+}
+
+/**
  * The saved servers a push names. Pushes carry the relay's bare
  * `subdomain` (every app version reads it) and, if a later relay adds it,
  * `fqdn`: the box's full host (`<label>.<zone>`).

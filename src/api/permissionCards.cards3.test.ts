@@ -111,6 +111,9 @@ describe("answers echo shownSha256 with client phone", () => {
     tauriFetch.mockResolvedValue(ok({ ok: true, status: "set" }));
     await answerSecretCard(scopeFor("s1"), "aspen", "c", "v", { inject: null, confirm: false, shownSha256: "sha-3" });
     expect(lastBody()).toMatchObject({ client: "phone", shownSha256: "sha-3" });
+    // A secret is never re-sent to a redirect's target.
+    const init = lastCall()[1] as { maxRedirections?: number };
+    expect(init.maxRedirections).toBe(0);
   });
 });
 

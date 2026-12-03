@@ -50,6 +50,24 @@ let shaped = K2HostedZones.sealedData([
 ])
 check(shaped["fqdn"] == nil && shaped["subdomain"] == nil && shaped["k2ServerId"] == nil, "sealed relay keys dropped")
 check(shaped["addr"] as? String == "k2/agent" && shaped["seq"] as? String == "4", "sealed other keys kept")
+check(K2HostedZones.sealedData(["k2KeyId": "k9"])["k2KeyId"] == nil, "sealed k2KeyId dropped")
+
+// A clear payload never names a saved server by the phone's own id.
+let clear = K2HostedZones.clearPayload(["subdomain": "alice", "k2ServerId": "b", "k2KeyId": "k1", "kind": "call"])
+check(clear["k2ServerId"] == nil && clear["k2KeyId"] == nil, "clear: phone keys stripped")
+check(clear["subdomain"] as? String == "alice" && clear["kind"] as? String == "call", "clear: other keys kept")
+check(K2HostedZones.callServer(for: clear, hosts: both) == nil, "clear: a payload k2ServerId can't pick a server")
+
+// A delivered notification keeps k2ServerId only with a key held for it.
+let held: (String) -> [String] = { $0 == "b" ? ["k1"] : [] }
+let ok = K2HostedZones.verifiedUserInfo(["k2ServerId": "b", "k2KeyId": "k1", "subdomain": "alice"], keyIdsFor: held)
+check(ok["k2ServerId"] as? String == "b" && ok["k2KeyId"] as? String == "k1", "verified: sealed pair kept")
+let forged = K2HostedZones.verifiedUserInfo(["k2ServerId": "b", "subdomain": "alice"], keyIdsFor: held)
+check(forged["k2ServerId"] == nil && forged["k2KeyId"] == nil, "verified: k2ServerId without a key id stripped")
+let wrongKey = K2HostedZones.verifiedUserInfo(["k2ServerId": "b", "k2KeyId": "k2"], keyIdsFor: held)
+check(wrongKey["k2ServerId"] == nil && wrongKey["k2KeyId"] as? String == "k2", "verified: unknown key, id stripped, sealed mark kept")
+let gone = K2HostedZones.verifiedUserInfo(["k2ServerId": "gone", "k2KeyId": "k1"], keyIdsFor: held)
+check(gone["k2ServerId"] == nil && gone["k2KeyId"] as? String == "k1", "verified: removed server fails closed (mark kept)")
 
 if failures > 0 {
   print("\(failures) failed")

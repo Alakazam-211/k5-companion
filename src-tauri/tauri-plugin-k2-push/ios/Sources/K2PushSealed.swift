@@ -7,9 +7,10 @@
 // with this phone's keys (K2PushKeys), checks it is fresh (K2PushReplay)
 // and returns what today's plaintext push would have carried: the title,
 // body and group, and a `userInfo` with today's keys (the sealed `data`
-// plus `subdomain`, `instanceId`, `badgeKey`, and `k2ServerId`: the saved
-// server whose key opened it), so the badge store, the avatar lookup and
-// the tap router are reused unchanged.
+// plus `subdomain`, `instanceId`, `badgeKey`, and `k2ServerId` / `k2KeyId`:
+// the saved server whose key opened it, and that key), so the badge store,
+// the avatar lookup and the tap router are reused unchanged. Only this file
+// sets those two; a clear payload's are stripped (K2HostedZones).
 //
 // Diagnostics (TestFlight / internal builds read them): the last 20
 // sealed pushes — key names, `e2e` length, the result, `ctr`, server —
@@ -64,6 +65,13 @@ public enum K2PushSealed {
     return result
   }
 
+  /// A delivered notification's userInfo with `k2ServerId` only when a
+  /// sealed push set it (its `k2KeyId` is a key this phone holds for that
+  /// server); a clear push's own `k2ServerId` is dropped.
+  public static func verified(_ info: [AnyHashable: Any]) -> [AnyHashable: Any] {
+    K2HostedZones.verifiedUserInfo(info) { server in K2PushKeys.keys(server: server).map { $0.keyId } }
+  }
+
   static func shape(_ o: K2PushKeys.Opened, now: Date) -> Result<Unsealed, Outcome> {
     let j = o.json
     guard let ctr = (j["ctr"] as? NSNumber)?.uint64Value, let ts = (j["ts"] as? NSNumber)?.doubleValue else {
@@ -81,7 +89,12 @@ public enum K2PushSealed {
     if info["kind"] == nil, let k = j["kind"] as? String { info["kind"] = k }
     // The saved server whose key opened it: a DM call's Decline from the
     // notification posts there (K2CallPush), and a tap needs no guessing.
-    if !o.record.server.isEmpty { info["k2ServerId"] = o.record.server }
+    if !o.record.server.isEmpty {
+      info["k2ServerId"] = o.record.server
+      // Proof for the tap: a key this phone holds for that server
+      // (K2HostedZones.verifiedUserInfo, K2PushSealed.verified).
+      info["k2KeyId"] = o.record.keyId
+    }
     return .success(
       Unsealed(
         title: (j["title"] as? String) ?? "K5",

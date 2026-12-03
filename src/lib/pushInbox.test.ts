@@ -164,9 +164,10 @@ describe("push inbox → chat cache", () => {
     const e = parseInboxEntry(raw({ subdomain: "other", k2ServerId: "s1" }))!;
     expect(e.k2ServerId).toBe("s1");
     expect(await mergeInbox([e], deps([RILEY, OTHER]))).toBe(1);
-    // An id this phone doesn't have: the host rules decide.
+    // An id this phone doesn't have (removed, or no token at drain time):
+    // dropped, never matched by its label.
     const lost = parseInboxEntry(raw({ k2ServerId: "gone" }, { id: "ov-2", seq: 419 }))!;
-    expect(await mergeInbox([lost], deps([RILEY]))).toBe(1);
+    expect(await mergeInbox([lost], deps([RILEY]))).toBe(0);
   });
 
   it("entries without a message id are ignored", () => {

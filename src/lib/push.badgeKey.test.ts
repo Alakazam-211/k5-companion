@@ -252,13 +252,16 @@ describe("matchTapServer across hosted zones (fqdn, cross-zone aliases)", () => 
     }
   });
 
-  it("a sealed tap's k2ServerId (the key that opened it) wins over the payload", async () => {
+  it("a sealed tap's k2ServerId (the key that opened it) wins over the payload, and fails closed when gone", async () => {
     const CORP = srv("corp", "https://corp.example.com");
     useServersStore.setState({ servers: [R_K2, CORP], activeServerId: "corp", tokens: { rk: "t1", corp: "t2" } });
-    expect((await resolveTapServer({ ...TAP, fqdn: "corp.example.com", k2ServerId: "rk" }))?.id).toBe("rk");
+    expect((await resolveTapServer({ ...TAP, fqdn: "corp.example.com", k2ServerId: "rk", k2KeyId: "k1" }))?.id).toBe("rk");
     expect((await resolveTapServer({ ...TAP, fqdn: "corp.example.com" }))?.id).toBe("rk");
-    // An unknown id is ignored: the host rules decide.
-    expect((await resolveTapServer({ ...TAP, k2ServerId: "gone" }))?.id).toBe("rk");
+    // Sealed, but its server is gone: none (never the label's server).
+    expect(await resolveTapServer({ ...TAP, k2ServerId: "gone", k2KeyId: "k1" })).toBeNull();
+    expect(await resolveTapServer({ ...TAP, k2KeyId: "k1" })).toBeNull();
+    // A clear push's own k2ServerId (no k2KeyId) doesn't steer: the host decides.
+    expect((await resolveTapServer({ ...TAP, k2ServerId: "corp" }))?.id).toBe("rk");
   });
 
   it("one box saved under both zones: instanceId when known, else the active one, else the first", () => {

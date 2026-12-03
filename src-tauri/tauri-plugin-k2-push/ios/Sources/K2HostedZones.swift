@@ -85,9 +85,41 @@ enum K2HostedZones {
 
   /// Keys a sealed body's `data` may not set: the relay's own (`subdomain`,
   /// `fqdn`: the box that sealed it would choose them) and this phone's
-  /// (`k2ServerId`). K2PushSealed sets `subdomain` from `srv.sub` or the
-  /// key, `k2ServerId` from the key that opened it; `fqdn` is dropped.
-  static let relayOwnedKeys: Set<String> = ["subdomain", "fqdn", "k2ServerId"]
+  /// (`k2ServerId`, `k2KeyId`). K2PushSealed sets `subdomain` from
+  /// `srv.sub` or the key, `k2ServerId` / `k2KeyId` from the key that opened
+  /// it; `fqdn` is dropped.
+  static let relayOwnedKeys: Set<String> = ["subdomain", "fqdn", "k2ServerId", "k2KeyId"]
+
+  /// The phone's own keys: only K2PushSealed sets them (the saved server
+  /// whose key opened a sealed push, and that key's id).
+  static let phoneOwnedKeys: [String] = ["k2ServerId", "k2KeyId"]
+
+  /// A clear (not sealed) payload without the phone's own keys: a server
+  /// can't name a saved server by its phone-local id.
+  static func clearPayload(_ info: [AnyHashable: Any]) -> [AnyHashable: Any] {
+    var out = info
+    for k in phoneOwnedKeys { out.removeValue(forKey: k) }
+    return out
+  }
+
+  /// A delivered notification's userInfo, which may be a sealed push the
+  /// NSE opened or a clear one that never passed the NSE: `k2ServerId`
+  /// stays only when `k2KeyId` names a key this phone holds for that very
+  /// server (`keyIdsFor`, K2PushKeys). Otherwise `k2ServerId` goes and a
+  /// non-empty `k2KeyId` stays as the sealed mark: the app then opens no
+  /// server for it (a sealed push whose server or key is gone fails closed;
+  /// a clear payload that sets it only blanks its own tap).
+  static func verifiedUserInfo(
+    _ info: [AnyHashable: Any], keyIdsFor: (String) -> [String]
+  ) -> [AnyHashable: Any] {
+    let server = ((info["k2ServerId"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let keyId = ((info["k2KeyId"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if !server.isEmpty, !keyId.isEmpty, keyIdsFor(server).contains(keyId) { return info }
+    var out = info
+    out.removeValue(forKey: "k2ServerId")
+    if keyId.isEmpty { out.removeValue(forKey: "k2KeyId") }
+    return out
+  }
 
   /// A sealed body's `data` as userInfo strings, without relayOwnedKeys.
   static func sealedData(_ data: [String: Any]?) -> [String: Any] {

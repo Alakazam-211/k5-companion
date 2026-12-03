@@ -24,7 +24,7 @@ import { routeCallTap } from "../zen/calls/dmCall";
 import { HOME_CHAT_PUSH_KIND, homeChatTapTarget, noteHomeChatPushArrived } from "./homeChatPush";
 import type { HomeChatTarget } from "../zen/homeChat/homeChatModel";
 import type { PushNavigate, PushRoute } from "../zen/pushReturn";
-import { pickAliasedServer, serversForPush } from "./hostedZones";
+import { pickAliasedServer, sealedPushServer, serversForPush } from "./hostedZones";
 import { badgeKeyFromReply, learnBadgeKey, normalizeBadgeKey, readBadgeKeys } from "./badgeKeys";
 import {
   FEATURE_PUSH_ENVIRONMENT,
@@ -140,8 +140,10 @@ export interface TapPayload {
    *  (`ringing|missed|ended|answered`); `conversationId` is the DM. */
   callId?: string;
   callState?: string;
-  /** The saved server whose key opened a sealed push (K2PushSealed). */
+  /** The saved server whose key opened a sealed push, and that key's id
+   *  (K2PushSealed; `sealedPushServer`). */
   k2ServerId?: string;
+  k2KeyId?: string;
   /** A call notification's title (the caller) and button (`accept`, or a
    *  `decline` the native side couldn't send). */
   title?: string;
@@ -930,10 +932,9 @@ async function tapWhoami(scope: ServerScope): Promise<TapIdentity | null> {
 export async function resolveTapServer(tap: TapPayload): Promise<ServerEntry | null> {
   const s = useServersStore.getState();
   // A sealed push names the saved server whose key opened it (set on this
-  // phone, K2PushSealed): that wins over anything the payload says.
-  const sealedBy = str(tap.k2ServerId);
-  const opened = sealedBy ? s.servers.find((x) => x.id === sealedBy) : undefined;
-  if (opened) return opened;
+  // phone, K2PushSealed): that one, or none when it is gone (fail closed).
+  const sealed = sealedPushServer(tap, (id) => s.servers.some((x) => x.id === id));
+  if (sealed !== undefined) return sealed ? (s.servers.find((x) => x.id === sealed) ?? null) : null;
   const tied = serversForPush(s.servers, tap);
   const badgeKeys = readBadgeKeys();
   const instanceIds: Record<string, string | null> = {};
@@ -1054,15 +1055,11 @@ export async function routeHomeChatTap(
   };
   const conv = str(tap.conversationId);
   if (!/^\d{1,20}$/.test(conv)) return home();
-  const saved = str(tap.k2ServerId);
-  let serverId: string | null =
-    saved && useServersStore.getState().servers.some((x) => x.id === saved) ? saved : null;
-  if (!serverId) {
-    try {
-      serverId = (await resolveTapServer(tap))?.id ?? null;
-    } catch {
-      serverId = null;
-    }
+  let serverId: string | null;
+  try {
+    serverId = (await resolveTapServer(tap))?.id ?? null;
+  } catch {
+    serverId = null;
   }
   if (!serverId) return home();
   const target = homeChatTapTarget(tap, serverId);
@@ -1125,6 +1122,10 @@ export async function routeTap(
   opts: TapRouteOpts = {}
 ): Promise<void> {
   if (!tap) return;
+  // A sealed push whose saved server is gone: the tap only opens the app
+  // (no server switch, nothing opened).
+  const saved = useServersStore.getState().servers;
+  if (sealedPushServer(tap, (id) => saved.some((x) => x.id === id)) === null) return;
   const kind = str(tap.kind);
   // A DM call (K2 0.46.13 push kind `call`): Accept joins, a tap opens the
   // DM (dmCall.ts). On the push's own server, never the active one.

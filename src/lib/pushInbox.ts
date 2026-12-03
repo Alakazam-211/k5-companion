@@ -207,10 +207,12 @@ export async function mergeInbox(
       skip("notText");
       continue;
     }
-    // The server whose key opened it wins; else by host (inboxServer).
-    const server =
-      (e.k2ServerId ? servers.find((x) => x.id === e.k2ServerId) : undefined) ??
-      inboxServer(e, servers, keys, deps.activeServerId?.() ?? null, instanceIds);
+    // The server whose key opened it (only the NSE's sealed path writes
+    // entries, K2PushSealed sets it): that one, or none when it is gone or
+    // has no token (fail closed, never a host match). Else by host.
+    const server = e.k2ServerId
+      ? servers.find((x) => x.id === e.k2ServerId)
+      : inboxServer(e, servers, keys, deps.activeServerId?.() ?? null, instanceIds);
     if (!server) {
       skip("noServer");
       continue;

@@ -150,14 +150,16 @@ final class K2VoipPush: NSObject, PKPushRegistryDelegate {
   }
 
   /// A clear push's keys as strings (no `aps`), with `k2ServerId` when one
-  /// saved server is its sender.
-  static func clearInfo(_ info: [AnyHashable: Any]) -> [String: Any] {
+  /// saved server is its sender. The payload's own `k2ServerId` is never
+  /// kept: only K2PushSealed or this lookup sets it.
+  static func clearInfo(_ payload: [AnyHashable: Any]) -> [String: Any] {
+    let info = K2HostedZones.clearPayload(payload)
     var out: [String: Any] = [:]
     for (k, v) in info {
       guard let k = k as? String, k != "aps" else { continue }
       if let s = v as? String { out[k] = s } else if let n = v as? NSNumber { out[k] = n.stringValue }
     }
-    if out["k2ServerId"] == nil, let server = K2CallPush.server(for: info, hosts: K2CallPush.hosts()) {
+    if let server = K2CallPush.server(for: info, hosts: K2CallPush.hosts()) {
       out["k2ServerId"] = server
     }
     return out

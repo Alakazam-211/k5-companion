@@ -1467,23 +1467,25 @@ private class K2PushTapDelegate: NSObject, UNUserNotificationCenterDelegate {
     }
     // A DM call's ring or its end: the in-app ring card says it.
     if K2CallPush.isCall(notification.request.content.userInfo) {
-      let info = notification.request.content.userInfo
+      let info = K2PushSealed.verified(notification.request.content.userInfo)
       // Missed / ended / answered elsewhere: a CallKit ring for it ends.
       if #available(iOS 14.0, *), let callId = K2VoipRing.callIdDigits(info["callId"]),
         let reason = K2VoipRing.endReason(callState: (info["callState"] as? String) ?? "")
       {
         K2CallShim.shared.endRing(callId: callId, reason: reason)
       }
-      plugin?.handleCallPush(notification.request.content.userInfo, title: notification.request.content.title)
+      plugin?.handleCallPush(info, title: notification.request.content.title)
       completionHandler([])
       return
     }
     plugin?.handlePresentedTotals(notification.request.content.userInfo)
+    // `k2ServerId` only when a sealed push set it (never a clear payload's).
+    let trusted = K2PushSealed.verified(notification.request.content.userInfo)
     // A Home chat push in front: the webview hears it (its socket may be
     // down; the chat on screen reads its newest, others their badges).
-    plugin?.handleHomeChatArrived(notification.request.content.userInfo)
+    plugin?.handleHomeChatArrived(trusted)
     // A Home chat push for the chat on screen: the chat shows it already.
-    if K2PushPlugin.isHomeChatOnScreen(notification.request.content.userInfo) {
+    if K2PushPlugin.isHomeChatOnScreen(trusted) {
       completionHandler([])
       return
     }
@@ -1505,7 +1507,8 @@ private class K2PushTapDelegate: NSObject, UNUserNotificationCenterDelegate {
       completionHandler()
       return
     }
-    let info = response.notification.request.content.userInfo
+    // `k2ServerId` only when a sealed push set it (never a clear payload's).
+    let info = K2PushSealed.verified(response.notification.request.content.userInfo)
     let title = response.notification.request.content.title
     switch response.actionIdentifier {
     case K2CallPush.declineAction:

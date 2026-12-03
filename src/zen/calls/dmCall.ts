@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { scopeFor } from "../../api/scope";
 import { productNameOf } from "../../lib/serverBrand";
+import { sealedPushServer } from "../../lib/hostedZones";
 import {
   cancelDmCall as apiCancel,
   declineDmCall as apiDecline,
@@ -626,8 +627,10 @@ export interface CallPushData {
   callId?: string;
   conversationId?: string;
   callState?: string;
-  /** The saved server whose key opened the sealed push (K2PushSealed). */
+  /** The saved server whose key opened the sealed push, and that key's id
+   *  (K2PushSealed; `sealedPushServer`). */
   k2ServerId?: string;
+  k2KeyId?: string;
   subdomain?: string;
   badgeKey?: string;
   instanceId?: string;
@@ -645,7 +648,7 @@ function savedServer(id: string | undefined, known: (id: string) => boolean): st
  *  socket hasn't put one up, or the card down on the replacing push. */
 export function noteCallPush(data: CallPushData, known: (id: string) => boolean): void {
   if (data.kind !== "call") return;
-  const serverId = savedServer(data.k2ServerId, known);
+  const serverId = sealedPushServer(data, known) ?? null;
   const callId = asSewCallId(data.callId);
   const conv = data.conversationId?.trim() ?? "";
   if (!serverId || !callId || !isSewId(conv)) return;
@@ -672,7 +675,10 @@ export async function routeCallTap(
 ): Promise<void> {
   const conv = tap.conversationId?.trim() ?? "";
   if (!isSewId(conv)) return;
-  const serverId = savedServer(tap.k2ServerId, known) ?? (await resolve().catch(() => null));
+  // Sealed: its own server or nothing (a gone one fails closed); clear: by host.
+  const sealed = sealedPushServer(tap, known);
+  if (sealed === null) return;
+  const serverId = sealed ?? (await resolve().catch(() => null));
   if (!serverId) return;
   const callId = asSewCallId(tap.callId);
   const name = tap.title && tap.title !== "K2" && tap.title !== "K5" ? tap.title : null;

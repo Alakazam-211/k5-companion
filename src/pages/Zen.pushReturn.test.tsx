@@ -75,7 +75,7 @@ import { edgeSwipe, settleSwipe, swipeTakesTouch } from "../test/edgeSwipe";
 import { Zen } from "./Zen";
 
 const STUB_ID = STUB_AGENTS[0].id;
-const ANA = { kind: "home_chat", conversationId: "901", convKind: "dm", senderExt: "k2:connect:ana", senderName: "Ana", k2ServerId: "s1", subdomain: "example" };
+const ANA = { kind: "home_chat", conversationId: "901", convKind: "dm", senderExt: "k2:connect:ana", senderName: "Ana", k2ServerId: "s1", k2KeyId: "k1", subdomain: "example" };
 const BEN = { serverId: "s1", kind: "dm" as const, conversationId: "902", title: "Ben", ext: "k2:connect:ben" };
 const THREAD_TAP = { kind: "thread", addr: "k2", subdomain: "example" };
 const TERMINAL_STATE = { agent: { agentId: "a1", name: "Builder" } };

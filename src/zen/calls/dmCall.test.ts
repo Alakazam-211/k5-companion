@@ -489,14 +489,14 @@ describe("push and rows", () => {
   const known = (id: string) => id === "s1";
 
   it("a tap opens the DM by conversationId on the push's own server", async () => {
-    await routeCallTap({ kind: "call", callId: "4455", conversationId: "900", callState: "missed", k2ServerId: "s1" }, async () => null, known);
+    await routeCallTap({ kind: "call", callId: "4455", conversationId: "900", callState: "missed", k2ServerId: "s1", k2KeyId: "k1" }, async () => null, known);
     expect(useHomeChatOpenRequest.getState().pending).toMatchObject({ serverId: "s1", conversationId: "900", from: "call-push" });
     expect(engine.join).not.toHaveBeenCalled();
   });
 
   it("Accept joins {dm}, named by the notification's title", async () => {
     await routeCallTap(
-      { kind: "call", callId: "4455", conversationId: "900", callState: "ringing", k2ServerId: "s1", action: "accept", title: "Alex" },
+      { kind: "call", callId: "4455", conversationId: "900", callState: "ringing", k2ServerId: "s1", k2KeyId: "k1", action: "accept", title: "Alex" },
       async () => null,
       known
     );
@@ -504,17 +504,27 @@ describe("push and rows", () => {
     expect(useVoiceCall.getState().room?.roomName).toBe("Alex");
   });
 
-  it("a decline the native side couldn't send is sent here; an unknown server falls back to the resolver", async () => {
+  it("a decline the native side couldn't send is sent here; a clear push's server comes from the resolver", async () => {
     const resolve = vi.fn(async () => "s1");
-    await routeCallTap({ kind: "call", callId: "4455", conversationId: "900", k2ServerId: "gone", action: "decline" }, resolve, known);
+    // A clear push's own k2ServerId (no k2KeyId: not sealed) is ignored.
+    await routeCallTap({ kind: "call", callId: "4455", conversationId: "900", k2ServerId: "s1", action: "decline" }, resolve, () => true);
     expect(resolve).toHaveBeenCalled();
     expect(api.declineDmCall).toHaveBeenCalledWith(expect.objectContaining({ id: "s1" }), "900", "4455");
   });
 
+  it("a sealed push whose saved server is gone fails closed: no resolver, no decline, nothing opened", async () => {
+    const resolve = vi.fn(async () => "s1");
+    await routeCallTap({ kind: "call", callId: "4455", conversationId: "900", k2ServerId: "gone", k2KeyId: "k1", action: "decline" }, resolve, known);
+    await routeCallTap({ kind: "call", callId: "4455", conversationId: "900", k2ServerId: "gone", k2KeyId: "k1" }, resolve, known);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(api.declineDmCall).not.toHaveBeenCalled();
+    expect(useHomeChatOpenRequest.getState().pending).toBeNull();
+  });
+
   it("a push in the foreground puts a card up, and its replacement takes it down", () => {
-    noteCallPush({ kind: "call", callId: "4455", conversationId: "900", callState: "ringing", k2ServerId: "s1", title: "Alex" }, known);
+    noteCallPush({ kind: "call", callId: "4455", conversationId: "900", callState: "ringing", k2ServerId: "s1", k2KeyId: "k1", title: "Alex" }, known);
     expect(useDmCalls.getState().rings[0]).toMatchObject({ callerName: "Alex", key: "s1|4455" });
-    noteCallPush({ kind: "call", callId: "4455", conversationId: "900", callState: "answered", k2ServerId: "s1" }, known);
+    noteCallPush({ kind: "call", callId: "4455", conversationId: "900", callState: "answered", k2ServerId: "s1", k2KeyId: "k1" }, known);
     expect(useDmCalls.getState().rings).toHaveLength(0);
   });
 
@@ -740,7 +750,7 @@ describe.each([
 
   it("a call push's Accept joins (no decline)", async () => {
     await routeCallTap(
-      { kind: "call", callId: "4455", conversationId: "900", callState: "ringing", k2ServerId: "s1", action: "accept", title: "Alex" },
+      { kind: "call", callId: "4455", conversationId: "900", callState: "ringing", k2ServerId: "s1", k2KeyId: "k1", action: "accept", title: "Alex" },
       async () => null,
       knownIds
     );

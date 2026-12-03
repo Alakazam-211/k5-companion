@@ -77,6 +77,8 @@ export async function answerSecretCard(
       method: "POST",
       body: JSON.stringify(secretAnswerBody(addr, id, value, opts)),
       timeoutMs: 20_000,
+      // The body is a secret: never re-sent to wherever a redirect points.
+      noRedirects: true,
     });
   } catch {
     return { ok: false, status: null, code: "network", text: "Could not reach the server." };

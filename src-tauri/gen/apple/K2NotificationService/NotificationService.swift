@@ -187,7 +187,15 @@ final class NotificationService: UNNotificationServiceExtension {
       {
         K2PushInbox.append(e)
       }
-    } else if K2PushSealed.enforced(incoming.userInfo),
+    } else if K2HostedZones.phoneOwnedKeys.contains(where: { incoming.userInfo[$0] != nil }),
+      let m = incoming.mutableCopy() as? UNMutableNotificationContent
+    {
+      // A clear push can't name a saved server by the phone's own id: only
+      // K2PushSealed sets `k2ServerId` / `k2KeyId`.
+      m.userInfo = K2HostedZones.clearPayload(incoming.userInfo)
+      incoming = m
+    }
+    if !sealed, K2PushSealed.enforced(incoming.userInfo),
       let kind = incoming.userInfo["kind"] as? String, ["thread", "ticket", "project"].contains(kind),
       let m = incoming.mutableCopy() as? UNMutableNotificationContent
     {

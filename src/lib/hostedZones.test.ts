@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  sealedPushServer,
   HOSTED_ZONES,
   appEdgeLabelOf,
   hostedLabelOf,
@@ -226,3 +227,16 @@ describe("push matching", () => {
   });
 });
 
+
+describe("sealedPushServer: a sealed push names its saved server, or none", () => {
+  const known = (id: string) => id === "s1";
+  it("no k2KeyId: not sealed, a payload's k2ServerId is ignored", () => {
+    expect(sealedPushServer({ k2ServerId: "s1" }, known)).toBeUndefined();
+    expect(sealedPushServer({}, known)).toBeUndefined();
+  });
+  it("sealed: that saved server, else null (fail closed)", () => {
+    expect(sealedPushServer({ k2ServerId: "s1", k2KeyId: "k1" }, known)).toBe("s1");
+    expect(sealedPushServer({ k2ServerId: "gone", k2KeyId: "k1" }, known)).toBeNull();
+    expect(sealedPushServer({ k2KeyId: "k1" }, known)).toBeNull();
+  });
+});
