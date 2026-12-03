@@ -541,6 +541,9 @@ describe("badgeTotals event → server (K2 0.46.1)", () => {
     expect(serverForBadgeEvent({ subdomain: "carol", badgeKey: null }, zones, none)).toBe("b");
     expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null }, zones, none)).toBe("k");
     expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null, fqdn: "dana.k5.dev" }, zones, none)).toBe(
+      "z"
+    );
+    expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null, fqdn: "dana.k2.dev" }, zones, none)).toBe(
       "k"
     );
     expect(serverForBadgeEvent({ subdomain: "dana", badgeKey: null, fqdn: "bad host" }, zones, none)).toBe("k");

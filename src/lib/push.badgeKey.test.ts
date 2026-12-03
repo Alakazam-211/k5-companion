@@ -253,7 +253,7 @@ describe("matchTapServer across hosted zones (fqdn, cross-zone aliases)", () => 
   it("still ambiguous: two logins on one host, or different logins across zones", () => {
     const member = srv("mz", "https://dana.k5.dev", "carol");
     expect(matchTapServer(TAP, [R_K2, member], { activeServerId: null })).toBeNull();
-    expect(matchTapServer(TAP, [R_OWNER, R_MEMBER, R_Z2], { activeServerId: null })).toBeNull();
+    expect(matchTapServer(TAP, [srv("o2", "https://dana.k2.dev", "dana"), srv("m2", "https://dana.k2.dev", "carol"), R_Z2], { activeServerId: null })).toBeNull();
     // The badgeKey still picks the login.
     expect(matchTapServer({ ...TAP, badgeKey: "bkB" }, [R_K2, member], { badgeKeys: { mz: "bkB" } })?.id).toBe("mz");
   });
