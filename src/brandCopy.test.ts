@@ -39,6 +39,11 @@ const KEEP: Keep[] = [
     why: "signed-approval screen text, shared with the server's describe.rs vectors",
   },
   { file: "src/lib/brand.ts", text: /^K2 Connect$/, why: "the Connect service's name until its new one is cleared (one line)" },
+  {
+    file: "src/lib/serverBrand.ts",
+    text: /^K2$/,
+    why: "the product's name before 0.47.0, shown only next to such a version (productForVersion)",
+  },
   { file: "src/zen/systemNotice.ts", text: /^K2$/, why: "older servers' notice lead (K2: / [K2]), read and hidden" },
   { file: "src-tauri/src/lib.rs", text: /error while building K2 Companion/, why: "a panic message, never shown" },
   { file: "src-tauri/src/voice.rs", text: /^"K2's notice is OK or leave/, why: "a Rust test's message" },
