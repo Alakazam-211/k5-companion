@@ -179,6 +179,8 @@ export function pushFqdn(fqdn: unknown, subdomain?: string | null): string | nul
   const sub = (subdomain ?? "").trim().toLowerCase();
   if (!sub) return null;
   const h = fqdn.trim().toLowerCase().replace(/\.$/, "");
+  // A bare hostname only (no scheme, port or path).
+  if (!/^[a-z0-9.-]+$/.test(h)) return null;
   const apex = hostedLabelOf(h);
   return apex && apex.label === sub ? `${apex.label}.${apex.zone}` : null;
 }
