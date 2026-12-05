@@ -436,6 +436,10 @@ public struct K2ApprovalPayload {
     "version", "base_commit", "assets", "slots", "windows", "reapproval", "replacement", "replaces_base",
     "max_signatures", "session_until",
   ]
+  /// k2.release v2: v1's body and what Windows code signing (slot `ac`)
+  /// allows, shown before it is granted. A release without the ac slot
+  /// stays v1 (payload.rs RELEASE_AC_FIELDS).
+  public static let releaseACFields = ["ac_subject", "ac_files", "ac_max_per_role", "ac_unchecked"]
   /// The kinds with built-in wording (payload.rs KNOWN_KINDS).
   public static let knownKinds = ["k2.release", agentAccessKind]
   /// Turning ON one of an agent's permissions from a paired phone
@@ -615,11 +619,18 @@ public struct K2ApprovalPayload {
     if kind == Self.agentAccessKind { return try checkAgentAccess() }
     guard kind == "k2.release" else { return }
     func shape(_ d: String) throws { try refuse(.shape, "k2.release: \(d)") as Void }
-    if kindV != 1 { return try shape("version \(kindV) is not one this reader knows (1)") }
-    for (k, _) in body where !Self.releaseFields.contains(where: { sameBytes($0, k) }) {
+    if kindV != 1 && kindV != 2 { return try shape("version \(kindV) is not one this reader knows (1, 2)") }
+    let v2 = kindV == 2
+    func known(_ k: String) -> Bool {
+      Self.releaseFields.contains(where: { sameBytes($0, k) })
+        || (v2 && Self.releaseACFields.contains(where: { sameBytes($0, k) }))
+    }
+    for (k, _) in body where !known(k) {
       return try shape("unexpected body field \(k)")
     }
-    for f in Self.releaseFields where bodyField(f) == nil { return try shape("body field \(f) is missing") }
+    for f in Self.releaseFields + (v2 ? Self.releaseACFields : []) where bodyField(f) == nil {
+      return try shape("body field \(f) is missing")
+    }
     func s(_ f: String) -> String? { if case let .str(v) = bodyField(f) { return v } else { return nil } }
     func list(_ f: String) -> [String]? { if case let .list(v) = bodyField(f) { return v } else { return nil } }
     func isBool(_ f: String) -> Bool { if case .bool = bodyField(f) { return true } else { return false } }
@@ -632,6 +643,26 @@ public struct K2ApprovalPayload {
     guard let sl = list("slots"), !sl.isEmpty,
       sl.allSatisfy({ !$0.utf8.isEmpty && $0.utf8.count <= 8 && $0.utf8.allSatisfy(Self.lowerOrDigit) })
     else { return try shape("slots must list one or more key slots") }
+    // The ac slot (Windows code signing) and v2 come together.
+    if sl.contains(where: { sameBytes($0, "ac") }) != v2 {
+      return try shape("the ac slot needs version 2 and its ac fields; version 2 needs the ac slot")
+    }
+    if v2 {
+      // Rust: 1...n `chars()` (Unicode scalars), none `char::is_control`
+      // (general category Cc: U+0000-001F, U+007F-009F).
+      func text(_ f: String, _ n: Int) -> Bool {
+        guard let t = s(f) else { return false }
+        return (1...n).contains(t.unicodeScalars.count)
+          && !t.unicodeScalars.contains(where: { $0.value < 0x20 || (0x7F...0x9F).contains($0.value) })
+      }
+      func whole(_ f: String, _ lo: Int64, _ hi: Int64) -> Bool {
+        if case let .int(n) = bodyField(f) { return (lo...hi).contains(n) } else { return false }
+      }
+      if !text("ac_subject", 128) { return try shape("ac_subject must be printable text of 1 to 128 characters") }
+      if !text("ac_unchecked", 300) { return try shape("ac_unchecked must be printable text of 1 to 300 characters") }
+      if !whole("ac_files", 1, 64) { return try shape("ac_files must be a whole number from 1 to 64") }
+      if !whole("ac_max_per_role", 1, 9) { return try shape("ac_max_per_role must be a whole number from 1 to 9") }
+    }
     if !isBool("windows") || !isBool("reapproval") || !isBool("replacement") {
       return try shape("windows, reapproval and replacement must be true or false")
     }
@@ -734,6 +765,15 @@ public struct K2ApprovalPayload {
     out.append("\(re)Approve K2 release \(s("version")) at base commit \(s("base_commit")).")
     out.append("Sign: \(assets).")
     out.append(yes("windows") ? "Windows setup: yes, with no independent check." : "Windows setup: no.")
+    // v2: Windows code signing (the ac slot), in the publisher's name.
+    if kindV == 2 {
+      func n(_ f: String) -> Int64 { if case let .int(v) = bodyField(f) { return v } else { return 0 } }
+      let k = n("ac_max_per_role")
+      let each = k == 1 ? "once" : k == 2 ? "twice" : "\(k) times"
+      out.append(
+        "Windows programs: up to \(n("ac_files")), signed as \(s("ac_subject")), each at most \(each) (\(s("ac_unchecked")) have no independent check)."
+      )
+    }
     out.append("Signing stays open until \(K2ApprovalTime.display(s("session_until"))).")
   }
 
