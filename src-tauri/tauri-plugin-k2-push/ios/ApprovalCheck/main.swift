@@ -1,6 +1,11 @@
 // Holds the phone's signed-approval reader (ios/Approval) to K2's shared
 // fixtures (wire contract §10), on macOS:
 //   cd src-tauri/tauri-plugin-k2-push/ios && swift run ApprovalCheck [fixtures dir]
+// or, without the Tauri package (a fresh worktree), with swiftc alone:
+//   swiftc -parse-as-library -emit-library -static -emit-module -module-name K2Approval \
+//     -emit-module-path $B/K2Approval.swiftmodule -o $B/libK2Approval.a Approval/*.swift
+//   swiftc -I $B -L $B -lK2Approval ApprovalCheck/main.swift -o $B/ApprovalCheck
+//   $B/ApprovalCheck "$PWD/ApprovalCheck/sa1"
 // Every valid payload parses and its screen text equals the .txt; every
 // invalid one is refused with its code; key ids and words match keys.json;
 // records rebuild byte for byte.
@@ -42,6 +47,91 @@ for v in manifest["invalid"] as! [[String: Any]] {
   } catch {
     check(false, "invalid \(name): \(error)")
   }
+}
+
+// k2.release v2 (Windows code signing, slot ac): each refusal's exact
+// wording (payload.rs check_known), from the fixtures and from edits of
+// release-windows-signing, so every new verdict is reached.
+func refusal(_ bytes: [UInt8]) -> String {
+  do { _ = try K2ApprovalPayload.parse(bytes); return "ok" } catch let r as K2ApprovalRefusal { return r.description } catch { return "?" }
+}
+let releaseRefusals: [(String, String)] = [
+  ("release-kind-v-3", "shape: k2.release: version 3 is not one this reader knows (1, 2)"),
+  ("release-v2-without-ac", "shape: k2.release: body field ac_subject is missing"),
+  ("release-v1-with-ac-slot", "shape: k2.release: unexpected body field ac_subject"),
+  ("release-v1-ac-fields-no-slot", "shape: k2.release: unexpected body field ac_subject"),
+  ("release-v2-missing-ac-files", "shape: k2.release: body field ac_files is missing"),
+  ("release-v2-ac-files-zero", "shape: k2.release: ac_files must be a whole number from 1 to 64"),
+  ("release-v2-ac-max-per-role-ten", "shape: k2.release: ac_max_per_role must be a whole number from 1 to 9"),
+  ("release-v2-ac-subject-empty", "shape: k2.release: ac_subject must be printable text of 1 to 128 characters"),
+  ("access-kind-v-2", "shape: k2.agent.access: version 2 is not one this reader knows (1)"),
+]
+for (name, want) in releaseRefusals {
+  let got = refusal(Array(file("payloads/invalid/\(name).bin")))
+  check(got == want, "wording \(name): got \(got), want \(want)")
+}
+let win = String(decoding: file("payloads/valid/release-windows-signing.bin").dropFirst(K2ApprovalPayload.prefix.count), as: UTF8.self)
+let acSubject = "\"ac_subject\":\"LZTEK, LLC\""
+let acUnchecked = "\"ac_unchecked\":\"k5-app.exe, k2-daemon.exe, k5-cli.exe, the 3 document workers, the uninstaller and the installer\""
+let acBlock = ",\(acSubject),\"ac_files\":14,\"ac_max_per_role\":2,\(acUnchecked)"
+check(win.contains(acBlock) && win.contains("\"slots\":[\"u1\",\"u2\",\"ac\"]") && win.contains("\"kind_v\":2"), "windows-signing: edit anchors")
+func winEdit(_ edits: [(String, String)]) -> [UInt8] {
+  var t = win
+  for (a, b) in edits { t = t.replacingOccurrences(of: a, with: b) }
+  return K2ApprovalPayload.prefix + Array(t.utf8)
+}
+let shapeP = "shape: k2.release: "
+let slotMsg = shapeP + "the ac slot needs version 2 and its ac fields; version 2 needs the ac slot"
+let subjectMsg = shapeP + "ac_subject must be printable text of 1 to 128 characters"
+let uncheckedMsg = shapeP + "ac_unchecked must be printable text of 1 to 300 characters"
+let filesMsg = shapeP + "ac_files must be a whole number from 1 to 64"
+let perRoleMsg = shapeP + "ac_max_per_role must be a whole number from 1 to 9"
+let edited: [(String, [(String, String)], String)] = [
+  ("v1, ac slot, no ac fields", [("\"kind_v\":2", "\"kind_v\":1"), (acBlock, "")], slotMsg),
+  ("v2, ac fields, no ac slot", [("\"slots\":[\"u1\",\"u2\",\"ac\"]", "\"slots\":[\"u1\",\"u2\"]")], slotMsg),
+  ("v2, extra field", [("\"ac_files\":14", "\"ac_files\":14,\"project\":\"other\"")], shapeP + "unexpected body field project"),
+  ("ac_subject 129", [(acSubject, "\"ac_subject\":\"\(String(repeating: "a", count: 129))\"")], subjectMsg),
+  ("ac_subject number", [(acSubject, "\"ac_subject\":7")], subjectMsg),
+  ("ac_unchecked empty", [(acUnchecked, "\"ac_unchecked\":\"\"")], uncheckedMsg),
+  ("ac_unchecked 301", [(acUnchecked, "\"ac_unchecked\":\"\(String(repeating: "a", count: 301))\"")], uncheckedMsg),
+  ("ac_files 65", [("\"ac_files\":14", "\"ac_files\":65")], filesMsg),
+  ("ac_files string", [("\"ac_files\":14", "\"ac_files\":\"14\"")], filesMsg),
+  ("ac_max_per_role 0", [("\"ac_max_per_role\":2", "\"ac_max_per_role\":0")], perRoleMsg),
+  ("ac_max_per_role bool", [("\"ac_max_per_role\":2", "\"ac_max_per_role\":true")], perRoleMsg),
+  // Controls never get past the strict reader (as in Rust: json.rs refuses
+  // them before check_known's is_control test).
+  ("ac_subject control", [(acSubject, "\"ac_subject\":\"a\\u0085b\"")], "forbidden_char: a string holds U+0085, which is not allowed in a signed approval"),
+]
+for (what, edits, want) in edited {
+  let got = refusal(winEdit(edits))
+  check(got == want, "v2 \(what): got \(got), want \(want)")
+}
+// Edges that stay valid, and the "each at most" wording.
+func winLine(_ edits: [(String, String)]) -> String {
+  guard let p = try? K2ApprovalPayload.parse(winEdit(edits)) else { return "refused" }
+  return p.lines.first(where: { $0.hasPrefix("Windows programs:") }) ?? "no line"
+}
+let winTail = "have no independent check)."
+for (what, edits, want) in [
+  ("ac_max_per_role 1", [("\"ac_max_per_role\":2", "\"ac_max_per_role\":1")], "each at most once ("),
+  ("ac_max_per_role 9", [("\"ac_max_per_role\":2", "\"ac_max_per_role\":9")], "each at most 9 times ("),
+  ("ac_files 64", [("\"ac_files\":14", "\"ac_files\":64")], "Windows programs: up to 64, signed as LZTEK, LLC, each at most twice ("),
+  ("ac_files 1", [("\"ac_files\":14", "\"ac_files\":1")], "Windows programs: up to 1, "),
+  ("ac_subject 128 two-byte chars", [(acSubject, "\"ac_subject\":\"\(String(repeating: "\u{e9}", count: 128))\"")], "signed as \(String(repeating: "\u{e9}", count: 128)), "),
+  ("ac_unchecked 300", [(acUnchecked, "\"ac_unchecked\":\"\(String(repeating: "a", count: 300))\"")], "(\(String(repeating: "a", count: 300)) \(winTail)"),
+] as [(String, [(String, String)], String)] {
+  let line = winLine(edits)
+  check(line.contains(want) && line.hasSuffix(winTail), "v2 \(what): \(line)")
+}
+// v1 shows no Windows programs line; the prompt line is unchanged for v2.
+if let r = try? K2ApprovalPayload.parse(file("payloads/valid/release.bin")) {
+  check(!r.lines.contains(where: { $0.hasPrefix("Windows programs:") }), "v1: no Windows programs line")
+}
+if let w = try? K2ApprovalPayload.parse(file("payloads/valid/release-windows-signing.bin")) {
+  check(w.promptReason == "Approve K2 release 0.46.13 for k2sign@build-mac", "reason release v2: \(w.promptReason)")
+  check(w.isKnownKind, "release v2: known kind")
+} else {
+  check(false, "release-windows-signing refused")
 }
 
 // Word list.
