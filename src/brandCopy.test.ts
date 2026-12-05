@@ -147,6 +147,9 @@ describe("the app's own name is K5", () => {
     expect(conf.identifier).toBe("com.alakazamlabs.k2so.companion");
     const yml: string = fs.readFileSync(path.join(ROOT, "src-tauri/gen/apple/project.yml"), "utf8");
     expect(yml).toMatch(/^ {6}PRODUCT_NAME: K5$/m);
+    expect(yml).toMatch(/^ {8}CFBundleDisplayName: K5 Companion$/m);
+    const plist = fs.readFileSync(path.join(ROOT, "src-tauri/gen/apple/k2so-companion_iOS/Info.plist"), "utf8");
+    expect(plist).toMatch(/<key>CFBundleDisplayName<\/key>\s*<string>K5 Companion<\/string>/);
     expect(yml).toMatch(/PRODUCT_BUNDLE_IDENTIFIER: com\.alakazamlabs\.k2so\.companion$/m);
     expect(yml.match(/CFBundleDisplayName: .*/g)?.filter((l) => K2.test(l)) ?? []).toEqual([]);
     expect(yml.match(/Usage(Description)?: .*/g)?.filter((l) => K2.test(l)) ?? []).toEqual([]);

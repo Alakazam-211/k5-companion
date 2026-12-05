@@ -46,6 +46,8 @@ targets:
     info:
       path: k2so-companion_iOS/Info.plist
       properties:
+        # Home-screen and notification name; PRODUCT_NAME stays K5.
+        CFBundleDisplayName: K5 Companion
         LSRequiresIPhoneOS: true
         UIApplicationSceneManifest:
           # MUST stay true. tao 0.35.3 only registers the scene delegate
