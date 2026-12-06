@@ -69,6 +69,12 @@ interface Props {
   /** Show the sticky Ctrl key; called with the new armed state on a
    *  Ctrl tap, and with false when another key fires while armed. */
   onCtrlArmedChange?: (armed: boolean) => void;
+  /** Zen: the keyboard is up. With `onShowKeyboard`, the right-end pill
+   *  is a Show keyboard button while this is false and Hide keyboard
+   *  while true. Without `onShowKeyboard` the pill always hides. */
+  keyboardOpen?: boolean;
+  /** Zen: raise the keyboard (focus the capture, inside the tap). */
+  onShowKeyboard?: () => void;
 }
 
 // Zen hide-keyboard pill geometry. The pill floats over the right end
@@ -107,6 +113,26 @@ function HideKeyboardGlyph() {
   );
 }
 
+function ShowKeyboardGlyph() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M9 6l3-3 3 3" />
+      <rect x="2.5" y="9.5" width="19" height="11" rx="2" />
+      <path d="M6 13h.01M9 13h.01M12 13h.01M15 13h.01M18 13h.01M6 16.5h.01M18 16.5h.01M9 16.5h6" />
+    </svg>
+  );
+}
+
 function localEditFor(k: TerminalAccessoryKey): LiveLocalEdit | undefined {
   if (k.id === "backspace") return "backspace";
   if (k.id === "delete") return "delete";
@@ -118,6 +144,8 @@ export function AccessoryBar({
   variant = "default",
   ctrlArmed = false,
   onCtrlArmedChange,
+  keyboardOpen = false,
+  onShowKeyboard,
 }: Props) {
   const ctrlRef = useRef({ armed: ctrlArmed, change: onCtrlArmedChange });
   ctrlRef.current = { armed: ctrlArmed, change: onCtrlArmedChange };
@@ -251,6 +279,10 @@ export function AccessoryBar({
 
   if (!zen) return toolbar;
 
+  // The pill raises the keyboard while it is down (when the owner can),
+  // and hides it while it is up.
+  const showMode = !!onShowKeyboard && !keyboardOpen;
+
   // Zen: the key strip scrolls the full row width; the hide-keyboard pill
   // floats pinned at the right end, outside the scroll, so it is always
   // reachable. Between them, a right-to-left progressive blur (the header
@@ -276,11 +308,11 @@ export function AccessoryBar({
       <button
         type="button"
         data-k2="hide-keyboard"
-        aria-label="Hide keyboard"
+        aria-label={showMode ? "Show keyboard" : "Hide keyboard"}
         onMouseDown={(e) => e.preventDefault()}
         onPointerDown={(e) => e.preventDefault()}
         onContextMenu={(e) => e.preventDefault()}
-        onClick={hideKeyboard}
+        onClick={showMode ? onShowKeyboard : hideKeyboard}
         className="zen-glass zen-glass-pill text-[var(--text)] shrink-0 flex items-center justify-center active:opacity-60"
         style={{
           // Centred on the 32px keys: the strip's py-0.5 puts them 2px down.
@@ -295,7 +327,7 @@ export function AccessoryBar({
           WebkitUserSelect: "none",
         }}
       >
-        <HideKeyboardGlyph />
+        {showMode ? <ShowKeyboardGlyph /> : <HideKeyboardGlyph />}
       </button>
     </div>
   );

@@ -228,3 +228,24 @@ describe("LiveTextCommitPipeline sticky Ctrl", () => {
     expect(sent).toEqual(["\t", "b"]);
   });
 });
+
+describe("show / hide keyboard pill", () => {
+  it("opens the keyboard while it is down and hides it while it is up", () => {
+    const { capture } = setup();
+    expect(screen.queryByRole("button", { name: "Hide keyboard" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show keyboard" }));
+    expect(document.activeElement).toBe(capture);
+    expect(screen.queryByRole("button", { name: "Show keyboard" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide keyboard" }));
+    expect(document.activeElement).not.toBe(capture);
+    expect(screen.getByRole("button", { name: "Show keyboard" })).not.toBeNull();
+  });
+
+  it("follows the keyboard when it opens another way (tapping the terminal)", () => {
+    const { capture } = setup();
+    act(() => capture.focus());
+    expect(screen.getByRole("button", { name: "Hide keyboard" })).not.toBeNull();
+    act(() => capture.blur());
+    expect(screen.getByRole("button", { name: "Show keyboard" })).not.toBeNull();
+  });
+});

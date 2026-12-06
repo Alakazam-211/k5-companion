@@ -22,6 +22,9 @@ interface Props {
 export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
   const sendKeyRef = useRef<((bytes: string, localEdit?: LiveLocalEdit) => void) | null>(null);
   const [ctrlArmed, setCtrlArmed] = useState(false);
+  // The capture holds focus = the keyboard is up. The strip's right-end
+  // pill shows/hides the keyboard to match.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useEffect(() => {
     setCtrlArmed(false);
@@ -35,6 +38,8 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
           if (sendKeyRef.current) sendKeyRef.current(bytes, localEdit);
           else send(bytes);
         }}
+        keyboardOpen={keyboardOpen}
+        onShowKeyboard={() => focusRef.current?.()}
         ctrlArmed={ctrlArmed}
         onCtrlArmedChange={(armed) => {
           setCtrlArmed(armed);
@@ -49,7 +54,11 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
         sendKeyRef={sendKeyRef}
         ctrlArmed={ctrlArmed}
         onCtrlDisarm={() => setCtrlArmed(false)}
-        onBlur={() => setCtrlArmed(false)}
+        onBlur={() => {
+          setCtrlArmed(false);
+          setKeyboardOpen(false);
+        }}
+        onFocus={() => setKeyboardOpen(true)}
       />
     </>
   );

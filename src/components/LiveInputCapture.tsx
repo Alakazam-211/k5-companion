@@ -40,6 +40,8 @@ interface Props {
   onCtrlDisarm?: () => void;
   /** The field lost focus (the keyboard went down). */
   onBlur?: () => void;
+  /** The field took focus (the keyboard came up). */
+  onFocus?: () => void;
 }
 
 export function LiveInputCapture({
@@ -49,6 +51,7 @@ export function LiveInputCapture({
   ctrlArmed = false,
   onCtrlDisarm,
   onBlur,
+  onFocus,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const sendRef = useRef(send);
@@ -129,6 +132,7 @@ export function LiveInputCapture({
       enterKeyHint="enter"
       onKeyDown={onKeyDown}
       onBlur={onBlur}
+      onFocus={onFocus}
       onInput={(e) => pipeline.fieldInput(e.currentTarget.value)}
       onCompositionStart={() => pipeline.compositionStart()}
       onCompositionEnd={(e) =>

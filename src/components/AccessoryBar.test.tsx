@@ -97,6 +97,21 @@ describe("AccessoryBar zen variant", () => {
     fireEvent.click(hide);
     expect(document.activeElement).not.toBe(capture);
   });
+
+  it("with onShowKeyboard, the pill shows the keyboard while it is down", () => {
+    const onShow = vi.fn();
+    const { rerender } = render(
+      <AccessoryBar variant="zen" onKey={() => {}} keyboardOpen={false} onShowKeyboard={onShow} />
+    );
+    expect(screen.queryByRole("button", { name: "Hide keyboard" })).toBeNull();
+    const show = screen.getByRole("button", { name: "Show keyboard" });
+    expect(show.querySelector("svg")).not.toBeNull();
+    fireEvent.click(show);
+    expect(onShow).toHaveBeenCalledTimes(1);
+    rerender(<AccessoryBar variant="zen" onKey={() => {}} keyboardOpen onShowKeyboard={onShow} />);
+    expect(screen.queryByRole("button", { name: "Show keyboard" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide keyboard" })).not.toBeNull();
+  });
 });
 
 describe("AccessoryBar default variant is unchanged", () => {

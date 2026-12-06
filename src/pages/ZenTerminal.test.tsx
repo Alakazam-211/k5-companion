@@ -771,7 +771,9 @@ describe("ZenTerminal", () => {
       expect(key.style.height).toBe("32px");
     }
     expect(screen.queryByRole("button", { name: "Return" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Hide keyboard" })).not.toBeNull();
+    // Keyboard down (direct mode never auto-opens it): the pill opens it.
+    expect(screen.getByRole("button", { name: "Show keyboard" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Hide keyboard" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Switch to safe send" }));
   });
 });
