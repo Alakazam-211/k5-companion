@@ -1029,6 +1029,68 @@ describe("Zen Sessions drawer", () => {
   });
 });
 
+describe("Zen Sessions drawer: Antigravity (agy)", () => {
+  const AGY_PRESET = { id: "p-agy", name: "Antigravity", command: "agy --dangerously-skip-permissions", icon: "" };
+  const AGY_CONV = "1b2c3d4e-0000-4000-8000-0000000000a9";
+
+  it("+ shows Antigravity with its mark and Opens as a terminal; picking it opens the terminal", async () => {
+    vi.mocked(getActivePresets).mockResolvedValue({ ok: true, data: [...PRESETS, AGY_PRESET] } as never);
+    vi.mocked(spawnTabSession).mockResolvedValue({
+      ok: true,
+      data: { sessionId: "t-agy", agentName: "tab-agy" },
+    } as never);
+    await openMain();
+    const drawer = await openDrawer();
+    fireEvent.click(await within(drawer).findByTestId("sessions-new-toggle"));
+    const item = within(drawer)
+      .getAllByTestId("sessions-llm")
+      .find((b) => b.getAttribute("data-llm-id") === "p-agy")!;
+    expect(within(item).getByTestId("llm-icon").getAttribute("data-llm")).toBe("agy");
+    expect(item.textContent).toContain("Antigravity");
+    expect(item.textContent).toContain("Opens as a terminal");
+    fireEvent.click(item);
+    await waitFor(() => expect(screen.getByTestId("term-loc").textContent).toBe("/zen/terminal/t-agy"));
+    expect(spawnTabSession).toHaveBeenCalledWith(
+      expect.anything(),
+      "/ws",
+      { command: "agy", args: ["--dangerously-skip-permissions"] },
+      "Antigravity"
+    );
+    expect(spawnSidecarSession).not.toHaveBeenCalled();
+  });
+
+  it("an agy History row shows its mark and wakes with agy --dangerously-skip-permissions --conversation <id>", async () => {
+    mockHistory([
+      ...CHATS,
+      { sessionId: AGY_CONV, provider: "agy", title: "agy chat", timestamp: (NOW - 20) * 1000, archived: false },
+    ]);
+    vi.mocked(getThreadLatest).mockImplementation(async (_scope, addrs: string[]) => {
+      const out = latestFor(addrs) as { ok: true; data: { items: Array<Record<string, unknown>> } };
+      out.data.items = out.data.items.map((it) =>
+        it.addr === AGY_CONV ? { addr: AGY_CONV, conversationId: AGY_CONV, at: NOW - 20, seq: 1 } : it
+      );
+      return out as never;
+    });
+    vi.mocked(spawnResumeTab).mockResolvedValue({ ok: true, data: { sessionId: "t-agy", agentName: "tab-agy" } } as never);
+    vi.mocked(getActivePresets).mockResolvedValue({ ok: true, data: [...PRESETS, AGY_PRESET] } as never);
+    await openMain();
+    const drawer = await openDrawer();
+    await within(drawer).findByTestId("sessions-new-toggle");
+    const row = await historyRow(drawer, AGY_CONV);
+    expect(within(row).getByTestId("llm-icon").getAttribute("data-llm")).toBe("agy");
+    expect(row.getAttribute("data-read-only")).toBeNull();
+    fireEvent.click(row);
+    await waitFor(() => expect(spawnResumeTab).toHaveBeenCalled());
+    expect(spawnResumeTab).toHaveBeenCalledWith(
+      expect.anything(),
+      "/ws",
+      { command: "agy", args: ["--dangerously-skip-permissions", "--conversation", AGY_CONV] },
+      "agy chat"
+    );
+    expect(spawnSidecarSession).not.toHaveBeenCalled();
+  });
+});
+
 describe("Zen — Android Back", () => {
   const back = () => {
     let claimed = false;

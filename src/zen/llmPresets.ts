@@ -15,7 +15,10 @@ export type ActiveLlm = {
 };
 
 /** Harnesses the daemon can host as an overlay sidecar (`ws/N` address):
- *  K2 `provider_resume.rs` PROVIDERS. Others run as a plain tab. */
+ *  K2 `provider_resume.rs` PROVIDERS. Others run as a plain tab.
+ *  Antigravity (`agy`) is left out on purpose: K2 keeps it a plain
+ *  terminal tab (its folder-trust question could swallow a sidecar's
+ *  handover; K2 `agent_harness.rs`). */
 export const SIDECAR_HARNESSES: ReadonlySet<string> = new Set([
   "claude",
   "codex",

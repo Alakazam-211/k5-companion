@@ -9,6 +9,13 @@ describe("normalizeHarness", () => {
     expect(normalizeHarness("cursor-agent")).toBe("cursor");
   });
 
+  it("detects Antigravity as agy: bare, with flags, as a path or .exe", () => {
+    expect(normalizeHarness("agy")).toBe("agy");
+    expect(normalizeHarness("agy --dangerously-skip-permissions")).toBe("agy");
+    expect(normalizeHarness("/home/u/.local/bin/agy --conversation 0a0b0c0d-0000-4000-8000-000000000002")).toBe("agy");
+    expect(normalizeHarness("agy.exe")).toBe("agy");
+  });
+
   it("is null for shells and junk", () => {
     expect(normalizeHarness("zsh")).toBeNull();
     expect(normalizeHarness("-zsh")).toBeNull();
@@ -21,6 +28,13 @@ describe("normalizeHarness", () => {
 
 describe("harnessOfSession", () => {
   const counts = { subagents: 0, tools: 0, commands: 0 };
+  it("an agy tab is agy, from its command or the activity snapshot", () => {
+    expect(harnessOfSession({ command: "agy --dangerously-skip-permissions", terminalId: "t1" })).toBe("agy");
+    expect(
+      harnessOfSession({ command: null, terminalId: "t1" }, { t1: { display: "idle", counts, harness: "agy" } })
+    ).toBe("agy");
+  });
+
   it("prefers the session command", () => {
     expect(
       harnessOfSession({ command: "grok", terminalId: "t1" }, { t1: { display: "idle", counts, harness: "claude" } })

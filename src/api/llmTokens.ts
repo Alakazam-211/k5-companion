@@ -6,13 +6,22 @@
 import { apiErrorText } from "../lib/apiError";
 import type { ServerScope } from "./scope";
 import { scopedFetch } from "./scopedFetch";
-import { failureKind, parseLlmTokensDoc, type LlmTokensDoc, type TokensFailureKind } from "./llmTokensPure";
+import {
+  failureKind,
+  parseAntigravityLimits,
+  parseLlmTokensDoc,
+  type LlmTokensDoc,
+  type TokenUsage,
+  type TokensFailureKind,
+} from "./llmTokensPure";
 
 export * from "./llmTokensPure";
 
 export const LIST_PATH = "/cli/llm/accounts/list";
 export const SWITCH_PATH = "/cli/llm/accounts/switch";
 export const REFRESH_PATH = "/cli/llm/accounts/refresh";
+/** Member floor; serves the cached limits rows, never probes inline. */
+export const SUBSCRIPTIONS_PATH = "/cli/usage/subscriptions";
 
 export type TokensFailure = {
   ok: false;
@@ -79,4 +88,13 @@ export async function refreshLlmTokenUsage(scope: ServerScope): Promise<TokensRe
   const r = await call(scope, REFRESH_PATH, { usage: true });
   if (!r.ok) return r;
   return { ok: true };
+}
+
+/** Antigravity's limits row from `GET /cli/usage/subscriptions` (K2
+ *  0.47.0), or null: no row (an older server, the setting off, agy not
+ *  installed), a refused or missing route, or any failure. Optional by
+ *  design: nothing on the page waits on it or reports it. */
+export async function getAntigravityLimits(scope: ServerScope): Promise<TokenUsage | null> {
+  const r = await call(scope, SUBSCRIPTIONS_PATH);
+  return r.ok ? parseAntigravityLimits(r.data) : null;
 }

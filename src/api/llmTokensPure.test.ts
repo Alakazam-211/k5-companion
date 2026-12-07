@@ -22,6 +22,9 @@ import {
   KEEP_OWN_NOTE,
   switchConfirmText,
   withServerDefault,
+  parseAntigravityLimits,
+  ANTIGRAVITY_DISPLAY,
+  ANTIGRAVITY_TOOL,
 } from "./llmTokensPure";
 import { listBody, NOW_MS } from "../test/llmTokensFixture";
 
@@ -223,5 +226,47 @@ describe("Make default (desktop's wording)", () => {
     expect(next.tools.filter((x) => x.tool !== "claude")).toEqual(doc.tools.filter((x) => x.tool !== "claude"));
     // The original is untouched (a refusal puts it back).
     expect(doc.tools.find((x) => x.tool === "claude")!.activeId).toBe(claude.activeId);
+  });
+});
+
+describe("parseAntigravityLimits (K2 0.47.0 agy row)", () => {
+  const AGY_ROW = {
+    harness: "agy",
+    plan: "Google AI Pro",
+    windows: [
+      { label: "Gemini · Weekly", used: 0.25, resetsAt: "2026-12-10T00:00:00Z", id: "gemini:weekly", chip: true },
+      { label: "Claude/GPT · Weekly", used: 0.6, resetsAt: "", id: "other:weekly" },
+      { label: "broken", used: null },
+    ],
+    checkedAt: "2026-12-07T10:00:00Z",
+    status: "",
+    maxPercent: 60,
+    chipGroups: [],
+  };
+
+  it("picks the agy row out of /cli/usage/subscriptions", () => {
+    const u = parseAntigravityLimits({ harnesses: [{ harness: "claude", plan: "Max", windows: [] }, AGY_ROW] });
+    expect(u).toEqual({
+      harness: "agy",
+      plan: "Google AI Pro",
+      windows: [
+        { label: "Gemini · Weekly", used: 0.25, resetsAt: "2026-12-10T00:00:00Z" },
+        { label: "Claude/GPT · Weekly", used: 0.6, resetsAt: "" },
+      ],
+      checkedAt: "2026-12-07T10:00:00Z",
+      status: "",
+    });
+    expect(ANTIGRAVITY_TOOL).toBe("agy");
+    expect(ANTIGRAVITY_DISPLAY).toBe("Antigravity");
+  });
+
+  it("is null on an older server, a body without the row, or junk", () => {
+    expect(parseAntigravityLimits({ harnesses: [{ harness: "claude", plan: "", windows: [] }] })).toBeNull();
+    expect(parseAntigravityLimits({ harnesses: [] })).toBeNull();
+    expect(parseAntigravityLimits({ error: "route_unclassified" })).toBeNull();
+    expect(parseAntigravityLimits(null)).toBeNull();
+    expect(parseAntigravityLimits("nope")).toBeNull();
+    expect(parseAntigravityLimits({ harnesses: "agy" })).toBeNull();
+    expect(parseAntigravityLimits({ harnesses: [{ harness: "antigravity", windows: [] }] })).toBeNull();
   });
 });

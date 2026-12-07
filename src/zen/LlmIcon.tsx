@@ -1,4 +1,5 @@
-import { llmIconId, llmIconSvg } from "./llmIcons";
+import { useId, useMemo } from "react";
+import { llmIconId, llmIconSvg, scopeSvgIds } from "./llmIcons";
 import { TerminalIcon } from "./icons";
 
 export const LLM_ICON_PX = 20;
@@ -24,6 +25,10 @@ export function LlmIcon({
 }) {
   const svg = llmIconSvg(harness);
   const id = llmIconId(harness);
+  // Per-instance ids for masked / filtered marks; useId's ":r1:" / "«r1»"
+  // characters aren't safe inside url(#…).
+  const instance = useId().replace(/[^A-Za-z0-9_-]/g, "");
+  const scoped = useMemo(() => (svg ? scopeSvgIds(svg, instance) : null), [svg, instance]);
   const box = {
     width: size,
     height: size,
@@ -44,7 +49,7 @@ export function LlmIcon({
       </span>
     );
   }
-  if (!svg) {
+  if (!scoped) {
     return (
       <span className="inline-flex items-center justify-center shrink-0" style={box} data-testid="llm-icon" data-llm="shell">
         <ConsoleGlyph size={size} />
@@ -59,7 +64,7 @@ export function LlmIcon({
       data-llm={id ?? undefined}
       aria-hidden
       // Vendored, bundled SVG files only; never server text.
-      dangerouslySetInnerHTML={{ __html: svg }}
+      dangerouslySetInnerHTML={{ __html: scoped }}
     />
   );
 }
