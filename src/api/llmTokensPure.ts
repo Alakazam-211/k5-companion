@@ -190,6 +190,28 @@ function parseToken(raw: unknown, tool: string): LlmToken | null {
   };
 }
 
+// ─── Antigravity limits (K2 0.47.0) ───
+
+/** Antigravity's harness id: the `agy` binary (K2 `subscription_usage_agy.rs`). */
+export const ANTIGRAVITY_TOOL = "agy";
+/** Its display name (K2 `chat_continue.rs`). */
+export const ANTIGRAVITY_DISPLAY = "Antigravity";
+
+/** The "agy" row of a `GET /cli/usage/subscriptions` body
+ *  (`{harnesses: HarnessUsage[]}`), or null. Antigravity has no token in
+ *  the wallet, so it is never in `llm/accounts/list`: K2 0.47.0 adds its
+ *  limits row here, and only while "Show Antigravity limits" is on and agy
+ *  is installed. An older server, a switched-off row or any other body is
+ *  null. Never throws. */
+export function parseAntigravityLimits(raw: unknown): TokenUsage | null {
+  const o = isRecord(raw) ? raw : {};
+  for (const h of arr(o.harnesses)) {
+    if (!isRecord(h) || h.harness !== ANTIGRAVITY_TOOL) continue;
+    return parseTokenUsage(h);
+  }
+  return null;
+}
+
 function toolRank(id: string): number {
   const i = (TOOL_ORDER as readonly string[]).indexOf(id);
   return i < 0 ? TOOL_ORDER.length : i;

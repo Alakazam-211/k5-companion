@@ -4,6 +4,8 @@ import { scopeFor } from "../api/scope";
 import { productNameOf } from "../lib/serverBrand";
 import {
   addOnDesktopNote,
+  ANTIGRAVITY_DISPLAY,
+  ANTIGRAVITY_TOOL,
   FORBIDDEN_SWITCH_TEXT,
   STATE_COLORS,
   STATE_LABELS,
@@ -12,6 +14,7 @@ import {
   exhaustedWindows,
   forbiddenListText,
   formatResetsIn,
+  getAntigravityLimits,
   getLlmTokens,
   isApiToken,
   percentUsed,
@@ -30,6 +33,7 @@ import {
   type LlmTokenTool,
   type LlmTokensDoc,
   type TokensFailureKind,
+  type TokenUsage,
 } from "../api/llmTokens";
 import { useBackHandler } from "../lib/androidBack";
 import { useSwipeBack } from "../lib/useSwipeBack";
@@ -66,6 +70,8 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
   const product = productNameOf(scope);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [doc, setDoc] = useState<LlmTokensDoc | null>(null);
+  /** Antigravity's limits row (K2 0.47.0); null = none to show. */
+  const [agy, setAgy] = useState<TokenUsage | null>(null);
   const [reloadError, setReloadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
@@ -102,11 +108,18 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
-    const r = await getLlmTokens(scopeFor(serverId));
+    const scope = scopeFor(serverId);
+    // Antigravity's row rides beside the list; a server without it (or
+    // without the route) answers nothing to show, never an error.
+    const [r, agyRow] = await Promise.all([
+      getLlmTokens(scope),
+      getAntigravityLimits(scope).catch(() => null),
+    ]);
     if (!mounted.current || seq !== loadSeq.current) return;
     if (r.ok) {
       hasDoc.current = true;
       setDoc(r.doc);
+      setAgy(agyRow);
       setReloadError(null);
       setPhase({ kind: "ready" });
       return;
@@ -135,6 +148,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
   useEffect(() => {
     hasDoc.current = false;
     setDoc(null);
+    setAgy(null);
     setPhase({ kind: "loading" });
     let cancelled = false;
     void (async () => {
@@ -303,7 +317,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
                 ? forbiddenListText(serverLabel)
                 : `Couldn't load subscriptions from ${serverLabel || "this server"}: ${phase.error}`}
           </Banner>
-        ) : tools.length === 0 ? (
+        ) : tools.length === 0 && !agy ? (
           <p className="text-[14px]" style={{ color: MUTED, padding: "24px 16px" }} data-testid="usage-empty">
             No subscriptions on {serverLabel || "this server"} yet.
           </p>
@@ -323,6 +337,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
             />
           ))
         )}
+        {phase.kind === "ready" && agy ? <AntigravitySection usage={agy} now={now} /> : null}
       </div>
       {ask ? (
         <MakeDefaultSheet
@@ -498,6 +513,37 @@ function ToolSection({
   );
 }
 
+/** Antigravity's limits (K2 0.47.0 `agy` row): the person's own agy
+ *  usage, shown like a tool's section with its mark and windows. It has
+ *  no token in the wallet, so there is nothing to switch to. */
+function AntigravitySection({ usage, now }: { usage: TokenUsage; now: number }) {
+  const checked = usage.checkedAt ? Date.parse(usage.checkedAt) : NaN;
+  return (
+    <section style={{ marginTop: 22 }} data-testid={`usage-tool-${ANTIGRAVITY_TOOL}`}>
+      <h2
+        className="flex items-center text-[12px] uppercase tracking-wide font-normal"
+        style={{ color: MUTED, padding: "0 16px 6px", gap: 6 }}
+      >
+        <LlmIcon harness={ANTIGRAVITY_TOOL} size={14} />
+        {ANTIGRAVITY_DISPLAY}
+      </h2>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+        <div style={{ padding: "12px 14px" }} data-testid={`usage-token-${ANTIGRAVITY_TOOL}`}>
+          <span className="text-[15px] font-semibold truncate block" data-testid={`usage-token-name-${ANTIGRAVITY_TOOL}`}>
+            {usage.plan ? `${ANTIGRAVITY_DISPLAY} · ${usage.plan}` : ANTIGRAVITY_DISPLAY}
+          </span>
+          <UsageWindows
+            id={ANTIGRAVITY_TOOL}
+            usage={usage}
+            checkedAtSecs={Number.isFinite(checked) ? Math.floor(checked / 1000) : null}
+            now={now}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function TokenRow({
   token,
   tool,
@@ -582,7 +628,9 @@ function TokenRow({
         ) : null}
       </div>
 
-      {!isApiToken(token) ? <UsageWindows token={token} now={now} /> : null}
+      {!isApiToken(token) && token.usage ? (
+        <UsageWindows id={token.id} usage={token.usage} checkedAtSecs={usageCheckedAtSecs(token)} now={now} />
+      ) : null}
 
       {pinned ? <Line testId={`usage-pinned-${token.id}`}>Used by: {pinned}</Line> : null}
       {token.inUse ? <Line>In use by a chat right now</Line> : null}
@@ -630,19 +678,28 @@ function Line({
 /** Each window: "Session 42% · 3h" and a bar (red from 90%), then how old
  *  the reading is and whether the last check failed — the desktop row's
  *  UsageMeter, one window per line. */
-function UsageWindows({ token, now }: { token: LlmToken; now: number }) {
-  const usage = token.usage;
-  if (!usage) return null;
-  const age = checkedAgoText(usageCheckedAtSecs(token), now);
+function UsageWindows({
+  id,
+  usage,
+  checkedAtSecs,
+  now,
+}: {
+  /** Test-id key: the token id, or the tool for a tokenless row. */
+  id: string;
+  usage: TokenUsage;
+  checkedAtSecs: number | null;
+  now: number;
+}) {
+  const age = checkedAgoText(checkedAtSecs, now);
   return (
-    <div style={{ marginTop: 8 }} data-testid={`usage-windows-${token.id}`}>
-      {usage.windows.map((w) => {
+    <div style={{ marginTop: 8 }} data-testid={`usage-windows-${id}`}>
+      {usage.windows.map((w, i) => {
         const pct = percentUsed(w.used);
         const until = formatResetsIn(w.resetsAt, now);
         return (
-          <div key={w.label} style={{ marginTop: 6 }}>
+          <div key={`${i}:${w.label}`} style={{ marginTop: 6 }}>
             <div className="flex items-center justify-between text-[12px]" style={{ gap: 8 }}>
-              <span className="truncate" data-testid={`usage-window-${token.id}-${w.label}`}>
+              <span className="truncate" data-testid={`usage-window-${id}-${w.label}`}>
                 {w.label} {pct}%
               </span>
               {until ? (
@@ -669,7 +726,7 @@ function UsageWindows({ token, now }: { token: LlmToken; now: number }) {
           </div>
         );
       })}
-      <p className="text-[11px]" style={{ color: MUTED, marginTop: 6 }} data-testid={`usage-age-${token.id}`}>
+      <p className="text-[11px]" style={{ color: MUTED, marginTop: 6 }} data-testid={`usage-age-${id}`}>
         {usage.windows.length === 0 && usage.status ? `${usage.status} · ` : ""}
         Usage {age}
         {usage.error ? (

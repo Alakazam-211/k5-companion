@@ -57,4 +57,19 @@ describe("canSidecar", () => {
     for (const h of ["claude", "codex", "gemini", "grok", "cursor", "pi", "hermes"]) expect(canSidecar(h)).toBe(true);
     for (const h of ["aider", "opencode", "goose", "ollama", "copilot", "clawg", null]) expect(canSidecar(h)).toBe(false);
   });
+
+  it("Antigravity (agy) is terminal-only: K2 never hosts it as a sidecar", () => {
+    expect(canSidecar("agy")).toBe(false);
+    const [agy] = parseActiveLlms([
+      { id: "p-agy", name: "Antigravity", command: "agy --dangerously-skip-permissions", icon: "" },
+    ])!;
+    expect(agy).toMatchObject({
+      name: "Antigravity",
+      command: "agy",
+      args: ["--dangerously-skip-permissions"],
+      harness: "agy",
+      emoji: null,
+    });
+    expect(canSidecar(agy.harness)).toBe(false);
+  });
 });

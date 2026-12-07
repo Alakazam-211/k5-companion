@@ -30,7 +30,32 @@ export const RESUME_GRAMMAR: Readonly<Record<string, Grammar>> = {
   pi: { command: "pi", flag: "--session" },
   codex: { command: "codex", subcommand: "resume" },
   hermes: { command: "hermes", flag: "--resume" },
+  // Google Antigravity (K2 0.46.17): a plain terminal tab, never a
+  // sidecar. Its line is fixed (`agyResumeLaunch`), not grammar + preset.
+  agy: { command: "agy", flag: "--conversation" },
 };
+
+/** Antigravity's resume line (K2 `provider_resume.rs`, the preset's
+ *  never-ask flag then `--conversation <id>`). Fixed parts: the preset's
+ *  own text is never used, so nothing a server sent becomes argv. */
+export const AGY_RESUME_ARGS: readonly string[] = ["--dangerously-skip-permissions", "--conversation"];
+
+/** A conversation id safe to put in argv: letters, digits, `-` and `_`,
+ *  8–128 characters, starting with a letter or digit (so it can't read as
+ *  a flag). agy's ids are v4 UUIDs (K2 `chat_history/agy.rs`). */
+const SAFE_CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$/;
+
+export function isSafeConversationId(id: string | null | undefined): boolean {
+  return typeof id === "string" && SAFE_CONVERSATION_ID.test(id);
+}
+
+/** `agy --dangerously-skip-permissions --conversation <id>`, or null when
+ *  the id isn't safe (the row then stays read-only). */
+export function agyResumeLaunch(conversationId: string): { command: string; args: string[] } | null {
+  const id = (conversationId || "").trim();
+  if (!isSafeConversationId(id)) return null;
+  return { command: "agy", args: [...AGY_RESUME_ARGS, id] };
+}
 
 /** Session flags a preset may carry that would fight the resume id
  *  (desktop `SESSION_FLAGS_TO_STRIP`; pi's `--resume` is a picker). */
@@ -49,7 +74,8 @@ export function canResume(harness: string | null | undefined): boolean {
 /** The launch line that resumes `conversationId` under `harness`, as
  *  desktop `ChatHistory.handleSessionClick` builds it: the provider's own
  *  program, the enabled preset's args minus session flags, then the
- *  resume grammar. No preset = no extra args. Null = no resume grammar. */
+ *  resume grammar. No preset = no extra args. Null = no resume grammar.
+ *  Antigravity (`agy`) takes its fixed line, and only a safe id. */
 export function resumeLaunch(
   harness: string | null | undefined,
   conversationId: string,
@@ -58,6 +84,7 @@ export function resumeLaunch(
   const h = (harness || "").trim();
   const id = (conversationId || "").trim();
   if (!id || !canResume(h)) return null;
+  if (h === "agy") return agyResumeLaunch(id);
   const g = RESUME_GRAMMAR[h];
   const preset = (llms ?? []).find((l) => l.harness === h);
   const args = (preset?.args ?? []).filter((a) => !SESSION_FLAGS.has(a));

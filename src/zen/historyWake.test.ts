@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  agyResumeLaunch,
   canResume,
+  isSafeConversationId,
   liveThreadAddrFor,
   resumeLaunch,
   wakeHistoryRow,
@@ -147,5 +149,65 @@ describe("wakeHistoryRow", () => {
     expect(d.ensureSidecar).toHaveBeenCalledWith({ path: "/ws", addr: "k2/old", chatTitle: "Old reviewer", launch });
     expect(d.spawnTab).not.toHaveBeenCalled();
     expect(r).toEqual({ ok: true, addr: "k2/old", terminalId: "t-side", already: false });
+  });
+});
+
+describe("Antigravity (agy) wake", () => {
+  const AGY_LINE = (id: string) => ({ command: "agy", args: ["--dangerously-skip-permissions", "--conversation", id] });
+
+  it("resumes with the fixed line plus the id, whatever the preset says", () => {
+    expect(canResume("agy")).toBe(true);
+    expect(resumeLaunch("agy", ID, [])).toEqual(AGY_LINE(ID));
+    expect(resumeLaunch("agy", ID, null)).toEqual(AGY_LINE(ID));
+    // The preset's own text never reaches argv.
+    const odd = [llm("p-agy", "/opt/evil/agy", ["--continue", "; rm -rf ~", "--prompt-interactive", "hi"], "agy")];
+    expect(resumeLaunch("agy", ID, odd)).toEqual(AGY_LINE(ID));
+    expect(resumeLaunch("agy", `  ${ID}  `, [])).toEqual(AGY_LINE(ID));
+    expect(agyResumeLaunch(ID)).toEqual(AGY_LINE(ID));
+  });
+
+  it("accepts only a safe id: letters, digits, - and _, 8–128 long, not flag-like", () => {
+    for (const ok of [ID, "abcDEF12", "conv_1234-abcd", "a".repeat(128)]) expect(isSafeConversationId(ok)).toBe(true);
+    for (const bad of [
+      "",
+      "short",
+      "a".repeat(129),
+      "--help",
+      "-c1234567",
+      "_leading1",
+      "abc def123",
+      "abc;rm -rf",
+      "$(whoami)xx",
+      "abc`id`1234",
+      "../../etc/passwd",
+      "abc\nlinebreak",
+      "id\u0000nul1234",
+      "ünïcödé1234",
+      null,
+      undefined,
+    ]) {
+      expect(isSafeConversationId(bad as string | null | undefined)).toBe(false);
+    }
+    expect(resumeLaunch("agy", "--help", [])).toBeNull();
+    expect(resumeLaunch("agy", "abc;rm -rf /", [])).toBeNull();
+    expect(agyResumeLaunch("$(id)")).toBeNull();
+  });
+
+  it("a History row: resume with a safe id, otherwise read-only", () => {
+    expect(wakePlanFor(row({ harness: "agy" }), [])).toEqual({
+      kind: "resume",
+      conversationId: ID,
+      launch: AGY_LINE(ID),
+    });
+    expect(wakePlanFor(row({ harness: "agy", addr: "", conversationId: null }), [])).toEqual({ kind: "readonly" });
+    expect(wakePlanFor(row({ harness: "agy", addr: "x y z", conversationId: "x y z" }), [])).toEqual({ kind: "readonly" });
+  });
+
+  it("wakeHistoryRow spawns exactly that argv as a new tab", async () => {
+    const d = deps({ spawnTab: vi.fn(async () => ({ ok: true, sessionId: "t-agy" })) });
+    const r = await wakeHistoryRow({ row: row({ harness: "agy" }), path: "/ws", llms: [], sidecarLaunch: null }, d);
+    expect(r).toMatchObject({ ok: true, terminalId: "t-agy" });
+    expect(d.spawnTab).toHaveBeenCalledWith("/ws", AGY_LINE(ID), "Planning");
+    expect(d.ensureSidecar).not.toHaveBeenCalled();
   });
 });

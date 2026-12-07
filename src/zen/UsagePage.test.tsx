@@ -27,6 +27,8 @@ function daemon(handlers: {
   list?: () => ReturnType<typeof res>;
   switch?: (body: unknown) => ReturnType<typeof res> | Promise<ReturnType<typeof res>>;
   refresh?: () => ReturnType<typeof res>;
+  /** GET /cli/usage/subscriptions; default 404 (a server that has none). */
+  subscriptions?: () => ReturnType<typeof res>;
 }) {
   tauriFetch.mockImplementation(async (url: string, init: Init) => {
     const path = new URL(url).pathname;
@@ -35,6 +37,7 @@ function daemon(handlers: {
       return (handlers.switch ?? (() => res(200, { warnings: [] })))(JSON.parse(init.body ?? "{}"));
     if (path === "/cli/llm/accounts/refresh")
       return (handlers.refresh ?? (() => res(200, { accounts: [], usageChecked: true })))();
+    if (path === "/cli/usage/subscriptions" && handlers.subscriptions) return handlers.subscriptions();
     return res(404, { error: "route_unclassified" });
   });
 }
@@ -219,6 +222,77 @@ describe("UsagePage", () => {
     daemon({ list: () => res(200, { unexpected: true }) });
     render(<UsagePage serverId="s1" onBack={() => {}} />);
     expect((await screen.findByTestId("usage-empty")).textContent).toBe("No subscriptions on Home yet.");
+  });
+
+  /** K2 0.47.0: Antigravity's own limits, the "agy" row of /cli/usage/subscriptions. */
+  const AGY_ROW = {
+    harness: "agy",
+    plan: "Google AI Pro",
+    windows: [
+      { label: "Gemini · Weekly", used: 0.25, resetsAt: new Date(NOW_MS + 3 * 3_600_000).toISOString(), id: "gemini:weekly" },
+      { label: "Claude/GPT · Weekly", used: 0.6, resetsAt: "", id: "other:weekly" },
+    ],
+    checkedAt: new Date(NOW_MS - 120_000).toISOString(),
+    status: "",
+    maxPercent: 60,
+    chipGroups: [],
+  };
+  const subscriptionsWith = (...rows: unknown[]) => () =>
+    res(200, { harnesses: [{ harness: "claude", plan: "Max", windows: [], checkedAt: "", status: "" }, ...rows] });
+
+  it("an agy limits row shows as Antigravity with its mark and windows, nothing to switch", async () => {
+    daemon({ subscriptions: subscriptionsWith(AGY_ROW) });
+    render(<UsagePage serverId="s1" onBack={() => {}} />);
+    const agy = await screen.findByTestId("usage-tool-agy");
+    // The heading's words (the mark's own <title> aside).
+    expect(within(agy).getByRole("heading").lastChild?.textContent).toBe("Antigravity");
+    expect(within(agy).getByTestId("llm-icon").getAttribute("data-llm")).toBe("agy");
+    expect(within(agy).getByTestId("usage-token-name-agy").textContent).toBe("Antigravity · Google AI Pro");
+    expect(within(agy).getByTestId("usage-window-agy-Gemini · Weekly").textContent).toBe("Gemini · Weekly 25%");
+    expect(within(agy).getByTestId("usage-window-agy-Claude/GPT · Weekly").textContent).toBe("Claude/GPT · Weekly 60%");
+    expect(within(agy).getByText("resets in 3h")).toBeTruthy();
+    expect(within(agy).getByTestId("usage-age-agy").textContent).toBe("Usage checked 2 min ago");
+    expect(within(agy).queryByRole("button")).toBeNull();
+    // The token sections are unchanged beside it.
+    expect(screen.getByTestId("usage-tool-claude")).toBeTruthy();
+    const [url, init] = calls("/cli/usage/subscriptions")[0] as [string, Init];
+    expect(url).toBe("https://home.k2.dev/cli/usage/subscriptions");
+    expect(init.method).toBe("GET");
+  });
+
+  it("a row with no numbers says its status", async () => {
+    daemon({
+      subscriptions: subscriptionsWith({ ...AGY_ROW, plan: "", windows: [], status: "Needs agy 1.5.22 or newer" }),
+    });
+    render(<UsagePage serverId="s1" onBack={() => {}} />);
+    const agy = await screen.findByTestId("usage-tool-agy");
+    expect(within(agy).getByTestId("usage-token-name-agy").textContent).toBe("Antigravity");
+    expect(within(agy).getByTestId("usage-age-agy").textContent).toBe(
+      "Needs agy 1.5.22 or newer · Usage checked 2 min ago"
+    );
+  });
+
+  it("an older server (no route, or no agy row) shows no Antigravity section and nothing else changes", async () => {
+    daemon({});
+    render(<UsagePage serverId="s1" onBack={() => {}} />);
+    await screen.findByTestId("usage-tool-claude");
+    await waitFor(() => expect(calls("/cli/usage/subscriptions").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("usage-tool-agy")).toBeNull();
+    expect(screen.queryByTestId("usage-reload-error")).toBeNull();
+    cleanup();
+
+    daemon({ subscriptions: subscriptionsWith() });
+    render(<UsagePage serverId="s1" onBack={() => {}} />);
+    await screen.findByTestId("usage-tool-claude");
+    await waitFor(() => expect(calls("/cli/usage/subscriptions").length).toBeGreaterThan(1));
+    expect(screen.queryByTestId("usage-tool-agy")).toBeNull();
+  });
+
+  it("with no tokens but an agy row, Antigravity shows instead of the empty state", async () => {
+    daemon({ list: () => res(200, { tools: [] }), subscriptions: subscriptionsWith(AGY_ROW) });
+    render(<UsagePage serverId="s1" onBack={() => {}} />);
+    await screen.findByTestId("usage-tool-agy");
+    expect(screen.queryByTestId("usage-empty")).toBeNull();
   });
 
   it("the back chevron and Android Back both go back", async () => {

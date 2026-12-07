@@ -3,6 +3,7 @@
  *  `src/assets/llm/NOTICE.md`. Inlined `?raw` so the monochrome marks'
  *  `currentColor` follows the row's text colour, as desktop's AgentIcon. */
 import aiderSvg from "../assets/llm/aider.svg?raw";
+import antigravitySvg from "../assets/llm/antigravity.svg?raw";
 import claudeSvg from "../assets/llm/claude.svg?raw";
 import codexSvg from "../assets/llm/codex.svg?raw";
 import copilotSvg from "../assets/llm/copilot.svg?raw";
@@ -22,6 +23,12 @@ import piSvg from "../assets/llm/pi.svg?raw";
 const RULES: Array<{ match: string | RegExp; id: string; svg: string }> = [
   { match: "claude", id: "claude", svg: claudeSvg },
   { match: "codex", id: "codex", svg: codexSvg },
+  // Google Antigravity (harness id `agy`, desktop AgentIcon): its preset
+  // label, or the `agy` binary bare, with flags or as a path
+  // (`/home/u/.local/bin/agy`, `agy.exe`). Before Gemini so a label naming
+  // both stays Antigravity. `agy` must stand alone: "stagy" or "agyx" don't.
+  { match: "antigravity", id: "agy", svg: antigravitySvg },
+  { match: /(^|[\s/\\])agy(\.exe)?(\s|$)/, id: "agy", svg: antigravitySvg },
   { match: "gemini", id: "gemini", svg: geminiSvg },
   { match: "copilot", id: "copilot", svg: copilotSvg },
   { match: "grok", id: "grok", svg: grokSvg },
@@ -53,4 +60,19 @@ export function llmIconId(harness: string | null | undefined): string | null {
 /** Inline SVG markup for a harness, or null. */
 export function llmIconSvg(harness: string | null | undefined): string | null {
   return rule(harness)?.svg ?? null;
+}
+
+/** Suffix every `id="…"` in `svg` and each `url(#…)` / `href="#…"` that
+ *  points at one of them (desktop AgentIcon `scopeSvgIds`). The same mark
+ *  renders many times on one page (drawer, History, + menu, header), and a
+ *  duplicate id resolves to the FIRST copy: when that copy sits in a
+ *  hidden subtree, a masked or filtered mark (Antigravity, Gemini, Copilot)
+ *  loses its mask and vanishes. Markup without ids comes back unchanged. */
+export function scopeSvgIds(svg: string, suffix: string): string {
+  const ids = new Set(Array.from(svg.matchAll(/\bid="([^"]+)"/g), (m) => m[1]));
+  if (ids.size === 0 || !suffix) return svg;
+  return svg
+    .replace(/\bid="([^"]+)"/g, (_m, id: string) => `id="${id}-${suffix}"`)
+    .replace(/url\(#([^)]+)\)/g, (m, id: string) => (ids.has(id) ? `url(#${id}-${suffix})` : m))
+    .replace(/href="#([^"]+)"/g, (m, id: string) => (ids.has(id) ? `href="#${id}-${suffix}"` : m));
 }
