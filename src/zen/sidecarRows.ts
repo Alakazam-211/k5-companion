@@ -10,6 +10,9 @@ export type SessionSidecarInput = {
   isMainChat?: unknown;
   tabId?: unknown;
   projectId?: unknown;
+  /** The workspace the daemon filed this PTY under (longest registered
+   *  path prefix of its cwd); same value as `projectId`. */
+  workspaceId?: unknown;
   terminalId?: unknown;
 };
 

@@ -35,6 +35,7 @@ import {
   spawnSidecarSession,
   ensureCanonicalSession,
   spawnTabSession,
+  spawnShellTab,
   getWorkspaceResources,
   type GlobalSession,
   type ThreadItem,
@@ -227,6 +228,16 @@ export type LlmSpawnResult =
   | { ok: true; kind: "chat"; addr: string }
   | { ok: true; kind: "terminal"; terminalId: string; title: string }
   | { ok: false; error: string };
+
+export type ShellSpawnResult =
+  | { ok: true; terminalId: string; title: string }
+  | { ok: false; error: string };
+
+/** Title the phone gives a new plain shell until its own title arrives. */
+export const SHELL_TAB_TITLE = "Terminal";
+/** `POST /cli/sessions/v2/spawn` 429 `bare_tab_cap`: the folder already
+ *  holds the daemon's limit of shells nobody has opened. */
+export const SHELL_CAP_ERROR = "Too many unopened terminals here. Close some first.";
 
 export type DataSource = "stub" | "live" | "error" | "loading";
 
@@ -448,6 +459,9 @@ type ZenState = {
     llm: ActiveLlm,
     existingAddrs?: string[]
   ) => Promise<LlmSpawnResult>;
+  /** Sessions drawer **+ → Terminal**: a plain shell tab in the
+   *  workspace (no command: the user's login shell), opened as a terminal. */
+  spawnShellSession: (baseId: string) => Promise<ShellSpawnResult>;
   renameSidecarTitle: (id: string, title: string) => Promise<{ ok: boolean; error?: string }>;
   hideSidecarChat: (id: string) => void;
   hiddenSidecarAddrs: string[];
@@ -3228,6 +3242,23 @@ export const useZenStore = create<ZenState>((set, get) => ({
     // its own list in the drawer.
     if (!roomServerId()) void useWorkspacesStore.getState().fetchAllSessions();
     return { ok: true, kind: "terminal", terminalId, title: llm.name };
+  },
+  spawnShellSession: async (baseId) => {
+    const base = get().agents.find((a) => a.id === baseId);
+    const path = (base?.path || "").trim();
+    if (!path) return { ok: false, error: "No workspace path to start a terminal" };
+    const spawned = await spawnShellTab(zenScope(), path);
+    const terminalId = (spawned.data?.sessionId || "").trim();
+    if (!spawned.ok || !terminalId) {
+      const capped =
+        spawned.status === 429 || /bare_tab_cap|bare-shell/.test(spawned.error || "");
+      return {
+        ok: false,
+        error: capped ? SHELL_CAP_ERROR : spawned.error || "Could not start a terminal",
+      };
+    }
+    if (!roomServerId()) void useWorkspacesStore.getState().fetchAllSessions();
+    return { ok: true, terminalId, title: SHELL_TAB_TITLE };
   },
   renameSidecarTitle: async (id, title) => {
     const name = (title || "").trim();

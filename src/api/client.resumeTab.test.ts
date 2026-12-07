@@ -5,7 +5,7 @@ vi.mock("@tauri-apps/plugin-http", () => ({
   fetch: (...args: unknown[]) => tauriFetch(...args),
 }));
 
-import { spawnResumeTab } from "./client";
+import { spawnResumeTab, spawnShellTab } from "./client";
 import { scopeFor } from "./scope";
 import { useServersStore } from "../stores/servers";
 
@@ -38,6 +38,23 @@ describe("spawnResumeTab", () => {
       label: "Refactor",
       label_locked: true,
     });
+    expect(body.agent_name).toMatch(/^tab-/);
+  });
+
+  it("spawnShellTab POSTs a bare tab: no command, args or label (the daemon's login shell)", async () => {
+    tauriFetch.mockResolvedValue({
+      status: 200,
+      ok: true,
+      text: async () => JSON.stringify({ sessionId: "t-2", agentName: "tab-y" }),
+    });
+    const r = await spawnShellTab(scopeFor("s1"), "/ws");
+    expect(r.ok).toBe(true);
+    const [url, opts] = tauriFetch.mock.calls[0] as [string, { method?: string; body?: string }];
+    expect(url).toBe("http://127.0.0.1:9/cli/sessions/v2/spawn");
+    expect(opts.method).toBe("POST");
+    const body = JSON.parse(opts.body || "");
+    expect(Object.keys(body).sort()).toEqual(["agent_name", "cwd"]);
+    expect(body.cwd).toBe("/ws");
     expect(body.agent_name).toMatch(/^tab-/);
   });
 });

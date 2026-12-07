@@ -62,9 +62,16 @@ import { GlassCloseButton } from "./GlassCloseButton";
 import { useBackHandler } from "../lib/androidBack";
 
 export const SESSIONS_EMPTY = "No other sessions in this workspace";
-export const NEW_SESSION_LABEL = "New session";
+/** The footer's `+` button: its menu starts an agent session or a plain
+ *  terminal, so it says neither. */
+export const NEW_SESSION_LABEL = "New";
 /** Subtitle on a `+` choice the daemon can only run as a plain tab. */
 export const OPENS_AS_TERMINAL = "Opens as a terminal";
+/** The `+` menu's plain shell choice, and its subtitle. */
+export const NEW_TERMINAL_LABEL = "Terminal";
+export const NEW_TERMINAL_HINT = "A shell in this workspace";
+/** Subtitle on a live tab with no Thread: tapping opens its terminal. */
+export const TERMINAL_ROW_HINT = "Terminal";
 export const ACTIVE_HEADING = "Active";
 export const HISTORY_HEADING = "History";
 export const HISTORY_EMPTY = "No past sessions";
@@ -72,8 +79,9 @@ export const HISTORY_EMPTY = "No past sessions";
 export const HISTORY_MORE_ERROR = "Couldn't load more";
 /** Load History's next page when the list's bottom is this close (px). */
 export const HISTORY_MORE_NEAR_PX = 240;
-/** A live tab with no conversation (a blank shell): nothing to open. */
-export const NO_THREAD_HINT = "No thread — a plain shell";
+
+/** `pendingId` while the `+` menu's Terminal starts (no preset has it). */
+const SHELL_PENDING = "\u0000shell";
 
 function activityWord(a: RowActivity): string {
   return a.display === "waiting" ? "Needs you" : a.display === "monitoring" ? "Monitoring" : "Working";
@@ -209,12 +217,14 @@ function WorkspaceNotify({
 
 /** Sessions in the open chat's workspace. Same shell as the Files drawer.
  *  **Active** (`GET /cli/companion/sessions`): Main, sidecar chats as
- *  `agent/sidecar`, then plain tabs. **+ New session**. **History**: past
- *  conversations here that are not open (see `sessionHistory.ts`). A
- *  History tap wakes the session first (`historyWake.ts`), so it moves to
- *  Active; a harness K2 cannot resume opens read-only.
- *  Every row opens its Thread in Done mode, never the terminal; the chat
- *  header's Terminal button still reaches the PTY. */
+ *  `agent/sidecar`, then plain tabs. **+ New**: an LLM preset or a plain
+ *  Terminal. **History**: past conversations here that are not open (see
+ *  `sessionHistory.ts`). A History tap wakes the session first
+ *  (`historyWake.ts`), so it moves to Active; a harness K2 cannot resume
+ *  opens read-only.
+ *  A row with a Thread opens it in Done mode (the chat header's Terminal
+ *  button still reaches the PTY); a plain tab with no Thread opens its
+ *  terminal. */
 export function SessionsPane({
   agent,
   active = true,
@@ -241,9 +251,10 @@ export function SessionsPane({
   const chatSessions = useZenStore((s) => s.chatSessions);
   const openWorkspaceSession = useZenStore((s) => s.openWorkspaceSession);
   const spawnLlmSession = useZenStore((s) => s.spawnLlmSession);
+  const spawnShellSession = useZenStore((s) => s.spawnShellSession);
   const [loading, setLoading] = useState(true);
-  /** Enabled presets (`GET /cli/companion/presets`). Null hides `+`
-   *  (not loaded, 404 on an older daemon, or an unknown body). */
+  /** Enabled presets (`GET /cli/companion/presets`). Null (not loaded, 404
+   *  on an older daemon, or an unknown body) leaves `+` with Terminal only. */
   const [llms, setLlms] = useState<ActiveLlm[] | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -350,7 +361,7 @@ export function SessionsPane({
     serverProjects.find((p) => !!normPath && p.path === normPath)?.id ||
     null;
   const listed = path && handle
-    ? workspaceSessions(sessions, { path, name, addr: handle })
+    ? workspaceSessions(sessions, { path, name, addr: handle, projectId: workspaceProjectId })
     : { mainTerminalId: null, sidecars: [] as OverlaySidecar[], terminals: [] };
   const currentAddr = (agent?.addr || "").trim();
   const byTerminal = new Map<string, SessionSidecarInput>();
@@ -469,10 +480,17 @@ export function SessionsPane({
     onClose();
     openWorkspaceSession({ addr: side.addr, path: side.path, side });
   };
-  /** A plain tab opens its Thread (`ws/N` or conversation id), not the PTY. */
+  /** A plain tab with a Thread (`ws/N` or conversation id) opens it; one
+   *  without (a shell, a terminal-only preset) opens its terminal. Until the
+   *  Thread lookup lands the row waits, so it never opens the wrong one. */
   const pickTerminal = (t: { terminalId: string; title: string; addr: string | null }) => {
-    if (!t.addr) return;
-    pickSide({ addr: t.addr, path, name, chatTitle: t.title, terminalId: t.terminalId });
+    if (t.addr) {
+      pickSide({ addr: t.addr, path, name, chatTitle: t.title, terminalId: t.terminalId });
+      return;
+    }
+    if (live === null) return;
+    onClose();
+    onOpenTerminal(t.terminalId, t.title);
   };
   /** Open a History row's Thread without waking it (read-only history). */
   const openHistoryReadOnly = (h: HistoryRow) => {
@@ -552,7 +570,29 @@ export function SessionsPane({
       if (r.kind === "terminal") onOpenTerminal(r.terminalId, r.title);
     });
   };
-  const canAdd = !!agent && !!path && !!handle && agent.kind !== "group" && !!llms && llms.length > 0;
+  /** Plain shell tab (no command): every server that takes a preset tab
+   *  takes this, so it needs no capability beyond the route itself. */
+  const pickShell = () => {
+    if (!agent || pendingId) return;
+    setPendingId(SHELL_PENDING);
+    setAddError(null);
+    void spawnShellSession(agent.id).then((r) => {
+      if (!r.ok) {
+        if (mounted.current) {
+          setPendingId(null);
+          setAddError(r.error);
+        }
+        return;
+      }
+      if (mounted.current) setPendingId(null);
+      onClose();
+      onOpenTerminal(r.terminalId, r.title);
+    });
+  };
+  /** `+` needs a workspace to start in; presets are optional (a server with
+   *  none, or no presets route, still offers Terminal). */
+  const canAdd = !!agent && !!path && !!handle && agent.kind !== "group";
+  const presets = llms ?? [];
 
   return (
     <aside className="flex flex-col h-full min-h-0 min-w-0" data-testid="sessions-drawer">
@@ -662,21 +702,20 @@ export function SessionsPane({
               className={ROW}
               data-testid="session-row-terminal"
               data-thread-addr={t.addr || undefined}
+              data-opens={t.addr ? "thread" : live === null ? undefined : "terminal"}
               data-current={current ? "1" : undefined}
               aria-current={current || undefined}
-              disabled={!t.addr}
-              aria-disabled={!t.addr}
+              aria-busy={(!t.addr && live === null) || undefined}
               onClick={() => pickTerminal(t)}
             >
               {iconFor(t.terminalId)}
               <span className="flex flex-col flex-1 min-w-0">
-                {/* No thread: the full row, its words muted (no fade). */}
-                <span className={titleClass(current, !t.addr)}>{t.title}</span>
+                <span className={titleClass(current)}>{t.title}</span>
                 {t.addr ? (
                   t.addr.includes("/") ? <span className={SUB}>{t.addr}</span> : null
                 ) : (
-                  <span className={SUB} data-testid="session-no-thread">
-                    {live === null ? "loading" : NO_THREAD_HINT}
+                  <span className={SUB} data-testid="session-terminal-hint">
+                    {live === null ? "loading" : TERMINAL_ROW_HINT}
                   </span>
                 )}
                 <Status a={activityForRow({ terminalId: t.terminalId }, activity, true)} />
@@ -819,12 +858,12 @@ export function SessionsPane({
           {addOpen ? (
             <div
               role="menu"
-              aria-label="Active LLMs"
+              aria-label="New session or terminal"
               className="absolute left-2 right-2 k2-tile k2-tile-raised overflow-y-auto"
               style={{ bottom: "calc(100% + 8px)", borderRadius: 12, maxHeight: "min(60vh, 320px)", zIndex: 1 }}
               data-testid="sessions-llm-list"
             >
-              {llms!.map((llm) => {
+              {presets.map((llm) => {
                 const busy = pendingId === llm.id;
                 const terminalOnly = !canSidecar(llm.harness);
                 return (
@@ -849,6 +888,24 @@ export function SessionsPane({
                   </button>
                 );
               })}
+              {/* Last: nearest the button the menu opens from. */}
+              <button
+                type="button"
+                role="menuitem"
+                className="w-full flex items-center gap-2 text-left px-3 py-1.5 min-h-[44px] bg-transparent active:bg-[var(--color-wash-1)]"
+                style={{ opacity: pendingId && pendingId !== SHELL_PENDING ? 0.4 : 1 }}
+                disabled={!!pendingId}
+                data-testid="sessions-new-terminal"
+                onClick={pickShell}
+              >
+                <LlmIcon harness={null} />
+                <span className="flex flex-col flex-1 min-w-0">
+                  <span className="truncate text-[14px] leading-5 text-[var(--color-text-primary)]">
+                    {pendingId === SHELL_PENDING ? "Starting Terminal…" : NEW_TERMINAL_LABEL}
+                  </span>
+                  <span className={SUB}>{NEW_TERMINAL_HINT}</span>
+                </span>
+              </button>
             </div>
           ) : null}
           {addError ? (

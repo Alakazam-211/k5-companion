@@ -461,6 +461,21 @@ export const spawnTabSession = (scope: ServerScope,
     { method: "POST" }
   );
 
+/** A new plain shell tab, the way desktop's new terminal (Cmd+T) asks:
+ *  `tab-<uuid>` with NO command, args or label. The daemon starts the
+ *  user's login shell in `cwd` and the shell's title names the tab. A
+ *  daemon holding too many never-opened bare shells for one folder says
+ *  429 `bare_tab_cap`; the phone opens the tab straight away, so its own
+ *  never count. */
+export const spawnShellTab = (scope: ServerScope, cwd: string) =>
+  request<{ sessionId: string; agentName: string; reused?: boolean }>(scope, "/cli/sessions/v2/spawn",
+    {
+      agent_name: "tab-" + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)),
+      cwd,
+    },
+    { method: "POST" }
+  );
+
 /** Wake a past conversation as a new tab, the way desktop Chat history
  *  does (`TerminalPane` → `POST /cli/sessions/v2/spawn`): `launch` already
  *  carries the harness's resume argv; the title is locked like desktop's.

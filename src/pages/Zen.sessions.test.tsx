@@ -18,6 +18,7 @@ vi.mock("../api/client", () => ({
   spawnSidecarSession: vi.fn(),
   ensureCanonicalSession: vi.fn(),
   spawnTabSession: vi.fn(),
+  spawnShellTab: vi.fn(),
   spawnResumeTab: vi.fn(),
   getActivePresets: vi.fn(async () => ({ ok: true, data: [] })),
   uploadFsBinary: vi.fn(),
@@ -47,6 +48,7 @@ import {
   getThreadLatest,
   getWorkspaceLiveSessions,
   spawnResumeTab,
+  spawnShellTab,
   spawnSidecarSession,
   spawnTabSession,
 } from "../api/client";
@@ -220,6 +222,7 @@ afterEach(() => {
   vi.mocked(getActivePresets).mockResolvedValue({ ok: true, data: [] } as never);
   vi.mocked(spawnSidecarSession).mockReset();
   vi.mocked(spawnTabSession).mockReset();
+  vi.mocked(spawnShellTab).mockReset();
   vi.mocked(spawnResumeTab).mockReset();
   vi.mocked(getThreadLatest).mockReset();
   vi.mocked(getWorkspaceLiveSessions).mockReset();
@@ -299,7 +302,7 @@ describe("Zen Sessions drawer", () => {
     expect(within(drawer).queryByTestId("sessions-empty")).toBeNull();
   });
 
-  it("reads Active, History top to bottom, with + New session pinned in the footer last", async () => {
+  it("reads Active, History top to bottom, with + New pinned in the footer last", async () => {
     vi.mocked(getActivePresets).mockResolvedValue({ ok: true, data: PRESETS } as never);
     await openMain();
     const drawer = await openDrawer();
@@ -710,18 +713,33 @@ describe("Zen Sessions drawer", () => {
     );
   });
 
-  it("a blank shell with no thread is disabled with a hint and opens nothing", async () => {
+  it("a plain shell with no thread says Terminal and opens its terminal", async () => {
     await openMain();
     const drawer = await openDrawer();
     const zsh = (await within(drawer).findByText("zsh")).closest("button")!;
     await waitFor(() =>
-      expect(within(zsh).getByTestId("session-no-thread").textContent).toBe("No thread — a plain shell")
+      expect(within(zsh).getByTestId("session-terminal-hint").textContent).toBe("Terminal")
     );
-    expect((zsh as HTMLButtonElement).disabled).toBe(true);
+    expect((zsh as HTMLButtonElement).disabled).toBe(false);
+    expect(zsh.getAttribute("data-opens")).toBe("terminal");
+    expect(within(zsh).getByTestId("llm-icon").getAttribute("data-llm")).toBe("shell");
     fireEvent.click(zsh);
-    expect(screen.getByTestId("sessions-drawer")).not.toBeNull();
-    expect(useZenStore.getState().threadAddr).toBe("k2");
-    expect(screen.queryByTestId("term-loc")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("term-loc").textContent).toBe("/zen/terminal/t-zsh")
+    );
+    expect(spawnShellTab).not.toHaveBeenCalled();
+  });
+
+  it("a plain shell started in a subfolder of the workspace is listed; another workspace's is not", async () => {
+    await openMain([
+      ...SESSIONS,
+      { ...base, cwd: "/ws/src", agentName: "tab-sub", terminalId: "t-sub", label: "src shell", command: null },
+      // A nested workspace of its own: the daemon files its PTYs there.
+      { ...base, workspaceId: "nested", cwd: "/ws/nested", agentName: "tab-n", terminalId: "t-n", label: "nested shell", command: null },
+    ]);
+    const drawer = await openDrawer();
+    await within(drawer).findByText("src shell");
+    expect(within(drawer).queryByText("nested shell")).toBeNull();
   });
 
   it("Done returns to the original chat after two picks in a row", async () => {
@@ -791,17 +809,19 @@ describe("Zen Sessions drawer", () => {
     expect(within(within(drawer).getByTestId("session-row-main")).getByTestId("session-current")).not.toBeNull();
   });
 
-  it("+ is hidden when the server has no active LLMs", async () => {
+  it("+ offers just Terminal when the server has no active LLMs", async () => {
     vi.mocked(getActivePresets).mockResolvedValue({ ok: true, data: [] } as never);
     await openMain();
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     const drawer = await screen.findByTestId("sessions-drawer");
     await within(drawer).findByText("k2/reviewer");
     await waitFor(() => expect(getActivePresets).toHaveBeenCalled());
-    expect(within(drawer).queryByTestId("sessions-new")).toBeNull();
+    fireEvent.click(within(drawer).getByTestId("sessions-new-toggle"));
+    expect(within(drawer).queryAllByTestId("sessions-llm")).toHaveLength(0);
+    expect(within(drawer).getByTestId("sessions-new-terminal").textContent).toContain("Terminal");
   });
 
-  it("+ is hidden when the presets route 404s (older server)", async () => {
+  it("+ offers just Terminal when the presets route 404s (older server)", async () => {
     vi.mocked(getActivePresets).mockResolvedValue({
       ok: false,
       status: 404,
@@ -812,7 +832,44 @@ describe("Zen Sessions drawer", () => {
     const drawer = await screen.findByTestId("sessions-drawer");
     await within(drawer).findByText("k2/reviewer");
     await waitFor(() => expect(getActivePresets).toHaveBeenCalled());
-    expect(within(drawer).queryByTestId("sessions-new")).toBeNull();
+    fireEvent.click(within(drawer).getByTestId("sessions-new-toggle"));
+    expect(within(drawer).queryAllByTestId("sessions-llm")).toHaveLength(0);
+    expect(within(drawer).getByTestId("sessions-new-terminal")).not.toBeNull();
+  });
+
+  it("+ Terminal starts a plain shell in the workspace and opens its terminal", async () => {
+    vi.mocked(getActivePresets).mockResolvedValue({ ok: true, data: PRESETS } as never);
+    vi.mocked(spawnShellTab).mockResolvedValue({
+      ok: true,
+      data: { sessionId: "t-shell", agentName: "tab-y" },
+    } as never);
+    await openMain();
+    const drawer = await openDrawer();
+    fireEvent.click(await within(drawer).findByTestId("sessions-new-toggle"));
+    fireEvent.click(within(drawer).getByTestId("sessions-new-terminal"));
+    await waitFor(() =>
+      expect(screen.getByTestId("term-loc").textContent).toBe("/zen/terminal/t-shell")
+    );
+    expect(spawnShellTab).toHaveBeenCalledWith(expect.anything(), "/ws");
+    expect(spawnTabSession).not.toHaveBeenCalled();
+    expect(spawnSidecarSession).not.toHaveBeenCalled();
+  });
+
+  it("+ Terminal over the daemon's bare-shell cap says so and keeps the drawer open", async () => {
+    vi.mocked(spawnShellTab).mockResolvedValue({
+      ok: false,
+      status: 429,
+      error: "workspace already holds 32 never-attached bare-shell sessions (cap 32)",
+    } as never);
+    await openMain();
+    const drawer = await openDrawer();
+    fireEvent.click(await within(drawer).findByTestId("sessions-new-toggle"));
+    fireEvent.click(within(drawer).getByTestId("sessions-new-terminal"));
+    expect((await within(drawer).findByTestId("sessions-new-error")).textContent).toBe(
+      "Too many unopened terminals here. Close some first."
+    );
+    expect(screen.queryByTestId("term-loc")).toBeNull();
+    expect((within(drawer).getByTestId("sessions-new-terminal") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("+ lists only the server's active LLMs, with icons", async () => {
@@ -824,7 +881,8 @@ describe("Zen Sessions drawer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     const drawer = await screen.findByTestId("sessions-drawer");
     const toggle = await within(drawer).findByTestId("sessions-new-toggle");
-    expect(toggle.textContent).toContain("New session");
+    expect(within(toggle).getByText("New")).not.toBeNull();
+    expect(toggle.textContent).not.toContain("New session");
     expect(within(toggle).getByTestId("plus-glyph")).not.toBeNull();
     // A solid drawer button (K2 Design 2026-11-20), not frost.
     expect(toggle.className).toMatch(/k2-drawer-button/);
@@ -840,6 +898,9 @@ describe("Zen Sessions drawer", () => {
     // Aider is not a sidecar harness: the daemon runs it as a plain tab.
     expect(items[2].textContent).toContain("Opens as a terminal");
     expect(items[0].textContent).not.toContain("Opens as a terminal");
+    // A plain Terminal closes the menu, nearest the button.
+    const menuItems = within(within(drawer).getByTestId("sessions-llm-list")).getAllByRole("menuitem");
+    expect(menuItems[menuItems.length - 1].getAttribute("data-testid")).toBe("sessions-new-terminal");
   });
 
   it("New session is a footer pinned under the list, its menu opening upward", async () => {
