@@ -40,8 +40,8 @@ The brand marks themselves are trademarks of their respective owners
 (Anthropic, OpenAI, Google, GitHub/Microsoft, etc.); Gemini and
 Antigravity are trademarks of Google LLC. The MIT license
 covers the SVG renderings — usage of the underlying logos is governed
-by each company's brand-use policy and is permissible here as
-"this app integrates with X" attribution.
+by each company's brand-use policy; they are used here only to
+identify the services this app works with.
 
 To refresh, install `@lobehub/icons-static-svg` and copy the matching
 files from `node_modules/@lobehub/icons-static-svg/icons/`.
