@@ -39,12 +39,16 @@ import {
   noteShareSend,
   onShareSent,
   parseShareConversationId,
+  redonateWithPicture,
+  rememberShareTargets,
   shareConversationId,
   shareSentAt,
+  withShareAvatars,
   writeShareSnapshot,
   type ShareInputs,
   type ShareServer,
 } from "./shareTargets";
+import { __setAvatarCacheDepsForTests, flushAvatarCache, queueShareAvatars, shareAvatarKey } from "./avatarCache";
 
 const S1: ShareServer = { id: "s1", url: "https://box.k2.dev", label: "Box", role: null, attachments: true, clientMsgId: true, homeChatFiles: true };
 const S2: ShareServer = { id: "s2", url: "https://other.example.com", label: "other.example.com", role: "voice_chat", attachments: false, clientMsgId: false };
@@ -58,7 +62,34 @@ beforeEach(() => {
   core.invoke.mockClear();
   core.invoke.mockImplementation(async () => ({ ok: true }));
 });
-afterEach(() => __setShareIosForTests(null));
+afterEach(() => {
+  __setShareIosForTests(null);
+  __setAvatarCacheDepsForTests(null);
+});
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+
+/** The avatar cache on iOS, with a native side that takes everything. */
+function nativeCache() {
+  __setAvatarCacheDepsForTests({
+    enabled: () => true,
+    availability: async () => ({ available: true, platform: "ios" }),
+    call: async () => ({ available: true }),
+    flushMs: 60_000,
+  });
+}
+
+/** `id`'s share picture under `rev`: queued, and landed unless `land` is false. */
+async function sharePicture(id: string, rev: string, land = true) {
+  queueShareAvatars([{ key: shareAvatarKey(id), rev, dataUrl: PNG }]);
+  if (land) await flushAvatarCache();
+}
+
+function donations() {
+  return core.invoke.mock.calls
+    .filter((c) => (c[1] as { op?: string } | undefined)?.op === "donate")
+    .map((c) => c[1] as Record<string, unknown>);
+}
 
 describe("the conversation id", () => {
   it("is <serverId>|<kind>|<key>, the same on iOS and Android", () => {
@@ -257,5 +288,142 @@ describe("a send", () => {
       throw new Error("no plugin");
     });
     expect(() => noteShareSend({ kind: "agent", serverId: "s1", addr: "atlas" })).not.toThrow();
+  });
+});
+
+describe("share pictures", () => {
+  it("a conversation names its share key only when one is given; channels never", () => {
+    const snap = buildShareSnapshot(
+      inputs({
+        agents: [
+          { serverId: "s1", addr: "atlas", name: "Atlas", projectId: "P1", path: "/w/atlas" },
+          { serverId: "s2", addr: "demo", name: "Demo" },
+        ],
+        dms: [{ serverId: "s1", conv: "42", ext: "k2:connect:ana", name: "Ana", hasPicture: true }],
+        channels: [{ serverId: "s1", conv: "7", name: "general" }],
+      })
+    );
+    const out = withShareAvatars(snap, {
+      "s2|agent|demo": "share|s2|agent|demo",
+      "s1|dm|42": "share|s1|dm|42",
+      "s1|channel|7": "share|s1|channel|7",
+    });
+    const by = new Map(out.conversations.map((c) => [c.id, c.avatarKey] as const));
+    // Off a hosted host there was no key at all before.
+    expect(by.get("s2|agent|demo")).toBe("share|s2|agent|demo");
+    expect(by.get("s1|dm|42")).toBe("share|s1|dm|42");
+    expect(by.get("s1|agent|atlas")).toBe("box|p1");
+    expect(by.get("s1|channel|7")).toBeNull();
+    expect(withShareAvatars(snap, {})).toBe(snap);
+  });
+
+  it("a donation names the share key once the picture is in the native cache, else the old key", async () => {
+    __setShareIosForTests(true);
+    nativeCache();
+    await sharePicture("s1|agent|atlas", "r1", false);
+    noteShareSend({ kind: "agent", serverId: "s1", addr: "atlas", name: "Atlas", projectId: "P1" });
+    expect(donations()[0].avatarKey).toBe("box|p1");
+    await flushAvatarCache();
+    noteShareSend({ kind: "agent", serverId: "s1", addr: "atlas", name: "Atlas", projectId: "P1" });
+    expect(donations()[1].avatarKey).toBe("share|s1|agent|atlas");
+    // A non-hosted server's DM: its share picture or nothing.
+    await sharePicture("s2|dm|9", "p1");
+    noteShareSend({ kind: "dm", serverId: "s2", conv: "9", name: "Bo", ext: "k2:connect:bo", hasPicture: true });
+    expect(donations()[2].avatarKey).toBe("share|s2|dm|9");
+  });
+
+  it("the agent's name is the title, its address the fallback", () => {
+    __setShareIosForTests(true);
+    noteShareSend({ kind: "agent", serverId: "s1", addr: "atlas", name: "  " });
+    expect(donations()[0].title).toBe("atlas");
+  });
+});
+
+describe("donating again when a picture lands", () => {
+  const atlas = () =>
+    buildShareSnapshot(inputs({ agents: [{ serverId: "s2", addr: "atlas", name: "Atlas", color: "#123456" }] })).conversations;
+
+  /** A send from before (no donation: off iOS), then the app on iOS. */
+  function sentBefore(addr = "atlas") {
+    __setShareIosForTests(false);
+    noteShareSend({ kind: "agent", serverId: "s2", addr, name: "Atlas" }, 10);
+    __setShareIosForTests(true);
+  }
+
+  it("donates a sent-to conversation again with its picture, once per rev", () => {
+    sentBefore();
+    rememberShareTargets(atlas());
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(true);
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
+    expect(donations()).toEqual([
+      { op: "donate", id: "s2|agent|atlas", title: "Atlas", avatarKey: "share|s2|agent|atlas", color: "#123456", initials: "A", ext: null },
+    ]);
+    // A new picture: once more.
+    expect(redonateWithPicture("s2|agent|atlas", "r2")).toBe(true);
+    expect(donations()).toHaveLength(2);
+  });
+
+  it("is remembered across launches for the same rev", () => {
+    sentBefore();
+    rememberShareTargets(atlas());
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(true);
+    // A relaunch: the in-memory guard is gone, the stored rev is not.
+    const sent = localStorage.getItem("k2.share.sent.v1");
+    const done = localStorage.getItem("k2.share.redonated.v1");
+    __resetShareTargetsForTests();
+    localStorage.setItem("k2.share.sent.v1", sent as string);
+    localStorage.setItem("k2.share.redonated.v1", done as string);
+    __setShareIosForTests(true);
+    rememberShareTargets(atlas());
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
+    expect(redonateWithPicture("s2|agent|atlas", "r2")).toBe(true);
+  });
+
+  it("never for a conversation not sent to, one not known, or off iOS", () => {
+    __setShareIosForTests(true);
+    rememberShareTargets(atlas());
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
+    expect(redonateWithPicture("s2|agent|atlas", "")).toBe(false);
+    sentBefore();
+    __setShareIosForTests(false);
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
+    // A relaunch whose snapshot doesn't hold it yet: nothing to name it by.
+    const sent = localStorage.getItem("k2.share.sent.v1");
+    __resetShareTargetsForTests();
+    localStorage.setItem("k2.share.sent.v1", sent as string);
+    __setShareIosForTests(true);
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
+    expect(donations()).toEqual([]);
+  });
+
+  it("a send that already carried the picture isn't donated again for it; one without it is", async () => {
+    __setShareIosForTests(true);
+    nativeCache();
+    await sharePicture("s2|agent|atlas", "r1");
+    noteShareSend({ kind: "agent", serverId: "s2", addr: "atlas", name: "Atlas" }, 10);
+    expect(donations()[0].avatarKey).toBe("share|s2|agent|atlas");
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
+
+    // Before its picture is cached: the landing donates again.
+    noteShareSend({ kind: "agent", serverId: "s2", addr: "demo", name: "Demo" }, 11);
+    expect(donations()[1].avatarKey).toBeNull();
+    expect(redonateWithPicture("s2|agent|demo", "r1")).toBe(true);
+    expect(donations()[2].avatarKey).toBe("share|s2|agent|demo");
+  });
+
+  it("a removed server forgets what it donated", async () => {
+    __setShareIosForTests(true);
+    noteShareSend({ kind: "agent", serverId: "s2", addr: "atlas", name: "Atlas" }, 10);
+    await forgetShareServer("s2");
+    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
+  });
+
+  it("never throws, even when the plugin fails", () => {
+    __setShareIosForTests(true);
+    noteShareSend({ kind: "agent", serverId: "s2", addr: "atlas", name: "Atlas" }, 10);
+    core.invoke.mockImplementation(async () => {
+      throw new Error("no plugin");
+    });
+    expect(() => redonateWithPicture("s2|agent|atlas", "r1")).not.toThrow();
   });
 });

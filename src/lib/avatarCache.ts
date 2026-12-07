@@ -30,6 +30,10 @@ import { hostedLabelOf } from "./hostedZones";
 //   `queueAvatar` with its `dataUrl`.
 // The extension itself never touches the network.
 //
+// The share sheet (lib/shareTargets.ts) puts its pictures in the same cache
+// under `share|<conversation id>` (`shareAvatarKey`), from the pictures the
+// app draws (zen/sharePictures.ts); no hosted subdomain needed.
+//
 // Best-effort and quiet: coalesced on a short timer, no-op unless the
 // push plugin is available on iOS, and nothing here throws into callers.
 
@@ -113,6 +117,8 @@ const revMemo = new Map<string, { url: string; rev: string }>();
 /** http(s) icon URL → the time it was last tried (once a day each). */
 const downloadedAt = new Map<string, number>();
 export const AVATAR_DOWNLOAD_EVERY_MS = 24 * 60 * 60 * 1000;
+/** Told which items the native side took after each call. */
+const takenListeners = new Set<(items: { key: string; rev: string }[]) => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let flushing: Promise<void> | null = null;
 /** Native said no (no App Group entitlement, not iOS): stop for the session. */
@@ -311,6 +317,41 @@ export function queuePersonAvatars(serverId: string, people: ReadonlyArray<Perso
   }
 }
 
+/** The share sheet's key for a conversation's picture: `share|<conversation
+ *  id>`, lowercased. The same on every server (no hosted subdomain). */
+export function shareAvatarKey(conversationId: string): string {
+  return `share|${conversationId.trim()}`.toLowerCase();
+}
+
+/** Share sheet pictures (zen/sharePictures.ts), keyed by `shareAvatarKey`.
+ *  Raster data URLs only. Never throws. */
+export function queueShareAvatars(items: ReadonlyArray<AvatarItem>): void {
+  try {
+    if (disabled || !deps.enabled()) return;
+    enqueue(items.filter((it) => it.key.startsWith("share|") && !!it.rev && isCacheableIcon(it.dataUrl)));
+  } catch (e) {
+    console.warn("[avatars] queue skipped:", e);
+  }
+}
+
+/** The rev waiting to go for `key`, or null. */
+export function queuedAvatarRev(key: string): string | null {
+  return disabled ? null : (pending.get(key)?.rev ?? null);
+}
+
+/** The rev the native side took for `key` this session, or null. */
+export function takenAvatarRev(key: string): string | null {
+  return disabled ? null : (sent.get(key) ?? null);
+}
+
+/** Told after each batch the native side took; returns the stop. */
+export function onAvatarsTaken(fn: (items: { key: string; rev: string }[]) => void): () => void {
+  takenListeners.add(fn);
+  return () => {
+    takenListeners.delete(fn);
+  };
+}
+
 /** Send what is queued now (the timer calls this). Concurrent calls share
  *  one run. Never throws. */
 export function flushAvatarCache(): Promise<void> {
@@ -344,6 +385,14 @@ export function flushAvatarCache(): Promise<void> {
         // Undecodable items count as taken too: re-sending the same rev
         // would fail the same way.
         for (const it of batch) sent.set(it.key, it.rev);
+        const taken = batch.map((it) => ({ key: it.key, rev: it.rev }));
+        for (const fn of [...takenListeners]) {
+          try {
+            fn(taken);
+          } catch {
+            /* a listener never stops the cache */
+          }
+        }
       }
     } catch (e) {
       console.warn("[avatars] flush skipped:", e);
@@ -364,6 +413,7 @@ export function __setAvatarCacheDepsForTests(next: Partial<Deps> | null): void {
   sent.clear();
   revMemo.clear();
   downloadedAt.clear();
+  takenListeners.clear();
   deps = next ? { ...defaultDeps, ...next } : defaultDeps;
 }
 

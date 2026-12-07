@@ -21,12 +21,17 @@ import {
   iconRevFallback,
   isCacheableIcon,
   missingAvatarSources,
+  onAvatarsTaken,
   personAvatarItems,
   personAvatarKey,
   queueAvatar,
   queuePersonAvatars,
   queueServerAvatars,
+  queueShareAvatars,
+  queuedAvatarRev,
+  shareAvatarKey,
   subdomainOfServerUrl,
+  takenAvatarRev,
   type AvatarItem,
 } from "./avatarCache";
 
@@ -348,5 +353,81 @@ describe("subdomain in the k5.dev zone", () => {
     expect(subdomainOfServerUrl("https://dana.app.k5.dev")).toBeNull();
     expect(subdomainOfServerUrl("https://a.b.k5.dev")).toBeNull();
     expect(subdomainOfServerUrl("https://dana.zone3.test")).toBeNull();
+  });
+});
+
+describe("share sheet pictures (share|<conversation id>)", () => {
+  it("the key is share|<conversation id>, lowercased and trimmed, with no subdomain", () => {
+    expect(shareAvatarKey(" S1|agent|Atlas ")).toBe("share|s1|agent|atlas");
+    expect(shareAvatarKey("lan|dm|42")).toBe("share|lan|dm|42");
+  });
+
+  it("queues on any server (no hosted host needed); SVG and other keys are skipped", async () => {
+    queueShareAvatars([
+      { key: shareAvatarKey("lan|agent|atlas"), rev: "r1", dataUrl: PNG },
+      { key: shareAvatarKey("lan|agent|svg"), rev: "r1", dataUrl: "data:image/svg+xml;base64,PHN2Zz4=" },
+      { key: "alice|p1", rev: "r1", dataUrl: PNG },
+      { key: shareAvatarKey("lan|agent|norev"), rev: "", dataUrl: PNG },
+    ]);
+    expect(__pendingAvatarKeysForTests()).toEqual(["share|lan|agent|atlas"]);
+    expect(queuedAvatarRev("share|lan|agent|atlas")).toBe("r1");
+    expect(takenAvatarRev("share|lan|agent|atlas")).toBeNull();
+    await tick();
+    expect(calls).toEqual([[{ key: "share|lan|agent|atlas", rev: "r1", dataUrl: PNG }]]);
+    expect(queuedAvatarRev("share|lan|agent|atlas")).toBeNull();
+    expect(takenAvatarRev("share|lan|agent|atlas")).toBe("r1");
+  });
+
+  it("an unchanged rev isn't sent again; a new one is", async () => {
+    const key = shareAvatarKey("s1|dm|42");
+    queueShareAvatars([{ key, rev: "r1", dataUrl: PNG }]);
+    await tick();
+    queueShareAvatars([{ key, rev: "r1", dataUrl: PNG }]);
+    await tick();
+    queueShareAvatars([{ key, rev: "r2", dataUrl: JPG }]);
+    await tick();
+    expect(calls.map((b) => b.map((it) => it.rev))).toEqual([["r1"], ["r2"]]);
+  });
+
+  it("tells listeners what the native side took, and a listener's throw stops nothing", async () => {
+    const heard: { key: string; rev: string }[][] = [];
+    onAvatarsTaken(() => {
+      throw new Error("bad listener");
+    });
+    const stop = onAvatarsTaken((items) => heard.push(items));
+    queueShareAvatars([{ key: shareAvatarKey("s1|agent|a"), rev: "r1", dataUrl: PNG }]);
+    await tick();
+    expect(heard).toEqual([[{ key: "share|s1|agent|a", rev: "r1" }]]);
+    stop();
+    queueShareAvatars([{ key: shareAvatarKey("s1|agent|b"), rev: "r1", dataUrl: PNG }]);
+    await tick();
+    expect(heard).toHaveLength(1);
+    expect(takenAvatarRev("share|s1|agent|b")).toBe("r1");
+  });
+
+  it("a plugin error tells no one; native unavailable holds nothing", async () => {
+    const heard = vi.fn();
+    onAvatarsTaken(heard);
+    callImpl = async () => {
+      throw new Error("plugin");
+    };
+    queueShareAvatars([{ key: shareAvatarKey("s1|agent|a"), rev: "r1", dataUrl: PNG }]);
+    await tick();
+    expect(heard).not.toHaveBeenCalled();
+    expect(takenAvatarRev("share|s1|agent|a")).toBeNull();
+
+    callImpl = async () => ({ available: false, reason: "no group" });
+    queueShareAvatars([{ key: shareAvatarKey("s1|agent|a"), rev: "r1", dataUrl: PNG }]);
+    await tick();
+    queueShareAvatars([{ key: shareAvatarKey("s1|agent|a"), rev: "r1", dataUrl: PNG }]);
+    expect(queuedAvatarRev("share|s1|agent|a")).toBeNull();
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("nothing is queued when the gate is closed", () => {
+    install({ enabled: () => false });
+    queueShareAvatars([{ key: shareAvatarKey("s1|agent|a"), rev: "r1", dataUrl: PNG }]);
+    expect(__pendingAvatarKeysForTests()).toEqual([]);
+    expect(queuedAvatarRev("share|s1|agent|a")).toBeNull();
   });
 });

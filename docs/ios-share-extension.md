@@ -48,9 +48,17 @@ holds.
   `clientMsgId` (`post-idempotency-v1`), `homeChatFiles`
   (`home-chat-attachments-v1`; absent in older snapshots, read as false).
 - `conversations`: at most 50, newest first: `id`, `kind`, `server`,
-  `title`, `avatarKey` (the avatar cache key the notification extension
-  reads), `color`, `initials`, `lastAt`; an agent also `addr`, `workspace`
-  and `uploadDir`; a DM `conv` and `ext`; a channel `conv`.
+  `title`, `avatarKey` (a key in the App Group avatar cache: the share
+  picture `share|<id>` once it is queued or cached, else the notification
+  extension's key on a hosted server, else null), `color`, `initials`,
+  `lastAt`; an agent also `addr`, `workspace` and `uploadDir`; a DM `conv`
+  and `ext`; a channel `conv`.
+
+Share pictures (`src/zen/sharePictures.ts`) are the ones the app draws: an
+agent's workspace picture from the agent picture store, a DM's person
+picture; channels use initials. An SVG is drawn as a 256px PNG first. When
+a sent-to conversation's picture first lands (or changes), its suggestion
+is donated again with it, once per picture rev.
 
 Agents come from the Agents list (main agents only: no groups, no sidecar
 sessions). DMs and channels come from Home chat's summary, people and

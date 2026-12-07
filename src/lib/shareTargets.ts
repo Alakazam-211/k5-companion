@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isIosWebView } from "./nativePicker";
-import { avatarKey, personAvatarKey, subdomainOfServerUrl } from "./avatarCache";
+import { avatarKey, personAvatarKey, shareAvatarKey, subdomainOfServerUrl, takenAvatarRev } from "./avatarCache";
 import { useServersStore } from "../stores/servers";
 import { skinInitials } from "../zen/agentRow";
 import { uploadDirOf, workspaceHandleOf } from "../zen/composerAttach";
@@ -24,6 +24,13 @@ import { uploadDirOf, workspaceHandleOf } from "../zen/composerAttach";
 // (K2ShareTargets.swift parses the same; the notification extension donates
 // received messages under the same ids.)
 //
+// Pictures: an agent's or a DM's picture goes to the avatar cache under
+// `share|<conversation id>` (zen/sharePictures.ts), and a conversation names
+// that key once it is queued or cached; else the notification cache's key
+// (hosted servers only), else initials. iOS keeps the picture of the last
+// donation, so a sent-to conversation is donated again once its picture
+// lands (`redonateWithPicture`).
+//
 // This module is pure apart from the native calls; zen/shareTargetsWiring.ts
 // reads the stores and schedules the snapshot.
 
@@ -33,6 +40,8 @@ export const SHARE_MAX_CONVERSATIONS = 50;
 /** Sends remembered for recency (newest kept). */
 export const SHARE_SENT_MAX = 100;
 const SENT_KEY = "k2.share.sent.v1";
+/** Conversation id → the share picture rev its last donation carried. */
+const REDONATED_KEY = "k2.share.redonated.v1";
 const PLUGIN = "plugin:k2-push|share_op";
 
 export type ShareKind = "agent" | "dm" | "channel";
@@ -106,6 +115,8 @@ export interface ShareAgentSource {
   projectId?: string | null;
   path?: string | null;
   color?: string | null;
+  /** The row's `iconUrl` (what its avatar draws). */
+  iconUrl?: string | null;
   shared?: boolean;
   lastAt?: number | null;
 }
@@ -244,6 +255,19 @@ export function buildShareSnapshot(input: ShareInputs): ShareSnapshot {
   };
 }
 
+/** Conversations whose share picture is queued or cached (id → its
+ *  `share|…` key) name that key; the rest keep theirs. Pure. */
+export function withShareAvatars(snap: ShareSnapshot, avatars: Record<string, string>): ShareSnapshot {
+  let changed = false;
+  const conversations = snap.conversations.map((c) => {
+    const key = avatars[c.id];
+    if (!key || c.kind === "channel" || c.avatarKey === key) return c;
+    changed = true;
+    return { ...c, avatarKey: key };
+  });
+  return changed ? { ...snap, conversations } : snap;
+}
+
 // ── Native calls (iOS only) ─────────────────────────────────────────────
 
 let iosOverride: boolean | null = null;
@@ -364,18 +388,78 @@ function forgetSent(serverId: string): void {
     }
   }
   if (changed) writeSent(m);
+  const r = readRedonated();
+  let gone = false;
+  for (const k of Object.keys(r)) {
+    if (k.startsWith(`${serverId}|`)) {
+      delete r[k];
+      gone = true;
+    }
+  }
+  if (gone) writeRedonated(r);
+  for (const k of [...targets.keys()]) if (k.startsWith(`${serverId}|`)) targets.delete(k);
 }
 
-/** What the donation sends the plugin for one send (null: not enough to
- *  name it). Pure apart from reading the server's address. */
-export function shareDonation(send: ShareSend): {
+function readRedonated(): Record<string, string> {
+  try {
+    const raw = globalThis.localStorage?.getItem(REDONATED_KEY);
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!v || typeof v !== "object") return {};
+    const out: Record<string, string> = {};
+    for (const [k, r] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof r === "string" && r) out[k] = r;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Kept only for conversations still in the sent map. */
+function writeRedonated(m: Record<string, string>): void {
+  try {
+    const sent = readSent();
+    const kept = Object.entries(m).filter(([k]) => k in sent);
+    globalThis.localStorage?.setItem(REDONATED_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    /* storage blocked: the launch guard still holds */
+  }
+}
+
+/** The share picture rev a donation carried (null: none, so its picture
+ *  landing donates again). */
+function noteDonatedRev(id: string, rev: string | null): void {
+  const m = readRedonated();
+  if (rev) {
+    if (m[id] === rev) return;
+    m[id] = rev;
+  } else {
+    if (!(id in m)) return;
+    delete m[id];
+  }
+  writeRedonated(m);
+}
+
+export interface ShareDonation {
   id: string;
   title: string;
   avatarKey: string | null;
   color: string | null;
   initials: string;
   ext: string | null;
-} | null {
+}
+
+/** A conversation's share picture key when the native cache already holds
+ *  it (a donation reads the file at once), else `fallback`. */
+function donationAvatarKey(id: string, fallback: string | null): string | null {
+  const key = shareAvatarKey(id);
+  return takenAvatarRev(key) ? key : fallback;
+}
+
+/** What the donation sends the plugin for one send (null: not enough to
+ *  name it). Pure apart from reading the server's address and the avatar
+ *  cache's state. */
+export function shareDonation(send: ShareSend): ShareDonation | null {
   const url = useServersStore.getState().servers.find((s) => s.id === send.serverId)?.url ?? null;
   const sub = subdomainOfServerUrl(url);
   if (send.kind === "agent") {
@@ -385,7 +469,7 @@ export function shareDonation(send: ShareSend): {
     return {
       id,
       title,
-      avatarKey: sub && send.projectId ? avatarKey(sub, send.projectId) : null,
+      avatarKey: donationAvatarKey(id, sub && send.projectId ? avatarKey(sub, send.projectId) : null),
       color: send.color || null,
       initials: skinInitials(title),
       ext: null,
@@ -398,7 +482,7 @@ export function shareDonation(send: ShareSend): {
     return {
       id,
       title,
-      avatarKey: sub && send.ext && send.hasPicture ? personAvatarKey(sub, send.ext) : null,
+      avatarKey: donationAvatarKey(id, sub && send.ext && send.hasPicture ? personAvatarKey(sub, send.ext) : null),
       color: send.color || null,
       initials: skinInitials(title),
       ext: send.ext || null,
@@ -413,6 +497,7 @@ export function noteShareSend(send: ShareSend, now = Date.now()): void {
   try {
     const d = shareDonation(send);
     if (!d) return;
+    targets.set(d.id, d);
     const m = readSent();
     m[d.id] = now;
     writeSent(m);
@@ -424,9 +509,59 @@ export function noteShareSend(send: ShareSend, now = Date.now()): void {
       }
     }
     if (!onIos()) return;
+    const shareKey = shareAvatarKey(d.id);
+    noteDonatedRev(d.id, d.avatarKey === shareKey ? takenAvatarRev(shareKey) : null);
     void invoke(PLUGIN, { op: "donate", ...d }).catch(() => {});
   } catch {
     /* a donation never breaks a send */
+  }
+}
+
+// ── Donating again when a picture lands ─────────────────────────────────
+
+/** Conversation id → what a donation names it (the last snapshot and this
+ *  launch's sends). */
+const targets = new Map<string, ShareDonation>();
+/** `<id>\n<rev>` donated again this launch. */
+const redonatedNow = new Set<string>();
+
+/** The snapshot's conversations, for donating again. Never throws. */
+export function rememberShareTargets(conversations: ReadonlyArray<ShareConversation>): void {
+  try {
+    for (const c of conversations) {
+      if (c.kind === "channel") continue;
+      targets.set(c.id, {
+        id: c.id,
+        title: c.title,
+        avatarKey: c.avatarKey,
+        color: c.color,
+        initials: c.initials,
+        ext: c.ext ?? null,
+      });
+    }
+  } catch {
+    /* only a later re-donation is lost */
+  }
+}
+
+/** A conversation's share picture landed in the native cache under `rev`.
+ *  When the person has sent there, donate it again with the picture, at
+ *  most once per rev (iOS keeps the last donation's picture). iOS only.
+ *  True when it donated. Never throws. */
+export function redonateWithPicture(id: string, rev: string): boolean {
+  try {
+    if (!onIos() || !id || !rev) return false;
+    const once = `${id}\n${rev}`;
+    if (redonatedNow.has(once) || !(id in readSent())) return false;
+    if (readRedonated()[id] === rev) return false;
+    const t = targets.get(id);
+    if (!t) return false;
+    redonatedNow.add(once);
+    noteDonatedRev(id, rev);
+    void invoke(PLUGIN, { op: "donate", ...t, avatarKey: shareAvatarKey(id) }).catch(() => {});
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -434,8 +569,11 @@ export function __resetShareTargetsForTests(): void {
   lastSnapshot = null;
   iosOverride = null;
   sentListeners.clear();
+  targets.clear();
+  redonatedNow.clear();
   try {
     globalThis.localStorage?.removeItem(SENT_KEY);
+    globalThis.localStorage?.removeItem(REDONATED_KEY);
   } catch {
     /* none */
   }

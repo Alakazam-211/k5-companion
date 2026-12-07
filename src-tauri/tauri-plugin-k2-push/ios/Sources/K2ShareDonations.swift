@@ -4,7 +4,9 @@
 // (and K2Share, after a send from the sheet) donates an outgoing
 // INSendMessageIntent whose `conversationIdentifier` is the shared id
 // (K2ShareTargets). iOS then suggests that conversation, with its picture,
-// in the share sheet; picking it opens K2Share with the intent set.
+// in the share sheet; picking it opens K2Share with the intent set. iOS
+// keeps the picture of the last donation, so the app donates again once a
+// conversation's picture (`share|<id>` in the avatar cache) first lands.
 //
 //   - a DM: the other person as the recipient (their picture on them);
 //   - a channel or an agent: a group name (the channel's `#name`, the

@@ -7,7 +7,9 @@ import {
   buildShareSnapshot,
   forgetShareServer,
   onShareSent,
+  rememberShareTargets,
   shareSentAt,
+  withShareAvatars,
   writeShareSnapshot,
   type ShareAgentSource,
   type ShareChannelSource,
@@ -25,13 +27,17 @@ import { useHomeChatStore } from "./homeChat/homeChatStore";
 import { convKey, personColor } from "./homeChat/homeChatModel";
 import type { StubAgent } from "./stubData";
 import { canAttachFiles, type HomeChatPerson } from "../api/homeChatPure";
+import { useAgentPictures } from "./agentPictureStore";
+import { usePersonPictures } from "./homeChat/personPictures";
+import { queueSharePictures, startSharePictures } from "./sharePictures";
 
 // The share sheet's snapshot (lib/shareTargets.ts), kept current from the
 // app's own stores: the saved servers with a login, each server's agents
 // (the Agents list: the active list's server from zenStore, others from the
 // multi-server rows, else the saved lists), and Home chat's DMs and
 // channels (the summary, the people list, the channel names). Rewritten a
-// moment after any of them changes (debounced), and after each send.
+// moment after any of them changes (debounced), and after each send. Each
+// write also queues the conversations' pictures (zen/sharePictures.ts).
 
 export const SHARE_SNAPSHOT_DELAY_MS = 2_000;
 
@@ -90,6 +96,7 @@ export function collectShareInputs(now = Date.now()): ShareInputs {
         projectId: a.projectId ?? null,
         path: a.path ?? null,
         color: a.color ?? null,
+        iconUrl: a.iconUrl ?? null,
         shared: !!a.shared,
         lastAt: zen.lastAtByKey[lastAtKey(s.id, "thread", addr)] ?? null,
       });
@@ -138,13 +145,26 @@ export function collectShareInputs(now = Date.now()): ShareInputs {
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 
+/** Build the snapshot, queue its pictures (and those of conversations sent
+ *  to), name the ones queued or cached, and write it. */
+function writeShareNow(): void {
+  const input = collectShareInputs();
+  const plain = buildShareSnapshot(input);
+  const wanted = new Set([...plain.conversations.map((c) => c.id), ...Object.keys(input.sentAt)]);
+  // A picture drawn later (an SVG) writes the snapshot again.
+  const avatars = queueSharePictures(input, wanted, () => scheduleShareSnapshot());
+  const snap = withShareAvatars(plain, avatars);
+  rememberShareTargets(snap.conversations);
+  void writeShareSnapshot(snap);
+}
+
 /** Write the snapshot a moment from now (one write for a burst). */
 export function scheduleShareSnapshot(delayMs = SHARE_SNAPSHOT_DELAY_MS): void {
   if (timer !== null) return;
   timer = setTimeout(() => {
     timer = null;
     try {
-      void writeShareSnapshot(buildShareSnapshot(collectShareInputs()));
+      writeShareNow();
     } catch {
       /* the next change tries again */
     }
@@ -169,6 +189,13 @@ export function startShareTargets(): () => void {
   stops.push(useHomeChatStore.subscribe((s, p) => {
     if (s.channels !== p.channels || s.people !== p.people) kick();
   }));
+  stops.push(useAgentPictures.subscribe((s, p) => {
+    if (s.pics !== p.pics) kick();
+  }));
+  stops.push(usePersonPictures.subscribe((s, p) => {
+    if (s.pics !== p.pics) kick();
+  }));
+  stops.push(startSharePictures());
   stops.push(onShareSent(kick));
   stops.push(
     onServerForget((id) => {

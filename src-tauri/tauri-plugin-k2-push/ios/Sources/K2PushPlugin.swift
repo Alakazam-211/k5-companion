@@ -1698,11 +1698,14 @@ private struct AvatarItemArg: Decodable {
 ///   <AppGroup>/avatars/index.json
 ///     {"version":1,"entries":{"<subdomain>|<projectid>":{"rev","file","at"}}}
 ///   <AppGroup>/avatars/<file>.png   — 128x128 PNG, aspect-fill, square
-/// Keys are lowercased. `at` = last time the app saw the entry (seconds
-/// since 1970); the oldest entries are dropped past `maxEntries`.
+/// Keys are lowercased. The share sheet's pictures sit beside them as
+/// `share|<conversation id>` (K2ShareTargets reads both). `at` = last time
+/// the app saw the entry (seconds since 1970); the oldest entries are
+/// dropped past `maxEntries`.
 enum K2AvatarStore {
   static let appGroupId = "group.com.alakazamlabs.k2so.companion"
-  static let maxEntries = 300
+  /// Workspaces and people for notifications, plus up to ~150 share entries.
+  static let maxEntries = 500
   static let side: CGFloat = 128
   static let queue = DispatchQueue(label: "com.alakazamlabs.k2so.companion.avatars", qos: .utility)
 
