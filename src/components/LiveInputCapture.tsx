@@ -31,6 +31,13 @@ interface Props {
    *  bar's chords share the flush-pending-first ordering. Cleared to
    *  null on unmount. */
   sendKeyRef?: { current: ((bytes: string, localEdit?: LiveLocalEdit) => void) | null };
+  /** Populated with the pipeline's paste entry (encoded chunks, sent
+   *  after any pending text). Cleared to null on unmount. */
+  pasteRef?: { current: ((chunks: readonly string[]) => void) | null };
+  /** A paste event on the field (a hardware keyboard's Cmd+V, iPad's
+   *  shortcut bar): its plain text, the field's own insert prevented.
+   *  The owner encodes and sends it (through `pasteRef`). */
+  onPasteText?: (text: string) => void;
   /** The accessory bar's sticky Ctrl is armed: the next typed character
    *  goes out as its control byte (the pipeline does it, so it is one
    *  byte and the letter never lands). */
@@ -48,6 +55,8 @@ export function LiveInputCapture({
   send,
   focusRef,
   sendKeyRef,
+  pasteRef,
+  onPasteText,
   ctrlArmed = false,
   onCtrlDisarm,
   onBlur,
@@ -85,12 +94,16 @@ export function LiveInputCapture({
     if (sendKeyRef) {
       sendKeyRef.current = (bytes, localEdit) => pipeline.controlBytes(bytes, localEdit);
     }
+    if (pasteRef) {
+      pasteRef.current = (chunks) => pipeline.pasteChunks(chunks);
+    }
     return () => {
       if (focusRef) focusRef.current = null;
       if (sendKeyRef) sendKeyRef.current = null;
+      if (pasteRef) pasteRef.current = null;
       pipeline.dispose();
     };
-  }, [focusRef, sendKeyRef, pipeline]);
+  }, [focusRef, sendKeyRef, pasteRef, pipeline]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // 229 / isComposing = the IME owns this key (including its Enter-
@@ -134,6 +147,18 @@ export function LiveInputCapture({
       onBlur={onBlur}
       onFocus={onFocus}
       onInput={(e) => pipeline.fieldInput(e.currentTarget.value)}
+      onPaste={
+        onPasteText
+          ? (e) => {
+              // Never let the field insert it: fieldInput would drop the
+              // line breaks. The owner pastes it the terminal way.
+              e.preventDefault();
+              const text =
+                e.clipboardData?.getData("text/plain") || e.clipboardData?.getData("text") || "";
+              onPasteText(text);
+            }
+          : undefined
+      }
       onCompositionStart={() => pipeline.compositionStart()}
       onCompositionEnd={(e) =>
         pipeline.compositionEnd(e.data ?? e.currentTarget.value)

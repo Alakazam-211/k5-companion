@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { TerminalDirectInput } from "./TerminalDirectInput";
+import { PASTE_NOTE_MS, TerminalDirectInput } from "./TerminalDirectInput";
 import { stickyCtrlBytes, TERMINAL_ACCESSORY_KEYS } from "../lib/terminalKeys";
 import { LiveTextCommitPipeline } from "../lib/liveInputText";
+import { MAX_PASTE_CHARS, PASTE_CHUNK_CHARS } from "../lib/terminalPaste";
 
 afterEach(cleanup);
 
@@ -25,6 +26,7 @@ describe("sticky Ctrl key", () => {
     const bar = screen.getByRole("toolbar", { name: "Terminal keys" });
     const ids = Array.from(bar.querySelectorAll("button")).map((b) => b.getAttribute("data-k2-key"));
     expect(ids).toEqual([
+      "paste",
       "escape",
       "ctrl",
       ...TERMINAL_ACCESSORY_KEYS.slice(1).map((k) => k.id),
@@ -247,5 +249,136 @@ describe("show / hide keyboard pill", () => {
     expect(screen.getByRole("button", { name: "Hide keyboard" })).not.toBeNull();
     act(() => capture.blur());
     expect(screen.getByRole("button", { name: "Show keyboard" })).not.toBeNull();
+  });
+});
+
+describe("Paste key", () => {
+  const readText = vi.fn<() => Promise<string>>();
+  beforeEach(() => {
+    readText.mockReset();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText } });
+  });
+  afterEach(() => {
+    delete (navigator as unknown as Record<string, unknown>).clipboard;
+    vi.useRealTimers();
+  });
+  const paste = () => screen.getByRole("button", { name: "Paste" });
+  /** Tap Paste and let the clipboard promise settle. */
+  const tapPaste = async () => {
+    await act(async () => {
+      fireEvent.click(paste());
+    });
+  };
+
+  it("is the first key, a glass pill like the rest, and keeps focus", () => {
+    const { capture } = setup();
+    const bar = screen.getByRole("toolbar", { name: "Terminal keys" });
+    expect(bar.querySelector("button")).toBe(paste());
+    expect(paste().textContent).toBe("Paste");
+    expect(paste().className).toMatch(/zen-glass zen-glass-pill/);
+    expect(paste().style.height).toBe("32px");
+    act(() => capture.focus());
+    expect(fireEvent.pointerDown(paste())).toBe(false);
+    expect(fireEvent.mouseDown(paste())).toBe(false);
+    expect(document.activeElement).toBe(capture);
+  });
+
+  it("reads the clipboard inside the tap and sends it with LF line breaks, no bracket", async () => {
+    readText.mockResolvedValue("echo one\r\necho two\rthree\n");
+    const { sent } = setup();
+    await tapPaste();
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(sent()).toEqual(["echo one\necho two\nthree\n"]);
+  });
+
+  it("strips ESC so a paste can never type keys", async () => {
+    readText.mockResolvedValue("a\x1b[201~b\x1b:q!");
+    const { sent } = setup();
+    await tapPaste();
+    expect(sent()).toEqual(["a[201~b:q!"]);
+  });
+
+  it("works with the keyboard down and does not raise it", async () => {
+    readText.mockResolvedValue("ls");
+    const { sent, capture } = setup();
+    expect(document.activeElement).not.toBe(capture);
+    await tapPaste();
+    expect(sent()).toEqual(["ls"]);
+    expect(document.activeElement).not.toBe(capture);
+  });
+
+  it("text still pending from the keyboard goes first", async () => {
+    readText.mockResolvedValue("PASTE");
+    const { sent, type } = setup();
+    type("é"); // non-ASCII without composition events: deferred
+    expect(sent()).toEqual([]);
+    await tapPaste();
+    expect(sent()).toEqual(["é", "PASTE"]);
+  });
+
+  it("armed Ctrl: just pastes, and Ctrl disarms", async () => {
+    readText.mockResolvedValue("b");
+    const { ctrl, sent } = setup();
+    fireEvent.click(ctrl());
+    expect(ctrl().getAttribute("aria-pressed")).toBe("true");
+    await tapPaste();
+    expect(sent()).toEqual(["b"]);
+    expect(ctrl().getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("empty clipboard: a short note, nothing sent, and it goes away", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    readText.mockResolvedValue("");
+    const { sent } = setup();
+    await tapPaste();
+    expect(sent()).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("Clipboard is empty");
+    act(() => {
+      vi.advanceTimersByTime(PASTE_NOTE_MS);
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("refused read: a short note, no crash", async () => {
+    readText.mockRejectedValue(Object.assign(new Error("denied"), { name: "NotAllowedError" }));
+    const { sent } = setup();
+    await tapPaste();
+    expect(sent()).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("Couldn't read the clipboard");
+  });
+
+  it("no clipboard API: the same note", async () => {
+    delete (navigator as unknown as Record<string, unknown>).clipboard;
+    const { sent } = setup();
+    await tapPaste();
+    expect(sent()).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("Couldn't read the clipboard");
+  });
+
+  it("a large paste goes out in order, in chunks", async () => {
+    const text = "x".repeat(PASTE_CHUNK_CHARS * 2 + 5);
+    readText.mockResolvedValue(text);
+    const { sent } = setup();
+    await tapPaste();
+    expect(sent().length).toBe(3);
+    expect(sent().join("")).toBe(text);
+  });
+
+  it("too long: a note, nothing sent", async () => {
+    readText.mockResolvedValue("x".repeat(MAX_PASTE_CHARS + 1));
+    const { sent } = setup();
+    await tapPaste();
+    expect(sent()).toEqual([]);
+    expect(screen.getByRole("status").textContent).toBe("Too long to paste");
+  });
+
+  it("a paste event on the capture (Cmd+V) pastes the terminal way", () => {
+    const { capture, sent } = setup();
+    const ev = fireEvent.paste(capture, {
+      clipboardData: { getData: (t: string) => (t === "text/plain" ? "one\ntwo" : "") },
+    });
+    expect(ev).toBe(false);
+    expect(sent()).toEqual(["one\ntwo"]);
+    expect(capture.value).toBe("");
   });
 });

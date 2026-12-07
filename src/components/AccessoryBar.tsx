@@ -30,6 +30,12 @@ import type { LiveLocalEdit } from "../lib/liveInputText";
 // its control byte (LiveInputCapture's pipeline does that part). A
 // second tap disarms. Any other key here sends its own bytes as always
 // and disarms Ctrl (no Ctrl+arrow). The owner holds the armed state.
+//
+// Paste (when the owner passes onPaste): the FIRST key in the strip, a
+// plain "Paste" pill. It fires on CLICK like the chords, and the owner
+// reads the clipboard inside that click (WebKit's user-gesture rule). It
+// never moves focus, so it works with the keyboard up or down. Armed
+// Ctrl disarms; the paste itself goes out as is.
 
 const REPEAT_DELAY_MS = 350;
 const REPEAT_INTERVAL_MS = 80;
@@ -75,6 +81,9 @@ interface Props {
   keyboardOpen?: boolean;
   /** Zen: raise the keyboard (focus the capture, inside the tap). */
   onShowKeyboard?: () => void;
+  /** Show the Paste key first in the strip; called inside its click so
+   *  the owner can read the clipboard there. */
+  onPaste?: () => void;
 }
 
 // Zen hide-keyboard pill geometry. The pill floats over the right end
@@ -146,6 +155,7 @@ export function AccessoryBar({
   onCtrlArmedChange,
   keyboardOpen = false,
   onShowKeyboard,
+  onPaste,
 }: Props) {
   const ctrlRef = useRef({ armed: ctrlArmed, change: onCtrlArmedChange });
   ctrlRef.current = { armed: ctrlArmed, change: onCtrlArmedChange };
@@ -230,6 +240,28 @@ export function AccessoryBar({
     </button>
   ) : null;
 
+  // Fires on CLICK (a strip scroll never pastes).
+  const pasteKey = onPaste ? (
+    <button
+      key="paste"
+      type="button"
+      data-k2-key="paste"
+      aria-label="Paste"
+      onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        onPaste();
+        const ctrl = ctrlRef.current;
+        if (ctrl.armed) ctrl.change?.(false);
+      }}
+      className={keyClass}
+      style={keyStyle}
+    >
+      Paste
+    </button>
+  ) : null;
+
   const toolbar = (
     <div
       data-k2="accessory-bar"
@@ -246,6 +278,7 @@ export function AccessoryBar({
         scrollbarWidth: "none",
       }}
     >
+      {pasteKey}
       {keys.flatMap((k) => [
         <button
           key={k.id}
