@@ -160,12 +160,11 @@ export function ZenTerminal() {
   // Agent or plain shell? A shell has no agent to message: it types
   // directly and the mode toggle goes (derived, never written to the saved
   // modes). Agent signals: a known LLM in the session's command or in the
-  // activity snapshot (Zen's server), the main chat, an agent-named PTY,
-  // or this page opened as an agent's own terminal.
-  // Zen's activity snapshot is one server's: Zen's own (`zenScope`).
+  // activity snapshot, the main chat, an agent-named PTY, or this page
+  // opened as an agent's own terminal. The snapshot is Zen's server's.
   const onZenServer = termScope.id === zenScope().id;
   const activityHarness = useZenStore((s) =>
-    terminalId && onZenServer ? s.activity.bySession[terminalId]?.harness ?? null : null
+    terminalId && onZenServer ? s.activity?.bySession?.[terminalId]?.harness ?? null : null
   );
   const storeOwnsPty = zenAgents.some(
     (a) => a.kind !== "group" && !!a.terminalId && a.terminalId === terminalId
