@@ -317,6 +317,20 @@ export class LiveTextCommitPipeline {
     this.sink.sendBytes(decision.bytes)
   }
 
+  /** A paste (the strip's Paste key, or a paste event on the capture):
+   *  already-encoded chunks (lib/terminalPaste.ts), sent in order. Like a
+   *  control byte: Ctrl disarms (a paste never takes it), a composition
+   *  in flight force-commits and pending text flushes FIRST, so the paste
+   *  lands after what was typed before it. */
+  pasteChunks(chunks: readonly string[]): void {
+    this.disarmCtrl()
+    this.composing = false
+    this.flushPending()
+    for (const chunk of chunks) {
+      if (chunk.length > 0) this.sink.sendBytes(chunk)
+    }
+  }
+
   /** Unmount: drop the timer; pending text dies with the capture. */
   dispose(): void {
     this.cancelTimer()
