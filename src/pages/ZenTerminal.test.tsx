@@ -122,6 +122,7 @@ vi.mock("../api/client", () => ({
   setTabTitle: vi.fn(),
   setSessionLabel: vi.fn(),
   ensurePinnedChat: vi.fn(),
+  getActivePresets: vi.fn(async () => ({ ok: true, data: [] })),
 }));
 
 vi.mock("../api/projectGroups", () => ({
@@ -133,7 +134,10 @@ vi.mock("../api/projectGroups", () => ({
   postProjectGroupMessage: vi.fn(),
 }));
 
-import { ensurePinnedChat, getAllSessions, uploadFsBinary } from "../api/client";
+import { ensurePinnedChat, getActivePresets, getAllSessions, uploadFsBinary } from "../api/client";
+import type { GlobalSession } from "../api/client";
+import { getDirectHandles } from "../lib/sendMode";
+import { EMPTY_ACTIVITY } from "../zen/agentActivity";
 import { sendMessageToSession } from "../api/sendMessage";
 import { useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
@@ -856,5 +860,187 @@ describe("ZenTerminal keyboard — mobile chat kit forward play", () => {
     ev("pointerdown", 100);
     ev("pointerup", 160);
     expect(document.activeElement).not.toBe(field);
+  });
+});
+
+describe("ZenTerminal — plain shell vs agent", () => {
+  const counts = { subagents: 0, tools: 0, commands: 0 };
+  const realRefresh = useZenStore.getState().refreshActivity;
+  const refreshActivity = vi.fn(async () => {});
+  const sess = (over: Partial<GlobalSession>): GlobalSession => ({
+    workspaceName: "Aspen",
+    workspaceId: "p1",
+    workspaceColor: "#123456",
+    agentName: "tab-1",
+    terminalId: "x",
+    label: "zsh",
+    isMainChat: false,
+    command: null,
+    cwd: "/ws/aspen",
+    ...over,
+  });
+  const toggle = () => document.querySelector('[data-k2="mode-toggle"]');
+  const expectShell = () => {
+    expect(toggle()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Switch to direct typing" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Switch to safe send" })).toBeNull();
+    expect(screen.getByTestId("zen-terminal-direct-bar")).not.toBeNull();
+    expect(screen.getByRole("toolbar", { name: "Terminal keys" })).not.toBeNull();
+    expect(screen.queryByTestId("terminal-composer-input")).toBeNull();
+  };
+
+  beforeEach(() => {
+    refreshActivity.mockClear();
+    useZenStore.setState({ refreshActivity, activity: EMPTY_ACTIVITY });
+    vi.mocked(getActivePresets).mockClear();
+  });
+  afterEach(() => {
+    useZenStore.setState({ refreshActivity: realRefresh, activity: EMPTY_ACTIVITY });
+    useWorkspacesStore.setState({ allSessions: [] });
+  });
+
+  it("a shell opens in direct typing with no mode toggle, and nothing is saved", () => {
+    useWorkspacesStore.setState({ allSessions: [sess({ terminalId: "sh1", command: "/bin/zsh" })] });
+    renderAt({
+      pathname: zenTerminalPath("sh1"),
+      state: { agent: { ...AGENT, addr: "aspen", chatTitle: "zsh" } },
+    });
+    expectShell();
+    // Derived, not written into the user's modes.
+    expect(getDirectHandles().has("s1|sh1")).toBe(false);
+    // No presets read for a plain shell.
+    expect(getActivePresets).not.toHaveBeenCalled();
+  });
+
+  it("a shell: a tap on the output focuses the live input, and a later tap keeps it", () => {
+    useWorkspacesStore.setState({ allSessions: [sess({ terminalId: "sh3" })] });
+    renderAt({ pathname: zenTerminalPath("sh3"), state: { agent: AGENT } });
+    const out = screen.getByTestId("terminal-view");
+    fireEvent.click(out);
+    const capture = screen.getByLabelText("Terminal keyboard input");
+    expect(document.activeElement).toBe(capture);
+    // The kit's tap-to-dismiss stays off in direct typing.
+    const ev = (type: string, t: number) => {
+      const e = new Event(type, { bubbles: true });
+      Object.defineProperty(e, "pointerId", { value: 1 });
+      Object.defineProperty(e, "clientX", { value: 5 });
+      Object.defineProperty(e, "clientY", { value: 5 });
+      Object.defineProperty(e, "timeStamp", { value: t });
+      act(() => {
+        out.dispatchEvent(e);
+      });
+    };
+    ev("pointerdown", 100);
+    ev("pointerup", 160);
+    expect(document.activeElement).toBe(capture);
+  });
+
+  it("a shell re-reads activity so a hand-started LLM can be seen", () => {
+    useWorkspacesStore.setState({ allSessions: [sess({ terminalId: "sh4" })] });
+    renderAt({ pathname: zenTerminalPath("sh4"), state: { agent: AGENT } });
+    expect(refreshActivity).toHaveBeenCalled();
+  });
+
+  it("an agent (known LLM command) keeps the toggle and safe send", () => {
+    useWorkspacesStore.setState({
+      allSessions: [sess({ terminalId: "ag1", command: "claude --dangerously-skip-permissions" })],
+    });
+    renderAt({ pathname: zenTerminalPath("ag1"), state: { agent: AGENT } });
+    expect(screen.getByRole("button", { name: "Switch to direct typing" })).not.toBeNull();
+    expect(screen.getByTestId("terminal-composer-input")).not.toBeNull();
+    expect(refreshActivity).not.toHaveBeenCalled();
+  });
+
+  it("a main chat keeps the toggle even with no command", () => {
+    useWorkspacesStore.setState({
+      allSessions: [sess({ terminalId: "ag2", isMainChat: true, agentName: "p1" })],
+    });
+    renderAt({ pathname: zenTerminalPath("ag2"), state: { agent: AGENT } });
+    expect(screen.getByRole("button", { name: "Switch to direct typing" })).not.toBeNull();
+  });
+
+  it("unknown (not listed yet) keeps today's behaviour: toggle, safe send", () => {
+    useWorkspacesStore.setState({ allSessions: [sess({ terminalId: "other" })] });
+    renderAt({ pathname: zenTerminalPath("un1"), state: { agent: AGENT } });
+    expect(screen.getByRole("button", { name: "Switch to direct typing" })).not.toBeNull();
+    expect(screen.getByTestId("terminal-composer-input")).not.toBeNull();
+  });
+
+  it("shell → agent: the toggle appears and typing stays direct until the user switches", () => {
+    useWorkspacesStore.setState({ allSessions: [sess({ terminalId: "sh2" })] });
+    renderAt({ pathname: zenTerminalPath("sh2"), state: { agent: AGENT } });
+    expectShell();
+    act(() => {
+      useZenStore.setState({
+        activity: {
+          byPath: {},
+          bySession: { sh2: { display: "working", counts, harness: "claude" } },
+        },
+      });
+    });
+    expect(screen.getByRole("button", { name: "Switch to safe send" })).not.toBeNull();
+    expect(screen.getByTestId("zen-terminal-direct-bar")).not.toBeNull();
+    expect(screen.queryByTestId("terminal-composer-input")).toBeNull();
+    // Now an agent: that direct is the user's remembered mode.
+    expect(getDirectHandles().has("s1|sh2")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to safe send" }));
+    expect(screen.getByTestId("terminal-composer-input")).not.toBeNull();
+    expect(getDirectHandles().has("s1|sh2")).toBe(false);
+  });
+
+  it("old server (no isMainChat, no command): the agent's Terminal button is its main chat", () => {
+    const old = sess({ terminalId: "old1", agentName: "", command: null });
+    delete (old as { isMainChat?: boolean }).isMainChat;
+    useWorkspacesStore.setState({ allSessions: [old] });
+    renderAt({
+      pathname: zenTerminalPath("old1"),
+      state: { agent: { ...AGENT, addr: "aspen", chatTitle: null } },
+    });
+    expect(screen.getByRole("button", { name: "Switch to direct typing" })).not.toBeNull();
+  });
+
+  it("old server: a drawer tab (titled) with no agent signal is a shell", () => {
+    const old = sess({ terminalId: "old2", agentName: "tab-9", command: null });
+    delete (old as { isMainChat?: boolean }).isMainChat;
+    useWorkspacesStore.setState({ allSessions: [old] });
+    renderAt({
+      pathname: zenTerminalPath("old2"),
+      state: { agent: { ...AGENT, addr: "aspen", chatTitle: "zsh" } },
+    });
+    expectShell();
+  });
+
+  it("an unknown program follows the server's presets", async () => {
+    vi.mocked(getActivePresets).mockResolvedValueOnce({
+      ok: true,
+      data: [{ id: "c", name: "Clawg", command: "clawg --fast" }],
+    } as unknown as Awaited<ReturnType<typeof getActivePresets>>);
+    useWorkspacesStore.setState({ allSessions: [sess({ terminalId: "cl1", command: "clawg" })] });
+    renderAt({ pathname: zenTerminalPath("cl1"), state: { agent: AGENT } });
+    await waitFor(() => expect(getActivePresets).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Switch to direct typing" })).not.toBeNull()
+    );
+  });
+
+  it("an unknown program that is no preset is a shell", async () => {
+    useWorkspacesStore.setState({
+      allSessions: [sess({ terminalId: "vi1", command: "vim notes.md" })],
+    });
+    renderAt({ pathname: zenTerminalPath("vi1"), state: { agent: AGENT } });
+    await waitFor(() => expect(toggle()).toBeNull());
+    expectShell();
+  });
+
+  it("a direct pick on an agent survives a sessions refresh (scoped prune)", () => {
+    const live = sess({ terminalId: "ag3", command: "codex" });
+    useWorkspacesStore.setState({ allSessions: [live] });
+    renderAt({ pathname: zenTerminalPath("ag3"), state: { agent: AGENT } });
+    fireEvent.click(screen.getByRole("button", { name: "Switch to direct typing" }));
+    act(() => {
+      useWorkspacesStore.setState({ allSessions: [{ ...live }] });
+    });
+    expect(screen.getByRole("button", { name: "Switch to safe send" })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to safe send" }));
   });
 });

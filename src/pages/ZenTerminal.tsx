@@ -8,7 +8,7 @@ import { useKeyboardForwardPlay } from "../kit/mobileChat/useKeyboardForwardPlay
 import { useTapToDismiss } from "../kit/mobileChat/useTapToDismiss";
 import { useWorkspacesStore } from "../stores/workspaces";
 import { TerminalView } from "../components/TerminalView";
-import { ensurePinnedChat, uploadFsBinary } from "../api/client";
+import { ensurePinnedChat, getActivePresets, uploadFsBinary } from "../api/client";
 import { MessageComposer } from "../components/MessageComposer";
 import { TerminalDirectInput } from "../components/TerminalDirectInput";
 import { sendMessageToSession } from "../api/sendMessage";
@@ -45,6 +45,10 @@ import {
 } from "../zen/terminalJump";
 import { scopeFor, scopedKey } from "../api/scope";
 import { zenScope } from "../zen/zenScope";
+import { classifyTerminal, needsPresets, presetHarnessSet } from "../zen/terminalKind";
+import { parseActiveLlms } from "../zen/llmPresets";
+import { isActivityChangedFrame } from "../zen/activityLive";
+import { subscribeAppEvents } from "../zen/ticketEvents";
 import { useRoomSessions } from "../zen/room/useRoomSessions";
 import { useMultiServerPrefs } from "../zen/multi/prefs";
 import { ServerChip } from "../zen/room/ServerChip";
@@ -70,6 +74,9 @@ const SEG_BTN: CSSProperties = { width: SEG_W, height: "100%" };
 const AVATAR_PX = 28;
 /** Header row height (plus the top safe area). */
 export const ZEN_TERMINAL_HEADER_PX = 46;
+/** While a plain shell is open, how often its activity is re-read, so a
+ *  `claude` started in it by hand brings the mode toggle back. */
+export const SHELL_ACTIVITY_POLL_MS = 15_000;
 
 /** Zen terminal page — a glass copy of the ChatSession shell. Same
  *  TerminalView, Watch/Drive, send modes, reload/respawn and keyboard
@@ -148,7 +155,93 @@ export function ZenTerminal() {
   );
   // Send-mode memory is per server (MA6): `<serverId>|<terminalId>`.
   const modeKey = terminalId ? scopedKey(termScope, terminalId) : "";
-  const sendMode: SendMode = modeKey ? modeFor(directHandles, modeKey) : "safe";
+  const savedMode: SendMode = modeKey ? modeFor(directHandles, modeKey) : "safe";
+
+  // Agent or plain shell? A shell has no agent to message: it types
+  // directly and the mode toggle goes (derived, never written to the saved
+  // modes). Agent signals: a known LLM in the session's command or in the
+  // activity snapshot (Zen's server), the main chat, an agent-named PTY,
+  // or this page opened as an agent's own terminal.
+  // Zen's activity snapshot is one server's: Zen's own (`zenScope`).
+  const onZenServer = termScope.id === zenScope().id;
+  const activityHarness = useZenStore((s) =>
+    terminalId && onZenServer ? s.activity.bySession[terminalId]?.harness ?? null : null
+  );
+  const storeOwnsPty = zenAgents.some(
+    (a) => a.kind !== "group" && !!a.terminalId && a.terminalId === terminalId
+  );
+  // A server with no `isMainChat` (older daemons): the agent's Terminal
+  // button (no sidecar title) opens its main chat, so trust that.
+  const oldServerMain =
+    !!session &&
+    typeof session.isMainChat !== "boolean" &&
+    !!agent?.addr &&
+    !agent.chatTitle;
+  const kindInput = {
+    session,
+    activityHarness,
+    agentTerminal: storeOwnsPty || oldServerMain,
+  };
+  const presetsWanted = needsPresets(kindInput);
+  const [presets, setPresets] = useState<{
+    scopeId: string;
+    harnesses: ReadonlySet<string>;
+  } | null>(null);
+  const presetHarnesses = presets?.scopeId === termScope.id ? presets.harnesses : null;
+  const loadedPresetsFor = presets?.scopeId ?? null;
+  useEffect(() => {
+    if (!presetsWanted || loadedPresetsFor === termScope.id) return;
+    let alive = true;
+    const done = (harnesses: ReadonlySet<string>) => {
+      if (alive) setPresets({ scopeId: termScope.id, harnesses });
+    };
+    try {
+      void getActivePresets(termScope).then(
+        (r) => done(presetHarnessSet(r.ok ? parseActiveLlms(r.data) : null)),
+        () => done(new Set())
+      );
+    } catch {
+      done(new Set());
+    }
+    return () => {
+      alive = false;
+    };
+  }, [presetsWanted, loadedPresetsFor, termScope]);
+  const kind = classifyTerminal({ ...kindInput, presetHarnesses });
+  const isShell = kind === "shell";
+
+  // A shell that turns into an agent (`claude` started in it) keeps
+  // typing directly until the user switches: hold direct for this
+  // terminal from the moment it was seen as a shell.
+  const [heldDirect, setHeldDirect] = useState<string | null>(null);
+  if (isShell && modeKey && heldDirect !== modeKey) setHeldDirect(modeKey);
+  const holding = !!modeKey && heldDirect === modeKey;
+  const sendMode: SendMode = isShell || holding ? "direct" : savedMode;
+  // Once it is an agent, that direct is the user's mode: remember it.
+  useEffect(() => {
+    if (kind === "agent" && holding && savedMode !== "direct") setSendMode(modeKey, "direct");
+  }, [kind, holding, savedMode, modeKey]);
+
+  // Watch a shell's activity so the toggle comes back with an LLM: hub
+  // frames when the hub is up, and a slow re-read (the Zen list's poll
+  // isn't running on this page).
+  const watchActivity = isShell && onZenServer;
+  useEffect(() => {
+    if (!watchActivity) return;
+    const read = () => {
+      if (document.visibilityState === "hidden") return;
+      void useZenStore.getState().refreshActivity().catch(() => {});
+    };
+    read();
+    const timer = setInterval(read, SHELL_ACTIVITY_POLL_MS);
+    const frames = subscribeAppEvents(termScope, isActivityChangedFrame, () => {}, (f) =>
+      useZenStore.getState().applyActivityFrame(f)
+    );
+    return () => {
+      clearInterval(timer);
+      frames.stop();
+    };
+  }, [watchActivity, termScope]);
   const sendModeRef = useRef(sendMode);
   sendModeRef.current = sendMode;
   const [sendBusy, setSendBusy] = useState(false);
@@ -164,10 +257,15 @@ export function ZenTerminal() {
     setDrive(false);
   }
 
+  // Drop this server's dead terminals from the saved modes. Keys are
+  // scoped (`<serverId>|<terminalId>`): compare scoped keys, and keep
+  // every other server's.
   useEffect(() => {
     if (allSessions.length === 0) return;
-    pruneSendModes(allSessions.map((s) => s.terminalId));
-  }, [allSessions]);
+    const prefix = scopedKey(termScope, "");
+    const others = [...getDirectHandles()].filter((k) => !k.startsWith(prefix));
+    pruneSendModes([...others, ...allSessions.map((s) => scopedKey(termScope, s.terminalId))]);
+  }, [allSessions, termScope]);
 
   const terminalWrapperRef = useRef<HTMLDivElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
@@ -322,6 +420,7 @@ export function ZenTerminal() {
     const keyboardOpen =
       !!column && active instanceof HTMLElement && column.contains(active) && active.matches("textarea, input");
     flushSync(() => {
+      setHeldDirect(null);
       setSendMode(modeKey, mode);
       setSendError(null);
     });
@@ -514,31 +613,34 @@ export function ZenTerminal() {
                   <PencilIcon size={15} strokeWidth={1.75} />
                 </button>
               </div>
-              <button
-                data-k2="mode-toggle"
-                type="button"
-                // A tap here must not blur the open field first (iOS drops
-                // the keyboard); switchMode moves focus itself.
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => switchMode(sendMode === "safe" ? "direct" : "safe")}
-                aria-label={
-                  sendMode === "safe" ? "Switch to direct typing" : "Switch to safe send"
-                }
-                className="flex items-center justify-center shrink-0 zen-glass zen-glass-pill"
-                style={PILL}
-              >
-                {sendMode === "direct" ? (
-                  <span aria-hidden="true" className="text-[12px] font-semibold leading-none">
-                    &gt;_
-                  </span>
-                ) : (
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="2" y="6" width="20" height="12" rx="2" />
-                    <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
-                  </svg>
-                )}
-              </button>
+              {/* A plain shell has no agent to message: no toggle. */}
+              {!isShell && (
+                <button
+                  data-k2="mode-toggle"
+                  type="button"
+                  // A tap here must not blur the open field first (iOS drops
+                  // the keyboard); switchMode moves focus itself.
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => switchMode(sendMode === "safe" ? "direct" : "safe")}
+                  aria-label={
+                    sendMode === "safe" ? "Switch to direct typing" : "Switch to safe send"
+                  }
+                  className="flex items-center justify-center shrink-0 zen-glass zen-glass-pill"
+                  style={PILL}
+                >
+                  {sendMode === "direct" ? (
+                    <span aria-hidden="true" className="text-[12px] font-semibold leading-none">
+                      &gt;_
+                    </span>
+                  ) : (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="2" y="6" width="20" height="12" rx="2" />
+                      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
+                    </svg>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleReload}
