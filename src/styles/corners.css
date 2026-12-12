@@ -212,43 +212,44 @@ html[data-corners="squircle"] {
 }
 
 /* Classes that read a role in their own rule (index.css and the other
-   style sheets): the same hook. A new one goes here and in HOOKED below. */
-.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip {
+   style sheets): the same hook, at no weight, so an inline role wins. A new
+   one goes here and in HOOKED below. */
+:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip) {
   --k2-r: var(--radius-pill);
   --k2-ring: var(--k2-sq-ring-pill);
   --k2-ring-s: var(--k2-sq-ring-pill-s);
 }
-.zen-glass-round, .k2-tile.k2-drawer {
+:where(.zen-glass-round, .k2-tile.k2-drawer) {
   --k2-r: var(--radius-box);
   --k2-ring: var(--k2-sq-ring-box);
   --k2-ring-s: var(--k2-sq-ring-box-s);
 }
-.zen-glass-field, .k2-drawer-button {
+:where(.zen-glass-field, .k2-drawer-button) {
   --k2-r: var(--radius-field);
   --k2-ring: var(--k2-sq-ring-field);
   --k2-ring-s: var(--k2-sq-ring-field-s);
 }
-.k2-drawer-row, .fv-fence {
+:where(.k2-drawer-row, .fv-fence) {
   --k2-r: var(--radius-control);
   --k2-ring: var(--k2-sq-ring-control);
   --k2-ring-s: var(--k2-sq-ring-control-s);
 }
-.k2-reconnect-dot {
+:where(.k2-reconnect-dot) {
   --k2-r: var(--radius-avatar);
   --k2-ring: var(--k2-sq-ring-avatar);
   --k2-ring-s: var(--k2-sq-ring-avatar-s);
 }
-.thread-link-card {
+:where(.thread-link-card) {
   --k2-r: var(--radius-card);
   --k2-ring: var(--k2-sq-ring-card);
   --k2-ring-s: var(--k2-sq-ring-card-s);
 }
-.thread-link-card-img, .fv-md-img, .fv-docx img {
+:where(.thread-link-card-img, .fv-md-img, .fv-docx img) {
   --k2-r: var(--radius-chip);
   --k2-ring: var(--k2-sq-ring-chip);
   --k2-ring-s: var(--k2-sq-ring-chip-s);
 }
-.k2-hc-wash {
+:where(.k2-hc-wash) {
   --k2-r: var(--radius-group);
   --k2-ring: var(--k2-sq-ring-group);
   --k2-ring-s: var(--k2-sq-ring-group-s);
@@ -256,14 +257,16 @@ html[data-corners="squircle"] {
 
 /* ── Squircle ─────────────────────────────────────────────────────────
    Everything that reads a role, except real circles and what opts out
-   (data-corner-skip; the call kit, .sew-kit, keeps its own). HOOKED: the
+   (data-corner-skip; the call kit, .sew-kit, keeps its own; the header's
+   glass pieces, [data-glass-shape], stay round with the merged glass
+   glassMerge.ts draws around them). HOOKED: the
    inline token, a rounded-<role> class, or a class listed above. Gated by
    the attributes corners.ts stamps on <html>, so Round draws exactly the
    rules above and nothing else. */
 
 /* Native (an engine with corner-shape): the element's own corners. */
 html[data-corner-engine="native"]
-  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *)),
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
 html[data-corner-engine="native"] .k2-avatar-glass {
   corner-shape: superellipse(var(--corner-k));
 }
@@ -275,7 +278,7 @@ html[data-corner-engine="native"] .k2-avatar-glass {
    costs: an outer box-shadow is clipped (lost); a border ends where the
    curve starts, so the edges that matter are redrawn as rings below. */
 html[data-corner-engine="mask"]
-  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, .k2-bubble, [data-corner-skip], [data-corner-skip] *, .sew-kit *)) {
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, .k2-bubble, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])) {
   border-radius: 0 !important;
   -webkit-mask-box-image: var(--k2-sq-mask) 48 fill / var(--k2-r, 0px) stretch;
 }
@@ -313,11 +316,11 @@ html[data-corner-engine="mask"]
   }
 }
 html[data-corner-engine="mask"]
-  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-server-just-connected, .k2-update-bar, .k2-pulse)) {
+  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], .k2-server-just-connected, .k2-update-bar, .k2-pulse)) {
   border-color: transparent !important;
 }
 html[data-corner-engine="mask"]
-  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-server-just-connected, .k2-update-bar, .k2-pulse))::after {
+  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], .k2-server-just-connected, .k2-update-bar, .k2-pulse))::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--k2-edge-w, 1px));
