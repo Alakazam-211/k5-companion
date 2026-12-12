@@ -176,14 +176,14 @@ export function threadFixture(): ThreadMessage[] {
  *  (`thread-delivery-state-v1`): each state on the newest message, all of
  *  them mid-chat, three waiting in a row, one after a read message, a state
  *  this app doesn't know, and words long enough to wrap. */
-export type DeliveryPreview = "held" | "turn" | "inbox" | "failed" | "mid" | "three" | "afterread" | "unknown" | "wrap";
+export type DeliveryPreview = "held" | "turn" | "reason" | "inbox" | "failed" | "mid" | "three" | "afterread" | "unknown" | "wrap";
 
 export function deliveryFixture(name: string): ThreadMessage[] {
-  const me = (seq: number, text: string, state?: string): ThreadMessage =>
+  const me = (seq: number, text: string, state?: string, reason?: string): ThreadMessage =>
     msg(seq, text, {
       mine: true,
       from: "sam",
-      ...(state ? { delivery: { state, since: Date.now() - (20 - seq) * MIN } } : null),
+      ...(state ? { delivery: { state, since: Date.now() - (20 - seq) * MIN, ...(reason ? { reason } : null) } } : null),
     });
   const asks = msg(6, "One question before I ship it: which accent should Dusk default to? It's open in my terminal.");
   const lead = [
@@ -203,6 +203,14 @@ export function deliveryFixture(name: string): ThreadMessage[] {
       me(8, "Gold, please.", "held_at_prompt"),
       msg(11, "I'd pick gold too.", { from: "ana", delivery: { state: "held_at_prompt", since: Date.now() - 9 * MIN } }),
       me(14, "Then go ahead.", "held_at_prompt"),
+    ];
+  }
+  if (name === "reason") {
+    return [
+      ...lead.slice(0, 3),
+      me(5, "And check Veil's glass on a light photo.", "in_inbox", "The agent was closed for a day."),
+      asks,
+      me(12, "Gold, please.", "failed", "The agent's AI tool isn't signed in."),
     ];
   }
   if (name === "three") {

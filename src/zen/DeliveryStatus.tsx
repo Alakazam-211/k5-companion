@@ -23,6 +23,7 @@ export function DeliveryStatus({
   mine,
   steady,
   line,
+  reason,
   onResend,
   status,
   receipt,
@@ -31,6 +32,8 @@ export function DeliveryStatus({
   mine: boolean;
   steady: boolean;
   line: DeliveryLine | null;
+  /** Why, in the server's words (a final state's only). */
+  reason?: string;
   /** "Not delivered" can be sent again. Absent: the words alone. */
   onResend?: () => void;
   status?: string;
@@ -50,6 +53,9 @@ export function DeliveryStatus({
   if (before && before.line !== line) arrived.current = line;
   const leaving = line || steady ? null : closing ?? (before && !before.steady ? before.line : null);
   const shown = line ?? leaving;
+  // Words on their way out keep the reason they had.
+  const why = useRef(reason);
+  if (line) why.current = reason;
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -97,7 +103,7 @@ export function DeliveryStatus({
     >
       {children}
       {shown ? (
-        <DeliveryWords key={shown} line={shown} mine={mine} fresh={arrived.current === shown} onResend={leaving ? undefined : onResend} />
+        <DeliveryWords key={shown} line={shown} reason={why.current} mine={mine} fresh={arrived.current === shown} onResend={leaving ? undefined : onResend} />
       ) : null}
     </span>
   );
@@ -105,11 +111,13 @@ export function DeliveryStatus({
 
 function DeliveryWords({
   line,
+  reason,
   mine,
   fresh,
   onResend,
 }: {
   line: DeliveryLine;
+  reason?: string;
   mine: boolean;
   fresh: boolean;
   onResend?: () => void;
@@ -135,6 +143,12 @@ function DeliveryWords({
       ) : (
         DELIVERY_WORDS[line]
       )}
+      {reason ? (
+        <span className="text-[var(--color-text-muted)]" data-testid="thread-delivery-reason">
+          {" · "}
+          {reason}
+        </span>
+      ) : null}
     </span>
   );
 }

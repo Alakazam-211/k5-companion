@@ -151,6 +151,7 @@
 }
 .zen-delivery {
   min-width: 0;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 .zen-delivery-in {

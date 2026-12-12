@@ -15,6 +15,7 @@ import {
   parseThreadDelivery,
   resendPlan,
   resendTaken,
+  sameDelivery,
   TURN_WAIT_MS,
   turnWaits,
 } from "./deliveryState";
@@ -191,6 +192,27 @@ describe("which rows have a line", () => {
   });
   it("an unknown state shows nothing", () => {
     expect(deliveryLines([row("somewhere_new"), row("")])).toEqual([null, null]);
+  });
+});
+
+describe("why (`reason`)", () => {
+  const why = (state: string, reason: unknown) => parseThreadDelivery({ state, since: SINCE, reason })?.reason;
+  it("only with a final state, as one plain line of at most 200 characters", () => {
+    expect(why("failed", " The agent's AI tool\n isn't signed in. ")).toBe("The agent's AI tool isn't signed in.");
+    expect(why("in_inbox", "Closed.")).toBe("Closed.");
+    expect(why("held_at_prompt", "x")).toBeUndefined();
+    expect(why("failed", "a\u202eb\u0007c")).toBe("abc");
+    for (const none of ["", "  ", 7, null, undefined, {}]) expect(why("failed", none)).toBeUndefined();
+    const long = why("failed", "é".repeat(500))!;
+    expect(Array.from(long)).toHaveLength(200);
+    expect(long.endsWith("…")).toBe(true);
+  });
+  it("another reason is a change, and its own line", () => {
+    const a = { state: "in_inbox", since: SINCE, reason: "A." };
+    expect(sameDelivery(a, { ...a })).toBe(true);
+    expect(sameDelivery(a, { ...a, reason: "B." })).toBe(false);
+    const row = (reason: string) => ({ mine: true, from: "bob", delivery: { ...a, reason } });
+    expect(deliveryLines([row("A."), row("A."), row("B.")])).toEqual([null, "in_inbox", "in_inbox"]);
   });
 });
 

@@ -116,6 +116,16 @@ describe("the line", () => {
     expect(box?.getAttribute("data-receipt")).toBe("delivered");
   });
 
+  it("says why after the words, when the server does; Retry stays its own button", () => {
+    const because = (state: string, reason: string) => ({ delivery: { state, since: SINCE, reason } });
+    open([wire(1, "one", "bob", because("failed", "The agent's AI tool isn't signed in.")), wire(2, "two", "bob", because("in_inbox", "It was closed."))]);
+    expect(lineOf("one")?.textContent).toBe("Not delivered · Retry · The agent's AI tool isn't signed in.");
+    expect(lineOf("one")?.querySelector("button")?.textContent).toBe("Not delivered · Retry");
+    expect(lineOf("two")?.textContent).toBe("In the agent's inbox · It was closed.");
+    frame(wire(2, "two", "bob", inbox));
+    expect(lineOf("two")?.textContent).toBe("In the agent's inbox");
+  });
+
   it("held for a turn: nothing for two seconds, not even Delivered, then its words", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     open([wire(1, "one")]);

@@ -8,6 +8,9 @@
 //                          "in_inbox"   after 24 hours; final
 //                          "failed"     final
 //
+// "in_inbox" and "failed" may say why: "reason", a short plain sentence,
+// drawn after the words.
+//
 // The field is there only while there is something to say: once the message
 // was typed in it is gone, and no "delivered" is ever sent. `state` is an
 // open set: a state this app doesn't know shows nothing (and still holds
@@ -30,7 +33,19 @@ export const FEATURE_THREAD_DELIVERY_STATE = "thread-delivery-state-v1" as const
 
 /** `doc.delivery` as read: the state as sent ("" when it has none this app
  *  can read), and when it began (unix ms) if that made sense. */
-export type ThreadDelivery = { state: string; since: number | null };
+export type ThreadDelivery = { state: string; since: number | null; reason?: string };
+
+/** The longest `reason` drawn (the server's own limit). */
+export const REASON_MAX = 200;
+
+/** `reason` as one plain line, or undefined. Only a final state has one. */
+function reasonOf(state: string, raw: unknown): string | undefined {
+  if ((state !== "failed" && state !== "in_inbox") || typeof raw !== "string") return undefined;
+  // Line breaks and spaces as one space; no control or text-direction marks.
+  const line = raw.slice(0, REASON_MAX * 4).replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+  const chars = Array.from(line);
+  return (chars.length > REASON_MAX ? `${chars.slice(0, REASON_MAX - 1).join("").trimEnd()}…` : line) || undefined;
+}
 
 /** The states with a line. */
 export type DeliveryLine = "held_at_prompt" | "held_in_turn" | "in_inbox" | "failed";
@@ -49,15 +64,16 @@ const MAX_DATE_MS = 8.64e15;
  *  (nothing to say). An object without a usable state is kept as "". */
 export function parseThreadDelivery(raw: unknown): ThreadDelivery | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const r = raw as { state?: unknown; since?: unknown };
+  const r = raw as { state?: unknown; since?: unknown; reason?: unknown };
   const state = typeof r.state === "string" ? r.state.trim().slice(0, 64) : "";
   const since =
     typeof r.since === "number" && Number.isFinite(r.since) && r.since > 0 && r.since <= MAX_DATE_MS ? r.since : null;
-  return { state, since };
+  const reason = reasonOf(state, r.reason);
+  return { state, since, ...(reason ? { reason } : {}) };
 }
 
 export function sameDelivery(a: ThreadDelivery | undefined, b: ThreadDelivery | undefined): boolean {
-  return (a?.state ?? null) === (b?.state ?? null) && (a?.since ?? null) === (b?.since ?? null);
+  return (a?.state ?? null) === (b?.state ?? null) && (a?.since ?? null) === (b?.since ?? null) && a?.reason === b?.reason;
 }
 
 /** The line a message's state has, or null (none, or one not known here). */
@@ -176,8 +192,8 @@ export type DeliveryRowInput = {
 };
 
 /** Each row's line. Messages from one person waiting in a row share one,
- *  under the last of them; another state, or anything else in between,
- *  starts a new one. "Not delivered" is always under its own message. */
+ *  under the last of them; another state or reason, or anything else in
+ *  between, starts a new one. "Not delivered" is always under its own message. */
 export function deliveryLines(rows: readonly DeliveryRowInput[]): (DeliveryLine | null)[] {
   return rows.map((r, i) => {
     const line = r.hidden ? null : deliveryLineOf(r.delivery);
@@ -186,7 +202,7 @@ export function deliveryLines(rows: readonly DeliveryRowInput[]): (DeliveryLine 
     while (n < rows.length && rows[n].hidden) n++;
     const next = rows[n];
     const shared =
-      !!next && next.mine === r.mine && (r.mine || next.from === r.from) && deliveryLineOf(next.delivery) === line;
+      !!next && next.mine === r.mine && (r.mine || next.from === r.from) && deliveryLineOf(next.delivery) === line && next.delivery?.reason === r.delivery?.reason;
     return shared ? null : line;
   });
 }
@@ -219,7 +235,9 @@ export function deliveryNews(prev: DeliverySnapshot, thread: readonly ThreadMess
     const line = m.mine && m.id ? deliveryLineOf(m.delivery) : null;
     if (!line || prev.lines.get(m.id) === line) continue;
     if (!prev.ids.has(m.id) && (m.seq ?? 0) <= prev.newest) continue;
-    if (!said.includes(DELIVERY_WORDS[line])) said.push(DELIVERY_WORDS[line]);
+    const why = m.delivery?.reason;
+    const words = why ? `${DELIVERY_WORDS[line]}. ${why}` : DELIVERY_WORDS[line];
+    if (!said.includes(words)) said.push(words);
   }
   return said.join(". ");
 }

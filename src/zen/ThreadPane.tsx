@@ -950,6 +950,7 @@ const ThreadRow = memo(function ThreadRow({
         mine={m.mine}
         steady={m.mine && (runLast || out != null || !!m.pending || !!m.failed)}
         line={delivery}
+        reason={delivery ? m.delivery?.reason : undefined}
         onResend={canResend ? () => onResend(m) : undefined}
         status={out?.status ?? (m.failed ? "failed" : m.pending ? "sending" : "sent")}
         receipt={receipt}
