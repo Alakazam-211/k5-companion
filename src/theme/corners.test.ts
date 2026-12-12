@@ -224,7 +224,7 @@ describe("Plain (border-radius alone)", () => {
       .split("}")
       .filter((r: string) => r.includes('data-corner-engine="plain"'));
     expect(rules.length).toBeGreaterThan(5);
-    for (const r of rules) for (const d of r.slice(r.indexOf("{") + 1).split(";").map((x: string) => x.trim()).filter(Boolean)) expect(d).toMatch(/^(--corner-fit|--k2-pill-h|--radius-pill|--radius-avatar|border-radius):/);
+    for (const r of rules) for (const d of r.slice(r.lastIndexOf("{") + 1).split(";").map((x: string) => x.trim()).filter(Boolean)) expect(d).toMatch(/^(--corner-fit|--k2-pill-h|--radius-pill|--radius-avatar|border-radius):/);
   });
 
   it("guard: every pill with a literal height is one Plain knows", () => {
@@ -237,5 +237,4 @@ describe("Plain (border-radius alone)", () => {
     }
     expect(missing).toEqual([]);
   });
-});
 });

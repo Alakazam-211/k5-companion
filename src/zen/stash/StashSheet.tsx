@@ -107,8 +107,8 @@ export function StashSheet({ onChoose, onClose }: { onChoose: (id: string) => vo
                       ) : null}
                       {files ? (
                         <span
-                          className="flex-none rounded-pill px-1.5"
-                          style={{ background: "var(--color-wash-2)", color: "var(--color-text-primary)" }}
+                          className="k2-pill-line flex-none rounded-pill px-1.5"
+                          style={{ ["--k2-pill-pad" as string]: "0px", background: "var(--color-wash-2)", color: "var(--color-text-primary)" }}
                           data-testid="stash-item-files"
                         >
                           {files === 1 ? "1 file" : `${files} files`}

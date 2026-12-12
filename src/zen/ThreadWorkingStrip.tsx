@@ -527,7 +527,7 @@ export function ThreadWorkingStrip({
                       key={c.key}
                       data-testid={`thread-strip-count-${c.key}`}
                       data-tag={c.key}
-                      className={`k2-drawer-tag k2-drawer-count k2-drawer-tag-${c.key}`}
+                      className={`k2-pill-line k2-drawer-tag k2-drawer-count k2-drawer-tag-${c.key}`}
                       style={{ height: TAG_H_PX, paddingLeft: TAG_PAD_X_PX, paddingRight: TAG_PAD_X_PX }}
                     >
                       <CounterGlyphs c={c} still={reduced} />

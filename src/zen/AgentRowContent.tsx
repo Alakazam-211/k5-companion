@@ -67,7 +67,7 @@ export function RowTag({ kind, label, color }: { kind: keyof typeof TAG_LOOK; la
   const own = color && /^#[0-9a-f]{6}$/i.test(color) ? { background: `${color}40`, color: "var(--color-text-primary)" } : null;
   return (
     <span
-      className="shrink-0 truncate rounded-pill inline-flex items-center"
+      className="k2-pill-line shrink-0 truncate rounded-pill inline-flex items-center"
       style={{ maxWidth: 110, padding: "1px 8px", gap: 3, fontSize: zenTextPx(12), fontWeight: 400, ...TAG_LOOK[kind], ...own }}
       data-testid={`row-${kind}-tag`}
     >
@@ -204,11 +204,12 @@ function AgentRowContentInner({
             {unread?.muted ? <MutedGlyph /> : null}
             {serverChip ? (
               <span
-                className="zen-glass zen-glass-pill shrink-0 truncate k2-server-chip"
+                className="k2-pill-line zen-glass zen-glass-pill shrink-0 truncate k2-server-chip"
                 style={{
                   minWidth: 32,
                   maxWidth: 96,
                   padding: "1px 8px",
+                  ["--k2-pill-pad" as string]: "3px",
                   fontSize: zenTextPx(12),
                   fontWeight: 400,
                 }}

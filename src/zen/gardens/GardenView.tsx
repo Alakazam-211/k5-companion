@@ -231,8 +231,8 @@ export function GardenView({
             <button
               key={screen.index}
               type="button"
-              className="shrink-0 text-[13px] zen-glass zen-glass-pill"
-              style={{ padding: "6px 12px", color: "var(--color-text-primary)", opacity: i === current ? 1 : 0.55 }}
+              className="k2-pill-line shrink-0 text-[13px] zen-glass zen-glass-pill"
+              style={{ padding: "6px 12px", ["--k2-pill-pad" as string]: "13px", color: "var(--color-text-primary)", opacity: i === current ? 1 : 0.55 }}
               aria-current={i === current || undefined}
               data-testid="garden-tab"
               onClick={() => goTo(i)}

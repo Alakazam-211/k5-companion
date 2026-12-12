@@ -450,9 +450,10 @@ export function NewChannelForm({
               <button
                 key={s.id}
                 type="button"
-                className="zen-glass zen-glass-pill text-[14px]"
+                className="k2-pill-line zen-glass zen-glass-pill text-[14px]"
                 style={{
                   padding: "6px 12px",
+                  ["--k2-pill-pad" as string]: "13px",
                   color: s.id === server?.id ? "var(--color-on-accent)" : "var(--color-text-primary)",
                   background: s.id === server?.id ? "var(--color-accent-fill)" : undefined,
                   ["--k2-fill" as string]: s.id === server?.id ? "var(--color-accent-fill)" : undefined,

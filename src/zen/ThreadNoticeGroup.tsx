@@ -96,7 +96,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
         >
           <span className="min-w-3 h-px" style={{ background: tone.rule }} />
           <span
-            className="shrink-0 rounded-pill px-2 text-[11px] font-medium leading-4 whitespace-nowrap select-none"
+            className="k2-pill-line shrink-0 rounded-pill px-2 text-[11px] font-medium leading-4 whitespace-nowrap select-none"
             style={{ color: tone.ink, border: `1px solid ${tone.edge}`, background: tone.fill, letterSpacing: "0.01em" }}
             data-notice-label=""
           >

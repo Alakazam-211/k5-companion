@@ -419,6 +419,13 @@ html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-
 html[data-corner-engine="plain"] .k2-hc-chip {
   --k2-pill-h: 26px;
 }
+/* A pill that is always one line: the line plus its vertical padding and
+   borders (--k2-pill-pad). iOS 16.4 has lh; before it, a full capsule. */
+@supports (height: 1lh) {
+  html[data-corner-engine="plain"] .k2-pill-line {
+    --k2-pill-h: calc(1lh + var(--k2-pill-pad, 2px));
+  }
+}
 /* The header's glass pieces stay round with the merged glass that
    glassMerge.ts draws around them. */
 html[data-corner-engine="plain"] :where([data-glass-shape], [data-corner-skip]) {

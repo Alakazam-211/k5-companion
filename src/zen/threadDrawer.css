@@ -109,6 +109,7 @@
   flex: none;
   white-space: nowrap;
   line-height: 18px;
+  --k2-pill-pad: 0px;
 }
 /* The tool call in the step text: neutral, like inline code. It stays
    inline so the step still ellipsizes (collapsed) and wraps (expanded). */

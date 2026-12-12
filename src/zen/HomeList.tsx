@@ -552,13 +552,14 @@ export function HomeList({
               {chatAvatar(v, look, ZEN_PIN_AVATAR_PX, 26)}
               {look.chip ? (
                 <span
-                  className="absolute zen-glass zen-glass-pill truncate k2-server-chip"
+                  className="k2-pill-line absolute zen-glass zen-glass-pill truncate k2-server-chip"
                   style={{
                     bottom: -9,
                     left: "50%",
                     transform: "translateX(-50%)",
                     maxWidth: 84,
                     padding: "1px 7px",
+                    ["--k2-pill-pad" as string]: "3px",
                     fontSize: 11,
                     lineHeight: "15px",
                   }}
@@ -751,13 +752,14 @@ export function HomeList({
                 // Across the picture's bottom edge (owner 2026-11-09); the
                 // activity dot moves up the circle to clear it.
                 <span
-                  className="absolute zen-glass zen-glass-pill truncate k2-server-chip"
+                  className="k2-pill-line absolute zen-glass zen-glass-pill truncate k2-server-chip"
                   style={{
                     bottom: -9,
                     left: "50%",
                     transform: "translateX(-50%)",
                     maxWidth: 84,
                     padding: "1px 7px",
+                    ["--k2-pill-pad" as string]: "3px",
                     fontSize: 11,
                     lineHeight: "15px",
                   }}

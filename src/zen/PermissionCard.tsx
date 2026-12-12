@@ -285,7 +285,7 @@ function Details({ item, compact }: { item: PermissionItem; compact?: boolean })
         </span>
         {item.direction ? (
           <span
-            className="text-[11px] rounded-pill px-1.5"
+            className="k2-pill-line text-[11px] rounded-pill px-1.5"
             style={{ color: item.direction === "loosen" ? AMBER : GREEN, border: `1px solid ${item.direction === "loosen" ? AMBER : GREEN}` }}
             data-testid="permission-direction"
           >
