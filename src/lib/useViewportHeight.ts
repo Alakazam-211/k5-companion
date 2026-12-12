@@ -560,6 +560,9 @@ export const CHECK_AFTER_MS = 1000;
 const TOUCH_QUIET_MS = 300;
 const TOUCH_STALE_MS = 10_000;
 let checkTimer: ReturnType<typeof setTimeout> | null = null;
+/** Checks put off in a row (motion, a finger): give up after a few. */
+let checkWaits = 0;
+const CHECK_WAITS_MAX = 5;
 /** Back from away and not yet past the shell's second. */
 let returning = false;
 let fingers = 0;
@@ -592,9 +595,10 @@ export function checkDrawn(): void {
   if (!returnFixOn() || typeof document === "undefined") return;
   if (document.visibilityState === "hidden" || appInactive() || returning) return;
   if (animating || state.motion || holdTimer !== null || touchedNow()) {
-    checkDrawnSoon(); // once it has settled
+    if (checkWaits++ < CHECK_WAITS_MAX) checkDrawnSoon(); // once it has settled
     return;
   }
+  checkWaits = 0;
   const fixed: string[] = [];
   if (state.interactive) {
     fixed.push("drag");
@@ -820,6 +824,7 @@ function install(): () => void {
     window.removeEventListener("touchcancel", onTouch, passive);
     if (checkTimer !== null) clearTimeout(checkTimer);
     checkTimer = null;
+    checkWaits = 0;
     returning = false;
     fingers = 0;
     touchAt = Number.NEGATIVE_INFINITY;

@@ -80,6 +80,8 @@ function describe(t: EventTarget | null): string {
 }
 
 let installed = false;
+/** After the shell's second: once the return fix's check has run. */
+const SETTLED_MARK_MS = 50;
 
 /** Once at startup: push the remembered switches to native and mark DOM
  *  focus changes and page visibility in the log. */
@@ -96,7 +98,7 @@ export function initKbDiag(): void {
   window.addEventListener("k2-viewport-ping", (e) => {
     const why = readPing((e as CustomEvent).detail)?.why;
     if (why === "active") kbMark(`back · ${drawnLine()}`);
-    else if (why === "settled") setTimeout(() => kbMark(`back 1s · ${drawnLine()}`), 0);
+    else if (why === "settled") setTimeout(() => kbMark(`back 1s · ${drawnLine()}`), SETTLED_MARK_MS);
   });
   // What the return fix's check set right (only when it did).
   window.addEventListener("k2-viewport-checked", (e) => {

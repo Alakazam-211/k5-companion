@@ -269,6 +269,24 @@ not if the app went inactive again.
   (`keyboardHeldNow()`, `RETURN_HOLD_MS`), so the layout doesn't move
   either.
 
+Coming back, the events can arrive dropped, late or out of order: an
+overlay (Control Center, a call) makes the app inactive without hiding the
+page, a touch never ends, a chat re-read lands after Back. So the shell
+says how things stand (`window.__k2ViewportPing({why, active, overlap,
+held})`, installed by the page), and the page compares what it draws with
+that (`checkDrawn`, the "return fix"):
+
+- On each return, once the shell's second is over, and a second after the
+  screen on top changes. App active, no keyboard: the columns are full
+  height, no drag is left over, nothing is held.
+- Each part answers `k2-viewport-check` for its own drawing: the FLIP (no
+  box left moved), the drag dock (no stand-in without a drag), the typing
+  gap (matches the focus), the swipe back (the screen home).
+- Idempotent, and never a focus change: a hardware keyboard keeps its field.
+- Server settings → Diagnostics → "Tidy up on return" turns it off (per
+  device), to compare. The keyboard log's first line names the fix and
+  whether it is on; the next says what the page draws.
+
 ## JS API
 
 ```ts

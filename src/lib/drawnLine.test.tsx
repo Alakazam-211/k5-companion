@@ -74,7 +74,7 @@ describe("drawnLine", () => {
       ping({ why: "shown", active: true, overlap: 336, held: false });
       ping({ why: "settled", active: true, overlap: 0, held: false });
       act(() => {
-        vi.advanceTimersByTime(1);
+        vi.advanceTimersByTime(100);
       });
     } finally {
       vi.useRealTimers();
