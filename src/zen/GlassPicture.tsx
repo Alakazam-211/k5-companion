@@ -33,13 +33,6 @@ function drawable(size: number, fill: string, src: string | null): boolean {
   return size <= 1024 && colour && (!src || /^(data:image\/|https?:|blob:)/i.test(src));
 }
 
-/** A photo with no see-through parts for certain. The shared drawing stops the
- *  colour under a photo at the rim, so none of it fringes the photo. Any other
- *  kind may be a logo on its colour, and then the rim needs the colour too. */
-function solid(src: string | null): boolean {
-  return !!src && /^data:image\/jpe?g[;,]/i.test(src);
-}
-
 type Props = {
   size: number;
   /** The colour behind the initial or the photo. */
@@ -66,7 +59,9 @@ function Curved({ size, fill, src, glass, ring, plain, host, text, children, onB
     () =>
       drawable(size, fill, src)
         ? {
-            ...avatarLayers({ size, fill, photo: src ?? undefined, ...(glass ? (size <= SMALL_PX ? GLASS_SMALL : GLASS) : null) }),
+            // Only a JPEG is sure to have no see-through parts: any other may be
+            // a logo on its colour, and then the rim needs the colour under it.
+            ...avatarLayers({ size, fill, photo: src ?? undefined, opaque: /^data:image\/jpe?g[;,]/i.test(src ?? ""), ...(glass ? (size <= SMALL_PX ? GLASS_SMALL : GLASS) : null) }),
             // From past the edge, as the rim: the clip alone cuts its outside.
             ring: ring ? { d: avatarBand(size, "squircle", -1, 2), fill: ring } : null,
             shadow: avatarShadowBox("squircle", SHADOW),
@@ -83,7 +78,7 @@ function Curved({ size, fill, src, glass, ring, plain, host, text, children, onB
           <path d={art.clip} />
         </clipPath>
         <g clipPath={`url(#${id})`}>
-          <path d={solid(src) ? art.body.d : art.clip} style={{ fill: art.body.fill }} />
+          <path d={art.body.d} style={{ fill: art.body.fill }} />
           {art.photo ? (
             <image key={art.photo} href={art.photo} width={size} height={size} preserveAspectRatio="xMidYMid slice" onError={() => onBroken(art.photo!)} />
           ) : null}

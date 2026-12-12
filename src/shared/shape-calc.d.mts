@@ -14,17 +14,16 @@ export const SEAM: number
 export const TUCK: number
 
 export interface ShapeFacts {
-  /** px. Leave it out when it isn't known. */
-  width?: number | null
-  height?: number | null
-  /** Its radius is at least half its shorter side. */
-  fullyRound?: boolean
-  hasText?: boolean
   /** A mark that means something by itself: status, unread, presence. */
   isSignal?: boolean
+  hasText?: boolean
+  isRadio?: boolean
+  /** Keep its plain matched corner: its height isn't known, or a clip would
+   *  spoil it. */
+  keepMatched?: boolean
 }
 export type ShapeClass = 'circle' | 'true-curve' | 'matched'
-export function classifyShape(shape: ShapeFacts): ShapeClass
+export function classifyShape(shape?: ShapeFacts): ShapeClass
 
 export function nativeCondition(hold?: boolean): string
 
@@ -52,6 +51,14 @@ export type Layer =
   | { kind: 'highlight'; inset: number; offset: number; tuck?: number }
   /** An even band along the edge, `width` wide (a focus ring: inset below 0). */
   | { kind: 'rim'; width: number; inset?: number }
+  /** For the box itself, on a border-radius of hostRatio() of the radius: cuts
+   *  the sliver between that corner and the curve and keeps everything else, up
+   *  to `reach` px outside the box. `ring` keeps that band of the box's outline
+   *  (outline-offset gap - 1, outline-width width + 2) and clears the gap. */
+  | { kind: 'trim'; reach?: number; ring?: { gap: number; width: number } }
+  /** For a layer over the box's padding, in the border's colour: from the
+   *  border's plain inner corner to the curve. `width` is the border's. */
+  | { kind: 'patch'; width: Length }
 
 export interface CurveShape {
   radius: Radius
@@ -70,17 +77,22 @@ export function cubicPoint(corner: Corner, t: number): Point
 export function worstError(corner: Corner, strength?: number): number
 export function matchedRatio(strength?: number): number
 export function underlayRatio(strength?: number): number
+export function hostRatio(strength?: number): number
+export const TRIM_MARGIN: number
 
 export type AvatarShape = 'squircle' | 'round'
 
 export interface AvatarOptions {
-  /** px, 48 and up. */
+  /** px, any size. */
   size: number
   shape?: AvatarShape
   /** A CSS colour, also painted under a photo. */
   fill: string
   /** A data: or http(s) URL, cropped to fill. */
   photo?: string
+  /** false for a photo with see-through parts: the colour under it then runs to
+   *  the edge. */
+  opaque?: boolean
   rim?: { width: number; color: string }
   /** Box-shadow text: its inset layers' vertical offset and colour are drawn. */
   highlight?: string

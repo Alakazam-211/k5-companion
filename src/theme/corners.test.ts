@@ -261,7 +261,7 @@ describe("Apple's own corner-shape (iOS 27.3)", () => {
 });
 
 describe("the true curve (clip-path: shape())", () => {
-  const shapes = () => vi.stubGlobal("CSS", { supports: (p: string, v: string) => p === "clip-path" && (v ?? "").startsWith("shape(") });
+  const shapes = () => vi.stubGlobal("CSS", cssEngine(["clip-path"]));
 
   it("is stamped as Plain plus its strength, so what it doesn't draw stays Plain's", () => {
     applyCorners("squircle", undefined, "curve");

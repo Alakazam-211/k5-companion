@@ -20,7 +20,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 //
-// Shape calculator, version 1.1.1
+// Shape calculator, version 1.2.1
+//   1.2.1  CURVE_SHAPE_CONDITION tries every form the outlines use, not only
+//          that shape() exists. Pictures: `opaque: false` for a photo with
+//          see-through parts, and any size.
+//   1.2.0  curveShape: the trim (one clip on a box itself, with a focus ring if
+//          asked) and the edge patch. The rule: every shape takes the true
+//          curve unless it is marked. TRUE_CURVE_MIN_PX is only for an
+//          engine that can't cut shapes.
 //   1.1.1  curveShape: at a radius of 0 every layer has square corners, and a
 //          radius under a layer's inset no longer turns its corner inside out.
 //   1.1.0  curveShape: the true curve on any box, as a CSS shape() string, with
@@ -67,25 +74,29 @@ export const MATCH = 0.723
 
 // -- The rule: which shapes take the true curve ------------------------------
 
-/** The shorter side, px, from which a fully round shape takes the true curve.
- *  Below it the matched corner is close enough to pass for the curve. */
-export const TRUE_CURVE_MIN_PX = 48
-
 /**
- * How a shape's corners are drawn where the engine can't draw the curve:
- *   'circle'      a signal dot with no text (status, unread, presence) stays a
- *                 circle at any size: matched, it reads as a small square;
- *   'true-curve'  fully round, and its shorter side is TRUE_CURVE_MIN_PX or
- *                 more;
- *   'matched'     everything else, a shape whose width or height isn't known
- *                 included.
+ * How a shape's corners are drawn in an engine that has no corner-shape but
+ * reads curveShape's string (CURVE_SHAPE_CONDITION). Every shape takes the true
+ * curve unless something is said about it:
+ *   'circle'      a signal with no text (status, unread, presence) and a radio
+ *                 button, at any size: as squircles they read as small squares
+ *                 and as checkboxes;
+ *   'matched'     a shape marked `keepMatched`: one whose height isn't known, so
+ *                 its radius can't be held to half of it, or that a clip would
+ *                 spoil;
+ *   'true-curve'  everything else.
  * Only a classification: it draws nothing.
  */
-export function classifyShape({ width, height, fullyRound, hasText, isSignal }) {
-  if (isSignal && !hasText) return 'circle'
-  const known = Number.isFinite(width) && Number.isFinite(height)
-  return fullyRound && known && Math.min(width, height) >= TRUE_CURVE_MIN_PX ? 'true-curve' : 'matched'
+export function classifyShape({ isSignal, hasText, isRadio, keepMatched } = {}) {
+  if (isRadio || (isSignal && !hasText)) return 'circle'
+  return keepMatched ? 'matched' : 'true-curve'
 }
+
+/** In an engine that can't cut shapes at all: the size, px, from which a picture
+ *  is still drawn on the true curve, another way (avatarSvg, or a polygon).
+ *  Below it the matched corner passes for the curve. classifyShape doesn't ask:
+ *  where the engine can cut, every size takes the curve. */
+export const TRUE_CURVE_MIN_PX = 48
 
 // -- Engines that draw the curve themselves ----------------------------------
 
@@ -163,9 +174,21 @@ export function squirclePath({ size = PATH_SIZE, span = PATH_SPAN, inset = 0, a 
 // may be a custom property, so the shape follows a box that grows with no
 // script.
 //
-// What draws a surface, back to front. Only the two layers are cut, never the
-// box itself: a clip, mask or filter on it would cut badges, focus rings and
-// shadows off, and stop the blur of anything frosted inside it.
+// Two ways to draw a surface with it.
+//
+// The trim: one clip on the box itself. The box keeps a plain round corner of
+// hostRatio() of the radius, which runs just outside the curve, and the clip
+// cuts only the sliver between the two. Everything else is kept, inside the box
+// and out, so its fill, border, shadow, badges and states stay ordinary CSS.
+//   - Its border's inner edge is still the plain corner's. The patch, on a layer
+//     over the box's padding and in the border's colour, brings it to the curve.
+//   - A focus ring is the box's outline, 1px wider on each side than the ring;
+//     the trim cuts it to an even band on the curve.
+//   - Clip only a box that paints a fill or an edge. A clip makes a stacking
+//     context and ends what a backdrop blur inside can see, so on a see-through
+//     box a menu slides under the next box and frost loses its blur.
+//
+// Layers: for a box that can't be clipped. Only the layers are cut.
 //   1. the box    its fill, on a plain round corner of underlayRatio() of the
 //                 radius, starting half a px in. That runs just inside the
 //                 curve, so nothing shows past it;
@@ -176,8 +199,13 @@ export function squirclePath({ size = PATH_SIZE, span = PATH_SPAN, inset = 0, a 
 // of the radius, 1px in, where the fill is light and a gap would show. The rim
 // lies on the border, so the box can't have overflow: hidden.
 
-/** The @supports condition for an engine that reads curveShape's string. */
-export const CURVE_SHAPE_CONDITION = '(clip-path: shape(from 0px 0px, close))'
+/** The @supports condition for an engine that reads curveShape's strings: samples
+ *  with every form they use, and arcs. An engine that reads shape() but not one
+ *  of these would pass a simpler test and then drop the real clip, and a layer
+ *  that is a solid colour with its middle cut out would cover the whole shape. No
+ *  custom properties: nothing can judge those before they have a value. */
+export const CURVE_SHAPE_CONDITION =
+  '(clip-path: shape(evenodd from -1px -1px, hline to calc(100% + 1px), vline to calc(100% + 1px), hline to -1px, close, move to 0px max(0px, min(4px, 50%) * 0.7 - 1px), curve to min(4px, 50%) 0px with 0px calc(0.3px + max(min(4px, 50%), 1px) * 0.4) / calc(min(4px, 50%) * 0.4) 0px, line to calc(100% - 1px - min(4px, 50%) * 0.7) 0px, close)) and (clip-path: shape(from 0px 4px, arc to 4px 0px of 4px cw, close))'
 
 /** The strength used unless told otherwise: superellipse()'s parameter. */
 export const DEFAULT_STRENGTH = K
@@ -272,6 +300,21 @@ export function underlayRatio(k = DEFAULT_STRENGTH) {
  *  is pinned as text. */
 const dec = (v) => String(Number(v.toFixed(4)) || 0)
 
+/** The radius, as a share of the curve's, of the plain round corner a trimmed
+ *  box keeps: the largest one that never runs inside the curve, so the trim has
+ *  something to cut everywhere. A circle's 45 degree point sits 1 - sqrt(1/2) of
+ *  its radius in, and the two are closest there, so it is where they meet. */
+export function hostRatio(k = DEFAULT_STRENGTH) {
+  return Number((diagonal(k) / (1 - Math.SQRT1_2)).toFixed(3))
+}
+/** How much further out than that corner the trim starts cutting, in radii, so
+ *  the two soft edges don't share a line and leave a trace of the corner. A
+ *  safety margin: 0.03px on the diagonal at a radius of 8, 0.16px at 42. */
+export const TRIM_MARGIN = 0.013
+/** How far outside the box the trim keeps what is drawn, px: shadows, badges.
+ *  Not thousands: that upsets drawing beside a backdrop blur in one engine. */
+const REACH = 140
+
 /** `off` px plus `t` radii from a side (`far`: the right or bottom one). */
 function along(off, t, r, far) {
   const px = dec(typeof r === 'number' ? off + r * t : off)
@@ -316,6 +359,32 @@ function cornerPoints(c, i, radius, inset, grow, down = 0, back = false) {
   return turned !== back ? pts.reverse() : pts
 }
 
+/** `r` times `k`, less `less`, never under 0: a number, or a CSS length. */
+function share(r, k, less) {
+  if (typeof r === 'number' && typeof less !== 'string') return Math.max(0, r * k - (less || 0))
+  const radius = typeof r === 'number' ? `${dec(r)}px` : r
+  const times = k === 1 ? radius : `${radius} * ${dec(k)}`
+  if (less === undefined) return `calc(${times})`
+  return `max(0px, ${times} - ${typeof less === 'number' ? `${dec(less)}px` : less})`
+}
+
+/** A quarter circle as one cubic, in a unit corner. */
+const ARC = 1 - (4 / 3) * (Math.SQRT2 - 1)
+const QUARTER = [[0, 1], [0, ARC], [ARC, 0], [1, 0]]
+
+/** The outline of the box with plain round corners, one radius each. Cubics,
+ *  not arcs: a radius given as a percentage then stretches with each axis, as
+ *  the curve and border-radius do. */
+function plain(radii, start) {
+  const parts = radii.map((r, i) => {
+    const [right, bottom, turned] = PLACES[i]
+    const p = QUARTER.map(([u, v]) => `${along(0, u, r, right)} ${along(0, v, r, bottom)}`)
+    if (turned) p.reverse()
+    return `${i ? 'line to' : start} ${p[0]}, curve to ${p[3]} with ${p[1]} / ${p[2]}`
+  })
+  return `${parts.join(', ')}, close`
+}
+
 const curves = (p) => `curve to ${p[3]} with ${p[1]} / ${p[2]}, curve to ${p[6]} with ${p[4]} / ${p[5]}`
 
 /**
@@ -325,9 +394,11 @@ const curves = (p) => `curve to ${p[3]} with ${p[1]} / ${p[2]}, curve to ${p[6]}
  *
  * Cap the radius yourself. border-radius scales a radius down to half the
  * shorter side; shape() doesn't, and a bigger one draws a pointed lens. Pass
- * `min(var(--r), 20px)` for a box that can be as short as 40px. Don't reach
- * for 50%: in shape() a percentage is of that axis, so it is right only on a
- * square.
+ * `min(var(--r), 20px)` for a box that can be as short as 40px. Where the
+ * height isn't known, `min(var(--r), 50%)`: a percentage is of each axis in
+ * turn, so the curve is exact on a box twice the radius tall and wide, and on a
+ * smaller one the corner is an oval, not a lens. border-radius reads a
+ * percentage the same way, so for the trim give it the same value.
  *
  * A small radius is safe. An inset outline's corner is square once the radius
  * is no bigger than the inset, and at 0, as a number or a variable that holds
@@ -343,7 +414,13 @@ const curves = (p) => `curve to ${p[3]} with ${p[1]} / ${p[2]}, curve to ${p[6]}
  *   at `inset` less itself moved down by `offset`. `tuck` runs its upper edge
  *   on under the rim above it;
  *   {kind: 'rim', width, inset?}: an even band along the edge (a focus ring:
- *   inset below 0)
+ *   inset below 0);
+ *   {kind: 'trim', reach?, ring?: {gap, width}}: for the box itself, with a
+ *   border-radius of hostRatio() of the radius. `ring` keeps that band of its
+ *   outline: outline-offset gap - 1, outline-width width + 2. `reach`: how far
+ *   outside the box things still show, px;
+ *   {kind: 'patch', width}: for a layer over the box's padding, in the border's
+ *   colour; `width` is the border's, px or a CSS length
  * @param {number} [o.strength]  superellipse()'s parameter
  * @param {number} [o.grow]      how far the cut element's own box reaches past
  *   the box whose corners these are, on every side: a ring outside the box
@@ -352,8 +429,8 @@ const curves = (p) => `curve to ${p[3]} with ${p[1]} / ${p[2]}, curve to ${p[6]}
 export function curveShape({ radius, layer, strength = DEFAULT_STRENGTH, grow = 0 }) {
   const c = corner(strength)
   const r = Array.isArray(radius) ? radius : [radius, radius, radius, radius]
-  const outline = (inset, start) => {
-    const parts = r.map((ri, i) => {
+  const outline = (inset, start, radii = r) => {
+    const parts = radii.map((ri, i) => {
       const p = cornerPoints(c, i, ri, inset, grow)
       return `${i ? 'line to' : start} ${p[0]}, ${curves(p)}`
     })
@@ -363,6 +440,21 @@ export function curveShape({ radius, layer, strength = DEFAULT_STRENGTH, grow = 
   if (layer.kind === 'rim') {
     const inset = layer.inset ?? 0
     return `shape(evenodd ${outline(inset, 'from')}, ${outline(inset + layer.width, 'move to')})`
+  }
+  if (layer.kind === 'trim') {
+    const reach = dec(layer.reach ?? REACH)
+    const all = `from -${reach}px -${reach}px, hline to calc(100% + ${reach}px), vline to calc(100% + ${reach}px), hline to -${reach}px, close`
+    const { ring } = layer
+    // Cut from 2px past the ring to it, keep the ring, cut the gap, keep the box.
+    const edges = ring
+      ? [ring.gap + ring.width + 2, ring.gap + ring.width, ring.gap].map((out) => outline(-out, 'move to'))
+      : [plain(r.map((x) => share(x, hostRatio(strength) - TRIM_MARGIN)), 'move to')]
+    return `shape(evenodd ${[all, ...edges, outline(0, 'move to')].join(', ')})`
+  }
+  if (layer.kind === 'patch') {
+    const { width } = layer
+    const inner = r.map((x) => share(x, 1, width))
+    return `shape(evenodd ${plain(r.map((x) => share(x, hostRatio(strength), width)), 'from')}, ${outline(0, 'move to', inner)})`
   }
   // One closed crescent: over the top, and back along itself lower down.
   const top = layer.inset - (layer.tuck ?? 0)
@@ -402,6 +494,9 @@ export function curveShape({ radius, layer, strength = DEFAULT_STRENGTH, grow = 
 // Colours are any CSS colour, var(--x) included, written as CSS, so a theme
 // change repaints them with no redraw. Sizes are numbers in the paths: draw
 // again when those change. The host must not clip (no overflow: hidden).
+//
+// SVG paints a colour that is empty or can't be read black. Nothing here checks
+// one: give a fallback where a colour can be missing.
 //
 // If a photo fails to load, draw again without it: an engine may cover the
 // colour with its broken-image mark. The <image> gets an `error` event, which
@@ -529,12 +624,16 @@ export function avatarShadowBox(shape, shadow) {
  * `rim` go in one group clipped to `clip`; `ring` goes after it, unclipped.
  *
  * @param {object} o
- * @param {number} o.size            px, 48 and up
+ * @param {number} o.size            px, any size
  * @param {'squircle'|'round'} [o.shape]
  * @param {string} o.fill            CSS colour, also painted under a photo: pass
  *                                   `transparent` for a see-through photo
  * @param {string} [o.photo]         data: or http(s) URL, cropped to fill
  *                                   (preserveAspectRatio="xMidYMid slice")
+ * @param {boolean} [o.opaque]       false for a photo with see-through parts, such
+ *                                   as a logo on its own colour: the colour then runs
+ *                                   to the edge, under the rim too. Left out, it stops
+ *                                   at the rim, so none shows through a photo's soft edge
  * @param {{width: number, color: string}} [o.rim]
  * @param {string} [o.highlight]     box-shadow text, e.g. `inset 0 1px 0 var(--x)`:
  *                                   its inset layers' vertical offset and colour.
@@ -547,16 +646,16 @@ export function avatarShadowBox(shape, shadow) {
  *   rim: {d: string, fill: string}|null, ring: {d: string, fill: string}|null}}
  *   `rim` and `ring` need fill-rule="evenodd".
  */
-export function avatarLayers({ size, shape = 'squircle', fill, photo, rim, highlight, ring, seam }) {
+export function avatarLayers({ size, shape = 'squircle', fill, photo, opaque = true, rim, highlight, ring, seam }) {
   const width = (rim && rim.width) || 0
   const ringWidth = (ring && ring.width) || 2
   const gap = ring && ring.gap !== undefined ? ring.gap : 2
   return {
     size,
     clip: avatarPath(size, shape),
-    // Past the clip, so the clip alone cuts its edge. Under a photo it stops
-    // short of the edge instead, at the rim or 1px in.
-    body: { d: avatarPath(size, shape, photo ? Math.max(1, width) : -1), fill },
+    // Past the clip, so the clip alone cuts its edge. Under a photo that hides
+    // it, it stops short of the edge instead, at the rim or 1px in.
+    body: { d: avatarPath(size, shape, photo && opaque ? Math.max(1, width) : -1), fill },
     photo: photo || null,
     highlights: parse(highlight)
       .filter((l) => l.inset && parseFloat(l.len[1]))

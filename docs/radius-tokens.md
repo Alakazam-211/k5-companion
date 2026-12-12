@@ -45,13 +45,13 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 
 ## The curve's maths is one shared file
 
-`src/shared/shape-calc.mjs` ("shape calculator") has the curve, its numbers, the matched corner, the outlines as SVG and as CSS `shape()`, the drawing of a picture and the hold on Apple's own corners. The desktop app has the same file. It comes as four files, word for word: `shape-calc.mjs`, `.d.mts`, `.golden.json` and `.test.ts`. Never change a byte of them here; a change goes to the file's owner and comes back as a new version. `src/theme/shapeCalc.guard.test.ts` checks them against `src/shared/shape-calc.sums`, and fails if one of the curve's numbers is typed anywhere else in `src/`.
+`src/shared/shape-calc.mjs` ("shape calculator") has the curve, its numbers, the matched corner, the outlines as SVG and as CSS `shape()`, the drawing of a picture and the hold on Apple's own corners. The desktop app has the same file. It is at version 1.2.1 and comes as four files, word for word: `shape-calc.mjs`, `.d.mts`, `.golden.json` and `.test.ts`. Never change a byte of them here; a change goes to the file's owner and comes back as a new version. `src/theme/shapeCalc.guard.test.ts` checks them against `src/shared/shape-calc.sums`, and fails if one of the curve's numbers is typed anywhere else in `src/`.
 
-To take a new version, from a folder with the four files and their checksums (`sums`):
+To take a new version, from a folder with the four files (compare their checksums with the ones its owner gives):
 
 ```sh
 NEW=/path/to/the/new/version
-(cd "$NEW" && shasum -a 256 -c sums) && cp "$NEW"/shape-calc.* src/shared/ && cp "$NEW/sums" src/shared/shape-calc.sums \
+cp "$NEW"/shape-calc.* src/shared/ && (cd src/shared && shasum -a 256 shape-calc.mjs shape-calc.d.mts shape-calc.golden.json shape-calc.test.ts > shape-calc.sums) \
   && node --experimental-strip-types scripts/gen-curve-css.ts
 ```
 
@@ -71,7 +71,7 @@ Settings → Themes → Corner shape. Round is the default and today's look. The
 
 The lasting fallback for iPhones whose WebKit has no `corner-shape`: they keep it for good. The order is native (where supported and not held back), then `shape()`, then Plain.
 
-- **The outline** is `curveShape()` in the shared file, which the app imports through `src/lib/squircleShape.ts`: radius, layer (body, highlight, rim) and strength in, a `shape()` string out. `src/lib/squircleWindow.ts` makes the trim from it: one clip for what can't be taken apart.
+- **The outline** is `curveShape()` in the shared file, which the app imports through `src/lib/squircleShape.ts`: radius, layer (body, highlight, rim) and strength in, a `shape()` string out. Its `trim` is one clip for what can't be taken apart, on an element that keeps a round corner of `hostRatio()` of the radius; its `patch` puts the rim back where the trim thins it.
 - **Pictures** draw their own curve: `src/zen/GlassPicture.tsx`, from the shared file's `avatarLayers()` and `avatarShadowBox()`. Beside Plain's corners, only from `TRUE_CURVE_MIN_PX` (48px) up.
 - **The style sheet** `src/styles/curve.css` is generated: edit `src/theme/curveSheet.ts`, then run `node --experimental-strip-types scripts/gen-curve-css.ts`. A test fails when they differ.
 - **An element needs nothing of its own.** The radius comes from its role and the drawing from its material, which the sheet reads from its class and inline style. The materials, and how each is drawn, are at the top of `curveSheet.ts`. One can be held back: take it out of `DRAWN`.

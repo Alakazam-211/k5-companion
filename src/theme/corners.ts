@@ -6,7 +6,7 @@
 // little bigger. The CSS lives in src/styles/corners.css; this module is
 // its table (for tests and docs) and the per-device choice.
 
-import { HOLD_APPLE_NATIVE, K, MATCH, nativeCondition } from "../shared/shape-calc.mjs";
+import { CURVE_SHAPE_CONDITION, HOLD_APPLE_NATIVE, K, MATCH, nativeCondition } from "../shared/shape-calc.mjs";
 //
 // Round is today's look and the default (owner 2026-12-12). Squircle draws
 // the same corners as continuous curves: natively with `corner-shape`
@@ -135,14 +135,6 @@ export type SquircleEngine = "native" | "curve" | "plain";
  *  as --corner-fit-plain (styles/cornerFit.css, generated). */
 export const CORNER_PLAIN = MATCH;
 
-function supports(prop: string, value: string): boolean {
-  try {
-    return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports(prop, value);
-  } catch {
-    return false;
-  }
-}
-
 /** A whole @supports condition. */
 function supportsCondition(condition: string): boolean {
   try {
@@ -211,20 +203,11 @@ export function writeCurveChoice(choice: CurveChoice): void {
   }
 }
 
-/** What styles/curve.css writes, with a length for each variable (an engine
- *  accepts any value with a var() in it): a cut, the trim and a rim. Every
- *  form the sheet uses is in one of them; curveSheet.test.ts checks that. */
-export const CURVE_SAMPLES: readonly string[] = [
-  "shape(from 0.5px max(20px, 0.5px), curve to calc(0.3978px + max(20px, 0.5px) * 0.2) calc(0.3978px + max(20px, 0.5px) * 0.2) with 0.5px calc(0.1395px + 20px * 0.7) / 0.5px calc(20px * 0.4), line to calc(100% - 20px) 0.5px, close)",
-  "shape(evenodd from -140px -140px, line to calc(100% + 140px) -140px, line to calc(100% + 140px) calc(100% + 140px), close, move to 0px max(0px, 20px * 0.7), arc to max(0px, 20px * 0.7) 0px of max(0px, 20px * 0.7) cw, line to calc(100% - max(0px, 20px * 0.7)) 0px, close)",
-  "shape(evenodd from 0px calc(2px + min(20px, 20px * 99 - 2px)), curve to calc(100% - 0.4px - min(20px, 20px * 99 - 2px) * 0.2) calc(calc(20px - 1px) * 0.2) with 100% calc(1.4px + min(20px, 20px * 99 - 2px) * 0.7) / 100% calc(calc(20px - 1px) * 0.4), close, move to 0px 20px, line to 20px 0px, close)",
-];
-
-/** clip-path: shape() with every form the curve uses (iOS 18.4). An engine
- *  that read only some of them would drop the clip: a rim would then cover
- *  its whole element. So it has to read them all, or the app draws Plain. */
+/** clip-path: shape() with every form the curve uses (iOS 18.4): the shared
+ *  file's condition, which curve.css asks too. An engine that read only some of
+ *  them would drop the clip, and a rim would cover its whole element. */
 export function curveAvailable(): boolean {
-  return CURVE_SAMPLES.every((sample) => supports("clip-path", sample));
+  return supportsCondition(CURVE_SHAPE_CONDITION);
 }
 
 /** In order: native corner-shape wherever the engine has it (desktop's gate:

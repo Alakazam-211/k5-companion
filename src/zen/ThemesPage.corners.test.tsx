@@ -36,7 +36,7 @@ describe("Diagnostics → Apple's own squircles (temporary)", () => {
 describe("Diagnostics → Squircle corners (temporary)", () => {
   const root = document.documentElement;
   const now = () => screen.getByTestId("corner-curve-now").textContent ?? "";
-  const shapes = () => vi.stubGlobal("CSS", { supports: (p: string) => p === "clip-path" });
+  const shapes = () => vi.stubGlobal("CSS", cssEngine(["clip-path"]));
 
   it("Simple | True curve: changes it live and says which is on; not on the Themes page", () => {
     shapes();

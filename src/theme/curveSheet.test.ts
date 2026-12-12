@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_STRENGTH } from "../lib/squircleShape";
+import { CURVE_SHAPE_CONDITION, DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
-import { CORNER_K, CURVE_SAMPLES, curveAvailable } from "./corners";
+import { CORNER_K, curveAvailable } from "./corners";
+import { cssEngine } from "../test/cssEngine";
 import { ACCENT_LIGHT_PX, CURVE_SHEETS, curveSheet, DRAWN, HOOKED, LEFT_OUT, MIN_RADIUS_PX, VEIL_SHADOW } from "./curveSheet";
 
 const files: Record<string, string> = {};
@@ -58,13 +59,14 @@ describe("the generated curve sheet", () => {
   });
 
   it("guard: without clip-path: shape() nothing of Plain's changes", () => {
-    const at = css.indexOf("@supports (clip-path: shape(");
+    const asked = `@supports ${CURVE_SHAPE_CONDITION} `;
+    const at = css.indexOf(asked);
     expect(at).toBeGreaterThan(0);
     // Before it, only the layers' containing block, which draws nothing.
     expect(rules(css.slice(0, at)).map(([, d]) => d)).toEqual(["position: relative;"]);
     // And everything after is inside it.
     let depth = 0;
-    const body = css.slice(css.indexOf("{", css.indexOf("px))", at)));
+    const body = css.slice(at + asked.length);
     for (let i = 0; i < body.length; i++) {
       if (body[i] === "{") depth++;
       else if (body[i] === "}" && --depth === 0) return expect(body.slice(i + 1).trim()).toBe("");
@@ -193,22 +195,21 @@ describe("the generated curve sheet", () => {
 describe("the app asks for every form the sheet draws with", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("guard: no word or function in a drawn shape is missing from the samples", () => {
+  it("guard: no word or function in a drawn shape is missing from the condition, which the app and the sheet both ask", () => {
     const forms = (t: string) => new Set(t.replace(/var\([^()]*\)/g, "20px").match(/[a-z]+\(?/g)!.filter((w) => w !== "px"));
-    const asked = forms(CURVE_SAMPLES.join(" "));
+    const asked = forms(CURVE_SHAPE_CONDITION);
     const drawn = Array.from(css.matchAll(/^\s*clip-path: (shape\(.*\));$/gm), (m) => m[1]);
     expect(drawn.length).toBeGreaterThan(10);
     for (const w of forms(drawn.join(" "))) expect(asked, w).toContain(w);
-    // An engine accepts anything with a var() in it, so a sample has none.
-    expect(CURVE_SAMPLES.join(" ")).not.toContain("var(");
+    // An engine accepts anything with a var() in it, so it has none.
+    expect(CURVE_SHAPE_CONDITION).not.toContain("var(");
   });
 
   it("an engine that can't read one of them gets Plain", () => {
-    const engine = (reads: (v: string) => boolean) => vi.stubGlobal("CSS", { supports: (p: string, v: string) => p === "clip-path" && reads(v) });
-    engine(() => true);
+    vi.stubGlobal("CSS", cssEngine(["clip-path"]));
     expect(curveAvailable()).toBe(true);
-    for (const form of ["evenodd", "curve to", "arc to", "min(", "max(", "calc("]) {
-      engine((v) => !v.includes(form));
+    for (const form of ["evenodd", "curve to", "arc to", "hline to", "min(", "max(", "calc("]) {
+      vi.stubGlobal("CSS", cssEngine(["clip-path"], false, form));
       expect(curveAvailable(), form).toBe(false);
     }
   });

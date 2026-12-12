@@ -181,9 +181,11 @@ describe("large pictures under Squircle", () => {
   it("guard: a logo with see-through edges keeps its colour under the rim; a JPEG's stops at it", () => {
     const body = () => art()[0].querySelector("g > path")!.getAttribute("d");
     const { rerender } = render(<WorkspaceAvatar initial="S" color="#ff3040" iconUrl={PHOTO} size={74} fontSize={26} />);
-    expect(body()).toBe(art()[0].querySelector("clipPath > path")!.getAttribute("d"));
+    const shared = (opaque: boolean) => drawing.avatarLayers({ size: 74, fill: "#ff3040", photo: "x", opaque, rim: { width: 1, color: "red" } }).body.d;
+    expect(shared(false)).not.toBe(shared(true));
+    expect(body()).toBe(shared(false));
     rerender(<WorkspaceAvatar initial="S" color="#ff3040" iconUrl={JPEG} size={74} fontSize={26} />);
-    expect(body()).toBe(drawing.avatarLayers({ size: 74, fill: "#ff3040", photo: "x", rim: { width: 1, color: "red" } }).body.d);
+    expect(body()).toBe(shared(true));
   });
 
   it("guard: a channel's tile keeps its own hairline, under the light and the rim", () => {

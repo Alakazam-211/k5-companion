@@ -109,11 +109,6 @@ describe('the rule', () => {
   it.each(golden.rule)('guard: $name is $result', ({ shape, result }) => {
     expect(calc.classifyShape(shape as ShapeFacts)).toBe(result)
   })
-
-  it('guard: a size that is not a number is unknown, and a signal dot needs no size', () => {
-    for (const width of [undefined, null, NaN, Infinity]) expect(calc.classifyShape({ width, height: 64, fullyRound: true })).toBe('matched')
-    expect(calc.classifyShape({ isSignal: true })).toBe('circle')
-  })
 })
 
 describe('the native condition', () => {
@@ -182,6 +177,10 @@ function outlines(css: string, W: number, H: number, r: number, steps = 64): Pt[
         out[out.length - 1].push([f(0), f(1)])
       }
       at = end
+    } else if (w[0] === 'hline' || w[0] === 'vline') {
+      expect([w.length, w[1]]).toEqual([3, 'to'])
+      at = w[0] === 'hline' ? [px(w[2], W, r), at[1]] : [at[0], px(w[2], H, r)]
+      out[out.length - 1].push(at)
     } else {
       const line = w[0] === 'line'
       expect(w.slice(0, -2).join(' ')).toMatch(/^(from|move to|line to)$/)
@@ -191,6 +190,19 @@ function outlines(css: string, W: number, H: number, r: number, steps = 64): Pt[
     }
   }
   return out
+}
+
+/** Whether an evenodd shape keeps a point: inside an odd number of outlines. */
+function keeps(lines: Pt[][], [x, y]: Pt): boolean {
+  let inside = false
+  for (const line of lines) {
+    for (let i = 0, j = line.length - 1; i < line.length; j = i++) {
+      const [ax, ay] = line[i]
+      const [bx, by] = line[j]
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside
+    }
+  }
+  return inside
 }
 
 /** The different points of an outline, to 0.001px, in the order met. */
@@ -225,10 +237,11 @@ describe('the curve at any strength', () => {
     expect(calc.matchedRatio(near)).toBe(calc.MATCH)
   })
 
-  it.each(golden.strength)('guard: strength $strength', ({ strength, handle, matched, underlay }) => {
+  it.each(golden.strength)('guard: strength $strength', ({ strength, handle, matched, underlay, host }) => {
     expect(calc.corner(strength)[1][1]).toBe(handle)
     expect(calc.matchedRatio(strength)).toBe(matched)
     expect(calc.underlayRatio(strength)).toBe(underlay)
+    expect(calc.hostRatio(strength)).toBe(host)
   })
 
   it('guard: at strength 1 it is a circle', () => {
@@ -267,6 +280,26 @@ describe('the outline as CSS shape()', () => {
 
   it('guard: the condition for an engine that reads it, word for word', () => {
     expect(calc.CURVE_SHAPE_CONDITION).toBe(golden.curveShapeCondition)
+  })
+
+  it('guard: the condition tries every form the outlines use, so an engine that lacks one never gets a clip it would drop', () => {
+    // Every word, unit and sign, and how deep the math goes.
+    const forms = (css: string): Set<string> => new Set(css.replace(/var\(--[\w-]+\)/g, '1px').match(/[a-z]+(?=\()|[a-z]+ to\b|[a-z]+|%| [+*/-] /g))
+    const depth = (css: string): number => {
+      let d = 0
+      return Math.max(...Array.from(css, (ch) => (d += ch === '(' ? 1 : ch === ')' ? -1 : 0)))
+    }
+    const tried = calc.CURVE_SHAPE_CONDITION
+    expect(tried).not.toContain('var(')
+    // As written in golden strings, and with a radius capped to half of each axis, as a stylesheet gives it.
+    const capped = (['body', 'rim', 'trim', 'patch', 'highlight'] as const).map((kind) =>
+      calc.curveShape({ radius: 'min(4px, 50%)', layer: kind === 'highlight' ? { kind, inset: 1, offset: 1 } : kind === 'body' || kind === 'trim' ? { kind } : { kind, width: 1 } })
+    )
+    for (const css of [...golden.curveShape.map((c) => c.css), ...capped]) {
+      expect([css.slice(0, 60), [...forms(css)].filter((f) => !forms(tried).has(f))]).toEqual([css.slice(0, 60), []])
+      // Less one: the condition's own brackets.
+      expect([css.slice(0, 60), depth(css) <= depth(tried) - 1]).toEqual([css.slice(0, 60), true])
+    }
   })
 
   it('guard: body and rim follow the true curve within 0.02px, at radii 15, 20 and 24 and both strengths', () => {
@@ -365,6 +398,96 @@ describe('the outline as CSS shape()', () => {
   })
 })
 
+describe('the trim: one clip on the box itself', () => {
+  const W = 200
+  const H = 60
+  /** A point on the top left corner's 45 degree line, `out` px outside the curve. */
+  const diagonal = (r: number, out: number): Pt => [calc.M * r - out * Math.SQRT1_2, calc.M * r - out * Math.SQRT1_2]
+  const cut = (layer: Layer, radius: CurveShape['radius'], r: number): Pt[][] => outlines(calc.curveShape({ radius, layer }), W, H, r, 256)
+
+  it('guard: the plain corner under it is the largest one that never runs inside the curve', () => {
+    for (const k of STRENGTHS) {
+      const least = (share: number): number => {
+        let off = 1
+        for (let i = 1; i < 2000; i++) {
+          const t = (i / 2000) * (Math.PI / 2)
+          off = Math.min(off, calc.offCurve([share * (1 - Math.cos(t)), share * (1 - Math.sin(t))], k))
+        }
+        return off
+      }
+      // To 3 decimals: 0.0005 under it never runs inside, 0.001 over it does.
+      expect([k, least(calc.hostRatio(k) - 0.0005) > -1e-6, least(calc.hostRatio(k) + 0.001) < -1e-4]).toEqual([k, true, true])
+    }
+  })
+
+  it('guard: it cuts the sliver between the curve and the plain corner, and nothing else', () => {
+    for (const r of [8, 14, 24, 30]) {
+      for (const radius of [r, 'var(--r)']) {
+        const lines = cut({ kind: 'trim' }, radius, r)
+        expect(lines).toHaveLength(3)
+        expect(worstOff(lines[2], W, H, r, 0, calc.K)).toBeLessThan(0.01)
+        // It starts at a plain round corner TRIM_MARGIN further out than the box's own.
+        expect(worstOff(lines[1], W, H, (calc.hostRatio() - calc.TRIM_MARGIN) * r, 0, 1)).toBeLessThan(0.01)
+        // The box's own plain corner, at 45 degrees and nearer its ends, is cut wherever it is past the curve.
+        const R = calc.hostRatio() * r
+        for (const t of [0.3, 0.5, Math.PI / 4, 1.1]) {
+          const p: Pt = [R * (1 - Math.cos(t)), R * (1 - Math.sin(t))]
+          const past = calc.offCurve([p[0] / r, p[1] / r]) * r
+          if (past > 0.01) expect([r, radius, t, keeps(lines, p)]).toEqual([r, radius, t, false])
+        }
+        // Kept: the middle, just inside the curve, and everything outside the box (shadows, badges, rings).
+        for (const p of [[W / 2, H / 2], diagonal(r, -0.05), [-2, -2], [W / 2, -30], [W + 100, H + 100], [1, H / 2]] as Pt[]) expect([r, radius, p, keeps(lines, p)]).toEqual([r, radius, p, true])
+      }
+    }
+  })
+
+  it('guard: at radius 0 it cuts nothing, and a square corner beside a round one is left alone', () => {
+    for (const radius of [0, 'var(--r)']) {
+      const lines = cut({ kind: 'trim' }, radius, 0)
+      for (const p of [[0.1, 0.1], [W - 0.1, 0.1], [0.1, H - 0.1], [-0.1, -0.1], [W / 2, H / 2]] as Pt[]) expect([radius, p, keeps(lines, p)]).toEqual([radius, p, true])
+    }
+    const tail = cut({ kind: 'trim' }, [18, 18, 0, 18], 0)
+    // The sliver at a round corner, from the trim's start to the curve, is cut.
+    const sliver = (18 * (calc.M + (1 - Math.SQRT1_2) * (calc.hostRatio() - calc.TRIM_MARGIN))) / 2
+    expect([keeps(tail, [W - 0.1, H - 0.1]), keeps(tail, [sliver, sliver])]).toEqual([true, false])
+  })
+
+  it('guard: with a focus ring it keeps the band the ring asks for, on the curve, and clears the gap', () => {
+    for (const r of [0, 8, 14, 24]) {
+      for (const radius of [r, 'var(--r)']) {
+        const lines = cut({ kind: 'trim', ring: { gap: 2, width: 2 } }, radius, r)
+        const top = (out: number): Pt => [W / 2, -out]
+        for (const [out, kept] of [[-1, true], [0.5, false], [1.5, false], [2.5, true], [3.5, true], [4.5, false], [5.5, false], [6.5, true], [40, true]] as const) {
+          expect([r, radius, out, keeps(lines, top(out))]).toEqual([r, radius, out, kept])
+        }
+        // The band keeps its width round the corner.
+        if (r) for (const [out, kept] of [[0.5, false], [1.6, false], [2.4, true], [3.2, true]] as const) {
+          const q = (calc.M * (r + out)) - out
+          expect([r, radius, out, keeps(lines, [q, q])]).toEqual([r, radius, out, kept])
+        }
+      }
+    }
+  })
+
+  it('guard: the edge patch fills from the plain inner edge to the curve, and nothing more', () => {
+    for (const r of [8, 14, 24, 30]) {
+      for (const width of [1, 1.5]) {
+        for (const radius of [r, 'var(--r)']) {
+          const [plain, curve] = cut({ kind: 'patch', width }, radius, r)
+          // In the box inside the edge: the curve less the edge, and the plain corner less it.
+          expect(worstOff(curve, W, H, r - width, 0, calc.K)).toBeLessThan(0.01)
+          const q = r - width
+          const inner = calc.M * q
+          const outer = (1 - Math.SQRT1_2) * (calc.hostRatio() * r - width)
+          expect([r, width, outer < inner]).toEqual([r, width, true])
+          const mid = (inner + outer) / 2
+          expect([r, width, radius, keeps([plain, curve], [mid, mid]), keeps([plain, curve], [inner + 0.1, inner + 0.1]), keeps([plain, curve], [W / 2, 0.5])]).toEqual([r, width, radius, true, false, false])
+        }
+      }
+    }
+  })
+})
+
 describe('pictures: golden output', () => {
   it.each(golden.picture)('guard: $name', ({ options, layers, svg }) => {
     expect(calc.avatarLayers(options as AvatarOptions)).toEqual(layers)
@@ -379,7 +502,7 @@ describe('pictures: golden output', () => {
 describe('pictures: how the drawing behaves', () => {
   it('guard: the outline follows the true curve within 0.01px, at every size and inset', () => {
     const n = Math.pow(2, 1.6)
-    for (const size of [48, 50, 64, 72, 74]) {
+    for (const size of [20, 24, 32, 48, 50, 64, 72, 74]) {
       for (const inset of [-4, -1, 0, 1]) {
         const r = size / 2 - inset
         let worst = 0
