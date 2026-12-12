@@ -94,8 +94,8 @@ function Sheet({ ask }: { ask: HomeAsk }) {
         aria-label={ask.title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "18px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           color: "var(--color-text-primary)",
@@ -117,7 +117,7 @@ function Sheet({ ask }: { ask: HomeAsk }) {
               className={`w-full text-[17px] ${c.primary ? "font-semibold" : "k2-tile"}`}
               style={{
                 minHeight: 48,
-                borderRadius: 12,
+                borderRadius: "var(--radius-button)",
                 border: 0,
                 background: c.primary ? "var(--color-accent-fill)" : undefined,
                 color: c.primary ? "var(--color-on-accent)" : c.danger ? "var(--color-status-error-text)" : "var(--color-text-primary)",

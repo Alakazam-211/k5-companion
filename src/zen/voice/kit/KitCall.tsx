@@ -353,7 +353,7 @@ function Joining({ room }: { room: CallRoom }) {
       <button
         type="button"
         className="text-[14px]"
-        style={{ minHeight: 34, padding: "0 14px", color: "#fff", background: "#ff453a", borderRadius: 17, border: 0 }}
+        style={{ minHeight: 34, padding: "0 14px", color: "#fff", background: "#ff453a", borderRadius: "var(--radius-pill)", border: 0 }}
         onClick={() => void leave()}
         data-testid="voice-kit-cancel"
       >

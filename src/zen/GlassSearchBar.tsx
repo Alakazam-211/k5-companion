@@ -172,8 +172,10 @@ export function GlassSearchBar({
         style={{
           width: SEARCH_BAR_HEIGHT,
           height: SEARCH_BAR_HEIGHT,
-          // Perfect circle (overrides `.zen-glass-round`'s 16px corners).
-          borderRadius: "50%",
+          // Perfect circle (overrides `.zen-glass-round`'s 16px corners,
+          // and its box radius for Squircle).
+          borderRadius: "var(--radius-avatar)",
+          ["--k2-r" as string]: "var(--radius-avatar)",
           flexShrink: 0,
           opacity: blocked ? 0.4 : undefined,
         }}

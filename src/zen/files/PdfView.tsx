@@ -173,7 +173,7 @@ function PdfPage({
   return (
     <div
       ref={boxRef}
-      className="relative bg-white rounded-[4px] overflow-hidden"
+      className="relative bg-white rounded-mark overflow-hidden"
       style={{ width, height: Math.round(width * a) }}
       data-testid="pdf-page"
     >

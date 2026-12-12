@@ -58,7 +58,7 @@ function Group({ label, footnote, testId, children }: { label: string; footnote?
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         {label}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
       {footnote ? (
@@ -96,7 +96,7 @@ function Segments<T extends string>({
             aria-checked={on}
             data-testid={`${testId}-${o.id}`}
             onClick={() => onPick(o.id)}
-            className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-full transition-colors duration-150 motion-reduce:transition-none"
+            className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill transition-colors duration-150 motion-reduce:transition-none"
             style={{
               height: 28,
               padding: "0 8px",
@@ -136,17 +136,17 @@ function PaletteCard({ p, side, picked, onPick }: { p: Palette; side: "light" | 
         style={{
           width: 92,
           height: 64,
-          borderRadius: 12,
+          borderRadius: "var(--radius-card)",
           padding: 8,
           gap: 5,
           background: p.swatch.bg,
           boxShadow: picked ? PICKED_RING : REST_EDGE,
         }}
       >
-        <span style={{ alignSelf: "flex-start", width: 46, height: 12, borderRadius: 6, background: bubble }} />
+        <span style={{ alignSelf: "flex-start", width: 46, height: 12, borderRadius: "var(--radius-pill)", background: bubble }} />
         <span className="flex items-center justify-between">
-          <span style={{ width: 34, height: 4, borderRadius: 2, background: text, opacity: 0.8 }} />
-          <span style={{ width: 16, height: 16, borderRadius: 8, background: fill }} />
+          <span style={{ width: 34, height: 4, borderRadius: "var(--radius-pill)", background: text, opacity: 0.8 }} />
+          <span style={{ width: 16, height: 16, borderRadius: "var(--radius-avatar)", background: fill }} />
         </span>
       </span>
       <span className="text-[13px]" style={{ color: picked ? "var(--color-text-primary)" : "var(--color-text-muted)" }}>
@@ -183,7 +183,7 @@ function Swatch({ color, label, on, onPick, testId }: { color: string; label: st
       aria-label={label}
       data-testid={testId}
       onClick={onPick}
-      className="shrink-0 rounded-full border-0 p-0"
+      className="shrink-0 rounded-circle border-0 p-0"
       style={{ width: 30, height: 30, background: color, boxShadow: on ? PICKED_RING : REST_EDGE }}
     />
   );
@@ -221,7 +221,7 @@ function AccentPicker({ p }: { p: Palette }) {
           />
         ))}
         <label
-          className="relative shrink-0 rounded-full overflow-hidden"
+          className="relative shrink-0 rounded-circle overflow-hidden"
           style={{
             width: 30,
             height: 30,

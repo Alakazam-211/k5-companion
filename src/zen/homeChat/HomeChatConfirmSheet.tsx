@@ -47,8 +47,8 @@ export function HomeChatConfirmSheet({
         aria-label={title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           color: "var(--color-text-primary)",
@@ -65,7 +65,7 @@ export function HomeChatConfirmSheet({
             ref={safeRef}
             type="button"
             className="flex-1 text-[17px] font-semibold k2-tile"
-            style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
             data-testid={`${testId}-cancel`}
             disabled={busy}
             onClick={onCancel}
@@ -77,7 +77,7 @@ export function HomeChatConfirmSheet({
             className="flex-1 text-[17px]"
             style={{
               minHeight: 44,
-              borderRadius: 12,
+              borderRadius: "var(--radius-button)",
               color: destructive ? "var(--color-on-danger)" : "var(--color-on-accent)",
               background: destructive ? "var(--color-danger)" : "var(--color-accent-fill)",
               opacity: busy ? 0.6 : 1,

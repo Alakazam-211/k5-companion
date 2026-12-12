@@ -166,8 +166,8 @@ export function HomeChatMembersSheet({
         aria-label={members ? `Members of ${members.name}` : "Members"}
         className="w-full k2-tile k2-tile-sheet flex flex-col min-h-0"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           maxHeight: "88%",
           color: "var(--color-text-primary)",
         }}
@@ -193,12 +193,12 @@ export function HomeChatMembersSheet({
                   maxLength={HOME_CHAT_NAME_MAX}
                   onChange={(e) => setRenaming(e.target.value)}
                   className="flex-1 min-w-0 text-[16px] outline-none"
-                  style={{ height: 36, padding: "0 12px", borderRadius: 10, border: 0, background: "var(--color-bg-elevated)", color: "var(--color-text-primary)" }}
+                  style={{ height: 36, padding: "0 12px", borderRadius: "var(--radius-control)", border: 0, background: "var(--color-bg-elevated)", color: "var(--color-text-primary)" }}
                 />
                 <button
                   type="submit"
                   className="shrink-0 text-[15px] font-semibold"
-                  style={{ minHeight: 36, padding: "0 12px", borderRadius: 10, background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+                  style={{ minHeight: 36, padding: "0 12px", borderRadius: "var(--radius-control)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
                   disabled={busy || !renaming.trim()}
                   data-testid="home-chat-rename-save"
                 >
@@ -329,7 +329,7 @@ export function HomeChatMembersSheet({
                                 style={{
                                   width: 22,
                                   height: 22,
-                                  borderRadius: 11,
+                                  borderRadius: "var(--radius-circle)",
                                   border: on ? 0 : "1.5px solid var(--color-control-edge)",
                                   background: on ? "var(--color-accent-fill)" : "transparent",
                                   color: "var(--color-on-accent)",
@@ -349,7 +349,7 @@ export function HomeChatMembersSheet({
                     <button
                       type="button"
                       className="flex-1 text-[16px] font-semibold"
-                      style={{ minHeight: 42, borderRadius: 12, background: "var(--color-accent-fill)", color: "var(--color-on-accent)", opacity: busy || picked.size === 0 ? 0.5 : 1 }}
+                      style={{ minHeight: 42, borderRadius: "var(--radius-button)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)", opacity: busy || picked.size === 0 ? 0.5 : 1 }}
                       disabled={busy || picked.size === 0}
                       data-testid="home-chat-invite-confirm"
                       onClick={invite}
@@ -359,7 +359,7 @@ export function HomeChatMembersSheet({
                     <button
                       type="button"
                       className="flex-1 text-[16px] k2-tile"
-                      style={{ minHeight: 42, borderRadius: 12, color: "var(--color-text-primary)" }}
+                      style={{ minHeight: 42, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
                       onClick={() => {
                         setInviting(false);
                         setPicked(new Set());
@@ -384,7 +384,7 @@ export function HomeChatMembersSheet({
               <button
                 type="button"
                 className="text-[15px] font-semibold"
-                style={{ minHeight: 36, padding: "0 14px", borderRadius: 18, background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+                style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
                 disabled={busy}
                 data-testid="home-chat-invite"
                 onClick={() => setInviting(true)}

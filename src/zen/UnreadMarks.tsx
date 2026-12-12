@@ -36,7 +36,7 @@ export function UnreadDot({ unread, side = 16 }: { unread: RowUnread | null; sid
       aria-hidden
       data-testid="row-unread-dot"
       data-tone={unread.tone}
-      className="absolute rounded-full"
+      className="absolute rounded-avatar"
       style={{ left: -side, top: "50%", width: 10, height: 10, marginTop: -5, background: c }}
     />
   );
@@ -61,7 +61,7 @@ export function UnreadCountPill({
     <span
       data-testid={testId}
       data-tone={tone}
-      className="shrink-0 inline-flex items-center justify-center rounded-full tabular-nums"
+      className="shrink-0 inline-flex items-center justify-center rounded-pill tabular-nums"
       style={{
         minWidth: chrome ? 20 : 20,
         height: chrome ? 20 : 20,
@@ -105,7 +105,7 @@ export function useRowUnread(serverId: string | null | undefined, ref: RowRef | 
 const ITEM_STYLE = {
   padding: "10px 12px",
   minHeight: 44,
-  borderRadius: 10,
+  borderRadius: "var(--radius-control)",
   color: "var(--color-text-primary)",
 } as const;
 

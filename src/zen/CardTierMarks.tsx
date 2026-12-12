@@ -13,7 +13,7 @@ const MUTED = "var(--color-text-secondary)";
 function AdminMark() {
   return (
     <span
-      className="text-[11px] rounded-full px-1.5 leading-[16px]"
+      className="text-[11px] rounded-pill px-1.5 leading-[16px]"
       style={{ color: MUTED, border: `1px solid ${MUTED}` }}
       data-testid="card-admin-mark"
     >

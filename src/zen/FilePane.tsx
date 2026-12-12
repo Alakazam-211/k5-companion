@@ -350,7 +350,7 @@ function FilePaneOpen({ active }: { active: boolean }) {
         {resourcesCollapsed ? null : (
           <div id="files-resources-body" data-testid="resources-body" className="pb-1">
             {files.length === 0 && source === "live" ? (
-              <div className="k2-tile k2-tile-raised rounded-[10px] mx-1.5 mb-2 px-2.5 py-3" data-testid="resources-empty">
+              <div className="k2-tile k2-tile-raised rounded-control mx-1.5 mb-2 px-2.5 py-3" data-testid="resources-empty">
                 <div className="text-[13px] text-[var(--color-text-primary)] font-medium">
                   {RESOURCES_EMPTY_TITLE}
                 </div>
@@ -782,8 +782,8 @@ function NameSheetView({
       <form
         className="w-full px-4 pt-4 k2-tile k2-tile-sheet"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           paddingBottom: "calc(16px + var(--safe-bottom))",
         }}
         onSubmit={submit}
@@ -821,7 +821,7 @@ function NameSheetView({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          className="w-full px-3 py-2 text-[16px] rounded-lg k2-tile k2-tile-raised text-[var(--color-text-primary)]"
+          className="w-full px-3 py-2 text-[16px] rounded-chip k2-tile k2-tile-raised text-[var(--color-text-primary)]"
         />
         {shownError ? (
           <p className="mt-2 text-[12px]" style={{ color: "var(--color-status-error-text)" }} data-testid="files-name-error">

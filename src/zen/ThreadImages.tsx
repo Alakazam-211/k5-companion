@@ -202,7 +202,7 @@ function ImageTile({
         width: box.w,
         height: box.h,
         maxWidth: "100%",
-        borderRadius: 16,
+        borderRadius: "var(--radius-box)",
         background: "var(--color-bg-elevated)",
         border: "1px solid var(--color-wash-2)",
       }}
@@ -232,7 +232,7 @@ function ImageTile({
       ) : null}
       {changed ? (
         <span
-          className="absolute top-1.5 right-1.5 rounded-full"
+          className="absolute top-1.5 right-1.5 rounded-circle"
           style={{ width: 8, height: 8, background: "var(--color-status-warn)", boxShadow: "0 0 0 1.5px var(--color-media-label-bg)" }}
           data-testid="thread-image-changed"
           aria-hidden

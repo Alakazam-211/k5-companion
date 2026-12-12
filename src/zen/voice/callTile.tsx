@@ -120,7 +120,7 @@ function Badge({ children }: { children: ReactNode }) {
   return (
     <span
       className="absolute flex items-center justify-center"
-      style={{ right: -2, bottom: -2, width: 16, height: 16, borderRadius: 8, background: "#1c1c1e", color: "#fff" }}
+      style={{ right: -2, bottom: -2, width: 16, height: 16, borderRadius: "var(--radius-avatar)", background: "#1c1c1e", color: "#fff" }}
       aria-hidden="true"
     >
       {children}
@@ -165,7 +165,7 @@ function TileButton({
       style={{
         width: CALL_TILE_BUTTON,
         height: CALL_TILE_BUTTON,
-        borderRadius: CALL_TILE_BUTTON / 2,
+        borderRadius: "var(--radius-avatar)",
         padding: 0,
         border: `0.5px solid ${danger ? DANGER_EDGE : off ? "#fff" : GLASS_EDGE}`,
         background: danger ? "#ff453a" : off ? "#fff" : GLASS_BG,
@@ -305,7 +305,7 @@ function Duration() {
         height: 16,
         lineHeight: "16px",
         padding: "0 6px",
-        borderRadius: 8,
+        borderRadius: "var(--radius-pill)",
         background: "rgba(0, 0, 0, 0.5)",
         color: "#fff",
         // The counter alone in the monospace face; the card keeps the chosen font.

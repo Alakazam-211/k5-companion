@@ -15,7 +15,7 @@ export function RoomBanner({
       role="status"
       data-testid="room-banner"
       data-state={failure.state}
-      className="flex items-center gap-2 mb-1.5 px-3 py-2 rounded-xl"
+      className="flex items-center gap-2 mb-1.5 px-3 py-2 rounded-card"
       style={{ background: "var(--color-wash-2)", color: "var(--color-text-primary)" }}
     >
       {failure.spinner ? (

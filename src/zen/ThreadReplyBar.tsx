@@ -101,7 +101,7 @@ export function ThreadReplyBar({ target, onCancel }: { target: ThreadReplyTarget
       <div
         data-testid="reply-chip"
         data-reply-part={target.part ? "" : undefined}
-        className="k2-tile zen-reply-bar rounded-full flex items-center gap-1.5 min-w-0 text-[13px] whitespace-nowrap"
+        className="k2-tile zen-reply-bar rounded-pill flex items-center gap-1.5 min-w-0 text-[13px] whitespace-nowrap"
         role="note"
         aria-label={`${who}: ${line}`}
         style={{
@@ -128,7 +128,7 @@ export function ThreadReplyBar({ target, onCancel }: { target: ThreadReplyTarget
           type="button"
           aria-label="Cancel the reply"
           data-testid="reply-chip-cancel"
-          className="relative shrink-0 flex items-center justify-center bg-transparent border-0 p-0 rounded-full"
+          className="relative shrink-0 flex items-center justify-center bg-transparent border-0 p-0 rounded-avatar"
           style={{
             width: REPLY_CANCEL_HIT_PX,
             height: REPLY_CANCEL_HIT_PX,
@@ -147,7 +147,7 @@ export function ThreadReplyBar({ target, onCancel }: { target: ThreadReplyTarget
         >
           <span
             aria-hidden="true"
-            className="zen-reply-cancel-x flex items-center justify-center rounded-full"
+            className="zen-reply-cancel-x flex items-center justify-center rounded-avatar"
             style={{ width: REPLY_CANCEL_PX, height: REPLY_CANCEL_PX }}
           >
             ×

@@ -202,7 +202,7 @@ export function QuickReactionRow({
           style={{
             width: 32,
             height: 32,
-            borderRadius: 16,
+            borderRadius: "var(--radius-avatar)",
             fontSize: 21,
             lineHeight: 1,
             background: mine.has(e) ? "var(--color-wash-3)" : "transparent",
@@ -242,8 +242,8 @@ export function EmojiSheet({ onPick, onClose }: { onPick: (emoji: string) => voi
         aria-label="React with an emoji"
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "12px 12px max(12px, var(--safe-bottom))",
           gap: 10,
           maxHeight: "70%",
@@ -262,7 +262,7 @@ export function EmojiSheet({ onPick, onClose }: { onPick: (emoji: string) => voi
             style={{
               height: 36,
               padding: "0 12px",
-              borderRadius: 10,
+              borderRadius: "var(--radius-control)",
               border: 0,
               background: "var(--color-bg-elevated)",
               color: "var(--color-text-primary)",
@@ -293,7 +293,7 @@ export function EmojiSheet({ onPick, onClose }: { onPick: (emoji: string) => voi
                   data-testid="home-chat-emoji"
                   data-emoji={e}
                   className="flex items-center justify-center bg-transparent border-0 p-0"
-                  style={{ height: 44, fontSize: 26, lineHeight: 1, borderRadius: 10 }}
+                  style={{ height: 44, fontSize: 26, lineHeight: 1, borderRadius: "var(--radius-control)" }}
                   onClick={() => onPick(e)}
                 >
                   {e}

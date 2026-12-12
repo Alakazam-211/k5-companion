@@ -386,7 +386,7 @@ function StashOfferCard({
       <button
         type="button"
         disabled={state !== "idle"}
-        className="mt-2 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[15px] leading-none border disabled:opacity-80"
+        className="mt-2 flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-[15px] leading-none border disabled:opacity-80"
         style={{ borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)" }}
         onClick={() => {
           if (!onSave || state !== "idle") return;
@@ -540,7 +540,7 @@ const Bubble = memo(function Bubble({
                     disabled={!tappable}
                     aria-pressed={picked}
                     onClick={() => onAnswer(m.id, o)}
-                    className="rounded-full px-3 py-1.5 text-[15px] leading-none border"
+                    className="rounded-pill px-3 py-1.5 text-[15px] leading-none border"
                     style={{
                       // 44pt hit area (Apple HIG).
                       minHeight: CARD_HIT_MIN,
@@ -3437,7 +3437,7 @@ export function ThreadPane({
                       role="status"
                       aria-label="Loading earlier messages"
                       data-testid="thread-older-loading"
-                      className="block w-4 h-4 rounded-full border-2 border-[var(--color-text-muted)] border-t-transparent opacity-60 animate-spin motion-reduce:animate-none"
+                      className="block w-4 h-4 rounded-circle border-2 border-[var(--color-text-muted)] border-t-transparent opacity-60 animate-spin motion-reduce:animate-none"
                     />
                   ) : olderFailedHere ? (
                     <button
@@ -3658,7 +3658,7 @@ export function ThreadPane({
               <div
                 // The room banner's look (RoomBanner): a soft tile in the
                 // field's blurred bar, glass pill buttons.
-                className="flex items-center gap-2 mb-1.5 px-3 py-2 rounded-xl min-w-0"
+                className="flex items-center gap-2 mb-1.5 px-3 py-2 rounded-card min-w-0"
                 style={{ background: "var(--color-wash-2)", color: "var(--color-text-primary)" }}
                 data-testid="selection-bar"
                 role="toolbar"

@@ -126,7 +126,7 @@ describe("reply bar: on the ear", () => {
 describe("reply bar: the message box's glass", () => {
   it("the box's own tile (no frost), at the pill's height, padding, radius and type", () => {
     const { bar } = mount();
-    for (const c of ["k2-tile", "zen-reply-bar", "rounded-full", "text-[13px]"]) {
+    for (const c of ["k2-tile", "zen-reply-bar", "rounded-pill", "text-[13px]"]) {
       expect(bar.classList.contains(c), c).toBe(true);
     }
     // The composer's field wears the same tile class.

@@ -105,7 +105,7 @@ describe("GlassSearchBar footer blur", () => {
 describe("GlassSearchBar + button", () => {
   it("is a perfect circle at the bar height, keeping the glass style", () => {
     const { plus } = mount();
-    expect(plus.style.borderRadius).toBe("50%");
+    expect(plus.style.borderRadius).toBe("var(--radius-avatar)");
     expect(plus.style.width).toBe(`${SEARCH_BAR_HEIGHT}px`);
     expect(plus.style.height).toBe(`${SEARCH_BAR_HEIGHT}px`);
     expect(plus.className).toMatch(/zen-glass/);

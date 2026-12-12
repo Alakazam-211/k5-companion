@@ -181,7 +181,7 @@ export function RemoteAgentRow({
           <span
             aria-hidden
             data-testid="row-activity-dot"
-            className={`absolute rounded-full ${busy.display === "working" ? "k2-pulse" : ""}`}
+            className={`absolute rounded-circle ${busy.display === "working" ? "k2-pulse" : ""}`}
             style={{
               right: -1,
               bottom: -1,

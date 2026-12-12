@@ -67,7 +67,7 @@ export function FocusGroupPicker({
         style={{
           width: 12,
           height: 12,
-          borderRadius: "50%",
+          borderRadius: "var(--radius-avatar)",
           background: dot || "transparent",
           boxShadow: dot ? undefined : "inset 0 0 0 1.5px var(--color-control-edge)",
         }}
@@ -96,8 +96,8 @@ export function FocusGroupPicker({
         aria-label={`Add ${agentName} to a group`}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 0 max(12px, var(--safe-bottom))",
           maxHeight: "80%",
           color: "var(--color-text-primary)",
@@ -131,13 +131,13 @@ export function FocusGroupPicker({
               aria-label="New group name"
               maxLength={60}
               className="flex-1 min-w-0 text-[16px] k2-tile k2-tile-raised outline-none"
-              style={{ height: 40, borderRadius: 10, padding: "0 12px", color: "var(--color-text-primary)" }}
+              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 12px", color: "var(--color-text-primary)" }}
               data-testid="group-new-name"
             />
             <button
               type="submit"
               className="shrink-0 font-semibold text-[16px] disabled:opacity-40"
-              style={{ height: 40, borderRadius: 10, padding: "0 14px", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 14px", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
               disabled={busy || !name.trim()}
               data-testid="group-new-add"
             >

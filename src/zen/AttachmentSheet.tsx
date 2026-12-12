@@ -285,7 +285,7 @@ function AttachmentPage({
               </button>
               <button
                 type="button"
-                className="rounded-full px-4 text-[14px] font-medium"
+                className="rounded-pill px-4 text-[14px] font-medium"
                 style={{ height: 36, background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
                 onClick={() => void download(phase.then)}
                 data-testid="attachment-confirm-download"
@@ -343,7 +343,7 @@ function AttachmentPage({
             </div>
             <button
               type="button"
-              className="rounded-full px-5 text-[14px] font-medium"
+              className="rounded-pill px-5 text-[14px] font-medium"
               style={{ height: 38, background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
               onClick={() => (phase.bytes ? void onShare() : fetchWhole("save", phase.size ?? sizeNow))}
               data-testid="attachment-download"
@@ -453,7 +453,7 @@ export function AttachmentSheet({
             {folder ? <span className="truncate">{folder}</span> : null}
             {state === "changed" ? (
               <span className="flex shrink-0 items-center gap-1" style={{ color: "var(--color-status-warn-text)" }} data-testid="attachment-changed">
-                <span className="inline-block rounded-full" style={{ width: 6, height: 6, background: "var(--color-status-warn)" }} aria-hidden />
+                <span className="inline-block rounded-avatar" style={{ width: 6, height: 6, background: "var(--color-status-warn)" }} aria-hidden />
                 {CHANGED_TEXT}
               </span>
             ) : null}
@@ -464,7 +464,7 @@ export function AttachmentSheet({
             className="shrink-0 text-[12px] font-medium"
             style={{
               padding: "2px 7px",
-              borderRadius: 6,
+              borderRadius: "var(--radius-tag)",
               background: "var(--color-wash-3)",
               color: "var(--color-text-primary)",
               fontVariantNumeric: "tabular-nums",

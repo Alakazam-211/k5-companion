@@ -75,7 +75,7 @@ export function AgentIconSheet({
   };
 
   const pill = "text-[15px] k2-tile k2-tile-raised";
-  const pillStyle = { minHeight: 36, padding: "0 14px", borderRadius: 18, color: "var(--color-text-primary)" };
+  const pillStyle = { minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" };
 
   return (
     <div
@@ -92,8 +92,8 @@ export function AgentIconSheet({
         aria-label="Change icon"
         className="w-full k2-tile k2-tile-sheet flex flex-col items-center overflow-y-auto"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           maxHeight: "90%",
           gap: 14,
@@ -168,7 +168,7 @@ export function AgentIconSheet({
                 style={{
                   width: 30,
                   height: 30,
-                  borderRadius: "50%",
+                  borderRadius: "var(--radius-circle)",
                   background: c,
                   boxShadow: draft.color === c ? "0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-text-primary)" : undefined,
                 }}
@@ -188,7 +188,7 @@ export function AgentIconSheet({
           <button
             type="button"
             className="w-full flex items-center justify-between text-[15px] k2-tile k2-tile-raised shrink-0"
-            style={{ minHeight: 44, padding: "0 12px 0 14px", borderRadius: 12, color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, padding: "0 12px 0 14px", borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
             onClick={() => setDetails(true)}
             data-testid="agent-icon-settings"
           >
@@ -202,7 +202,7 @@ export function AgentIconSheet({
           className="w-full font-semibold text-[17px] shrink-0"
           style={{
             minHeight: 44,
-            borderRadius: 12,
+            borderRadius: "var(--radius-button)",
             background: "var(--color-accent-fill)",
             color: "var(--color-on-accent)",
             opacity: busy || !dirty ? 0.4 : 1,

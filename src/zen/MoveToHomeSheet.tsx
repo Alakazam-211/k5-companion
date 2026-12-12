@@ -58,8 +58,8 @@ export function MoveToHomeSheet({
         aria-labelledby="move-home-title"
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 0 max(12px, var(--safe-bottom))",
           maxHeight: "80%",
           color: "var(--color-text-primary)",

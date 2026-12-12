@@ -98,7 +98,7 @@ function Status({ a }: { a: RowActivity | null }) {
     >
       <span
         aria-hidden
-        className={`relative inline-block rounded-full shrink-0${a.display === "working" ? " k2-pulse" : ""}`}
+        className={`relative inline-block rounded-circle shrink-0${a.display === "working" ? " k2-pulse" : ""}`}
         style={{ width: 8, height: 8, background: color, color }}
         data-testid="session-activity-dot"
       />
@@ -843,7 +843,7 @@ export function SessionsPane({
               style={{
                 width: 14,
                 height: 14,
-                borderRadius: 7,
+                borderRadius: "var(--radius-circle)",
                 border: "2px solid var(--color-text-muted)",
                 borderTopColor: "transparent",
               }}
@@ -860,7 +860,7 @@ export function SessionsPane({
               role="menu"
               aria-label="New session or terminal"
               className="absolute left-2 right-2 k2-tile k2-tile-raised overflow-y-auto"
-              style={{ bottom: "calc(100% + 8px)", borderRadius: 12, maxHeight: "min(60vh, 320px)", zIndex: 1 }}
+              style={{ bottom: "calc(100% + 8px)", borderRadius: "var(--radius-card)", maxHeight: "min(60vh, 320px)", zIndex: 1 }}
               data-testid="sessions-llm-list"
             >
               {presets.map((llm) => {

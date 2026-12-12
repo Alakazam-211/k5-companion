@@ -147,7 +147,9 @@ function Sheet({
       <div
         className="relative k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderRadius: "16px 16px 0 0",
+          borderTopLeftRadius: "var(--radius-box)",
+          borderTopRightRadius: "var(--radius-box)",
+          ["--k2-r" as string]: "var(--radius-box) var(--radius-box) 0px var(--radius-box)",
           maxHeight: "80%",
           paddingBottom: "max(12px, var(--safe-bottom))",
         }}
@@ -250,7 +252,7 @@ function ReassignSheet({
           disabled={saving}
           onClick={() => void save()}
           className="w-full text-[17px] font-semibold border-0 disabled:opacity-50"
-          style={{ height: 44, borderRadius: 22, background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+          style={{ height: 44, borderRadius: "var(--radius-pill)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
         >
           {saving ? "Saving…" : "Save"}
         </button>
@@ -311,7 +313,7 @@ function AgreedSheet({
           disabled={saving || !text.trim()}
           onClick={() => void save()}
           className="w-full mt-3 text-[17px] font-semibold border-0 disabled:opacity-50"
-          style={{ height: 44, borderRadius: 22, background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+          style={{ height: 44, borderRadius: "var(--radius-pill)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
         >
           {saving ? "Saving…" : "Mark answered"}
         </button>
@@ -351,7 +353,7 @@ function Menu({
         top: "calc(100% + 6px)",
         [align]: 0,
         zIndex: 13,
-        borderRadius: 14,
+        borderRadius: "var(--radius-group)",
         minWidth: 200,
       }}
     >
@@ -398,7 +400,7 @@ export function StatusChip({ status }: { status: string }) {
       <span
         aria-hidden
         className="inline-block shrink-0"
-        style={{ width: 7, height: 7, borderRadius: 4, background: color }}
+        style={{ width: 7, height: 7, borderRadius: "var(--radius-avatar)", background: color }}
       />
       {statusLabel(status)}
     </span>
@@ -433,7 +435,7 @@ function AnswerPills({
             title={o.detail}
             disabled={!tappable}
             onClick={() => onPick(o.answer)}
-            className="rounded-full px-3.5 py-2 text-[15px] leading-tight border text-left"
+            className="rounded-pill px-3.5 py-2 text-[15px] leading-tight border text-left"
             style={{
               borderColor: picked ? "var(--color-text-primary)" : "var(--color-border-strong)",
               background: picked ? "var(--color-text-primary)" : "transparent",
@@ -1241,7 +1243,7 @@ export const TicketView = memo(function TicketView({
             {options.length > 0 && linked ? (
               <section
                 className="k2-tile"
-                style={{ borderRadius: 16, padding: "12px 14px 14px" }}
+                style={{ borderRadius: "var(--radius-box)", padding: "12px 14px 14px" }}
                 data-testid="answer-card"
               >
                 <div
@@ -1427,7 +1429,7 @@ export const TicketView = memo(function TicketView({
                     disabled={busy || status === "resolved"}
                     onClick={() => void setStatus("resolved")}
                     className="flex-1 text-[16px] k2-tile disabled:opacity-50"
-                    style={{ height: 40, borderRadius: 20, color: "var(--color-text-primary)" }}
+                    style={{ height: 40, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                   >
                     Resolve
                   </button>
@@ -1437,7 +1439,7 @@ export const TicketView = memo(function TicketView({
                     disabled={busy || status === "dismissed"}
                     onClick={() => void setStatus("dismissed")}
                     className="flex-1 text-[16px] k2-tile disabled:opacity-50"
-                    style={{ height: 40, borderRadius: 20, color: "var(--color-text-muted)" }}
+                    style={{ height: 40, borderRadius: "var(--radius-pill)", color: "var(--color-text-muted)" }}
                   >
                     Dismiss
                   </button>

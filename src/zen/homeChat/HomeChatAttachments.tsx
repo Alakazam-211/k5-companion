@@ -30,7 +30,7 @@ const TILE_STYLE = {
   background: "var(--color-bg-elevated)",
   border: "1px solid var(--color-wash-2)",
   boxShadow: "var(--tile-sheen)",
-  borderRadius: 14,
+  borderRadius: "var(--radius-group)",
 } as const;
 
 /** Start loading this far before a tile scrolls into view. */
@@ -125,7 +125,7 @@ function ImageTile({
       ref={ref}
       type="button"
       className="relative block overflow-hidden shrink-0"
-      style={{ width: box.w, height: box.h, maxWidth: "100%", borderRadius: 16, background: "var(--color-bg-elevated)", border: "1px solid var(--color-wash-2)" }}
+      style={{ width: box.w, height: box.h, maxWidth: "100%", borderRadius: "var(--radius-box)", background: "var(--color-bg-elevated)", border: "1px solid var(--color-wash-2)" }}
       onClick={() => onOpen?.(a)}
       disabled={!onOpen}
       aria-label={pending ? `${a.filename}, still processing` : `Open image ${a.filename}`}
