@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { renderGlassMasks, shapeFromRect, type GlassShape } from "./glassMerge";
 import { PRESSING_CLASS } from "../lib/usePressSpring";
+import { CORNER_CURVE_ATTR, CORNER_ENGINE_ATTR, CORNER_K, CORNERS_ATTR } from "../theme/corners";
 
 /** Decode a mask image before it is shown: a new data URL set straight
  *  onto mask-image is decoded asynchronously by WebKit, and the merged
@@ -13,6 +14,15 @@ function decoded(url: string): Promise<void> {
   return typeof img.decode === "function" ? img.decode().catch(() => undefined) : Promise.resolve();
 }
 
+/** The squircle the pieces are drawn with, or undefined under Round. The
+ *  outline is worked out here, not by CSS, so every engine gets the true
+ *  curve, old iPhones too. */
+function squircleStrength(): number | undefined {
+  const root = document.documentElement;
+  if (root.getAttribute(CORNERS_ATTR) !== "squircle") return undefined;
+  return Number(root.getAttribute(CORNER_CURVE_ATTR)) || CORNER_K;
+}
+
 /** Marks a glass piece of the chat header: `button` pieces keep their own
  *  outline among themselves; the `pill` (agent name) melts into them. */
 export const GLASS_SHAPE_ATTR = "data-glass-shape";
@@ -20,6 +30,9 @@ export const GLASS_SHAPE_ATTR = "data-glass-shape";
  *  own glass (CSS `[data-glass-merged] [data-glass-shape]`). Until then,
  *  or without a canvas, each keeps its `.zen-glass`. */
 export const GLASS_MERGED_ATTR = "data-glass-merged";
+/** A piece's height, for the corner of what it still draws itself under
+ *  Squircle (index.css): CSS can't read it. */
+const GLASS_HEIGHT_VAR = "--k2-glass-h";
 /** On a header part that is hidden for now (search open): its pieces are
  *  left out of the merged outline until it comes back. */
 export const GLASS_HIDDEN_ATTR = "data-glass-hidden";
@@ -28,8 +41,9 @@ export const GLASS_HIDDEN_ATTR = "data-glass-hidden";
  * The chat header's merged glass (glassMerge.ts): a frosted fill and a rim
  * layer under the header's pieces, masked to their merged outline. Redrawn
  * when a piece's size changes (another agent's name, the server line, the
- * back button's unread count) or the header resizes, never per frame: the
- * keyboard and swipe-back move the whole header.
+ * back button's unread count), the header resizes, or the palette or Corner
+ * shape changes, never per frame: the keyboard and swipe-back move the
+ * whole header.
  *
  * The host is this layer's own parent (the header grid), read from the
  * fill's DOM node: a parent's React ref is attached only AFTER its
@@ -65,16 +79,20 @@ export function HeaderGlass() {
         return;
       }
       const base = host.getBoundingClientRect();
+      const strength = squircleStrength();
+      const heights: [HTMLElement, number][] = [];
       const buttons: GlassShape[] = [];
       let pill: GlassShape | null = null;
       for (const el of host.querySelectorAll<HTMLElement>(`[${GLASS_SHAPE_ATTR}]`)) {
         if (el.closest(`[${GLASS_HIDDEN_ATTR}]`)) continue;
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) continue;
-        const s = shapeFromRect(r, base);
+        const s = shapeFromRect(r, base, strength);
+        heights.push([el, r.height]);
         if (el.getAttribute(GLASS_SHAPE_ATTR) === "pill") pill = s;
         else buttons.push(s);
       }
+      if (strength !== undefined) for (const [el, h] of heights) el.style.setProperty(GLASS_HEIGHT_VAR, `${h}px`);
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       // Veil draws iOS's light edge in the rim (glassMerge.ts).
       const style = document.documentElement.getAttribute("data-scheme") === "light" ? "light" : "dark";
@@ -123,13 +141,17 @@ export function HeaderGlass() {
     });
     mo.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: [GLASS_HIDDEN_ATTR] });
     // Light <-> dark palette: the rim is drawn differently (glassMerge.ts).
-    const scheme = new MutationObserver(schedule);
-    scheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-scheme"] });
+    // Round <-> Squircle: the outline is.
+    const look = new MutationObserver(schedule);
+    look.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-scheme", CORNERS_ATTR, CORNER_ENGINE_ATTR, CORNER_CURVE_ATTR],
+    });
     schedule();
     return () => {
       generation += 1;
       if (retry) window.clearTimeout(retry);
-      scheme.disconnect();
+      look.disconnect();
       if (frame) cancelAnimationFrame(frame);
       ro.disconnect();
       mo.disconnect();
