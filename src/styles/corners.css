@@ -338,8 +338,8 @@ html[data-corners="squircle"] {
 /* ── Squircle ─────────────────────────────────────────────────────────
    Everything that reads a role, except real circles and what opts out
    (data-corner-skip; the call kit, .sew-kit, keeps its own; the header's
-   glass pieces, [data-glass-shape], stay round with the merged glass
-   glassMerge.ts draws around them). HOOKED: the inline token, a
+   glass pieces, [data-glass-shape], have the curve glassMerge.ts draws
+   around them, and index.css's corner to match). HOOKED: the inline token, a
    rounded-<role> class, or a class listed above. Three ways to draw it
    (corners.ts squircleEngine): native, plain, mask. Gated by the attributes
    corners.ts stamps on <html>, so Round draws exactly the rules above and
@@ -430,8 +430,8 @@ html[data-corner-engine="plain"] .zen-fold-toggle {
     --k2-pill-h: calc(1lh + var(--k2-pill-pad, 2px));
   }
 }
-/* The header's glass pieces stay round with the merged glass that
-   glassMerge.ts draws around them. */
+/* What opts out, and the header's glass pieces, whose corner index.css
+   sets. */
 html[data-corner-engine="plain"] :where([data-glass-shape], [data-corner-skip]) {
   --radius-pill: 999px;
   --radius-avatar: 50%;

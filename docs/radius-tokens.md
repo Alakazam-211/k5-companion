@@ -66,4 +66,4 @@ The lasting fallback for iPhones whose WebKit has no `corner-shape`: they keep i
 - A tile with `overflow: hidden` would cut its own rim off, so the message box stops clipping; its text field scrolls by itself.
 - **Temporary:** Server settings → Diagnostics → Squircle corners switches Simple (`plain`), True curve, In between (`superellipse(1.8)`) and Stronger (`superellipse(2)`); the last two are `curveStrong.css`. Removing it takes that row, `CurveChoice` and its key in `corners.ts`, `COMPARED_STRENGTHS` and `curveStrong.css`; the curve stays.
 
-Opt an element out with `data-corner-skip`. The header's glass pieces stay round with their merged glass. The terminal and the call kit (`.sew-kit`) have their own corners.
+Opt an element out with `data-corner-skip`. The glass pieces in a chat's header (`[data-glass-shape]`) are left out of these rules too: they merge into one drawn shape, and `src/zen/glassMerge.ts` draws it with the same curve, on every engine. The terminal and the call kit (`.sew-kit`) have their own corners.
