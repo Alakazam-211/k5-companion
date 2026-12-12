@@ -1,7 +1,7 @@
 // Squircle SVGs for a 9-slice mask (`-webkit-mask-box-image`), where an
 // engine has no CSS `corner-shape`. Pure and standalone: no app imports,
 // so the desktop app can copy this file as it is and both draw the same
-// curve. It implements the shared continuous-corner curve spec (v0.1):
+// curve. It implements the shared continuous-corner curve spec (v0.2):
 //
 //   the curve  |1 − x|^n + |1 − y|^n = 1, n = 2^k, k 1.6 (CSS Borders 4
 //              `superellipse(k)`), in a unit corner: the vertex at the
@@ -17,9 +17,9 @@ export type Point = readonly [number, number];
 
 /** superellipse(k): 1 is a circle's arc, 2 a full squircle. */
 export const SUPERELLIPSE_K = 1.6;
-/** The cubics' edge handle (spec §4.1): the minimax fit, 0.0083 px at
- *  r 42 (the earlier 0.725 was 0.0167 px). */
-export const CUBIC_A = 0.72113;
+/** The cubics' edge handle (spec v0.2 §4.1, final): 0.000199 r off the
+ *  true curve, 0.0083 px at r 42 (the earlier 0.725 was 0.0167 px). */
+export const CUBIC_A = 0.7211;
 
 /** n = 2^k. */
 export function exponent(k = SUPERELLIPSE_K): number {

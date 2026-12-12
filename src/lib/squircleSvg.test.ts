@@ -13,7 +13,7 @@ import {
   type Point,
 } from "./squircleSvg";
 
-// The shared continuous-corner curve spec v0.1, §7: points on the true
+// The shared continuous-corner curve spec v0.2, §7: points on the true
 // curve at t = iπ/16, i = 0…8, in px from the corner vertex.
 const GOLDEN: Record<number, readonly Point[]> = {
   16: [
@@ -86,7 +86,7 @@ function distanceToPolyline(p: Point, line: readonly Point[]): number {
 describe("squircleSvg: the shared curve spec", () => {
   it("guard: the constants (n = 2^1.6, m = 1 − 2^(−1/n))", () => {
     expect(exponent()).toBeCloseTo(3.031433133, 9);
-    expect(diagonalInset()).toBeCloseTo(0.2043956758, 9);
+    expect(Math.abs(diagonalInset() - 0.2043956759)).toBeLessThan(1e-10);
   });
 
   it("guard §7.1: the 27 golden points from the true curve, ±0.0001", () => {
@@ -119,9 +119,9 @@ describe("squircleSvg: the shared curve spec", () => {
   });
 
   it("guard: the fill mask, exactly (the desktop app copies this file)", () => {
-    expect(CUBIC_A).toBe(0.72113);
+    expect(CUBIC_A).toBe(0.7211);
     expect(squircleMaskSvg()).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><path fill="#000" d="M 0 48 C 0 34.614 0 19.622 9.811 9.811 C 19.622 0 34.614 0 48 0 L 52 0 C 65.386 0 80.378 0 90.189 9.811 C 100 19.622 100 34.614 100 48 L 100 52 C 100 65.386 100 80.378 90.189 90.189 C 80.378 100 65.386 100 52 100 L 48 100 C 34.614 100 19.622 100 9.811 90.189 C 0 80.378 0 65.386 0 52 Z"/></svg>'
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><path fill="#000" d="M 0 48 C 0 34.613 0 19.622 9.811 9.811 C 19.622 0 34.613 0 48 0 L 52 0 C 65.387 0 80.378 0 90.189 9.811 C 100 19.622 100 34.613 100 48 L 100 52 C 100 65.387 100 80.378 90.189 90.189 C 80.378 100 65.387 100 52 100 L 48 100 C 34.613 100 19.622 100 9.811 90.189 C 0 80.378 0 65.387 0 52 Z"/></svg>'
     );
   });
 
@@ -129,7 +129,7 @@ describe("squircleSvg: the shared curve spec", () => {
     // The box at 24: w 2, h 1, and the spec's first segment.
     const box = squircleRingSvg(24);
     expect(box).toContain('fill="none" stroke="#000" stroke-width="2"');
-    expect(box).toContain('d="M 1 48 C 1 34.893 1 20.213 10.607 10.607 C 20.213 1 34.893 1 48 1 L 52 1');
+    expect(box).toContain('d="M 1 48 C 1 34.892 1 20.213 10.607 10.607 C 20.213 1 34.892 1 48 1 L 52 1 C 65.108 1 79.787 1 89.393 10.607 C 99 20.213 99 34.892 99 48 L 99 52 C 99 65.108 99 79.787 89.393 89.393 C 79.787 99 65.108 99 52 99 L 48 99 C 34.892 99 20.213 99 10.607 89.393 C 1 79.787 1 65.108 1 52 Z');
     // The spec's table: (r, w, h) at 1px, inset 0.
     for (const [r, w, h] of [
       [18, 2.667, 1.333],
