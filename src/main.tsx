@@ -4,6 +4,7 @@ import App from "./App";
 import "./styles/index.css";
 import { initZenFont } from "./zen/zenFont";
 import { initTheme } from "./theme/palettes";
+import { initCorners } from "./theme/corners";
 import { watchSystemScheme } from "./theme/themeStore";
 import { wireHomeChatCalls } from "./zen/homeChat/wireCalls";
 import { wireAccessLive } from "./zen/accessLive";
@@ -57,6 +58,8 @@ void loadAgentPictures();
 initZenFont();
 // Settings → Appearance → Palette and Accent, before the first paint.
 initTheme();
+// Settings → Themes → Corner shape (Round or Squircle), before the first paint.
+initCorners();
 // Auto: follow the iPhone's light/dark as it changes.
 watchSystemScheme();
 // Home (4.3.0): DM calls joined to the rows and the chat view.

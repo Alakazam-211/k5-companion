@@ -50,7 +50,7 @@
 .fv-fence {
   margin: 0 0 12px 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -98,7 +98,7 @@
 .fv-docx img {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: var(--radius-chip);
 }
 
 /* ── CSV table ── */

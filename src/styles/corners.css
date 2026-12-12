@@ -1,0 +1,353 @@
+/* Corners: one base radius, named roles, and the Corner shape setting
+   (Settings → Themes: Round | Squircle). How to change corners:
+   docs/radius-tokens.md. The table and the choice: src/theme/corners.ts.
+
+   The vocabulary is K2 desktop Glass's (styles/glass/tokens.json "radius"
+   and "corner"): --radius-base, roles as calc(base * factor), containers
+   also times --corner-comp. At base 16 every role is exactly the px the
+   phone drew before it had roles, so Round moves no corner.
+
+   A rounded thing reads a role: inline `borderRadius: "var(--radius-card)"`
+   or the class `rounded-card`. Never a px literal (radiusRatchet.test.ts). */
+
+:root {
+  --radius-base: 16px;
+  /* Squircle's strength (superellipse(k): 1 is a circle's arc, 2 a full
+     squircle) and how much bigger a container's corner is drawn as one, so
+     it cuts in about as far as today's round corner (desktop's values). */
+  --corner-k: 1.6;
+  --corner-comp: 1;
+  --corner-comp-squircle: 1.5;
+  /* Text boxes: 12 round, 16 as a squircle (desktop's multiline bump). */
+  --corner-multiline-factor: 0.75;
+
+  /* Containers (grow under Squircle). */
+  --radius-box: calc(var(--radius-base) * 1 * var(--corner-comp));
+  --radius-group: calc(var(--radius-base) * 0.875 * var(--corner-comp));
+  --radius-sheet: calc(var(--radius-base) * 0.875 * var(--corner-comp));
+  --radius-card: calc(var(--radius-base) * 0.75 * var(--corner-comp));
+  --radius-field-multiline: calc(var(--radius-base) * var(--corner-multiline-factor));
+  /* Controls (keep their size under Squircle). */
+  --radius-menu: calc(var(--radius-base) * 1.375);
+  --radius-field: calc(var(--radius-base) * 1.375);
+  --radius-composer: calc(var(--radius-base) * 1.25);
+  --radius-bubble: calc(var(--radius-base) * 1.125);
+  --radius-bubble-tail: calc(var(--radius-base) * 0.875);
+  --radius-button: calc(var(--radius-base) * 0.75);
+  --radius-control: calc(var(--radius-base) * 0.625);
+  --radius-chip: calc(var(--radius-base) * 0.5);
+  --radius-tag: calc(var(--radius-base) * 0.375);
+  --radius-mark: calc(var(--radius-base) * 0.25);
+  /* Shapes: round at any size. A pill is a capsule, an avatar a circle
+     (both squircled under Squircle); a circle stays a circle. */
+  --radius-pill: 999px;
+  --radius-avatar: 50%;
+  --radius-circle: 50%;
+}
+
+html[data-corners="squircle"] {
+  --corner-comp: var(--corner-comp-squircle);
+  --corner-multiline-factor: 1;
+}
+
+@utility rounded-box {
+  border-radius: var(--radius-box);
+}
+@utility rounded-group {
+  border-radius: var(--radius-group);
+}
+@utility rounded-sheet {
+  border-radius: var(--radius-sheet);
+}
+@utility rounded-card {
+  border-radius: var(--radius-card);
+}
+@utility rounded-field-multiline {
+  border-radius: var(--radius-field-multiline);
+}
+@utility rounded-menu {
+  border-radius: var(--radius-menu);
+}
+@utility rounded-field {
+  border-radius: var(--radius-field);
+}
+@utility rounded-composer {
+  border-radius: var(--radius-composer);
+}
+@utility rounded-bubble {
+  border-radius: var(--radius-bubble);
+}
+@utility rounded-bubble-tail {
+  border-radius: var(--radius-bubble-tail);
+}
+@utility rounded-button {
+  border-radius: var(--radius-button);
+}
+@utility rounded-control {
+  border-radius: var(--radius-control);
+}
+@utility rounded-chip {
+  border-radius: var(--radius-chip);
+}
+@utility rounded-tag {
+  border-radius: var(--radius-tag);
+}
+@utility rounded-mark {
+  border-radius: var(--radius-mark);
+}
+@utility rounded-pill {
+  border-radius: var(--radius-pill);
+}
+@utility rounded-avatar {
+  border-radius: var(--radius-avatar);
+}
+@utility rounded-circle {
+  border-radius: var(--radius-circle);
+}
+
+/* What Squircle reads of a rounded element: its radius (--k2-r; a sheet's
+   only at the top) and its role's edge ring (the mask path below). One
+   rule per role, matched on the token in the inline style or the class. */
+[style*="var(--radius-box)"],
+.rounded-box {
+  --k2-r: var(--radius-box);
+  --k2-ring: var(--k2-sq-ring-box);
+  --k2-ring-s: var(--k2-sq-ring-box-s);
+}
+[style*="var(--radius-group)"],
+.rounded-group {
+  --k2-r: var(--radius-group);
+  --k2-ring: var(--k2-sq-ring-group);
+  --k2-ring-s: var(--k2-sq-ring-group-s);
+}
+[style*="var(--radius-sheet)"],
+.rounded-sheet {
+  --k2-r: var(--radius-sheet) var(--radius-sheet) 0px var(--radius-sheet);
+  --k2-ring: var(--k2-sq-ring-sheet);
+  --k2-ring-s: var(--k2-sq-ring-sheet-s);
+}
+[style*="var(--radius-card)"],
+.rounded-card {
+  --k2-r: var(--radius-card);
+  --k2-ring: var(--k2-sq-ring-card);
+  --k2-ring-s: var(--k2-sq-ring-card-s);
+}
+[style*="var(--radius-field-multiline)"],
+.rounded-field-multiline {
+  --k2-r: var(--radius-field-multiline);
+  --k2-ring: var(--k2-sq-ring-field-multiline);
+  --k2-ring-s: var(--k2-sq-ring-field-multiline-s);
+}
+[style*="var(--radius-menu)"],
+.rounded-menu {
+  --k2-r: var(--radius-menu);
+  --k2-ring: var(--k2-sq-ring-menu);
+  --k2-ring-s: var(--k2-sq-ring-menu-s);
+}
+[style*="var(--radius-field)"],
+.rounded-field {
+  --k2-r: var(--radius-field);
+  --k2-ring: var(--k2-sq-ring-field);
+  --k2-ring-s: var(--k2-sq-ring-field-s);
+}
+[style*="var(--radius-composer)"],
+.rounded-composer {
+  --k2-r: var(--radius-composer);
+  --k2-ring: var(--k2-sq-ring-composer);
+  --k2-ring-s: var(--k2-sq-ring-composer-s);
+}
+[style*="var(--radius-bubble)"],
+.rounded-bubble {
+  --k2-r: var(--radius-bubble);
+  --k2-ring: var(--k2-sq-ring-bubble);
+  --k2-ring-s: var(--k2-sq-ring-bubble-s);
+}
+[style*="var(--radius-bubble-tail)"],
+.rounded-bubble-tail {
+  --k2-r: var(--radius-bubble-tail);
+  --k2-ring: var(--k2-sq-ring-bubble-tail);
+  --k2-ring-s: var(--k2-sq-ring-bubble-tail-s);
+}
+[style*="var(--radius-button)"],
+.rounded-button {
+  --k2-r: var(--radius-button);
+  --k2-ring: var(--k2-sq-ring-button);
+  --k2-ring-s: var(--k2-sq-ring-button-s);
+}
+[style*="var(--radius-control)"],
+.rounded-control {
+  --k2-r: var(--radius-control);
+  --k2-ring: var(--k2-sq-ring-control);
+  --k2-ring-s: var(--k2-sq-ring-control-s);
+}
+[style*="var(--radius-chip)"],
+.rounded-chip {
+  --k2-r: var(--radius-chip);
+  --k2-ring: var(--k2-sq-ring-chip);
+  --k2-ring-s: var(--k2-sq-ring-chip-s);
+}
+[style*="var(--radius-tag)"],
+.rounded-tag {
+  --k2-r: var(--radius-tag);
+  --k2-ring: var(--k2-sq-ring-tag);
+  --k2-ring-s: var(--k2-sq-ring-tag-s);
+}
+[style*="var(--radius-mark)"],
+.rounded-mark {
+  --k2-r: var(--radius-mark);
+  --k2-ring: var(--k2-sq-ring-mark);
+  --k2-ring-s: var(--k2-sq-ring-mark-s);
+}
+[style*="var(--radius-pill)"],
+.rounded-pill {
+  --k2-r: var(--radius-pill);
+  --k2-ring: var(--k2-sq-ring-pill);
+  --k2-ring-s: var(--k2-sq-ring-pill-s);
+}
+[style*="var(--radius-avatar)"],
+.rounded-avatar {
+  --k2-r: var(--radius-avatar);
+  --k2-ring: var(--k2-sq-ring-avatar);
+  --k2-ring-s: var(--k2-sq-ring-avatar-s);
+}
+
+/* Classes that read a role in their own rule (index.css and the other
+   style sheets): the same hook. A new one goes here and in HOOKED below. */
+.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip {
+  --k2-r: var(--radius-pill);
+  --k2-ring: var(--k2-sq-ring-pill);
+  --k2-ring-s: var(--k2-sq-ring-pill-s);
+}
+.zen-glass-round, .k2-tile.k2-drawer {
+  --k2-r: var(--radius-box);
+  --k2-ring: var(--k2-sq-ring-box);
+  --k2-ring-s: var(--k2-sq-ring-box-s);
+}
+.zen-glass-field, .k2-drawer-button {
+  --k2-r: var(--radius-field);
+  --k2-ring: var(--k2-sq-ring-field);
+  --k2-ring-s: var(--k2-sq-ring-field-s);
+}
+.k2-drawer-row, .fv-fence {
+  --k2-r: var(--radius-control);
+  --k2-ring: var(--k2-sq-ring-control);
+  --k2-ring-s: var(--k2-sq-ring-control-s);
+}
+.k2-reconnect-dot {
+  --k2-r: var(--radius-avatar);
+  --k2-ring: var(--k2-sq-ring-avatar);
+  --k2-ring-s: var(--k2-sq-ring-avatar-s);
+}
+.thread-link-card {
+  --k2-r: var(--radius-card);
+  --k2-ring: var(--k2-sq-ring-card);
+  --k2-ring-s: var(--k2-sq-ring-card-s);
+}
+.thread-link-card-img, .fv-md-img, .fv-docx img {
+  --k2-r: var(--radius-chip);
+  --k2-ring: var(--k2-sq-ring-chip);
+  --k2-ring-s: var(--k2-sq-ring-chip-s);
+}
+.k2-hc-wash {
+  --k2-r: var(--radius-group);
+  --k2-ring: var(--k2-sq-ring-group);
+  --k2-ring-s: var(--k2-sq-ring-group-s);
+}
+
+/* ── Squircle ─────────────────────────────────────────────────────────
+   Everything that reads a role, except real circles and what opts out
+   (data-corner-skip; the call kit, .sew-kit, keeps its own). HOOKED: the
+   inline token, a rounded-<role> class, or a class listed above. Gated by
+   the attributes corners.ts stamps on <html>, so Round draws exactly the
+   rules above and nothing else. */
+
+/* Native (an engine with corner-shape): the element's own corners. */
+html[data-corner-engine="native"]
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *)),
+html[data-corner-engine="native"] .k2-avatar-glass {
+  corner-shape: superellipse(var(--corner-k));
+}
+
+/* Mask (iPhone WebKit today, no corner-shape): a squircle mask 9-sliced
+   at the element's radius (one image, every size: a pill's radius clamps
+   to half its height, as border-radius does). The mask clips the element
+   and everything in it, so its own border-radius goes to 0. What a mask
+   costs: an outer box-shadow is clipped (lost); a border ends where the
+   curve starts, so the edges that matter are redrawn as rings below. */
+html[data-corner-engine="mask"]
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, .k2-bubble, [data-corner-skip], [data-corner-skip] *, .sew-kit *)) {
+  border-radius: 0 !important;
+  -webkit-mask-box-image: var(--k2-sq-mask) 48 fill / var(--k2-r, 0px) stretch;
+}
+
+/* Edge rings: the tile's, the glass's and an avatar's rim, drawn as a
+   squircle stroke (a ::after masked to its role's ring, painted in the
+   edge's colour) instead of the clipped border. Outside these, a hairline
+   border fades out along the curve. */
+.k2-tile {
+  --k2-edge: var(--tile-edge);
+}
+:root[data-scheme="light"] .k2-tile {
+  --k2-edge: var(--color-border);
+}
+:root .k2-tile.k2-drawer {
+  --k2-edge: var(--drawer-edge);
+}
+.zen-glass {
+  --k2-edge: var(--color-frost-edge);
+  --k2-edge-w: 0.5px;
+  /* A 1px ring at half strength reads as the 0.5px edge. */
+  --k2-edge-o: 0.5;
+}
+:root[data-scheme="light"] .zen-glass {
+  --k2-edge: rgba(0, 0, 0, 0.16);
+}
+.zen-glass.zen-jump-pill {
+  --k2-edge: var(--jump-pill-edge);
+}
+@layer components {
+  /* The ring's box. Layered under Tailwind's utilities and inline styles,
+     so an absolute or fixed tile keeps its own position. */
+  html[data-corner-engine="mask"] :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash) {
+    position: relative;
+  }
+}
+html[data-corner-engine="mask"]
+  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-server-just-connected, .k2-update-bar, .k2-pulse)) {
+  border-color: transparent !important;
+}
+html[data-corner-engine="mask"]
+  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .k2-reconnect-dot, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-server-just-connected, .k2-update-bar, .k2-pulse))::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--k2-edge-w, 1px));
+  border-radius: 0;
+  pointer-events: none;
+  background: var(--k2-edge);
+  opacity: var(--k2-edge-o, 1);
+  -webkit-mask-box-image: var(--k2-ring) var(--k2-ring-s) fill / var(--k2-r, 0px) stretch;
+}
+/* An avatar's glass rim is its own overlay: it becomes the ring. */
+html[data-corner-engine="mask"] .k2-avatar-glass {
+  border-color: transparent !important;
+  background: var(--tile-edge);
+  -webkit-mask-box-image: var(--k2-sq-ring-avatar) var(--k2-sq-ring-avatar-s) fill / var(--radius-avatar) stretch;
+}
+
+/* Chat bubbles: the tail is a pseudo-element outside the bubble's box, so
+   a mask on the bubble would cut it off. The bubble's colour moves to a
+   ::before masked as the squircle; the bubble itself isn't masked and
+   keeps its round corners for what it draws (a mention's inset ring). */
+html[data-corner-engine="mask"] .k2-bubble {
+  background: transparent !important;
+  isolation: isolate;
+}
+html[data-corner-engine="mask"] .k2-bubble::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--k2-bubble);
+  -webkit-mask-box-image: var(--k2-sq-mask) 48 fill / var(--radius-bubble) stretch;
+}

@@ -1,0 +1,192 @@
+// Corners: the radius roles and Settings → Themes → Corner shape (Round |
+// Squircle). The same vocabulary as K2 desktop Glass (styles/glass/
+// tokens.json "radius" and "corner"; K5 Design's squircle and radius
+// rounds): one `--radius-base`, every role `calc(base * factor)`, and
+// containers also times `--corner-comp`, so Squircle can draw them a
+// little bigger. The CSS lives in src/styles/corners.css; this module is
+// its table (for tests and docs) and the per-device choice.
+
+import { squircleMaskSvg, squircleRingSvg, svgUrl } from "../lib/squircleSvg";
+//
+// Round is today's look and the default (owner 2026-12-12). Squircle draws
+// the same corners as continuous curves: natively with `corner-shape`
+// where the engine has it, else with a squircle mask (iPhone WebKit today
+// has no corner-shape). See docs/radius-tokens.md.
+
+/** Glass's base radius (desktop's `radius.base`). */
+export const RADIUS_BASE_PX = 16;
+/** superellipse() strength under Squircle (desktop's `corner.k`; the mask
+ *  path's curve, squircleSvg.ts SUPERELLIPSE_1_6, is the same k). */
+export const CORNER_K = 1.6;
+/** How much bigger a container's corner is drawn as a squircle, so it cuts
+ *  in about as far as today's round one (desktop's `corner.comp-squircle`). */
+export const CORNER_COMP_SQUIRCLE = 1.5;
+
+/** What a role is, for Squircle: a container grows by the comp, a control
+ *  keeps its size, a shape (pill, avatar) is round at any size. */
+export type RoleKind = "container" | "control" | "shape";
+
+export type RadiusRole = {
+  /** `--radius-<name>`. */
+  name: string;
+  /** Today's px (Round). Shapes: the constant. */
+  px: number | string;
+  /** `calc(var(--radius-base) * factor)`; null for shapes. */
+  factor: number | null;
+  kind: RoleKind;
+  /** The Squircle size where it isn't base × factor × comp (desktop: a
+   *  multi-line field goes 12 → 16, not 18). */
+  squirclePx?: number;
+  /** Only the top corners (a sheet rising from the bottom edge). */
+  topOnly?: boolean;
+  /** Never squircled: a real circle (spinners, rings, radio dots). */
+  staysRound?: boolean;
+  use: string;
+};
+
+/** Every role, in corners.css's order. `px` at the default base is exactly
+ *  what the phone drew before the roles (Round moves no corner). */
+export const RADIUS_ROLES: readonly RadiusRole[] = [
+  { name: "box", px: 16, factor: 1, kind: "container", use: "tiles, drawers, big cards" },
+  { name: "group", px: 14, factor: 0.875, kind: "container", use: "Settings groups, list cards" },
+  { name: "sheet", px: 14, factor: 0.875, kind: "container", topOnly: true, use: "bottom sheets (top corners)" },
+  { name: "card", px: 12, factor: 0.75, kind: "container", use: "small cards, panels inside a sheet" },
+  { name: "field-multiline", px: 12, factor: 0.75, kind: "container", squirclePx: 16, use: "text boxes (textareas)" },
+  { name: "menu", px: 22, factor: 1.375, kind: "control", use: "hold, attach and more menus" },
+  { name: "field", px: 22, factor: 1.375, kind: "control", use: "one-line fields" },
+  { name: "composer", px: 20, factor: 1.25, kind: "control", use: "the message box" },
+  { name: "bubble", px: 18, factor: 1.125, kind: "control", use: "chat bubbles" },
+  { name: "bubble-tail", px: 14, factor: 0.875, kind: "control", use: "a bubble's corner under its tail" },
+  { name: "button", px: 12, factor: 0.75, kind: "control", use: "sheet and form buttons" },
+  { name: "control", px: 10, factor: 0.625, kind: "control", use: "small buttons, segments, inputs in a row" },
+  { name: "chip", px: 8, factor: 0.5, kind: "control", use: "chips, thumbnails, small tiles" },
+  { name: "tag", px: 6, factor: 0.375, kind: "control", use: "tags, small marks with words" },
+  { name: "mark", px: 4, factor: 0.25, kind: "control", use: "tiny marks (Tailwind's old `rounded`)" },
+  { name: "pill", px: "999px", factor: null, kind: "shape", use: "capsules (pills, pill buttons)" },
+  { name: "avatar", px: "50%", factor: null, kind: "shape", use: "avatars, round buttons, status dots" },
+  { name: "circle", px: "50%", factor: null, kind: "shape", staysRound: true, use: "real circles: spinners, rings, radio dots" },
+];
+
+export function roleByName(name: string): RadiusRole | undefined {
+  return RADIUS_ROLES.find((r) => r.name === name);
+}
+
+/** A role's px under a corner shape (shapes: null, they have no px). */
+export function rolePx(role: RadiusRole, shape: CornerShape, base = RADIUS_BASE_PX): number | null {
+  if (role.factor === null) return null;
+  const round = base * role.factor;
+  if (shape === "round" || role.kind !== "container") return round;
+  return role.squirclePx ?? round * CORNER_COMP_SQUIRCLE;
+}
+
+// ─── The choice (per device) ─────────────────────────────────────────────
+
+export type CornerShape = "round" | "squircle";
+export const CORNER_SHAPES: readonly { id: CornerShape; label: string }[] = [
+  { id: "round", label: "Round" },
+  { id: "squircle", label: "Squircle" },
+];
+export const DEFAULT_CORNER_SHAPE: CornerShape = "round";
+
+/** Desktop's key for Glass's corner-shape choice (stores/style.ts
+ *  `k2.choice.<style>.<choice>`), so one vocabulary covers both apps. */
+export const CORNER_SHAPE_KEY = "k2.choice.glass.corner-shape";
+export const CORNERS_ATTR = "data-corners";
+/** How Squircle is drawn here: `native` (corner-shape) or `mask`. */
+export const CORNER_ENGINE_ATTR = "data-corner-engine";
+
+export function parseCornerShape(raw: string | null | undefined): CornerShape {
+  return raw === "squircle" || raw === "round" ? raw : DEFAULT_CORNER_SHAPE;
+}
+
+export function readCornerShape(): CornerShape {
+  try {
+    return parseCornerShape(localStorage.getItem(CORNER_SHAPE_KEY));
+  } catch {
+    return DEFAULT_CORNER_SHAPE;
+  }
+}
+
+/** False when the device couldn't keep it (private mode, quota). The
+ *  default stores nothing, as desktop's choices. */
+export function writeCornerShape(shape: CornerShape): boolean {
+  try {
+    if (shape === DEFAULT_CORNER_SHAPE) localStorage.removeItem(CORNER_SHAPE_KEY);
+    else localStorage.setItem(CORNER_SHAPE_KEY, shape);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type SquircleEngine = "native" | "mask";
+
+function supports(prop: string, value: string): boolean {
+  try {
+    return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports(prop, value);
+  } catch {
+    return false;
+  }
+}
+
+/** How this engine can draw Squircle, or null (the row then hides). The
+ *  native test is desktop's gate: the function the tokens use. */
+export function squircleEngine(): SquircleEngine | null {
+  if (supports("corner-shape", "superellipse(2)")) return "native";
+  if (supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch")) return "mask";
+  return null;
+}
+
+// ─── The squircle drawing (mask path) ────────────────────────────────────
+// The SVGs come from src/lib/squircleSvg.ts (superellipse(1.6) as two
+// cubics per corner; shared with K2 desktop).
+
+/** Where a role's ring is drawn at (pills and avatars: a typical size; the
+ *  stroke scales a little with the real one). */
+function ringRadius(role: RadiusRole): number {
+  if (role.name === "pill") return 18;
+  if (role.factor === null) return 22;
+  return rolePx(role, "squircle") ?? RADIUS_BASE_PX;
+}
+
+/** The custom properties the mask path reads, stamped on <html> under
+ *  Squircle: the mask, and each role's 1px edge ring (`--k2-sq-ring-<role>`). */
+export function maskVars(): Record<string, string> {
+  const out: Record<string, string> = { "--k2-sq-mask": svgUrl(squircleMaskSvg()) };
+  for (const role of RADIUS_ROLES) {
+    if (role.staysRound) continue;
+    const r = ringRadius(role);
+    out[`--k2-sq-ring-${role.name}`] = svgUrl(squircleRingSvg(r));
+    out[`--k2-sq-ring-${role.name}-s`] = String(r);
+  }
+  return out;
+}
+
+const MASK_VAR_NAMES = Object.keys(maskVars());
+
+/** Stamp a corner shape on <html> (or `root`): `data-corners`, and under
+ *  Squircle `data-corner-engine` plus, on the mask path, its images.
+ *  Squircle where neither path works stamps Round. Never throws. */
+export function applyCorners(shape: CornerShape, root?: HTMLElement, engine: SquircleEngine | null = squircleEngine()): CornerShape {
+  const el = root ?? (typeof document !== "undefined" ? document.documentElement : null);
+  const shown: CornerShape = shape === "squircle" && engine ? "squircle" : "round";
+  if (!el) return shown;
+  try {
+    for (const name of MASK_VAR_NAMES) el.style.removeProperty(name);
+    el.setAttribute(CORNERS_ATTR, shown);
+    if (shown === "squircle" && engine) {
+      el.setAttribute(CORNER_ENGINE_ATTR, engine);
+      if (engine === "mask") for (const [name, value] of Object.entries(maskVars())) el.style.setProperty(name, value);
+    } else {
+      el.removeAttribute(CORNER_ENGINE_ATTR);
+    }
+  } catch {
+    /* a stamp that fails leaves today's round corners */
+  }
+  return shown;
+}
+
+/** main.tsx, before the first render: the saved corner shape. */
+export function initCorners(): void {
+  applyCorners(readCornerShape());
+}

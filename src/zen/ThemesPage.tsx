@@ -11,6 +11,8 @@ import { BackArrowButton } from "./BackArrowButton";
 import { PALETTES, paletteById, type Palette, type PaletteId, type SchemeMode } from "../theme/palettes";
 import { accentFillHex } from "../theme/styleAccent";
 import { useThemeStore } from "../theme/themeStore";
+import { CORNER_SHAPES } from "../theme/corners";
+import { useCornerStore } from "../theme/cornerStore";
 
 /** "iPhone" on iOS; Android (main.tsx's .platform-android) says "phone". */
 function deviceWord(): string {
@@ -242,6 +244,32 @@ function AccentPicker({ p }: { p: Palette }) {
   );
 }
 
+/** Corner shape (owner 2026-12-12; desktop's Glass choice): Round, today's
+ *  look and the default, or Squircle. Hidden where this engine can't draw
+ *  a squircle (corners.ts squircleEngine). */
+function CornerShapeGroup() {
+  const engine = useCornerStore((s) => s.engine);
+  const shape = useCornerStore((s) => s.shape);
+  const setShape = useCornerStore((s) => s.setShape);
+  const saveFailed = useCornerStore((s) => s.saveFailed);
+  if (!engine) return null;
+  return (
+    <Group
+      label="Corner shape"
+      testId="themes-corners"
+      footnote={
+        saveFailed
+          ? `Couldn't save this on your ${deviceWord()}. It lasts until the app closes.`
+          : `Squircle corners curve smoothly into the sides. Round corners are plain arcs. Only this ${deviceWord()}.`
+      }
+    >
+      <div style={{ padding: "11px 12px 12px 16px" }}>
+        <Segments options={CORNER_SHAPES} value={shape} onPick={setShape} label="Corner shape" testId="corner-shape" />
+      </div>
+    </Group>
+  );
+}
+
 export function ThemesPage({ onBack }: { onBack: () => void }) {
   // Android Back and the left-edge swipe: back to Settings, one level.
   const onTop = useBackHandler(true, onBack);
@@ -295,6 +323,8 @@ export function ThemesPage({ onBack }: { onBack: () => void }) {
           </div>
           <AccentPicker p={editingPalette} />
         </Group>
+
+        <CornerShapeGroup />
       </div>
     </div>
   );

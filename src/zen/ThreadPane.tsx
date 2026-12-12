@@ -480,7 +480,7 @@ const Bubble = memo(function Bubble({
       ref={bubbleRef}
       // Not overflow-hidden itself (the tail sits outside its box): the
       // content clips inside.
-      className={`relative px-3 py-2 leading-snug break-words min-w-0 max-w-full${tail ? " zen-tail" : ""}${fadeIn ? " zen-bubble-fade" : breathing ? " zen-bubble-breathe" : ""}${outlined ? " zen-outlined" : ""}`}
+      className={`k2-bubble relative px-3 py-2 leading-snug break-words min-w-0 max-w-full${tail ? " zen-tail" : ""}${fadeIn ? " zen-bubble-fade" : breathing ? " zen-bubble-breathe" : ""}${outlined ? " zen-outlined" : ""}`}
       data-testid="thread-bubble"
       data-mine={m.mine ? "" : undefined}
       data-fly-target={flying ? "true" : undefined}
@@ -493,7 +493,7 @@ const Bubble = memo(function Bubble({
         ...(holdable ? NO_SELECT : null),
         // Settings → Text Size; the markdown body below scales the same way.
         fontSize: zenTextPx(17),
-        borderRadius: 18,
+        borderRadius: "var(--radius-bubble)",
         // Yours: the accent fill (desktop's --zen-bubble-me); theirs: the
         // agent bubble. The words inside inherit this colour.
         background: m.mine ? "var(--color-accent-fill)" : "var(--color-bubble-agent)",

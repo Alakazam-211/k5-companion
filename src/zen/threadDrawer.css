@@ -98,7 +98,7 @@
 .k2-drawer-tag {
   border: 0;
   outline: 0;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   background: var(--k2-tag-fill);
   color: var(--k2-tag-ink);
 }

@@ -228,7 +228,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
   ) : (
     <div
       ref={bubbleRef}
-      className={`relative px-3 py-2 leading-snug break-words min-w-0 max-w-full${tail ? " zen-tail" : ""}${fadeIn ? " zen-bubble-fade" : breathing ? " zen-bubble-breathe" : ""}${held ? " zen-outlined" : mention && !mine ? " k2-hc-mention" : ""}`}
+      className={`k2-bubble relative px-3 py-2 leading-snug break-words min-w-0 max-w-full${tail ? " zen-tail" : ""}${fadeIn ? " zen-bubble-fade" : breathing ? " zen-bubble-breathe" : ""}${held ? " zen-outlined" : mention && !mine ? " k2-hc-mention" : ""}`}
       data-testid="home-chat-bubble"
       data-fly-target={flying ? "true" : undefined}
       data-tail={tail || undefined}
@@ -240,7 +240,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
         visibility: flying ? "hidden" : undefined,
         ...(holdable ? NO_SELECT : null),
         fontSize: zenTextPx(17),
-        borderRadius: 18,
+        borderRadius: "var(--radius-bubble)",
         background: mine ? "var(--color-accent-fill)" : "var(--color-bubble-agent)",
         ["--k2-bubble" as string]: mine ? "var(--color-accent-fill)" : "var(--color-bubble-agent)",
         color: mine ? "var(--color-on-accent)" : "var(--color-text-primary)",

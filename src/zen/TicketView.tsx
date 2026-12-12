@@ -1564,7 +1564,7 @@ const TicketCommentRow = memo(function TicketCommentRow({
           visibility: hidden ? "hidden" : undefined,
           // Settings → Text Size.
           fontSize: zenTextPx(17),
-          borderRadius: 18,
+          borderRadius: "var(--radius-bubble)",
           background: mine ? "var(--color-accent-fill)" : "var(--color-bubble-agent)",
           // The "See more" fade blends into this.
           ["--k2-bubble" as string]: mine ? "var(--color-accent-fill)" : "var(--color-bubble-agent)",

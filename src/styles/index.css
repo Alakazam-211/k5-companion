@@ -1,11 +1,12 @@
 @import "tailwindcss";
+@import "./corners.css";
 
 /* Colours come from K2 desktop Glass's palettes (src/theme/palettes.ts
    stamps every `--color-*` token on <html>, with any chosen accent; map:
    docs/glass-palettes-conversion.md). New code uses the tokens directly.
    The names below are the phone's older ones, kept as aliases onto the
    tokens so every screen follows the palette until it is converted.
-   Radius: --radius (0 today — square). */
+   Corners: the radius roles in corners.css (docs/radius-tokens.md). */
 
 :root {
   /* The page, cards and lines. */
@@ -75,9 +76,9 @@
   --group-7: #06b6d4;
   --group-8: #64748b;
 
-  --radius: 0px;
-  /* Existing 4px on the clipboard fallback pill — not --radius. */
-  --radius-pill: 4px;
+  /* The terminal grid's 4px pills (TerminalGridParts.tsx): the terminal
+     keeps its own corners, outside the radius roles. */
+  --term-pill-radius: 4px;
 
   /* Hashed author cards (src/lib/authorTint.ts). Hue is per-name. */
   --author-s: 28%;
@@ -118,10 +119,6 @@
   --color-accent-text: #086acc; /* #0a84ff 80% with black */
 }
 
-/* Square today. One class so --radius reaches every card/panel. */
-.theme-radius {
-  border-radius: var(--radius);
-}
 
 /* Tap highlight only. Do NOT zero padding/margin here — this rule is
    unlayered and would beat every Tailwind px-/py-/m- utility (cards
@@ -260,7 +257,7 @@ html, body, #root {
   width: 28px;
   height: 28px;
   margin-top: 8px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: #fff;
   border: 0;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
@@ -276,7 +273,7 @@ html, body, #root {
 .zen-text-slider::-moz-range-thumb {
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: #fff;
   border: 0;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
@@ -447,10 +444,10 @@ html, body, #root {
   opacity: 0.6;
 }
 .zen-glass-pill {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 .zen-glass-round {
-  border-radius: 16px;
+  border-radius: var(--radius-box);
 }
 /* The server tag on agent tiles and rows ("Studio"): brighter than the
    muted secondary ink, which read too dim on the glass pill, but still a
@@ -460,7 +457,7 @@ html, body, #root {
   color: color-mix(in srgb, var(--color-text-primary) 82%, transparent);
 }
 .zen-glass-field {
-  border-radius: 22px;
+  border-radius: var(--radius-field);
 }
 
 /* The chat header's merged glass (HeaderGlass.tsx, glassMerge.ts): one
@@ -907,7 +904,7 @@ html, body, #root {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--k2-pulse-edge, 0px) - 6px);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: 6px solid currentColor;
   pointer-events: none;
   opacity: 0;
@@ -944,7 +941,7 @@ html, body, #root {
 :root .k2-tile.k2-drawer {
   border-color: var(--drawer-edge);
   box-shadow: var(--drawer-shadow);
-  border-radius: 16px;
+  border-radius: var(--radius-box);
   overflow: hidden;
 }
 .k2-drawer-scrim {
@@ -972,7 +969,7 @@ html, body, #root {
 .k2-drawer-row {
   margin: 0 6px 2px;
   width: calc(100% - 12px);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: transparent;
   transition: background-color 140ms ease;
 }
@@ -985,7 +982,7 @@ html, body, #root {
 /* The footer's button (New session, New File): solid, not frost. */
 .k2-drawer-button {
   min-height: 44px;
-  border-radius: 22px;
+  border-radius: var(--radius-field);
   background: var(--drawer-button-fill);
   border: 1px solid var(--drawer-button-edge);
   color: var(--color-text-primary);
@@ -1003,7 +1000,7 @@ html, body, #root {
   display: inline-block;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--radius-avatar);
   background: var(--color-status-warn);
   vertical-align: middle;
   animation: pulse 1.4s ease-in-out infinite;
@@ -1012,7 +1009,7 @@ html, body, #root {
   display: inline-block;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   border: 2px solid var(--color-wash-3);
   border-top-color: var(--color-text-primary);
   animation: spin 0.9s linear infinite;
@@ -1443,7 +1440,7 @@ html, body, #root {
   min-height: 44px;
   margin-top: 6px;
   padding: 6px 8px 6px 6px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   border: 0.5px solid var(--color-wash-3);
   background: var(--color-bg-elevated);
   color: var(--color-text-primary);
@@ -1464,7 +1461,7 @@ html, body, #root {
   flex: none;
   display: block;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--radius-chip);
   background: var(--color-wash-1);
 }
 .thread-link-card-title {
@@ -1663,7 +1660,7 @@ button, a, nav {
   position: relative;
   z-index: 1;
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--color-text-muted);
   transition: color 180ms ease;
 }

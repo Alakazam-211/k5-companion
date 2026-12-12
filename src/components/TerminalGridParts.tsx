@@ -164,7 +164,7 @@ const PILL_BASE: CSSProperties = {
   fontSize: 10,
   lineHeight: "16px",
   padding: "3px 8px",
-  borderRadius: "var(--radius-pill)",
+  borderRadius: "var(--term-pill-radius)",
   whiteSpace: "nowrap",
 };
 
@@ -416,7 +416,7 @@ export function ClipboardFallbackPill({
         padding: "8px 10px",
         background: "var(--root-92)",
         border: "1px solid var(--accent-dim)",
-        borderRadius: "var(--radius-pill)",
+        borderRadius: "var(--term-pill-radius)",
       }}
     >
       <span

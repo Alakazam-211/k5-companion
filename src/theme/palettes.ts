@@ -98,9 +98,10 @@ export function paletteById(id: string | null | undefined): Palette | null {
 }
 
 /** tokens.json groups the phone defines its own way and doesn't take.
- *  `--radius-*`: the phone's own `--radius-pill` is 4px (the terminal grid's
- *  pills, TerminalGridParts.tsx); desktop's 999px would round them. `--tile-*`
- *  does come from here (index.css's Glass tiles), color-mix() resolved. */
+ *  `--radius-*`: the phone's roles are src/styles/corners.css (desktop's
+ *  names, the phone's sizes; stamped inline here they would beat the
+ *  Squircle rules). `--tile-*` does come from here (index.css's Glass
+ *  tiles), color-mix() resolved. */
 const SHARED_GROUPS_LATER = new Set<string>(["radius"]);
 
 /** The shared Glass values every palette uses (radius, material, motion…),

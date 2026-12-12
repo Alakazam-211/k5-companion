@@ -4,7 +4,8 @@
 //
 //   /preview/theme.html?palette=obsidian|veil|yellow&accent=<hex|yellow>&screen=thread|home|settings|themes|home-chat|home-chat-channel|home-chat-menu|home-chat-members
 //
-// Extras: `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
+// Extras: `corners=squircle` shows Settings → Themes → Corner shape's
+// Squircle (default round); `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
 // picks Reply on the Thread's newest agent message so the reply bar shows
 // over the composer (focused, as after a real Reply); `chrome=0`
 // hides the fake status bar and home indicator. Open it at 393×852 (device
@@ -19,6 +20,8 @@ import "../styles/index.css";
 import { initZenFont } from "../zen/zenFont";
 import { applyTheme, paletteById, writeAccent, writeSelection, DEFAULT_SELECTION, type PaletteId } from "../theme/palettes";
 import { parseAccentChoice } from "../theme/styleAccent";
+import { applyCorners, parseCornerShape, writeCornerShape } from "../theme/corners";
+import { useCornerStore } from "../theme/cornerStore";
 import { useThemeStore } from "../theme/themeStore";
 import { Zen } from "../pages/Zen";
 import { ZenSettings } from "../zen/ZenSettings";
@@ -59,6 +62,12 @@ useThemeStore.setState({
 });
 applyTheme(p.id, accent);
 initZenFont();
+
+// Settings → Themes → Corner shape: `corners=squircle` (default round).
+const corners = parseCornerShape(params.get("corners"));
+writeCornerShape(corners);
+useCornerStore.setState({ shape: corners });
+applyCorners(corners);
 
 seedStores(screen);
 if (screen === "thread") seedDraft();

@@ -12,7 +12,7 @@
 .k2-hc-dots > span {
   width: 4px;
   height: 4px;
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: currentColor;
   opacity: 0.35;
   animation: k2-hc-breathe 1.2s ease-in-out infinite;
@@ -46,7 +46,7 @@
 .k2-hc-wash {
   position: absolute;
   inset: -4px -8px;
-  border-radius: 14px;
+  border-radius: var(--radius-group);
   background: var(--color-accent);
   pointer-events: none;
   opacity: 0;
@@ -71,7 +71,7 @@
   gap: 4px;
   height: 26px;
   padding: 0 9px 0 7px;
-  border-radius: 13px;
+  border-radius: var(--radius-pill);
   font-size: 13px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
