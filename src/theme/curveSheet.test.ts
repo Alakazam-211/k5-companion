@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { curveShape, DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
 import { CURVE_STRENGTH } from "./corners";
-import { CURVE_SHEETS, curveSheet, STRONGER } from "./curveSheet";
+import { CURVE_SHEETS, CURVED_TILES, curveSheet, STRONGER } from "./curveSheet";
 
 const files: Record<string, string> = {};
 let index = "";
@@ -80,7 +80,15 @@ describe("the generated curve sheets", () => {
     for (const s of used) expect(made).toContain(s);
   });
 
+  it("guard: a new role needs no new outline: the radius is the role's own (--k2-r), never a number", () => {
+    const css = curveSheet();
+    expect(css).toContain("--k2-cr: calc(var(--k2-r) / var(--corner-fit));");
+    for (const d of css.matchAll(/(?:border-radius|--k2-cr): ([^;]+);/g)) expect(d[1]).toMatch(/var\(--k2-(?:r|cr)\)/);
+    expect(css).not.toContain(`"${STRONGER}"`);
+  });
+
   it("guard: the message box and Send are what it draws, by their markup", () => {
+    expect(CURVED_TILES).toEqual(["[data-composer-field]", '[data-composer-field] > [type="submit"]']);
     expect(curveSheet()).toContain('.k2-tile:where([data-composer-field], [data-composer-field] > [type="submit"])');
     expect(composer).toContain('data-composer-field=""');
     expect(composer).toContain('type="submit"');

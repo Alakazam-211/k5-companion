@@ -333,6 +333,16 @@ describe("the true curve (clip-path: shape())", () => {
     expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("2");
   });
 
+  it("guard: the order is native, then shape(), then Plain", () => {
+    const has = (...props: string[]) => vi.stubGlobal("CSS", { supports: (p: string) => props.includes(p) });
+    has("corner-shape", "clip-path");
+    expect(squircleEngine()).toBe("native");
+    has("clip-path");
+    expect(squircleEngine()).toBe("curve");
+    has();
+    expect(squircleEngine()).toBe("plain");
+  });
+
   it("guard: Round, native, Plain and the mask never carry it", () => {
     for (const [shape, engine] of [["round", "curve"], ["squircle", "native"], ["squircle", "plain"], ["squircle", "mask"]] as const) {
       applyCorners("squircle", undefined, "curve", "stronger");

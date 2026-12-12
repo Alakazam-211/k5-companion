@@ -233,9 +233,10 @@ export function curveAvailable(): boolean {
   return supports("clip-path", "shape(from 0px 0px, line to 1px 1px)");
 }
 
-/** Native corner-shape wherever the engine has it (desktop's gate: the
- *  function the tokens use); the mask while comparing; else the true curve,
- *  or Plain on an engine without shape() or when Simple is picked. */
+/** In order: native corner-shape wherever the engine has it (desktop's gate:
+ *  the function the tokens use) and isn't held back; the true curve where it
+ *  has clip-path: shape(); Plain. Older iPhones stay on the last two for
+ *  good. (Diagnostics can put the mask, or Plain, in the curve's place.) */
 export function squircleEngine(maskOn = readMaskOn(), appleOn = readAppleNativeOn(), choice = readCurveChoice()): SquircleEngine {
   if (nativeCorners(appleOn)) return "native";
   if (maskOn && supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch")) return "mask";

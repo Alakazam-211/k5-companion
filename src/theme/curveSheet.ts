@@ -1,5 +1,6 @@
 // The style sheet that draws Squircle's true curve (corners.ts engine
-// `curve`), as text. Generated, never edited by hand:
+// `curve`), as text: the lasting answer for WebKits without `corner-shape`,
+// which older iPhones keep. Generated, never edited by hand:
 //
 //   node --experimental-strip-types scripts/gen-curve-css.ts
 //
@@ -21,11 +22,15 @@
 
 import { curveShape, DEFAULT_STRENGTH, underlayRatio } from "../lib/squircleShape.ts";
 
-/** Diagnostics → Squircle corners → Stronger (temporary, to compare). */
+/** Temporary, to compare: Diagnostics → Squircle corners → Stronger. It only
+ *  adds curveStrong.css; the curve itself doesn't depend on it. */
 export const STRONGER = 2;
 
-/** What draws the curve so far: the message box and its Send button. */
-export const CURVED_TILES = ".k2-tile:where([data-composer-field], [data-composer-field] > [type=\"submit\"])";
+/** The tiles that draw the curve: add one here (or a role, e.g.
+ *  `[style*="var(--radius-card)"]`) and run the generator. So far the message
+ *  box and its Send button. A pill must say its height (corners.css). */
+export const CURVED_TILES: readonly string[] = ["[data-composer-field]", '[data-composer-field] > [type="submit"]'];
+const TILES = `.k2-tile:where(${CURVED_TILES.join(", ")})`;
 /** Boxes among them that clip their content. The rim lies on the border,
  *  outside what `overflow: hidden` shows, so they stop clipping. */
 const UNCLIPPED = "[data-composer-field]";
@@ -35,9 +40,9 @@ const UNCLIPPED = "[data-composer-field]";
 const R = "var(--k2-cr)";
 
 function tileRules(root: string, k: number): string {
-  const tile = `${root} ${CURVED_TILES}`;
+  const tile = `${root} ${TILES}`;
   // Veil's tiles have no light along the top, and a shadow of their own.
-  const dark = `${root}:not([data-scheme="light"]) ${CURVED_TILES}`;
+  const dark = `${root}:not([data-scheme="light"]) ${TILES}`;
   return `  ${tile} {
     --k2-cr: calc(var(--k2-r) / var(--corner-fit));
     isolation: isolate;
@@ -110,7 +115,7 @@ export function curveSheet(k = DEFAULT_STRENGTH): string {
 @layer components {
   /* Under Tailwind's utilities and inline styles: a tile with a position of
      its own keeps it. */
-  ${root} ${CURVED_TILES} {
+  ${root} ${TILES} {
     position: relative;
   }
 }

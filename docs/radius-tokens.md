@@ -57,11 +57,13 @@ Settings → Themes → Corner shape. Round is the default and today's look. The
 
 ### The true curve
 
+The lasting fallback for iPhones whose WebKit has no `corner-shape`: they keep it for good. The order is native (where supported and not held back), then `shape()`, then Plain.
+
 - **The outline** is `curveShape()` in `src/lib/squircleShape.ts`: radius, layer (body, highlight, rim) and strength in, a `shape()` string out. No imports, so another app can copy the file. Its test ties it to `squircleSvg.ts` and to the true superellipse.
 - **The style sheets** `src/styles/curve.css` and `curveStrong.css` are generated: edit `src/theme/curveSheet.ts`, then run `node --experimental-strip-types scripts/gen-curve-css.ts`. A test fails when they differ.
 - **A tile** (`.k2-tile`) needs no elements for it. It keeps its own shadow, and its fill on a round corner just inside the curve. `::before` is the light along the top and `::after` the rim, both cut to the curve. The tile itself is never clipped, so what hangs over its edge stays.
-- The radius comes from the role (`--k2-r`), so it follows the tokens. `shape()` doesn't clamp: keep the radius under half the shorter side.
+- **To draw another tile or role:** add its selector to `CURVED_TILES` in `curveSheet.ts`, run the generator, and look at it in both schemes. The radius comes from the role (`--k2-r`), so it needs no outline of its own. Check three things first: `::before` and `::after` are free; its fill is opaque (an inline background says it again as `--k2-fill`); its radius is at most half its shorter side, because `shape()` doesn't clamp.
 - A tile with `overflow: hidden` would cut its own rim off, so the message box stops clipping; its text field scrolls by itself.
-- **Temporary:** Server settings → Diagnostics → Squircle corners switches Simple (`plain`), True curve and Stronger (`superellipse(2)`, `curveStrong.css`).
+- **Temporary:** Server settings → Diagnostics → Squircle corners switches Simple (`plain`), True curve and Stronger (`superellipse(2)`, `curveStrong.css`). Removing it takes that row, `CurveChoice` and its key in `corners.ts`, `STRONGER` and `curveStrong.css`; the curve stays.
 
 Opt an element out with `data-corner-skip`. The header's glass pieces stay round with their merged glass. The terminal and the call kit (`.sew-kit`) have their own corners.
