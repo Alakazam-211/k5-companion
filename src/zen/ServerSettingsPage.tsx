@@ -14,6 +14,7 @@ import { ChatTimingRow } from "./ChatTimingDiagnostics";
 import { NetRow } from "./NetDiagnostics";
 import { KeyboardDragRow } from "./KeyboardDragDiagnostics";
 import { KeyboardEventsRow } from "./KeyboardEventsDiagnostics";
+import { CornerMaskRow } from "./CornerMaskDiagnostics";
 import { LightBlurRow } from "./LightBlurDiagnostics";
 import { HomeSyncSection } from "./HomeSyncSection";
 import { RECOVERY_DOT, stateLabelOf } from "./serverList";
@@ -205,6 +206,7 @@ export function ServerSettingsPage({
           <KeyboardDragRow />
           <KeyboardEventsRow />
           <LightBlurRow />
+          <CornerMaskRow />
         </Group>
 
         <Group label="Danger zone" testId="server-settings-danger">

@@ -1,25 +1,30 @@
 import { create } from "zustand";
-import { applyCorners, readCornerShape, squircleEngine, writeCornerShape, type CornerShape, type SquircleEngine } from "./corners";
+import { applyCorners, readCornerShape, readMaskOn, squircleEngine, writeCornerShape, writeMaskOn, type CornerShape } from "./corners";
 
 /** Settings → Themes → Corner shape: Round or Squircle, on this device
  *  (corners.ts; the same key as desktop's Glass choice). */
 type CornerState = {
-  /** As chosen (a saved Squircle with no way to draw it shows Round). */
   shape: CornerShape;
-  /** How this engine draws Squircle; null hides the row. */
-  engine: SquircleEngine | null;
   /** The last pick couldn't be saved (it still applies, for this session). */
   saveFailed: boolean;
   setShape: (shape: CornerShape) => void;
+  /** Temporary, Diagnostics only: Squircle by mask instead of Plain. */
+  maskOn: boolean;
+  setMaskOn: (on: boolean) => void;
 };
 
 export const useCornerStore = create<CornerState>((set, get) => ({
   shape: readCornerShape(),
-  engine: squircleEngine(),
   saveFailed: false,
   setShape: (shape) => {
     const saved = writeCornerShape(shape);
-    applyCorners(shape, undefined, get().engine);
+    applyCorners(shape, undefined, squircleEngine(get().maskOn));
     set({ shape, saveFailed: !saved });
+  },
+  maskOn: readMaskOn(),
+  setMaskOn: (on) => {
+    writeMaskOn(on);
+    applyCorners(get().shape, undefined, squircleEngine(on));
+    set({ maskOn: on });
   },
 }));

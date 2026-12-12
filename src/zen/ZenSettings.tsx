@@ -462,7 +462,7 @@ function FontRow() {
         role="radiogroup"
         aria-labelledby="zen-font-label"
         className="flex min-w-0 zen-glass zen-glass-pill"
-        style={{ padding: 2 }}
+        style={{ padding: 2, ["--k2-pill-h" as string]: "33px" }}
         data-testid="font-segments"
       >
         {ZEN_FONTS.map((f) => {

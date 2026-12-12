@@ -165,7 +165,10 @@ function urlFor({ screen, palette, accent, corners }) {
   const q = new URLSearchParams({ palette, screen: base });
   if (screen === "thread-jump") q.set("jump", "1");
   if (screen === "themes-end") q.set("scroll", "end");
-  if (corners) q.set("corners", corners);
+  // round, squircle, or squircle-<engine> (squircle-plain, squircle-mask, …).
+  const [shape, engine] = (corners ?? "").split("-");
+  if (shape) q.set("corners", shape);
+  if (engine) q.set("engine", engine);
   if (accent !== "default") q.set("accent", accent);
   return `${BASE}?${q}`;
 }

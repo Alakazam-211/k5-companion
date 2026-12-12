@@ -85,7 +85,7 @@ function Segments<T extends string>({
   testId: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex min-w-0 zen-glass zen-glass-pill" style={{ padding: 2 }} data-testid={testId}>
+    <div role="radiogroup" aria-label={label} className="flex min-w-0 zen-glass zen-glass-pill" style={{ padding: 2, ["--k2-pill-h" as string]: "33px" }} data-testid={testId}>
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -245,14 +245,11 @@ function AccentPicker({ p }: { p: Palette }) {
 }
 
 /** Corner shape (owner 2026-12-12; desktop's Glass choice): Round, today's
- *  look and the default, or Squircle. Hidden where this engine can't draw
- *  a squircle (corners.ts squircleEngine). */
+ *  look and the default, or Squircle (corners.ts squircleEngine). */
 function CornerShapeGroup() {
-  const engine = useCornerStore((s) => s.engine);
   const shape = useCornerStore((s) => s.shape);
   const setShape = useCornerStore((s) => s.setShape);
   const saveFailed = useCornerStore((s) => s.saveFailed);
-  if (!engine) return null;
   return (
     <Group
       label="Corner shape"

@@ -18,8 +18,8 @@ describe("cornerStore", () => {
     useCornerStore.getState().setShape("squircle");
     expect(useCornerStore.getState().shape).toBe("squircle");
     expect(localStorage.getItem(CORNER_SHAPE_KEY)).toBe("squircle");
-    // jsdom draws neither path, so what's stamped is Round.
-    expect(html().getAttribute("data-corners")).toBe(useCornerStore.getState().engine ? "squircle" : "round");
+    expect(html().getAttribute("data-corners")).toBe("squircle");
+    expect(html().getAttribute("data-corner-engine")).toBe("plain");
     useCornerStore.getState().setShape("round");
     expect(localStorage.getItem(CORNER_SHAPE_KEY)).toBeNull();
     expect(html().getAttribute("data-corners")).toBe("round");

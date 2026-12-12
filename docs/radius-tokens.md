@@ -27,7 +27,7 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 
 - Inline: `borderRadius: "var(--radius-card)"`. Per corner: `borderTopLeftRadius: "var(--radius-sheet)"`.
 - Tailwind: `rounded-card`, `rounded-pill`, `rounded-avatar`, `rounded-circle` (`@utility` in corners.css). Tailwind's own `rounded`, `rounded-lg`, `rounded-full` and so on are not used.
-- A style sheet: `border-radius: var(--radius-card)`. Also add the class to the class hooks in corners.css (the block above "Squircle"), or Squircle won't see it.
+- A style sheet: `border-radius: var(--radius-card)`. Also add the class to the class hooks in corners.css (the block above "Squircle"), or `native` and `mask` won't see it.
 - A corner inside another one: `calc(var(--radius-box) - 4px)`.
 - Some corners are not all four. A sheet's role already rounds only the top. Elsewhere, set `--k2-r` inline to the mask's four side widths (top, right, bottom, left), e.g. `["--k2-r" as string]: "var(--radius-card) var(--radius-card) 0px var(--radius-card)"`.
 - Never write a px literal. `src/theme/radiusRatchet.test.ts` counts hard-coded radii per file against `src/theme/radius-allowlist.json`, and a count may only go down. Count them with `node --experimental-strip-types scripts/radius-scan.ts [file…]`. What's left on the allowlist is geometry (animations, canvas), art, the terminal, the call kit and documents in their own frame.
@@ -36,6 +36,7 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 
 - **Everything rounder or squarer:** change `--radius-base` in corners.css.
 - **One kind of thing:** change that role's factor in corners.css and in `RADIUS_ROLES`. The test pins the two together.
+- **Plain's fit:** `--corner-fit-plain` and `CORNER_PLAIN`. It belongs to k 1.6; a new k needs a new fit.
 - **Squircle's strength:** `--corner-k` (native) and `SUPERELLIPSE_K` / `CUBIC_A` in `src/lib/squircleSvg.ts` (the mask's curve). Keep them the same k; regenerate, never hand-edit a path.
 - **How much containers grow under Squircle:** `--corner-comp-squircle` and `CORNER_COMP_SQUIRCLE`.
 
@@ -45,10 +46,9 @@ Settings → Themes → Corner shape. Round is the default and today's look. The
 `src/theme/corners.ts` stamps `data-corners="round|squircle"` on `<html>`, and under Squircle also `data-corner-engine`:
 
 - **`native`:** the engine has `corner-shape` (Android's Chromium, future iOS). Every element with a role gets `corner-shape: superellipse(var(--corner-k))`, as on desktop.
-- **`mask`:** iPhone WebKit today. Each element with a role gets a squircle mask, `-webkit-mask-box-image` 9-slicing one SVG at the element's radius (`--k2-r`, set per role by corners.css). A pill or an avatar clamps to half its short side, as border-radius does. The SVG comes from `src/lib/squircleSvg.ts`, which implements the shared continuous-corner curve spec (with the desktop app): superellipse(1.6) as two symmetric cubics per corner, a 100×100 image sliced at 48, and its golden tests. The cubics' handle is `CUBIC_A` = 0.7211, the spec's final value (0.0083 px off the true curve at r 42).
-  - A mask clips the element's border, so tiles, glass and avatar rims redraw their edge as a squircle ring (a `::after` masked to a ring, painted in `--k2-edge`). Each role has its own ring image, made for its radius (stroke `48/r` units), so a 1px edge stays 1px.
-  - Chat bubbles paint their colour on a masked `::before`, so the tail outside the box isn't cut off.
-  - Known losses: an outer `box-shadow` on a masked element is clipped (the spec's fix is a shadow layer behind the surface; never a `filter: drop-shadow` on an ancestor of frost); `outline` focus rings are clipped; hairline borders outside tiles, glass and avatars fade out along the curve; the header's glass pieces stay round with their merged glass.
-- Neither: the row is hidden and the app stays Round.
+- **`plain`:** every other engine, so iPhones today. `border-radius` alone, at 0.723 (`CORNER_PLAIN`, `--corner-fit-plain`) of the squircle's radius. That round corner stays within 0.0104 r of the curve: 0.25px at r 24. Borders, shadows, focus rings, blur and clipping work as in Round.
+  - A pill needs 0.723 of half its height, and CSS can't read a height. An inline `height` or `minHeight` is matched from a list in corners.css (a test checks the list). Where the content fixes the height instead, say it: `["--k2-pill-h" as string]: "33px"`. Any other pill stays a full capsule.
+- **`mask`:** kept only to compare with `plain`, behind Server settings → Diagnostics → Squircle by mask. One SVG from `src/lib/squircleSvg.ts` (the curve spec shared with the desktop app) is 9-sliced at the element's radius.
+  - A mask clips an element's border, shadow, outline and anything over its edge. So tiles and glass paint a masked layer behind their content (`--k2-fill`, `--k2-edge`), an outlined button is `.k2-edge`, and everything else with an edge stays round.
 
-Opt an element out with `data-corner-skip` (its subtree too). The terminal uses px literals and the call kit (`.sew-kit`) its own tokens, so neither changes.
+Opt an element out with `data-corner-skip`. The header's glass pieces stay round with their merged glass. The terminal and the call kit (`.sew-kit`) have their own corners.

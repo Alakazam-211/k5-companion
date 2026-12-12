@@ -18,28 +18,32 @@
   --corner-k: 1.6;
   --corner-comp: 1;
   --corner-comp-squircle: 1.5;
+  /* The plain path (below): a round corner this much of the squircle's
+     radius follows its curve within about 1% of that radius. */
+  --corner-fit: 1;
+  --corner-fit-plain: 0.723;
 
   /* Containers (grow under Squircle). */
-  --radius-box: calc(var(--radius-base) * 1 * var(--corner-comp));
-  --radius-group: calc(var(--radius-base) * 0.875 * var(--corner-comp));
-  --radius-sheet: calc(var(--radius-base) * 0.875 * var(--corner-comp));
-  --radius-card: calc(var(--radius-base) * 0.75 * var(--corner-comp));
-  --radius-field-multiline: calc(var(--radius-base) * 0.75 * var(--corner-comp));
+  --radius-box: calc(var(--radius-base) * 1 * var(--corner-comp) * var(--corner-fit));
+  --radius-group: calc(var(--radius-base) * 0.875 * var(--corner-comp) * var(--corner-fit));
+  --radius-sheet: calc(var(--radius-base) * 0.875 * var(--corner-comp) * var(--corner-fit));
+  --radius-card: calc(var(--radius-base) * 0.75 * var(--corner-comp) * var(--corner-fit));
+  --radius-field-multiline: calc(var(--radius-base) * 0.75 * var(--corner-comp) * var(--corner-fit));
   /* Controls (keep their size under Squircle). */
-  --radius-menu: calc(var(--radius-base) * 1.375);
-  --radius-field: calc(var(--radius-base) * 1.375);
-  --radius-composer: calc(var(--radius-base) * 1.25);
-  --radius-bubble: calc(var(--radius-base) * 1.125);
-  --radius-bubble-tail: calc(var(--radius-base) * 0.875);
-  --radius-button: calc(var(--radius-base) * 0.75);
-  --radius-control: calc(var(--radius-base) * 0.625);
-  --radius-chip: calc(var(--radius-base) * 0.5);
-  --radius-tag: calc(var(--radius-base) * 0.375);
-  --radius-mark: calc(var(--radius-base) * 0.25);
+  --radius-menu: calc(var(--radius-base) * 1.375 * var(--corner-fit));
+  --radius-field: calc(var(--radius-base) * 1.375 * var(--corner-fit));
+  --radius-composer: calc(var(--radius-base) * 1.25 * var(--corner-fit));
+  --radius-bubble: calc(var(--radius-base) * 1.125 * var(--corner-fit));
+  --radius-bubble-tail: calc(var(--radius-base) * 0.875 * var(--corner-fit));
+  --radius-button: calc(var(--radius-base) * 0.75 * var(--corner-fit));
+  --radius-control: calc(var(--radius-base) * 0.625 * var(--corner-fit));
+  --radius-chip: calc(var(--radius-base) * 0.5 * var(--corner-fit));
+  --radius-tag: calc(var(--radius-base) * 0.375 * var(--corner-fit));
+  --radius-mark: calc(var(--radius-base) * 0.25 * var(--corner-fit));
   /* Shapes: round at any size. A pill is a capsule, an avatar a circle
      (both squircled under Squircle); a circle stays a circle. */
   --radius-pill: 999px;
-  --radius-avatar: 50%;
+  --radius-avatar: calc(50% * var(--corner-fit));
   --radius-circle: 50%;
 }
 
@@ -338,7 +342,8 @@ html[data-corners="squircle"] {
    (data-corner-skip; the call kit, .sew-kit, keeps its own; the header's
    glass pieces, [data-glass-shape], stay round with the merged glass
    glassMerge.ts draws around them). HOOKED: the inline token, a
-   rounded-<role> class, or a class listed above. Gated by the attributes
+   rounded-<role> class, or a class listed above. Three ways to draw it
+   (corners.ts squircleEngine): native, plain, mask. Gated by the attributes
    corners.ts stamps on <html>, so Round draws exactly the rules above and
    nothing else. */
 
@@ -349,7 +354,85 @@ html[data-corner-engine="native"] .k2-avatar-glass {
   corner-shape: superellipse(var(--corner-k));
 }
 
-/* Mask (iPhone WebKit today, no corner-shape). A 9-sliced squircle image
+/* Plain (the default where there is no corner-shape: every iPhone today):
+   border-radius alone, at --corner-fit-plain of the squircle's radius. No
+   mask and no extra layer, so borders, shadows, focus rings, blur and
+   clipping work as they do in Round. A real circle stays one.
+   A pill needs the same share of half its height, and CSS can't read a
+   height (a percentage makes an oval), so a pill says it: its inline
+   height or min-height, matched below, or --k2-pill-h inline where its
+   content fixes it. Any other pill stays a full capsule. */
+html[data-corner-engine="plain"] {
+  --corner-fit: var(--corner-fit-plain);
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip) {
+  --k2-pill-h: 99999px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 12px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 16px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 18px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 20px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 24px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 26px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 28px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 30px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 31px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 32px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 34px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 36px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 38px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 40px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --k2-pill-h: 44px;
+}
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .zen-seg > .zen-seg-thumb)) {
+  --radius-pill: calc(var(--k2-pill-h) * 0.5 * var(--corner-fit));
+}
+html[data-corner-engine="plain"] .k2-hc-chip {
+  --k2-pill-h: 26px;
+}
+/* The header's glass pieces stay round with the merged glass that
+   glassMerge.ts draws around them. */
+html[data-corner-engine="plain"] :where([data-glass-shape], [data-corner-skip]) {
+  --radius-pill: 999px;
+  --radius-avatar: 50%;
+}
+/* A segmented control's thumb runs parallel to its track, 2px in (it
+   takes the track's --radius-pill, so it is left out above). */
+html[data-corner-engine="plain"] .zen-seg > :is(.zen-seg-thumb, .zen-seg-btn) {
+  border-radius: max(0px, calc(var(--radius-pill) - 2px)) !important;
+}
+
+/* Mask (kept to compare against Plain: Server settings → Diagnostics). A
+   9-sliced squircle image
    (one for every size: a pill's radius clamps to half its height, as
    border-radius does) masks an element in one of three ways:
      1. plain fills and pictures: the element itself;

@@ -387,7 +387,7 @@ function StashOfferCard({
         type="button"
         disabled={state !== "idle"}
         className="k2-edge mt-2 flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-[15px] leading-none border disabled:opacity-80"
-        style={{ ["--k2-edge" as string]: "var(--color-control-edge)", borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)" }}
+        style={{ ["--k2-edge" as string]: "var(--color-control-edge)", ["--k2-pill-h" as string]: "29px", borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)" }}
         onClick={() => {
           if (!onSave || state !== "idle") return;
           setState("saving");

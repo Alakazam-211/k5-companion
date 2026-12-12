@@ -5,7 +5,7 @@
 //   /preview/theme.html?palette=obsidian|veil|yellow&accent=<hex|yellow>&screen=thread|home|settings|themes|home-chat|home-chat-channel|home-chat-menu|home-chat-members
 //
 // Extras: `corners=squircle` shows Settings → Themes → Corner shape's
-// Squircle (default round); `scroll=end` scrolls Themes to its bottom;
+// Squircle (default round), `engine=plain|mask|native` how; `scroll=end` scrolls Themes to its bottom;
 // `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
 // picks Reply on the Thread's newest agent message so the reply bar shows
 // over the composer (focused, as after a real Reply); `chrome=0`
@@ -68,7 +68,8 @@ initZenFont();
 const corners = parseCornerShape(params.get("corners"));
 writeCornerShape(corners);
 useCornerStore.setState({ shape: corners });
-applyCorners(corners);
+const engine = params.get("engine");
+applyCorners(corners, undefined, engine === "plain" || engine === "mask" || engine === "native" ? engine : undefined);
 
 seedStores(screen);
 if (screen === "thread") seedDraft();

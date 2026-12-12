@@ -5,6 +5,8 @@ import {
   CORNER_COMP_SQUIRCLE,
   CORNER_ENGINE_ATTR,
   CORNER_K,
+  CORNER_MASK_KEY,
+  CORNER_PLAIN,
   CORNER_SHAPE_KEY,
   CORNERS_ATTR,
   maskVars,
@@ -16,9 +18,11 @@ import {
   rolePx,
   squircleEngine,
   writeCornerShape,
+  writeMaskOn,
 } from "./corners";
 
 // The style sheet as text (vitest drops CSS imports, so read the file).
+const tsx = import.meta.glob("/src/**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 let css = "";
 beforeAll(async () => {
   // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
@@ -55,16 +59,19 @@ describe("radius roles", () => {
       const v = decl(role.name);
       expect(v, role.name).toBeDefined();
       if (role.factor === null) {
-        expect(v).toBe(String(role.px));
+        // An avatar is 50% at --corner-fit 1 (Round, native, mask).
+        expect(v).toBe(role.name === "avatar" ? "calc(50% * var(--corner-fit))" : String(role.px));
       } else if (role.kind === "container") {
-        expect(v).toBe(`calc(var(--radius-base) * ${role.factor} * var(--corner-comp))`);
+        expect(v).toBe(`calc(var(--radius-base) * ${role.factor} * var(--corner-comp) * var(--corner-fit))`);
       } else {
-        expect(v).toBe(`calc(var(--radius-base) * ${role.factor})`);
+        expect(v).toBe(`calc(var(--radius-base) * ${role.factor} * var(--corner-fit))`);
       }
     }
     expect(css).toMatch(new RegExp(`--corner-k: ${CORNER_K};`));
     expect(css).toMatch(new RegExp(`--corner-comp-squircle: ${CORNER_COMP_SQUIRCLE};`));
     expect(css).toMatch(/--corner-comp: 1;/);
+    expect(css).toMatch(/--corner-fit: 1;/);
+    expect(css).toMatch(new RegExp(`--corner-fit-plain: ${CORNER_PLAIN};`));
   });
 
   it("guard: every role has a Tailwind class, and every squircled role a hook", () => {
@@ -92,12 +99,12 @@ describe("radius roles", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .split("}")
       .filter((block: string) => /-webkit-mask-box-image|corner-shape:/.test(block))
-      .filter((block: string) => !/data-corner-engine="(?:mask|native)"/.test(block));
+      .filter((block: string) => !/data-corner-engine="(?:mask|native|plain)"/.test(block));
     expect(ungated).toEqual([]);
   });
 });
 
-describe("the mask path (iPhone WebKit today)", () => {
+describe("the mask path (Diagnostics, to compare)", () => {
   const rules = () =>
     css
       .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -158,14 +165,14 @@ describe("Corner shape (per device)", () => {
 
 describe("the root attribute", () => {
   it("Round: data-corners=round, no engine, nothing stamped", () => {
-    expect(applyCorners("round", undefined, "mask")).toBe("round");
+    applyCorners("round", undefined, "mask");
     expect(html().getAttribute(CORNERS_ATTR)).toBe("round");
     expect(html().hasAttribute(CORNER_ENGINE_ATTR)).toBe(false);
     expect(html().style.getPropertyValue("--k2-sq-mask")).toBe("");
   });
 
   it("Squircle on the mask path: the engine and the mask and rings on <html>", () => {
-    expect(applyCorners("squircle", undefined, "mask")).toBe("squircle");
+    applyCorners("squircle", undefined, "mask");
     expect(html().getAttribute(CORNERS_ATTR)).toBe("squircle");
     expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("mask");
     expect(html().style.getPropertyValue("--k2-sq-mask")).toMatch(/^url\("data:image\/svg\+xml,/);
@@ -184,24 +191,51 @@ describe("the root attribute", () => {
     expect(html().hasAttribute(CORNER_ENGINE_ATTR)).toBe(false);
   });
 
-  it("Squircle where neither path works shows Round", () => {
-    expect(applyCorners("squircle", undefined, null)).toBe("round");
-    expect(html().getAttribute(CORNERS_ATTR)).toBe("round");
-  });
-
   it("never throws, even when stamping fails", () => {
     const el = { style: { removeProperty: () => {}, setProperty: () => {} }, setAttribute: () => { throw new Error("x"); }, removeAttribute: () => {} } as unknown as HTMLElement;
     expect(() => applyCorners("squircle", el, "mask")).not.toThrow();
   });
 
-  it("squircleEngine: native corner-shape first, then the mask, else none", () => {
-    vi.stubGlobal("CSS", { supports: (p: string) => p === "corner-shape" || p === "-webkit-mask-box-image" });
-    expect(squircleEngine()).toBe("native");
+  it("squircleEngine: native corner-shape wherever it exists, else Plain; the mask only by the diagnostics switch", () => {
+    vi.stubGlobal("CSS", { supports: () => true });
+    expect(squircleEngine(true)).toBe("native");
     vi.stubGlobal("CSS", { supports: (p: string) => p === "-webkit-mask-box-image" });
+    expect(squircleEngine()).toBe("plain");
+    expect(squircleEngine(true)).toBe("mask");
+    writeMaskOn(true);
     expect(squircleEngine()).toBe("mask");
-    vi.stubGlobal("CSS", { supports: () => false });
-    expect(squircleEngine()).toBeNull();
+    writeMaskOn(false);
+    expect(localStorage.getItem(CORNER_MASK_KEY)).toBeNull();
     vi.stubGlobal("CSS", { supports: () => { throw new Error("old engine"); } });
-    expect(squircleEngine()).toBeNull();
+    expect(squircleEngine(true)).toBe("plain");
   });
+});
+
+describe("Plain (border-radius alone)", () => {
+  it("stamps its engine and no images", () => {
+    applyCorners("squircle", undefined, "plain");
+    expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("plain");
+    for (const name of Object.keys(maskVars())) expect(html().style.getPropertyValue(name)).toBe("");
+  });
+
+  it("guard: its rules only set radii (no mask, layer, filter or clip)", () => {
+    const rules = css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("}")
+      .filter((r: string) => r.includes('data-corner-engine="plain"'));
+    expect(rules.length).toBeGreaterThan(5);
+    for (const r of rules) for (const d of r.slice(r.indexOf("{") + 1).split(";").map((x: string) => x.trim()).filter(Boolean)) expect(d).toMatch(/^(--corner-fit|--k2-pill-h|--radius-pill|--radius-avatar|border-radius):/);
+  });
+
+  it("guard: every pill with a literal height is one Plain knows", () => {
+    const known = new Set(Array.from(css.matchAll(/--k2-pill-h: (\d+)px;/g), (m: RegExpMatchArray) => Number(m[1])));
+    const missing: string[] = [];
+    for (const [path, text] of Object.entries(tsx)) {
+      if (/\.test\.|^\/src\/(preview|test)\//.test(path)) continue;
+      for (const [style] of text.matchAll(/\{[^{}]*radius-pill[^{}]*\}/g))
+        for (const m of style.matchAll(/\b(?:height|minHeight): (\d+)\b/g)) if (Number(m[1]) >= 12 && !known.has(Number(m[1]))) missing.push(`${path}: ${m[1]}`);
+    }
+    expect(missing).toEqual([]);
+  });
+});
 });

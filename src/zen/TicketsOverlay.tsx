@@ -206,7 +206,7 @@ export const TicketsOverlay = memo(function TicketsOverlay({
           role="tablist"
           aria-label="Ticket scope"
           className="flex zen-glass zen-glass-pill"
-          style={{ padding: 3, pointerEvents: "auto" }}
+          style={{ padding: 3, pointerEvents: "auto", ["--k2-pill-h" as string]: "37px" }}
           data-testid="ticket-scopes"
         >
           {TICKET_SCOPES.map((s) => {

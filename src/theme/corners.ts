@@ -10,8 +10,8 @@ import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib
 //
 // Round is today's look and the default (owner 2026-12-12). Squircle draws
 // the same corners as continuous curves: natively with `corner-shape`
-// where the engine has it, else with a squircle mask (iPhone WebKit today
-// has no corner-shape). See docs/radius-tokens.md.
+// where the engine has it, else as the closest plain border-radius
+// (iPhone WebKit today has no corner-shape). See docs/radius-tokens.md.
 
 /** Glass's base radius (desktop's `radius.base`). */
 export const RADIUS_BASE_PX = 16;
@@ -89,7 +89,7 @@ export const DEFAULT_CORNER_SHAPE: CornerShape = "round";
  *  `k2.choice.<style>.<choice>`), so one vocabulary covers both apps. */
 export const CORNER_SHAPE_KEY = "k2.choice.glass.corner-shape";
 export const CORNERS_ATTR = "data-corners";
-/** How Squircle is drawn here: `native` (corner-shape) or `mask`. */
+/** How Squircle is drawn here: `native`, `plain` or `mask`. */
 export const CORNER_ENGINE_ATTR = "data-corner-engine";
 
 export function parseCornerShape(raw: string | null | undefined): CornerShape {
@@ -116,7 +116,13 @@ export function writeCornerShape(shape: CornerShape): boolean {
   }
 }
 
-export type SquircleEngine = "native" | "mask";
+/** How Squircle is drawn: `native` (corner-shape), `plain` (border-radius
+ *  at CORNER_PLAIN of the squircle's radius) or `mask` (a squircle mask). */
+export type SquircleEngine = "native" | "plain" | "mask";
+
+/** Plain's radius, as a share of the squircle's: the round corner closest
+ *  to superellipse(1.6), within 0.0104 r of it (0.25px at r 24). */
+export const CORNER_PLAIN = 0.723;
 
 function supports(prop: string, value: string): boolean {
   try {
@@ -126,12 +132,36 @@ function supports(prop: string, value: string): boolean {
   }
 }
 
-/** How this engine can draw Squircle, or null (the row then hides). The
- *  native test is desktop's gate: the function the tokens use. */
-export function squircleEngine(): SquircleEngine | null {
-  if (supports("corner-shape", "superellipse(2)")) return "native";
-  if (supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch")) return "mask";
-  return null;
+export function nativeCorners(): boolean {
+  return supports("corner-shape", "superellipse(2)");
+}
+
+/** Temporary (Server settings → Diagnostics → Squircle by mask): draw with
+ *  the mask instead of Plain, to compare the two on a real iPhone. */
+export const CORNER_MASK_KEY = "k2.debug.corner-mask";
+
+export function readMaskOn(): boolean {
+  try {
+    return localStorage.getItem(CORNER_MASK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeMaskOn(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(CORNER_MASK_KEY, "1");
+    else localStorage.removeItem(CORNER_MASK_KEY);
+  } catch {
+    /* this session only */
+  }
+}
+
+/** Native corner-shape wherever the engine has it (desktop's gate: the
+ *  function the tokens use); else Plain, or the mask while comparing. */
+export function squircleEngine(maskOn = readMaskOn()): SquircleEngine {
+  if (nativeCorners()) return "native";
+  return maskOn && supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch") ? "mask" : "plain";
 }
 
 // ─── The squircle drawing (mask path) ────────────────────────────────────
@@ -169,25 +199,20 @@ export function maskVars(): Record<string, string> {
 const MASK_VAR_NAMES = Object.keys(maskVars());
 
 /** Stamp a corner shape on <html> (or `root`): `data-corners`, and under
- *  Squircle `data-corner-engine` plus, on the mask path, its images.
- *  Squircle where neither path works stamps Round. Never throws. */
-export function applyCorners(shape: CornerShape, root?: HTMLElement, engine: SquircleEngine | null = squircleEngine()): CornerShape {
+ *  Squircle `data-corner-engine` plus, on the mask path, its images. Never
+ *  throws. */
+export function applyCorners(shape: CornerShape, root?: HTMLElement, engine: SquircleEngine = squircleEngine()): void {
   const el = root ?? (typeof document !== "undefined" ? document.documentElement : null);
-  const shown: CornerShape = shape === "squircle" && engine ? "squircle" : "round";
-  if (!el) return shown;
+  if (!el) return;
   try {
     for (const name of MASK_VAR_NAMES) el.style.removeProperty(name);
-    el.setAttribute(CORNERS_ATTR, shown);
-    if (shown === "squircle" && engine) {
-      el.setAttribute(CORNER_ENGINE_ATTR, engine);
-      if (engine === "mask") for (const [name, value] of Object.entries(maskVars())) el.style.setProperty(name, value);
-    } else {
-      el.removeAttribute(CORNER_ENGINE_ATTR);
-    }
+    el.setAttribute(CORNERS_ATTR, shape);
+    if (shape === "squircle") el.setAttribute(CORNER_ENGINE_ATTR, engine);
+    else el.removeAttribute(CORNER_ENGINE_ATTR);
+    if (shape === "squircle" && engine === "mask") for (const [name, value] of Object.entries(maskVars())) el.style.setProperty(name, value);
   } catch {
     /* a stamp that fails leaves today's round corners */
   }
-  return shown;
 }
 
 /** main.tsx, before the first render: the saved corner shape. */

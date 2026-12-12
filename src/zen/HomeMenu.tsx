@@ -262,7 +262,7 @@ export function HomeMenu({
                   role="radiogroup"
                   aria-label="Top grid size"
                   className="shrink-0 flex rounded-pill"
-                  style={{ background: "var(--color-wash-2)", padding: 2 }}
+                  style={{ background: "var(--color-wash-2)", padding: 2, ["--k2-pill-h" as string]: "32px" }}
                 >
                   {HOME_GRID_CHOICES.map((n) => {
                     const on = n === gridSize;
