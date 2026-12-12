@@ -24,7 +24,7 @@ describe("large pictures under Squircle", () => {
   it("an initial on its colour: the drawing, with the letter as text over it", () => {
     render(<WorkspaceAvatar initial="S" color="#ff9f0a" size={74} fontSize={26} />);
     expect(art()).toHaveLength(1);
-    expect(art()[0].innerHTML).toContain("fill:#ff9f0a");
+    expect(art()[0].innerHTML).toContain("fill: rgb(255, 159, 10)");
     expect(art()[0].innerHTML).toContain("var(--k2-avatar-rim)");
     expect(root().textContent).toBe("S");
     expect(root().querySelector("image")).toBeNull();
@@ -152,7 +152,7 @@ describe("large pictures under Squircle", () => {
     const drawn = Array.from(svg.querySelector("g")!.children);
     expect(drawn.map((el) => el.getAttribute("d") ?? el.getAttribute("href"))).toEqual([layers.body.d, PHOTO, layers.highlights[0].d, layers.rim!.d]);
     expect(drawn.filter((el) => el.tagName === "path").map((el) => el.getAttribute("style"))).toEqual(
-      ["#ff9f0a", "var(--k2-avatar-sheen)", "var(--k2-avatar-rim)"].map((c) => expect.stringContaining(c))
+      ["rgb(255, 159, 10)", "var(--k2-avatar-sheen)", "var(--k2-avatar-rim)"].map((c) => expect.stringContaining(c))
     );
     expect(drawn[3].getAttribute("fill-rule")).toBe("evenodd");
     expect(svg.getAttribute("aria-hidden")).toBe("true");
