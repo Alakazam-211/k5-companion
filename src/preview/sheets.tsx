@@ -57,7 +57,7 @@ const STEPS: Record<string, readonly Step[]> = {
   "server-remove": [{ tap: "[data-testid=server-settings-remove]" }],
   confirm: [{ type: "correct-horse", in: "[data-testid=permission-confirm-password]" }],
   git: [{ type: "1234567", in: "[data-testid=git-access-app-id]" }],
-  "ticket-agreed": [{ tap: "[data-testid=ticket-resolve]" }],
+  "ticket-agreed": [{ tap: "[data-testid=ticket-status]" }, { tap: "[data-testid=status-answered]" }],
 };
 
 const SHEETS: Record<string, () => ReactNode> = {
