@@ -58,6 +58,8 @@ function previewSafeArea(): Plugin {
 export default defineConfig({
   root,
   plugins: [previewStubs(), react(), tailwindcss(), previewSafeArea()],
+  // As the app's vite.config.ts: `@shared/…` is src/shared.
+  resolve: { alias: { "@shared": path.join(root, "src/shared") } },
   clearScreen: false,
   server: {
     port: 1430,
