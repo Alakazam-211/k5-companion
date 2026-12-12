@@ -29,6 +29,7 @@ import type { DaemonFeature } from "../api/scope";
 import { ThreadPane } from "./ThreadPane";
 import { useZenStore } from "./zenStore";
 import { RESENT_KEY, useResentStore } from "./deliveryState";
+import { healthStore } from "./multi/serverHealth";
 import { normaliseThreadItem } from "./threadModel";
 import { fakeScope } from "../test/fakeScope";
 import { setZenScope } from "../test/zenScopeMock";
@@ -170,6 +171,7 @@ describe("the line", () => {
   });
 
   it("never with Waiting for connection: a queued send has its own words", () => {
+    healthStore.setState({ downSince: { s1: Date.now() } });
     open([wire(1, "one", "bob", held)]);
     act(() => {
       const id = useZenStore.getState().queueOutgoing({ text: "later" });
@@ -178,6 +180,7 @@ describe("the line", () => {
     expect(boxOf("later")?.textContent).toBe("Waiting for connection…");
     expect(lineOf("later")).toBeNull();
     expect(boxOf("one")?.textContent).not.toContain("connection");
+    healthStore.setState({ downSince: {} });
   });
 });
 
