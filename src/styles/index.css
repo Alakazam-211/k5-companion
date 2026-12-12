@@ -391,6 +391,15 @@ html, body, #root {
   border: 0.5px solid var(--color-frost-edge);
   box-shadow: inset 0 1px 0 var(--color-frost-sheen);
 }
+/* A switch that is off, on a light palette (ZenSettings.tsx Switch; the
+   desktop's the same): its track's edge and its white knob's rim in the
+   control edge, 3:1 on the pale track. */
+:root {
+  --switch-knob-edge: transparent;
+}
+:root[data-scheme="light"] {
+  --switch-knob-edge: var(--color-control-edge);
+}
 /* Veil (light): glass mirrors Obsidian's, so merged pieces read as one
    (owner 2026-11-16: "Obsidian makes it feel like it's all one piece"):
    one even thin edge, dark on light where Obsidian's is light on dark;
@@ -413,6 +422,9 @@ html, body, #root {
   background-color: var(--k2-veil-frost-fill);
   -webkit-backdrop-filter: var(--k2-veil-frost-filter);
   backdrop-filter: var(--k2-veil-frost-filter);
+}
+:root[data-scheme="light"] .zen-glass.k2-switch-off {
+  border: 1px solid var(--color-control-edge);
 }
 :root[data-scheme="light"] .zen-glass-merged-fill {
   background: var(--k2-veil-frost-fill);

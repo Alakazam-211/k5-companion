@@ -285,6 +285,19 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
     clip-path: ${windowPatch(R, 0.5, k)};
   }
 
+  /* The rim of a switch's knob, off on a light palette. */
+  ${root} .k2-switch-knob::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--switch-knob-edge);
+    clip-path: ${windowPatch(R, 1, k)};
+  }
+  ${root} .k2-edge > .k2-switch-knob::after {
+    background: none;
+  }
+
   /* A fill with its own shadow. */
   ${each(root, [lifted])} {
     --k2-ew: 0px;

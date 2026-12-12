@@ -374,6 +374,9 @@ html[data-corner-engine="native"] .zen-text-slider::-webkit-slider-thumb {
   --k2-frost-filter: var(--k2-veil-frost-filter);
   --k2-edge: rgba(0, 0, 0, 0.16);
 }
+:root[data-scheme="light"] .zen-glass.k2-switch-off {
+  --k2-edge: var(--color-control-edge);
+}
 .zen-glass.zen-jump-pill {
   --k2-edge: var(--jump-pill-edge);
 }

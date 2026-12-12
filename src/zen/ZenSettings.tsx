@@ -609,7 +609,7 @@ export function Switch({
     >
       <span
         className={`relative block transition-colors duration-200 motion-reduce:transition-none ${
-          on ? "k2-edge" : "zen-glass"
+          on ? "k2-edge" : "zen-glass k2-switch-off"
         }`}
         style={{
           width: 51,
@@ -622,7 +622,7 @@ export function Switch({
         data-testid="push-switch-track"
       >
         <span
-          className="k2-pill-in absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
+          className="k2-pill-in k2-switch-knob absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
           style={{
             // From the track's middle, so its border's width can't move it:
             // 2px on every side, on and off.
@@ -634,7 +634,9 @@ export function Switch({
             borderRadius: "var(--radius-pill)",
             ["--k2-gap" as string]: "2px",
             background: "#fff",
-            ["--k2-fill" as string]: "#fff",
+            // Off on a light palette: a rim, or white on the pale track
+            // can't be seen (index.css).
+            border: `1px solid ${on ? "transparent" : "var(--switch-knob-edge)"}`,
             boxShadow: "0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16)",
             transform: on ? "translateX(10px)" : "translateX(-10px)",
           }}

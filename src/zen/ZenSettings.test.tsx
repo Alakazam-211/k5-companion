@@ -294,6 +294,9 @@ describe("Switch", () => {
       expect([track().style.width, track().style.height, knob().style.width, knob().style.height]).toEqual(["51px", "31px", "27px", "27px"]);
       expect([knob().style.left, knob().style.top, knob().style.margin]).toEqual(["50%", "50%", "-13.5px 0px 0px -13.5px"]);
       expect(knob().style.transform).toBe(`translateX(${x}px)`);
+      // Only off, and only on a light palette (index.css), has it a rim.
+      expect(knob().style.border).toBe(on ? "1px solid transparent" : "1px solid var(--switch-knob-edge)");
+      expect(track().classList.contains("k2-switch-off")).toBe(!on);
       expect(at(31, 0)).toBe(2);
       expect(on ? 51 - at(51, x) - 27 : at(51, x)).toBe(2);
     }
