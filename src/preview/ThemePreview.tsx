@@ -13,6 +13,7 @@
 // still on their way to the agent (fixtures.ts `DeliveryPreview`),
 // `stash=1` the stash sheet over the Thread, `cards=1` a permission card and
 // a notice with Send again, `logo=1` agents with a see-through logo,
+// `sheet=<name>` one sheet or page over it, its fields filled (sheets.tsx),
 // `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the
 // working drawer out and `focus=1` focuses the composer; `many=1` has 40
 // rows and 100 messages (for timing); `chrome=0` hides the fake status bar and
@@ -35,6 +36,7 @@ import { Zen } from "../pages/Zen";
 import { ZenSettings } from "../zen/ZenSettings";
 import { ThemesPage } from "../zen/ThemesPage";
 import { HOME_ROWS_SCREENS, PREVIEW_SCREENS, seedDraft, seedHomeGroups, seedHomeRows, seedStores, stashFixture, type PreviewScreen } from "./fixtures";
+import { openSheet, PreviewSheet, seedSheet } from "./sheets";
 import { askHome } from "../zen/homeChat/HomeConfirmSheet";
 import { StashSheet } from "../zen/stash/StashSheet";
 import { useStashStore } from "../zen/stash/stashStore";
@@ -44,6 +46,7 @@ const params = new URLSearchParams(location.search);
 const palette: PaletteId = paletteById(params.get("palette"))?.id ?? "obsidian";
 const accent = parseAccentChoice(params.get("accent"));
 const screen: PreviewScreen = PREVIEW_SCREENS.find((s) => s === params.get("screen")) ?? "thread";
+const sheet = params.get("sheet");
 const jump = params.get("jump") === "1";
 const reply = params.get("reply") === "1";
 const stash = params.get("stash") === "1";
@@ -90,6 +93,7 @@ if (screen === "thread") seedDraft(params.get("draft") ?? undefined);
 if (stash) useStashStore.setState({ items: stashFixture(), hydrated: true });
 if (screen === "home-groups" || screen === "home-groups-sheet") seedHomeGroups(screen === "home-groups-sheet");
 if (HOME_ROWS_SCREENS.includes(screen)) seedHomeRows(screen);
+seedSheet(sheet);
 
 /** What a People and channels screen opens once Home is up: Add to Home
  *  (its tab is seeded), a person row's hold menu, or "Same person?". */
@@ -230,6 +234,7 @@ function Settle({ children }: { children: ReactNode }) {
             list.dispatchEvent(new Event("scroll"));
           }
         }
+        await openSheet(sheet);
         await document.fonts?.ready;
         window.setTimeout(() => (window.__previewReady = true), 600);
       }, 700)
@@ -258,6 +263,7 @@ createRoot(document.getElementById("root")!).render(
       </Settle>
     </MemoryRouter>
     {stash ? <StashSheet onChoose={() => undefined} onClose={() => undefined} /> : null}
+    {sheet ? <PreviewSheet name={sheet} /> : null}
     <PhoneChrome />
   </StrictMode>
 );
