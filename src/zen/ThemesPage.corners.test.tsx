@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { AppleNativeCornersRow, CornerCurveRow, CornerMaskRow } from "./CornerMaskDiagnostics";
+import { AppleNativeCornersRow, CornerCurveRow } from "./CornerDiagnostics";
 import { ThemesPage } from "./ThemesPage";
 import { useCornerStore } from "../theme/cornerStore";
 import { CORNER_SHAPE_KEY } from "../theme/corners";
@@ -9,27 +9,14 @@ import { CORNER_SHAPE_KEY } from "../theme/corners";
 beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
-  useCornerStore.setState({ shape: "round", maskOn: false, appleNativeOn: false, curve: "curve", engine: "plain", saveFailed: false });
+  useCornerStore.setState({ shape: "round", appleNativeOn: false, curve: "curve", engine: "plain", saveFailed: false });
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-describe("Diagnostics → Squircle by mask (temporary)", () => {
-  it("switches the drawn Squircle between Plain and the mask; not on the Themes page", () => {
-    vi.stubGlobal("CSS", { supports: (p: string) => p === "-webkit-mask-box-image" });
-    useCornerStore.getState().setShape("squircle");
-    render(<CornerMaskRow />);
-    fireEvent.click(screen.getByRole("switch"));
-    expect(document.documentElement.getAttribute("data-corner-engine")).toBe("mask");
-    fireEvent.click(screen.getByRole("switch"));
-    expect(document.documentElement.getAttribute("data-corner-engine")).toBe("plain");
-    cleanup();
-    render(<ThemesPage onBack={() => {}} />);
-    expect(screen.queryByTestId("server-settings-corner-mask")).toBeNull();
-  });
-
+describe("Diagnostics → Apple's own squircles (temporary)", () => {
   it("Apple's own squircles: only on an iPhone that has them; the switch draws with them and back", () => {
     const { rerender } = render(<AppleNativeCornersRow />);
     expect(screen.queryByTestId("server-settings-corner-apple-native")).toBeNull();
@@ -44,12 +31,6 @@ describe("Diagnostics → Squircle by mask (temporary)", () => {
     act(() => useCornerStore.getState().setAppleNativeOn(false));
     expect(document.documentElement.getAttribute("data-corner-engine")).toBe("plain");
   });
-
-  it("hidden where the engine draws squircles itself", () => {
-    vi.stubGlobal("CSS", { supports: () => true });
-    render(<CornerMaskRow />);
-    expect(screen.queryByTestId("server-settings-corner-mask")).toBeNull();
-  });
 });
 
 describe("Diagnostics → Squircle corners (temporary)", () => {
@@ -57,24 +38,21 @@ describe("Diagnostics → Squircle corners (temporary)", () => {
   const now = () => screen.getByTestId("corner-curve-now").textContent ?? "";
   const shapes = () => vi.stubGlobal("CSS", { supports: (p: string) => p === "clip-path" });
 
-  it("Simple, True curve, In between, Stronger: changes it live and says which is on", () => {
+  it("Simple | True curve: changes it live and says which is on; not on the Themes page", () => {
     shapes();
     act(() => useCornerStore.getState().setShape("squircle"));
     render(<CornerCurveRow />);
-    expect(now()).toContain("On now: True curve (1.6).");
+    expect(now()).toContain("On now: True curve.");
     expect(root.getAttribute("data-corner-curve")).toBe("1.6");
-    fireEvent.click(screen.getByTestId("corner-curve-between"));
-    expect(now()).toContain("On now: In between (1.8).");
-    expect(root.getAttribute("data-corner-curve")).toBe("1.8");
-    fireEvent.click(screen.getByTestId("corner-curve-stronger"));
-    expect(now()).toContain("On now: Stronger (2).");
-    expect(root.getAttribute("data-corner-curve")).toBe("2");
-    expect(now()).toContain("Big pictures stay at True curve.");
     fireEvent.click(screen.getByTestId("corner-curve-simple"));
     expect(now()).toContain("On now: Simple.");
     expect(root.hasAttribute("data-corner-curve")).toBe(false);
     expect(root.getAttribute("data-corner-engine")).toBe("plain");
-    expect(screen.getByTestId("corner-curve-simple").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByTestId("corner-curve-curve"));
+    expect(root.getAttribute("data-corner-curve")).toBe("1.6");
+    cleanup();
+    render(<ThemesPage onBack={() => {}} />);
+    expect(screen.queryByTestId("server-settings-corner-curve")).toBeNull();
   });
 
   it("on Round it says to pick Squircle first, and does nothing", () => {
@@ -82,7 +60,7 @@ describe("Diagnostics → Squircle corners (temporary)", () => {
     act(() => useCornerStore.getState().setShape("round"));
     render(<CornerCurveRow />);
     expect(now()).toBe("Pick Squircle first.");
-    fireEvent.click(screen.getByTestId("corner-curve-stronger"));
+    fireEvent.click(screen.getByTestId("corner-curve-simple"));
     expect(useCornerStore.getState().curve).toBe("curve");
     expect(root.hasAttribute("data-corner-curve")).toBe(false);
   });
@@ -91,7 +69,7 @@ describe("Diagnostics → Squircle corners (temporary)", () => {
     vi.stubGlobal("CSS", { supports: () => false });
     act(() => useCornerStore.getState().setShape("squircle"));
     render(<CornerCurveRow />);
-    expect(now()).toContain("On now: Simple. The others need iOS 18.4.");
+    expect(now()).toContain("On now: Simple. True curve needs iOS 18.4.");
     expect(screen.getByTestId("corner-curve-simple").getAttribute("aria-checked")).toBe("true");
     cleanup();
     vi.stubGlobal("CSS", { supports: () => true });

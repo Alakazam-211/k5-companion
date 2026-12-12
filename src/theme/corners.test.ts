@@ -7,7 +7,6 @@ import {
   CORNER_CURVE_KEY,
   CORNER_ENGINE_ATTR,
   CORNER_K,
-  CORNER_MASK_KEY,
   CORNER_PLAIN,
   CORNER_SHAPE_KEY,
   CORNERS_ATTR,
@@ -15,7 +14,6 @@ import {
   APPLE_NATIVE_KEY,
   appleNativeAvailable,
   writeAppleNativeOn,
-  maskVars,
   parseCornerShape,
   RADIUS_BASE_PX,
   RADIUS_ROLES,
@@ -26,7 +24,6 @@ import {
   squircleEngine,
   writeCornerShape,
   writeCurveChoice,
-  writeMaskOn,
 } from "./corners";
 
 // The style sheet as text (vitest drops CSS imports, so read the file).
@@ -116,8 +113,8 @@ describe("radius roles", () => {
     const ungated = css
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .split("}")
-      .filter((block: string) => /-webkit-mask-box-image|corner-shape:/.test(block))
-      .filter((block: string) => !/data-corner-engine="(?:mask|native|plain)"/.test(block));
+      .filter((block: string) => /corner-shape:/.test(block))
+      .filter((block: string) => !/data-corner-engine="(?:native|plain)"/.test(block));
     expect(ungated).toEqual([]);
   });
 });
@@ -180,37 +177,6 @@ describe("the avatar role is for squares (a percentage on anything else is an ov
   });
 });
 
-describe("the mask path (Diagnostics, to compare)", () => {
-  const rules = () =>
-    css
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .split("}")
-      .filter((r: string) => r.includes('data-corner-engine="mask"'));
-
-  it("guard: what can't be masked cleanly stays round, at its Round size", () => {
-    // The default for every role; masks opt in after it.
-    expect(rules().find((r: string) => /\{\s*border-radius/.test(r))).toContain("border-radius: var(--k2-round-r) !important");
-    const own = rules().find((r: string) => r.includes("border-radius: 0 !important"))!;
-    for (const out of ["input, textarea, select", ":focus-visible", '[style*="box-shadow"]', ".k2-tile, .zen-glass", ".k2-bubble"]) expect(own).toContain(out);
-  });
-
-  it("guard: a tile or glass host is never masked itself (its shadow, blur and badges survive)", () => {
-    for (const r of rules().filter((x: string) => /-webkit-mask-box-image/.test(x))) {
-      const [sel] = r.split("{");
-      if (/:where\(\.k2-tile, \.zen-glass/.test(sel)) expect(sel).toMatch(/::(before|after)/);
-    }
-  });
-
-  it("guard: nothing draws with a filter (a drop-shadow above frost stops its blur)", () => {
-    expect(rules().join("")).not.toMatch(/filter:/);
-  });
-
-  it("a role's containers fall back to their Round px: the Squircle size over the comp", () => {
-    expect(css).toContain("--k2-round-r: calc(var(--radius-card) / var(--corner-comp));");
-    expect(css).toContain("--k2-round-r: var(--radius-button);");
-  });
-});
-
 describe("Corner shape (per device)", () => {
   it("defaults to Round; junk reads as Round", () => {
     expect(readCornerShape()).toBe("round");
@@ -241,52 +207,17 @@ describe("Corner shape (per device)", () => {
 
 describe("the root attribute", () => {
   it("Round: data-corners=round, no engine, nothing stamped", () => {
-    applyCorners("round", undefined, "mask");
+    applyCorners("squircle", undefined, "curve");
+    applyCorners("round", undefined, "curve");
     expect(html().getAttribute(CORNERS_ATTR)).toBe("round");
     expect(html().hasAttribute(CORNER_ENGINE_ATTR)).toBe(false);
-    expect(html().style.getPropertyValue("--k2-sq-mask")).toBe("");
-  });
-
-  it("Squircle on the mask path: the engine and the mask and rings on <html>", () => {
-    applyCorners("squircle", undefined, "mask");
-    expect(html().getAttribute(CORNERS_ATTR)).toBe("squircle");
-    expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("mask");
-    expect(html().style.getPropertyValue("--k2-sq-mask")).toMatch(/^url\("data:image\/svg\+xml,/);
-    expect(html().style.getPropertyValue("--k2-sq-ring-box")).toMatch(/^url\(/);
-    expect(html().style.getPropertyValue("--k2-sq-ring-circle")).toBe("");
-  });
-
-  it("Squircle with native corner-shape stamps no mask; back to Round clears it all", () => {
-    applyCorners("squircle", undefined, "mask");
-    applyCorners("squircle", undefined, "native");
-    expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("native");
-    expect(html().style.getPropertyValue("--k2-sq-mask")).toBe("");
-    applyCorners("squircle", undefined, "mask");
-    applyCorners("round", undefined, "mask");
-    for (const name of Object.keys(maskVars())) expect(html().style.getPropertyValue(name)).toBe("");
-    expect(html().hasAttribute(CORNER_ENGINE_ATTR)).toBe(false);
+    expect(html().hasAttribute(CORNER_CURVE_ATTR)).toBe(false);
+    expect(html().getAttribute("style")).toBeNull();
   });
 
   it("never throws, even when stamping fails", () => {
     const el = { style: { removeProperty: () => {}, setProperty: () => {} }, setAttribute: () => { throw new Error("x"); }, removeAttribute: () => {} } as unknown as HTMLElement;
-    expect(() => applyCorners("squircle", el, "mask")).not.toThrow();
-  });
-
-  it("squircleEngine: native corner-shape wherever it exists, else Plain; the mask only by the diagnostics switch", () => {
-    vi.stubGlobal("CSS", { supports: () => true });
-    expect(squircleEngine(true)).toBe("native");
-    vi.stubGlobal("CSS", { supports: (p: string) => p === "-webkit-mask-box-image" || p === "clip-path" });
-    expect(squircleEngine()).toBe("curve");
-    expect(squircleEngine(true)).toBe("mask");
-    vi.stubGlobal("CSS", { supports: (p: string) => p === "-webkit-mask-box-image" });
-    expect(squircleEngine()).toBe("plain");
-    expect(squircleEngine(true)).toBe("mask");
-    writeMaskOn(true);
-    expect(squircleEngine()).toBe("mask");
-    writeMaskOn(false);
-    expect(localStorage.getItem(CORNER_MASK_KEY)).toBeNull();
-    vi.stubGlobal("CSS", { supports: () => { throw new Error("old engine"); } });
-    expect(squircleEngine(true)).toBe("plain");
+    expect(() => applyCorners("squircle", el, "curve")).not.toThrow();
   });
 });
 
@@ -298,7 +229,7 @@ describe("Apple's own corner-shape (iOS 27.3)", () => {
     vi.stubGlobal("CSS", { supports: () => true });
     ua("Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148");
     expect(HOLD_APPLE_NATIVE).toBe(true);
-    expect(squircleEngine(false)).toBe("curve");
+    expect(squircleEngine()).toBe("curve");
   });
 
   it("the Diagnostics switch lifts the hold on this phone, and only where the engine can", () => {
@@ -306,19 +237,19 @@ describe("Apple's own corner-shape (iOS 27.3)", () => {
     vi.stubGlobal("CSS", { supports: () => true });
     expect(appleNativeAvailable()).toBe(true);
     writeAppleNativeOn(true);
-    expect(squircleEngine(false)).toBe("native");
+    expect(squircleEngine()).toBe("native");
     writeAppleNativeOn(false);
     expect(localStorage.getItem(APPLE_NATIVE_KEY)).toBeNull();
-    expect(squircleEngine(false)).toBe("curve");
+    expect(squircleEngine()).toBe("curve");
     vi.stubGlobal("CSS", { supports: () => false });
     expect(appleNativeAvailable()).toBe(false);
-    expect(squircleEngine(false, true)).toBe("plain");
+    expect(squircleEngine(true)).toBe("plain");
   });
 
   it("Android's Chromium still draws its own", () => {
     vi.stubGlobal("CSS", { supports: () => true });
     ua("Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36");
-    expect(squircleEngine(false)).toBe("native");
+    expect(squircleEngine()).toBe("native");
   });
 });
 
@@ -326,13 +257,9 @@ describe("the true curve (clip-path: shape())", () => {
   const shapes = () => vi.stubGlobal("CSS", { supports: (p: string, v: string) => p === "clip-path" && v.startsWith("shape(") });
 
   it("is stamped as Plain plus its strength, so what it doesn't draw stays Plain's", () => {
-    applyCorners("squircle", undefined, "curve", "curve");
+    applyCorners("squircle", undefined, "curve");
     expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("plain");
     expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("1.6");
-    applyCorners("squircle", undefined, "curve", "between");
-    expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("1.8");
-    applyCorners("squircle", undefined, "curve", "stronger");
-    expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("2");
   });
 
   it("guard: the order is native, then shape(), then Plain", () => {
@@ -343,12 +270,14 @@ describe("the true curve (clip-path: shape())", () => {
     expect(squircleEngine()).toBe("curve");
     has();
     expect(squircleEngine()).toBe("plain");
+    vi.stubGlobal("CSS", { supports: () => { throw new Error("old engine"); } });
+    expect(squircleEngine()).toBe("plain");
   });
 
-  it("guard: Round, native, Plain and the mask never carry it", () => {
-    for (const [shape, engine] of [["round", "curve"], ["squircle", "native"], ["squircle", "plain"], ["squircle", "mask"]] as const) {
-      applyCorners("squircle", undefined, "curve", "stronger");
-      applyCorners(shape, undefined, engine, "stronger");
+  it("guard: Round, native and Plain never carry it", () => {
+    for (const [shape, engine] of [["round", "curve"], ["squircle", "native"], ["squircle", "plain"]] as const) {
+      applyCorners("squircle", undefined, "curve");
+      applyCorners(shape, undefined, engine);
       expect(html().hasAttribute(CORNER_CURVE_ATTR), `${shape} ${engine}`).toBe(false);
     }
   });
@@ -358,9 +287,6 @@ describe("the true curve (clip-path: shape())", () => {
     expect(squircleEngine()).toBe("curve");
     writeCurveChoice("simple");
     expect(squircleEngine()).toBe("plain");
-    writeCurveChoice("stronger");
-    expect(readCurveChoice()).toBe("stronger");
-    expect(squircleEngine()).toBe("curve");
     vi.stubGlobal("CSS", { supports: () => false });
     expect(squircleEngine()).toBe("plain");
     writeCurveChoice("curve");
@@ -374,10 +300,9 @@ describe("Plain (border-radius alone)", () => {
   it("stamps its engine and no images", () => {
     applyCorners("squircle", undefined, "plain");
     expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("plain");
-    for (const name of Object.keys(maskVars())) expect(html().style.getPropertyValue(name)).toBe("");
   });
 
-  it("guard: its rules only set radii (no mask, layer, filter or clip)", () => {
+  it("guard: its rules only set radii (no layer, filter or clip)", () => {
     const rules = css
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .split("}")

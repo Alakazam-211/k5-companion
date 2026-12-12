@@ -90,7 +90,6 @@ export function radiusScanned(path: string): boolean {
   return ![
     "src/styles/corners.css",
     "src/styles/curve.css",
-    "src/styles/curveStrong.css",
     "src/theme/corners.ts",
     "src/theme/curveSheet.ts",
     "src/theme/radiusScan.ts",

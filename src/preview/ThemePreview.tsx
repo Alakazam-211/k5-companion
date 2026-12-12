@@ -5,7 +5,7 @@
 //   /preview/theme.html?palette=obsidian|veil|yellow&accent=<hex|yellow>&screen=thread|home|settings|themes|home-chat|home-chat-channel|home-chat-menu|home-chat-members
 //
 // Extras: `corners=squircle` shows Settings → Themes → Corner shape's
-// Squircle (default round), `engine=curve|between|stronger|plain|mask|native` how; `scroll=end` scrolls Themes to its bottom;
+// Squircle (default round), `engine=curve|plain|native` how; `scroll=end` scrolls Themes to its bottom;
 // `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
 // picks Reply on the Thread's newest agent message so the reply bar shows
 // over the composer (focused, as after a real Reply); `draft=<text>` is the
@@ -71,11 +71,9 @@ const corners = parseCornerShape(params.get("corners"));
 writeCornerShape(corners);
 useCornerStore.setState({ shape: corners });
 const asked = params.get("engine");
-const curve = asked === "stronger" || asked === "between" ? asked : "curve";
-const engine =
-  curve !== "curve" ? "curve" : asked === "plain" || asked === "mask" || asked === "native" || asked === "curve" ? asked : squircleEngine();
-applyCorners(corners, undefined, engine, curve);
-useCornerStore.setState({ engine, curve });
+const engine = asked === "plain" || asked === "native" || asked === "curve" ? asked : squircleEngine();
+applyCorners(corners, undefined, engine);
+useCornerStore.setState({ engine, curve: engine === "plain" ? "simple" : "curve" });
 
 seedStores(screen);
 if (screen === "thread") seedDraft(params.get("draft") ?? undefined);

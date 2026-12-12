@@ -1,4 +1,4 @@
-// Writes src/styles/curve.css and curveStrong.css from src/theme/curveSheet.ts.
+// Writes src/styles/curve.css from src/theme/curveSheet.ts.
 // Plain Node, no install:
 //
 //   node --experimental-strip-types scripts/gen-curve-css.ts

@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "./corners.css";
 @import "./curve.css";
-@import "./curveStrong.css";
 
 /* Colours come from K2 desktop Glass's palettes (src/theme/palettes.ts
    stamps every `--color-*` token on <html>, with any chosen accent; map:

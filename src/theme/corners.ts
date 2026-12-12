@@ -7,7 +7,7 @@
 // its table (for tests and docs) and the per-device choice.
 
 import { isIosWebView } from "../lib/nativePicker";
-import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib/squircleSvg";
+import { SUPERELLIPSE_K } from "../lib/squircleSvg";
 //
 // Round is today's look and the default (owner 2026-12-12). Squircle draws
 // the same corners as continuous curves: natively with `corner-shape`
@@ -16,8 +16,7 @@ import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib
 
 /** Glass's base radius (desktop's `radius.base`). */
 export const RADIUS_BASE_PX = 16;
-/** superellipse() strength under Squircle (desktop's `corner.k`; the mask
- *  path's curve is squircleSvg.ts's, at the same k). */
+/** superellipse() strength under Squircle (desktop's `corner.k`). */
 export const CORNER_K = SUPERELLIPSE_K;
 /** How much bigger a container's corner is drawn as a squircle, so it cuts
  *  in about as far as today's round one (desktop's `corner.comp-squircle`). */
@@ -95,7 +94,7 @@ export const DEFAULT_CORNER_SHAPE: CornerShape = "round";
  *  `k2.choice.<style>.<choice>`), so one vocabulary covers both apps. */
 export const CORNER_SHAPE_KEY = "k2.choice.glass.corner-shape";
 export const CORNERS_ATTR = "data-corners";
-/** How Squircle is drawn here: `native`, `plain` or `mask`. The true curve
+/** How Squircle is drawn here: `native` or `plain`. The true curve
  *  is stamped as `plain` plus CORNER_CURVE_ATTR: what it doesn't draw yet,
  *  and everything without clip-path: shape(), is Plain's. */
 export const CORNER_ENGINE_ATTR = "data-corner-engine";
@@ -127,10 +126,9 @@ export function writeCornerShape(shape: CornerShape): boolean {
 }
 
 /** How Squircle is drawn: `native` (corner-shape), `curve` (Plain, with the
- *  true curve cut by clip-path: shape() where styles/curve.css draws it),
- *  `plain` (border-radius at CORNER_PLAIN of the squircle's radius) or `mask`
- *  (a squircle mask). */
-export type SquircleEngine = "native" | "curve" | "plain" | "mask";
+ *  true curve cut by clip-path: shape(), styles/curve.css) or `plain`
+ *  (border-radius at CORNER_PLAIN of the squircle's radius). */
+export type SquircleEngine = "native" | "curve" | "plain";
 
 /** Plain's radius, as a share of the squircle's: the round corner closest
  *  to superellipse(1.6), within 0.0104 r of it (0.25px at r 24). */
@@ -180,40 +178,15 @@ export function nativeCorners(appleOn = readAppleNativeOn()): boolean {
   return supports("corner-shape", "superellipse(2)");
 }
 
-/** Temporary (Server settings → Diagnostics → Squircle by mask): draw with
- *  the mask instead of Plain, to compare the two on a real iPhone. */
-export const CORNER_MASK_KEY = "k2.debug.corner-mask";
-
-export function readMaskOn(): boolean {
-  try {
-    return localStorage.getItem(CORNER_MASK_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function writeMaskOn(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(CORNER_MASK_KEY, "1");
-    else localStorage.removeItem(CORNER_MASK_KEY);
-  } catch {
-    /* this session only */
-  }
-}
-
 /** Temporary (Server settings → Diagnostics → Squircle corners): what an
- *  iPhone without corner-shape draws. `simple` is Plain, `curve` the true
- *  curve; `between` and `stronger` (a full squircle) are there only to see
- *  how strong the owner wants it. */
-export type CurveChoice = "simple" | "curve" | "between" | "stronger";
+ *  iPhone without corner-shape draws, the true curve or, to compare, Plain
+ *  (`simple`). Goes when the owner has approved every shape. */
+export type CurveChoice = "simple" | "curve";
 export const CORNER_CURVE_KEY = "k2.debug.corner-curve";
-/** The strengths styles/curve.css and curveStrong.css are made for. */
-export const CURVE_STRENGTH: Readonly<Record<Exclude<CurveChoice, "simple">, number>> = { curve: CORNER_K, between: 1.8, stronger: 2 };
 
 export function readCurveChoice(): CurveChoice {
   try {
-    const raw = localStorage.getItem(CORNER_CURVE_KEY);
-    return raw === "simple" || raw === "between" || raw === "stronger" ? raw : "curve";
+    return localStorage.getItem(CORNER_CURVE_KEY) === "simple" ? "simple" : "curve";
   } catch {
     return "curve";
   }
@@ -236,66 +209,24 @@ export function curveAvailable(): boolean {
 /** In order: native corner-shape wherever the engine has it (desktop's gate:
  *  the function the tokens use) and isn't held back; the true curve where it
  *  has clip-path: shape(); Plain. Older iPhones stay on the last two for
- *  good. (Diagnostics can put the mask, or Plain, in the curve's place.) */
-export function squircleEngine(maskOn = readMaskOn(), appleOn = readAppleNativeOn(), choice = readCurveChoice()): SquircleEngine {
+ *  good. (Diagnostics can put Plain in the curve's place.) */
+export function squircleEngine(appleOn = readAppleNativeOn(), choice = readCurveChoice()): SquircleEngine {
   if (nativeCorners(appleOn)) return "native";
-  if (maskOn && supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch")) return "mask";
   return choice !== "simple" && curveAvailable() ? "curve" : "plain";
 }
 
-// ─── The squircle drawing (mask path) ────────────────────────────────────
-// The SVGs come from src/lib/squircleSvg.ts (superellipse(1.6) as two
-// cubics per corner; shared with K2 desktop).
-
-/** Where a role's ring is drawn at (pills and avatars: a typical size; the
- *  stroke scales a little with the real one). */
-function ringRadius(role: RadiusRole): number {
-  if (role.name === "pill") return 18;
-  if (role.factor === null) return 22;
-  return rolePx(role, "squircle") ?? RADIUS_BASE_PX;
-}
-
-/** An avatar's rim by size (workspace avatars are 28 to ~74px across): the
- *  stroke scales with the avatar, so each size band has its own. */
-export const AVATAR_RINGS: Readonly<Record<string, number>> = { "avatar-sm": 14, "avatar-lg": 36 };
-
-/** The custom properties the mask path reads, stamped on <html> under
- *  Squircle: the mask, and each role's 1px and 2px edge rings
- *  (`--k2-sq-ring-<role>`, `--k2-sq-ring2-<role>`), made for the role's
- *  radius and sliced at 48 like the mask. */
-export function maskVars(): Record<string, string> {
-  const out: Record<string, string> = { "--k2-sq-mask": svgUrl(squircleMaskSvg()) };
-  for (const role of RADIUS_ROLES) {
-    if (role.staysRound) continue;
-    const r = ringRadius(role);
-    out[`--k2-sq-ring-${role.name}`] = svgUrl(squircleRingSvg(r));
-    out[`--k2-sq-ring2-${role.name}`] = svgUrl(squircleRingSvg(r, 2));
-  }
-  for (const [name, r] of Object.entries(AVATAR_RINGS)) out[`--k2-sq-ring-${name}`] = svgUrl(squircleRingSvg(r));
-  return out;
-}
-
-const MASK_VAR_NAMES = Object.keys(maskVars());
-
 /** Stamp a corner shape on <html> (or `root`): `data-corners`, and under
- *  Squircle `data-corner-engine` plus the curve's strength or, on the mask
- *  path, its images. Never throws. */
-export function applyCorners(
-  shape: CornerShape,
-  root?: HTMLElement,
-  engine: SquircleEngine = squircleEngine(),
-  choice: CurveChoice = readCurveChoice()
-): void {
+ *  Squircle `data-corner-engine` and, for the true curve, its strength.
+ *  Never throws. */
+export function applyCorners(shape: CornerShape, root?: HTMLElement, engine: SquircleEngine = squircleEngine()): void {
   const el = root ?? (typeof document !== "undefined" ? document.documentElement : null);
   if (!el) return;
   try {
-    for (const name of MASK_VAR_NAMES) el.style.removeProperty(name);
     el.setAttribute(CORNERS_ATTR, shape);
     if (shape === "squircle") el.setAttribute(CORNER_ENGINE_ATTR, engine === "curve" ? "plain" : engine);
     else el.removeAttribute(CORNER_ENGINE_ATTR);
-    if (shape === "squircle" && engine === "curve") el.setAttribute(CORNER_CURVE_ATTR, String(CURVE_STRENGTH[choice === "simple" ? "curve" : choice]));
+    if (shape === "squircle" && engine === "curve") el.setAttribute(CORNER_CURVE_ATTR, String(CORNER_K));
     else el.removeAttribute(CORNER_CURVE_ATTR);
-    if (shape === "squircle" && engine === "mask") for (const [name, value] of Object.entries(maskVars())) el.style.setProperty(name, value);
   } catch {
     /* a stamp that fails leaves today's round corners */
   }
