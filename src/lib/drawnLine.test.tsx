@@ -66,19 +66,11 @@ describe("drawnLine", () => {
   });
 
   it("is marked in the shell's log at each return and a moment later", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      render(<Chat />);
-      initKbDiag();
-      ping({ why: "active", active: true, overlap: 0, held: false });
-      ping({ why: "shown", active: true, overlap: 336, held: false });
-      ping({ why: "settled", active: true, overlap: 0, held: false });
-      act(() => {
-        vi.advanceTimersByTime(100);
-      });
-    } finally {
-      vi.useRealTimers();
-    }
+    render(<Chat />);
+    initKbDiag();
+    ping({ why: "active", active: true, overlap: 0, held: false });
+    ping({ why: "shown", active: true, overlap: 336, held: false });
+    ping({ why: "settled", active: true, overlap: 0, held: false });
     const marks = () => invoke.mock.calls.map((c) => c[1].label ?? "").filter((l) => l.startsWith("back"));
     await vi.waitFor(() => expect(marks()).toHaveLength(2));
     expect(marks()[0]).toMatch(/^back · drawn: /);
