@@ -14,7 +14,7 @@ function px(text: string, size: number, r: number): number {
 /** The string as outlines of points, its curves sampled, for a W×H box. */
 function outlines(shape: string, W: number, H: number, r: number, steps = 64): P[][] {
   const body = shape.replace(/^shape\((evenodd )?/, "").replace(/\)$/, "");
-  const len = String.raw`(100%|[\d.-]+px|calc\((?:[^()]|\([^()]*\))*\))`;
+  const len = String.raw`(100%|var\(--r\)|[\d.-]+px|calc\((?:[^()]|\([^()]*\))*\))`;
   const pt = `${len} ${len}`;
   const out: P[][] = [];
   let at: P = [0, 0];

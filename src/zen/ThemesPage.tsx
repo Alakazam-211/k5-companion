@@ -87,7 +87,7 @@ export function Segments<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex min-w-0 zen-glass zen-glass-pill" style={{ padding: 2, ["--k2-pill-h" as string]: "33px" }} data-testid={testId}>
+    <div role="radiogroup" aria-label={label} className={`flex min-w-0 zen-glass zen-glass-pill${disabled ? " opacity-50" : ""}`} style={{ padding: 2, ["--k2-pill-h" as string]: "33px" }} data-testid={testId}>
       {options.map((o) => {
         const on = o.id === value;
         return (

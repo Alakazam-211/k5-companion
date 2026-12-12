@@ -75,7 +75,7 @@ describe("the generated curve sheets", () => {
       curveShape({ radius: R, layer: { kind: "rim", width: 1, inset: -1 }, grow: 1 }),
       curveShape({ radius: R, layer: { kind: "rim", width: 2, inset: -2 }, grow: 2 }),
     ]);
-    const used = Array.from(curveSheet().matchAll(/clip-path: (shape\([^;]+\));/g), (m) => m[1]);
+    const used = Array.from(curveSheet().matchAll(/^\s+clip-path: (shape\([^;]+\));$/gm), (m) => m[1]);
     expect(used.length).toBe(4);
     for (const s of used) expect(made).toContain(s);
   });

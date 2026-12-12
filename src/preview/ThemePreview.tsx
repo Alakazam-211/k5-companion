@@ -10,9 +10,10 @@
 // picks Reply on the Thread's newest agent message so the reply bar shows
 // over the composer (focused, as after a real Reply); `draft=<text>` is the
 // composer's text (empty: none), `turn=1` pulls the working drawer out and
-// `focus=1` focuses the composer; `chrome=0` hides the fake status bar and home indicator. Open it at 393×852 (device
-// mode) or use scripts/theme-shots.mjs. `window.__previewReady` turns true
-// once the screen has settled.
+// `focus=1` focuses the composer; `chrome=0` hides the fake status bar and
+// home indicator. Open it at 393×852 (device mode) or use
+// scripts/theme-shots.mjs. `window.__previewReady` turns true once the
+// screen has settled.
 
 import "./netStub";
 import { StrictMode, useEffect, type ReactNode } from "react";
@@ -201,9 +202,8 @@ function Settle({ children }: { children: ReactNode }) {
           document.querySelector<HTMLElement>("[data-testid=menu-reply]")?.click();
         }
         if (screen === "thread" && params.get("turn") === "1") {
-          // A return to the app is when the Thread asks what the agent does.
-          document.dispatchEvent(new Event("visibilitychange"));
-          await new Promise((r) => window.setTimeout(r, 900));
+          // The drawer slides out (netStub.ts sends the turn).
+          await new Promise((r) => window.setTimeout(r, 700));
         }
         if (params.get("focus") === "1") document.querySelector<HTMLElement>("[data-testid=composer-input]")?.focus();
         if (screen === "home-chat-members") {
