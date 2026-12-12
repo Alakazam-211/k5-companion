@@ -21,6 +21,7 @@ import {
 // The style sheet as text (vitest drops CSS imports, so read the file).
 let css = "";
 beforeAll(async () => {
+  // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
   const { readFileSync } = await import("fs");
   css = readFileSync("src/styles/corners.css", "utf8") as string;
 });

@@ -9,6 +9,7 @@ const allowed = allowlist.files as Allowed;
  *  from disk: vitest drops CSS imports. */
 let sources: Record<string, string> = {};
 beforeAll(async () => {
+  // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
   const fs = await import("fs");
   const walk = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((d: { name: string; isDirectory: () => boolean }) =>
