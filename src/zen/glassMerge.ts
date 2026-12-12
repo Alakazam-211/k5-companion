@@ -167,7 +167,7 @@ export function renderGlassMasks(
   const y1 = Math.min(ch, Math.ceil((Math.max(...all.map((s) => s.cy + s.hy)) + pad) * dpr));
   const cov = (d: number) => Math.max(0, Math.min(1, 0.5 - d * dpr));
   // Round pieces keep the edge they have always had.
-  const distance = all.some((s) => s.strength !== undefined) ? trueDistance : mergedDistance;
+  const distance = all.some((s) => (s.strength ?? 1) > 1) ? trueDistance : mergedDistance;
   for (let j = y0; j < y1; j++) {
     const y = (j + 0.5) / dpr;
     for (let i = x0; i < x1; i++) {

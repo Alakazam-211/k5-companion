@@ -177,25 +177,33 @@ describe("trueDistance: an edge line of one width", () => {
   // A name close to the button, nearly touching it, and just joined to it.
   const names = [117, 121, 128].map((w) => at(196.5 - w / 2, 39, w, 41));
 
-  /** Where the outline is on the way from inside a piece, at (x, y), along
-   *  (ux, uy), and how far in from it the line's inner edge (0.5) lies. */
+  /** How wide the edge line (0.5 deep) is, straight across it, where the
+   *  outline is met going from (x, y) along (ux, uy). */
   function lineWidth(dist: typeof trueDistance, name: ReturnType<typeof at>, x: number, y: number, ux: number, uy: number): number {
-    let edge = -1;
-    for (let t = 0; t < 30; t += 0.01) if (dist(x + ux * t, y + uy * t, [button], name) >= 0) { edge = t; break; }
-    let inner = edge;
-    while (inner > 0 && dist(x + ux * inner, y + uy * inner, [button], name) > -0.5) inner -= 0.01;
-    return edge - inner;
+    const d = (px: number, py: number) => dist(px, py, [button], name);
+    let t = 0;
+    while (t < 30 && d(x + ux * t, y + uy * t) < 0) t += 0.005;
+    const ex = x + ux * t;
+    const ey = y + uy * t;
+    const gx = d(ex + 0.1, ey) - d(ex - 0.1, ey);
+    const gy = d(ex, ey + 0.1) - d(ex, ey - 0.1);
+    const g = Math.hypot(gx, gy);
+    let w = 0;
+    while (w < 5 && d(ex - (gx / g) * w, ey - (gy / g) * w) > -0.5) w += 0.005;
+    return w;
   }
 
-  it("guard: the button's corner facing a close name is no thicker than its far corner", () => {
+  it("guard: the corners that face each other have the line the others have, where they used to be thicker", () => {
     const d = Math.SQRT1_2;
-    for (const name of names.slice(0, 2)) {
-      const near = lineWidth(trueDistance, name, 275.5, 26, -d, d);
-      const far = lineWidth(trueDistance, name, 275.5, 26, d, -d);
-      expect(Math.abs(near - far)).toBeLessThan(0.12);
-      // What it is there for: without it the facing corner is clearly thicker.
-      expect(lineWidth(mergedDistance, name, 275.5, 26, -d, d) - far).toBeGreaterThan(0.15);
-    }
+    const far = lineWidth(trueDistance, names[0], 275.5, 26, d, -d);
+    expect(far).toBeCloseTo(0.5, 1);
+    // Close: the button's corner, then the name's.
+    expect(lineWidth(trueDistance, names[0], 275.5, 26, -d, d) - far).toBeLessThan(0.08);
+    expect(lineWidth(trueDistance, names[0], 235, 60, d, -d) - far).toBeLessThan(0.08);
+    expect(lineWidth(mergedDistance, names[0], 275.5, 26, -d, d) - far).toBeGreaterThan(0.3);
+    // Nearly touching: three times as thick before.
+    expect(lineWidth(trueDistance, names[1], 275.5, 26, -d, d) - far).toBeLessThan(0.2);
+    expect(lineWidth(mergedDistance, names[1], 275.5, 26, -d, d)).toBeGreaterThan(3 * far);
   });
 
   it("the outline stays where it was, and nothing changes out of reach", () => {
