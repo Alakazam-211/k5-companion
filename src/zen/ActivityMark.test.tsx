@@ -4,12 +4,17 @@ import { cleanup, render, screen } from "@testing-library/react";
 import {
   ActivityMark,
   activityShape,
+  CHECK_PATH,
+  CROSS_PATH,
+  DONE_COLOR,
+  FAILED_COLOR,
   MARK_RING_PX,
   PIN_MARK_PX,
   ROW_MARK_PX,
   SESSION_MARK_PX,
   TRIANGLE_PATH,
-  TRIANGLE_VIEWBOX,
+  MARK_VIEWBOX,
+  turnMarkWord,
 } from "./ActivityMark";
 import type { RowActivity } from "./agentActivity";
 
@@ -45,7 +50,7 @@ describe("ActivityMark", () => {
     const ring = m.querySelector("[data-part='ring']")!;
     expect(ring.getAttribute("stroke")).toBe("var(--color-bg)");
     // 2.5px past the edge: twice that in viewBox units, centred on the edge.
-    expect(Number(ring.getAttribute("stroke-width"))).toBeCloseTo((2 * MARK_RING_PX * TRIANGLE_VIEWBOX) / ROW_MARK_PX);
+    expect(Number(ring.getAttribute("stroke-width"))).toBeCloseTo((2 * MARK_RING_PX * MARK_VIEWBOX) / ROW_MARK_PX);
   });
 
   it("the pin triangle is 20px; with no ring there is no ring path", () => {
@@ -80,5 +85,46 @@ describe("ActivityMark", () => {
     expect(m.className).not.toContain("k2-pulse");
     expect(m.style.background).toBe("var(--accent)");
     expect(m.style.border).toBe("");
+  });
+
+  it("ranks: needs you > failed > done > working > monitoring; nothing = no mark", () => {
+    expect(activityShape(waiting, "failed")).toBe("triangle");
+    expect(activityShape(working, "failed")).toBe("cross");
+    expect(activityShape(null, "failed")).toBe("cross");
+    expect(activityShape(working, "done")).toBe("check");
+    expect(activityShape(monitoring, "done")).toBe("check");
+    expect(activityShape(monitoring, null)).toBe("dot");
+    expect(activityShape(null, null)).toBeNull();
+    expect(turnMarkWord(waiting, "done")).toBeNull();
+    expect(turnMarkWord(null, "done")).toBe("Done");
+    expect(turnMarkWord(working, "failed")).toBe("Failed");
+  });
+
+  it("done is a green filled circle with a check cut out, ringed, not pulsing", () => {
+    render(<ActivityMark activity={null} turn="done" size={ROW_MARK_PX} ring={MARK_RING_PX} testId="m" className="absolute" />);
+    const m = screen.getByTestId("m");
+    expect(m.getAttribute("data-shape")).toBe("check");
+    expect(m.getAttribute("aria-hidden")).toBe("true");
+    expect(m.className).not.toContain("k2-pulse");
+    expect(m.style.color).toBe(DONE_COLOR);
+    expect(m.style.width).toBe(`${ROW_MARK_PX}px`);
+    const mark = m.querySelector("[data-part='mark']")!;
+    expect(mark.getAttribute("d")).toBe(CHECK_PATH);
+    expect(mark.getAttribute("fill-rule")).toBe("evenodd");
+    expect(m.querySelector("[data-part='ring']")).not.toBeNull();
+  });
+
+  it("failed is a red filled circle with an x cut out, even over a working dot", () => {
+    render(<ActivityMark activity={working} turn="failed" size={PIN_MARK_PX} ring={MARK_RING_PX} testId="m" />);
+    const m = screen.getByTestId("m");
+    expect(m.getAttribute("data-shape")).toBe("cross");
+    expect(m.className).not.toContain("k2-pulse");
+    expect(m.style.color).toBe(FAILED_COLOR);
+    expect(m.querySelector("[data-part='mark']")!.getAttribute("d")).toBe(CROSS_PATH);
+  });
+
+  it("no state and no turn end draws nothing", () => {
+    const { container } = render(<ActivityMark activity={null} turn={null} size={ROW_MARK_PX} testId="m" />);
+    expect(container.innerHTML).toBe("");
   });
 });

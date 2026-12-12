@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useMultiServerPrefs } from "./multi/prefs";
+import { __resetTurnMarksForTests, useTurnMarks } from "./turnMarks";
+import { zenScope } from "./zenScope";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
@@ -1805,6 +1807,32 @@ describe("ChatsList", () => {
       expect(dot.style.width).toBe("20px");
       expect(dot.querySelector("[data-part='ring']")).not.toBeNull();
       expect(pin.querySelector("[data-testid='pin-activity']")).toBeNull();
+    });
+
+    it("a pin whose turn ended unseen shows ✓ (done) or × (failed) and says so", () => {
+      onTestFinished(() => {
+        __resetTurnMarksForTests();
+        useZenStore.setState({ activity: { byPath: {}, bySession: {} } });
+      });
+      setup([LA.id, LB.id], {
+        refreshActivity: vi.fn(async () => {}),
+        activity: { byPath: {}, bySession: {} },
+        chatSessions: { mainByPath: {}, notMain: {} },
+      });
+      act(() =>
+        useTurnMarks.setState({
+          byServer: {
+            [zenScope().id]: {
+              p1: { mark: "done", path: "/a", agentName: "alpha", at: 1 },
+              p2: { mark: "failed", path: "/b", agentName: "bravo", at: 1 },
+            },
+          },
+        })
+      );
+      const done = screen.getByLabelText(`Pinned ${LA.name}, Done`);
+      expect(done.querySelector("[data-testid='pin-activity-dot']")?.getAttribute("data-shape")).toBe("check");
+      const failed = screen.getByLabelText(`Pinned ${LB.name}, Failed`);
+      expect(failed.querySelector("[data-testid='pin-activity-dot']")?.getAttribute("data-shape")).toBe("cross");
     });
 
     it("the grid spreads near the edges with 10px of air under the header", () => {

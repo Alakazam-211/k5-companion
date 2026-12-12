@@ -53,6 +53,12 @@ import { __resetScopesForTests, noteBootStatus } from "../api/scope";
 import { useServersStore } from "../stores/servers";
 import { __resetUnreadStoreForTests, useUnreadStore } from "./unreadStore";
 import { useUnreadSync } from "./unreadSync";
+import {
+  __resetTurnMarksForTests,
+  TURN_MARK_SETTLE_MS,
+  TURN_MARK_SPAWN_GRACE_MS,
+  useTurnMarks,
+} from "./turnMarks";
 
 const summary = (total: number) => ({
   ok: true,
@@ -92,7 +98,10 @@ describe("useUnreadSync", () => {
     await act(async () => {});
     expect(api.getThreadUnread).toHaveBeenCalledTimes(1);
     expect(vi.mocked(api.getThreadUnread).mock.calls[0][0].id).toBe("s1");
-    expect(subs.map((s) => s.id)).toEqual(["s1"]);
+    // The read frames, and the turn ends (✓ / ×) on the same socket.
+    expect(subs.map((s) => s.id)).toEqual(["s1", "s1"]);
+    expect(subs[1].match({ kind: "activity_changed" })).toBe(true);
+    expect(subs[1].match({ kind: "thread_read" })).toBe(false);
     expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 2, waiting: 0 });
   });
 
@@ -154,6 +163,36 @@ describe("useUnreadSync", () => {
     const { unmount } = renderHook(() => useUnreadSync());
     await act(async () => {});
     unmount();
-    expect(subs[0].stopped).toBe(true);
+    expect(subs.length).toBe(2);
+    expect(subs.every((s) => s.stopped)).toBe(true);
+  });
+});
+
+describe("turn ends on the unread socket", () => {
+  it("a finished turn on a server's socket marks its session ✓", async () => {
+    __resetTurnMarksForTests();
+    renderHook(() => useUnreadSync());
+    await act(async () => {});
+    vi.useFakeTimers();
+    try {
+      const turn = subs[1];
+      const row = (display: string) => ({ sessionId: "p1", display, workspacePath: "/w/a", agentName: "a" });
+      act(() => turn.onFrame?.({ kind: "activity_changed", instanceId: "i1", seq: 1, row: row("working"), turnEnded: null }));
+      vi.advanceTimersByTime(TURN_MARK_SPAWN_GRACE_MS + 1_000);
+      act(() =>
+        turn.onFrame?.({
+          kind: "activity_changed",
+          instanceId: "i1",
+          seq: 2,
+          row: row("idle"),
+          turnEnded: { outcome: "success", reason: "turn_done", at: 1 },
+        })
+      );
+      act(() => void vi.advanceTimersByTime(TURN_MARK_SETTLE_MS));
+      expect(useTurnMarks.getState().byServer.s1?.p1?.mark).toBe("done");
+    } finally {
+      vi.useRealTimers();
+      __resetTurnMarksForTests();
+    }
   });
 });

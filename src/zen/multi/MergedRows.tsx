@@ -13,6 +13,7 @@ import { RowDivider, ZEN_ROW_RIGHT_INSET } from "../RowDivider";
 import { useEffect, useState, type ReactNode } from "react";
 import { activityColor, activityRowText, type RowActivity } from "../agentActivity";
 import { ActivityMark, MARK_RING_PX, ROW_MARK_PX } from "../ActivityMark";
+import type { TurnMark } from "../turnMarks";
 import { WorkspaceAvatar } from "../WorkspaceAvatar";
 import { zenTextPx } from "../zenFont";
 import type { MergedRow } from "./merge";
@@ -133,6 +134,7 @@ export function RemoteAgentRow({
   row,
   failure,
   busy,
+  turn = null,
   when,
   lastKey,
   iconUrl,
@@ -147,6 +149,8 @@ export function RemoteAgentRow({
   row: MergedRow;
   failure: RowFailure | null;
   busy: RowActivity | null;
+  /** This phone's unseen turn end (✓ / ×, `turnMarks`). */
+  turn?: TurnMark | null;
   when: string;
   lastKey?: string;
   iconUrl: string | null;
@@ -178,16 +182,17 @@ export function RemoteAgentRow({
       <span className="relative shrink-0">
         <UnreadDot unread={marks} />
         <WorkspaceAvatar initial={a.initial} color={a.color} iconUrl={iconUrl} size={50} fontSize={18} />
-        {busy && !failure ? (
+        {failure ? null : (
           <ActivityMark
             activity={busy}
+            turn={turn}
             size={ROW_MARK_PX}
             ring={MARK_RING_PX}
             testId="row-activity-dot"
             className="absolute"
             style={{ right: -1, bottom: -1 }}
           />
-        ) : null}
+        )}
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex justify-between items-baseline gap-2">

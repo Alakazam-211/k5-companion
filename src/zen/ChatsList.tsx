@@ -12,8 +12,9 @@ import { hostLabel, serverHostKey, useServersStore, type RecoveryState } from ".
 import { isOverlayExtraAddr, visibleOverlayAgents } from "./overlayExtras";
 import { rowPreviewFor, rowPreviewText } from "./rowPreview";
 import { RowSnippet } from "./RowSnippet";
-import { activityForRow, activityRowText } from "./agentActivity";
-import { ActivityMark, MARK_RING_PX, PIN_MARK_PX } from "./ActivityMark";
+import { activityForRow, activityRowText, NO_CHAT_SESSIONS } from "./agentActivity";
+import { turnMarkForRow, useTurnMarks } from "./turnMarks";
+import { ActivityMark, MARK_RING_PX, PIN_MARK_PX, turnMarkWord } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "./RowDivider";
 import { OverlayAddServer } from "./OverlayAddServer";
@@ -261,6 +262,8 @@ export function ChatsList() {
   const previewByKey = useZenStore((s) => s.previewByKey);
   const activity = useListField("activity");
   const chatSessions = useListField("chatSessions");
+  /** ✓ / × marks this phone keeps per server (`turnMarks`). */
+  const turnMarks = useTurnMarks((s) => s.byServer);
   const refreshActivity = useZenStore((s) => s.refreshActivity);
   const pinnedIds = useListField("pinnedIds");
   const serverProjects = useListField("serverProjects");
@@ -1193,7 +1196,15 @@ export function ChatsList() {
     );
     const failure = multi.failureFor(r.serverId, status);
     const busy: RowActivity | null = failure ? null : hasSnap ? snapBusy : rowActivityOf(status);
-    return { failure, busy };
+    const turn = failure
+      ? null
+      : turnMarkForRow(
+          turnMarks[r.serverId],
+          r.agent,
+          isOverlayExtraAddr(r.agent.addr),
+          snap?.chatSessions ?? NO_CHAT_SESSIONS
+        );
+    return { failure, busy, turn };
   };
   const openRemote = (r: MergedRow) => void multi.openOnServer(r.serverId, r.agent.id);
   const iconOf = (r: MergedRow) =>
@@ -1233,6 +1244,10 @@ export function ChatsList() {
     );
     const failure = multi.failureFor(sid, status);
     const busy: RowActivity | null = failure ? null : hasSnap ? snapBusy : rowActivityOf(status);
+    const turn =
+      failure || !agent
+        ? null
+        : turnMarkForRow(turnMarks[sid], agent, false, snap?.chatSessions ?? NO_CHAT_SESSIONS);
     const key = lastAtKeyFor(sid, { addr: handle });
     const missing = !!v.resolved?.loaded && !agent;
     const preview = missing ? (
@@ -1245,6 +1260,7 @@ export function ChatsList() {
     return {
       failure,
       busy,
+      turn,
       iconUrl: agent?.iconUrl || remoteIconFor(remoteIcons, sid, ws),
       preview,
       when: key && lastAtByKey[key] != null ? mountainListWhen(lastAtByKey[key] as number) : "",
@@ -1274,7 +1290,7 @@ export function ChatsList() {
   };
 
   const renderRemoteRow = (r: MergedRow, divider: boolean) => {
-    const { failure, busy } = remoteView(r);
+    const { failure, busy, turn } = remoteView(r);
     const lastKey = failure ? undefined : lastAtKeyFor(r.serverId, r.agent) ?? undefined;
     const when =
       lastKey && lastAtByKey[lastKey] != null ? mountainListWhen(lastAtByKey[lastKey] as number) : "";
@@ -1285,6 +1301,7 @@ export function ChatsList() {
         unread={rowUnread(r.serverId, r.agent)}
         failure={failure}
         busy={busy}
+        turn={turn}
         when={when}
         lastKey={lastKey}
         iconUrl={iconOf(r)}
@@ -1304,7 +1321,8 @@ export function ChatsList() {
    *  a non-active server are not built yet, MA50); a tap opens a room on
    *  its server, or runs its server's one fix. */
   const renderRemotePin = (r: MergedRow) => {
-    const { failure, busy } = remoteView(r);
+    const { failure, busy, turn } = remoteView(r);
+    const turnWord = turnMarkWord(busy, turn);
     return (
       <button
         key={r.key}
@@ -1316,7 +1334,8 @@ export function ChatsList() {
         data-server-id={r.serverId}
         aria-label={
           `Pinned ${r.agent.name}, ${r.serverLabel}` +
-          (failure ? `, ${failure.copy}` : busy ? `, ${activityRowText(busy)}` : "")
+          (failure ? `, ${failure.copy}` : busy ? `, ${activityRowText(busy)}` : "") +
+          (turnWord ? `, ${turnWord}` : "")
         }
         onClick={() => {
           if (failure) {
@@ -1334,16 +1353,15 @@ export function ChatsList() {
               fontSize={26}
               fallback="var(--color-bg-elevated)"
             />
-            {busy ? (
-              <ActivityMark
-                activity={busy}
-                size={PIN_MARK_PX}
-                ring={MARK_RING_PX}
-                testId="pin-activity-dot"
-                className="absolute"
-                style={{ right: 1, bottom: 1 }}
-              />
-            ) : null}
+            <ActivityMark
+              activity={busy}
+              turn={turn}
+              size={PIN_MARK_PX}
+              ring={MARK_RING_PX}
+              testId="pin-activity-dot"
+              className="absolute"
+              style={{ right: 1, bottom: 1 }}
+            />
           </span>
         </div>
         <div className="text-[12px] font-semibold truncate mx-auto" style={{ color: "var(--color-text-primary)", maxWidth: 110 }}>
@@ -1873,6 +1891,9 @@ export function ChatsList() {
           // Pins are main chats: their workspace activity.
           const pinBusy =
             source === "live" ? activityForRow(a, activity, false, chatSessions) : null;
+          const pinTurn =
+            source === "live" ? turnMarkForRow(turnMarks[zen.id], a, false, chatSessions) : null;
+          const pinTurnWord = turnMarkWord(pinBusy, pinTurn);
           // A lifted pin: the others slide between the cells to make room,
           // and the lifted one's cell is the gap it will drop into.
           const shift = pinDrag.offsetOf(a.id);
@@ -1892,7 +1913,11 @@ export function ChatsList() {
               }}
               data-pin-id={a.id}
               data-pin-from="pin"
-              aria-label={`Pinned ${a.name}` + (pinBusy ? `, ${activityRowText(pinBusy)}` : "")}
+              aria-label={
+                `Pinned ${a.name}` +
+                (pinBusy ? `, ${activityRowText(pinBusy)}` : "") +
+                (pinTurnWord ? `, ${pinTurnWord}` : "")
+              }
               aria-haspopup="menu"
               aria-expanded={pinMenuOn?.id === a.id}
               aria-describedby={ROW_HINT_ID}
@@ -1917,17 +1942,16 @@ export function ChatsList() {
                     fontSize={26}
                     fallback="var(--color-bg-elevated)"
                   />
-                  {pinBusy ? (
-                    <ActivityMark
-                      activity={pinBusy}
-                      size={PIN_MARK_PX}
-                      ring={MARK_RING_PX}
-                      testId="pin-activity-dot"
-                      className="absolute"
-                      // On the circle's edge at 4:30, sized up for 74px.
-                      style={{ right: 1, bottom: 1 }}
-                    />
-                  ) : null}
+                  <ActivityMark
+                    activity={pinBusy}
+                    turn={pinTurn}
+                    size={PIN_MARK_PX}
+                    ring={MARK_RING_PX}
+                    testId="pin-activity-dot"
+                    className="absolute"
+                    // On the circle's edge at 4:30, sized up for 74px.
+                    style={{ right: 1, bottom: 1 }}
+                  />
                 </span>
               </div>
               <div
@@ -1976,6 +2000,11 @@ export function ChatsList() {
             source === "live"
               ? activityForRow(a, activity, isOverlayExtraAddr(a.addr), chatSessions)
               : null;
+          const turn =
+            source === "live"
+              ? turnMarkForRow(turnMarks[zen.id], a, isOverlayExtraAddr(a.addr), chatSessions)
+              : null;
+          const turnWord = turnMarkWord(busy, turn);
           const fresh =
             !!newRowPath && !!a.path && posixNormalize(a.path) === newRowPath;
           const grip = agentsRearranging && reorderIds.has(a.id);
@@ -2039,8 +2068,8 @@ export function ChatsList() {
               source === "stub"
                 ? `STUB ${a.name}`
                 : busy
-                  ? `${a.name}, ${activityRowText(busy)}`
-                  : [a.name, rowPreviewText(rowPreviewOf(a))].filter(Boolean).join(", ")
+                  ? `${a.name}, ${activityRowText(busy)}` + (turnWord ? `, ${turnWord}` : "")
+                  : [a.name, turnWord, rowPreviewText(rowPreviewOf(a))].filter(Boolean).join(", ")
             }
             data-last-at-key={lastKey}
             data-pin-id={a.id}
@@ -2052,6 +2081,7 @@ export function ChatsList() {
               color={a.color}
               iconUrl={a.iconUrl}
               busy={busy}
+              turn={turn}
               when={when}
               preview={preview}
               stub={source === "stub"}

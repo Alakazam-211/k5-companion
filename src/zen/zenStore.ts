@@ -211,6 +211,7 @@ import { nextDrawerOrigin, readDrawerOrigin, writeDrawerOrigin } from "./session
 import { canSidecar, type ActiveLlm } from "./llmPresets";
 import { markGroupSeenAt, type GroupPreview } from "./projectChats";
 import { activityForRow } from "./agentActivity";
+import { noteTurnFrame, setTurnMarkView } from "./turnMarks";
 import { noteAgentSend } from "./groups/homeRowStamp";
 import { noteShareSend } from "../lib/shareTargets";
 import { returnFixOn } from "../lib/returnFix";
@@ -1577,6 +1578,9 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (get().agentSource !== "live") return;
     const scope = zenScope();
     if (!scope.id || scope.id !== activityServer) return;
+    // ✓ / × marks: a turn's end (the unread socket may feed the same
+    // frame; the second is skipped by its seq).
+    noteTurnFrame(scope.id, frame);
     const mem = activityMem.get(scope.id);
     if (mem.inFlight) {
       // A snapshot is being read: these apply on top of it.
@@ -3742,4 +3746,16 @@ onSharedActivity((serverId, agent, activity) => {
   const s = useZenStore.getState();
   const agents = withSharedActivity(s.agents, agent, activity);
   if (agents !== s.agents) useZenStore.setState({ agents });
+});
+
+// ✓ / × marks: the chat on screen is "seen". Opening it clears its marks;
+// a turn that ends while it is open never marks.
+useZenStore.subscribe((st) => {
+  const row = st.screen === "thread" && st.agentId ? st.agents.find((a) => a.id === st.agentId) : undefined;
+  const serverId = row ? zenId() : null;
+  setTurnMarkView(
+    row && serverId
+      ? { serverId, rowId: row.id, row, isExtra: isOverlayExtraAddr(row.addr), sessions: st.chatSessions }
+      : null
+  );
 });

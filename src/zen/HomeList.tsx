@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { connectServer } from "../lib/revive";
 import { useServersStore } from "../stores/servers";
 import { activityForRow, activityRowText } from "./agentActivity";
-import { ActivityMark, MARK_RING_PX, PIN_MARK_PX } from "./ActivityMark";
+import { turnMarkForRow, useTurnMarks, type TurnMark } from "./turnMarks";
+import { ActivityMark, MARK_RING_PX, PIN_MARK_PX, turnMarkWord } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "./RowDivider";
 import { skinInitials } from "./agentRow";
@@ -122,6 +123,8 @@ function openWhenListed(row: HomeRow): void {
 export interface RemoteRowLook {
   failure: RowFailure | null;
   busy: RowActivity | null;
+  /** This phone's unseen turn end on that server (✓ / ×). */
+  turn?: TurnMark | null;
   iconUrl: string | null;
   /** Line two when healthy and idle. */
   preview: ReactNode;
@@ -223,6 +226,8 @@ export function HomeList({
   const source = useListField("agentSource");
   const activity = useListField("activity");
   const chatSessions = useListField("chatSessions");
+  /** ✓ / × marks this phone keeps per server (`turnMarks`). */
+  const turnMarks = useTurnMarks((s) => s.byServer);
   const lastAtByKey = useZenStore((s) => s.lastAtByKey);
   const zenId = useZenScope().id;
   const savedColors = useAgentPictures((s) => s.colors);
@@ -445,6 +450,11 @@ export function HomeList({
       : here && source === "live"
         ? activityForRow(here, activity, false, chatSessions)
         : null;
+    const turn = look
+      ? look.turn ?? null
+      : here && source === "live"
+        ? turnMarkForRow(turnMarks[zenId], here, false, chatSessions)
+        : null;
     const lastKey = here && source === "live" ? lastAtKeyFor(zenId, here) ?? undefined : undefined;
     const whenKey = lastKey ?? pendingKey ?? undefined;
     const when = look
@@ -494,7 +504,7 @@ export function HomeList({
         : v.kind === "missing"
           ? storedProjectPicture(savedPics, zenId, v.row.workspaceId)
           : undefined;
-    return { address, handle, here, look, failure, action, there, busy, when, name, preview, unread, opacity, elsewhere, dim, remoteView, avatarColor, avatarIcon };
+    return { address, handle, here, look, failure, action, there, busy, turn, when, name, preview, unread, opacity, elsewhere, dim, remoteView, avatarColor, avatarIcon };
   };
 
   const gridded = rearranging || searching ? [] : views.slice(0, gridMax);
@@ -690,8 +700,10 @@ export function HomeList({
 
   const tile = (v: HomeRowView) => {
     if (v.kind === "chat") return chatTile(v);
-    const { address, handle, here, look, failure, action, there, busy, name, unread, opacity, elsewhere, dim, avatarColor, avatarIcon } = modelOf(v);
+    const { address, handle, here, look, failure, action, there, busy, turn, name, unread, opacity, elsewhere, dim, avatarColor, avatarIcon } = modelOf(v);
     const shownBusy = failure ? null : busy;
+    const shownTurn = failure ? null : turn;
+    const turnWord = turnMarkWord(shownBusy, shownTurn);
     const chip = v.kind === "remote" ? v.serverLabel : hereChip;
     return (
       <div key={address} className="relative" data-home-row={address} data-home-kind={v.kind} data-server-id={v.kind === "remote" ? v.server?.id : undefined} data-greyed={look && dim ? "1" : undefined}>
@@ -715,7 +727,8 @@ export function HomeList({
             (v.kind === "remote" ? `${name}, on ${v.serverLabel}` + (failure ? `, ${failure.copy}` : "") : name) +
             (elsewhere ? `, on ${elsewhere}` : "") +
             // The mark on the picture shows the state; say it here too.
-            (shownBusy ? `, ${activityRowText(shownBusy)}` : "")
+            (shownBusy ? `, ${activityRowText(shownBusy)}` : "") +
+            (turnWord ? `, ${turnWord}` : "")
           }
           {...hold.bind(address, true)}
           onClick={() => {
@@ -734,16 +747,15 @@ export function HomeList({
                 fontSize={26}
                 fallback="var(--color-bg-elevated)"
               />
-              {shownBusy ? (
-                <ActivityMark
-                  activity={shownBusy}
-                  size={PIN_MARK_PX}
-                  ring={MARK_RING_PX}
-                  testId="pin-activity-dot"
-                  className="absolute"
-                  style={{ right: chip ? -2 : 1, bottom: chip ? 12 : 1 }}
-                />
-              ) : null}
+              <ActivityMark
+                activity={shownBusy}
+                turn={shownTurn}
+                size={PIN_MARK_PX}
+                ring={MARK_RING_PX}
+                testId="pin-activity-dot"
+                className="absolute"
+                style={{ right: chip ? -2 : 1, bottom: chip ? 12 : 1 }}
+              />
               {chip ? (
                 // Across the picture's bottom edge (owner 2026-11-09); the
                 // activity dot moves up the circle to clear it.
@@ -803,7 +815,7 @@ export function HomeList({
       ) : null}
       {listed.map((v, i) => {
         if (v.kind === "chat") return chatRow(v, i);
-        const { address, handle, here, look, failure, action, there, busy, when, name, preview, unread, opacity, elsewhere, dim, remoteView, avatarColor, avatarIcon } = modelOf(v);
+        const { address, handle, here, look, failure, action, there, busy, turn, when, name, preview, unread, opacity, elsewhere, dim, remoteView, avatarColor, avatarIcon } = modelOf(v);
         const shift = rearrange.offsetFor(address);
         return (
           <div
@@ -865,6 +877,7 @@ export function HomeList({
                 color={avatarColor}
                 initial={here?.initial ?? there?.initial ?? skinInitials(name || "?")}
                 busy={failure ? null : busy}
+                turn={failure ? null : turn}
                 when={failure ? "" : when}
                 preview={preview}
                 homeTag={elsewhere}

@@ -1,5 +1,6 @@
 import { RowChevron } from "./RowChevron";
 import { ActivityMark, MARK_RING_PX, ROW_MARK_PX } from "./ActivityMark";
+import type { TurnMark } from "./turnMarks";
 import { isValidElement, memo, type ReactNode } from "react";
 import { activityColor, activityRowText, type RowActivity } from "./agentActivity";
 import { StubMark } from "./StubMark";
@@ -112,6 +113,7 @@ function AgentRowContentInner({
   color,
   iconUrl,
   busy,
+  turn = null,
   when,
   preview,
   stub = false,
@@ -128,6 +130,8 @@ function AgentRowContentInner({
   color?: string | null;
   iconUrl?: string | null;
   busy: RowActivity | null;
+  /** This phone's unseen turn end (✓ / ×, `turnMarks`). */
+  turn?: TurnMark | null;
   when: string;
   /** Line two when idle (the list owns how a preview renders). */
   preview: ReactNode;
@@ -164,16 +168,15 @@ function AgentRowContentInner({
       <span className="relative shrink-0">
         <UnreadDot unread={unread} />
         {avatar ?? <WorkspaceAvatar initial={initial} color={color} iconUrl={iconUrl} size={50} fontSize={18} />}
-        {busy ? (
-          <ActivityMark
-            activity={busy}
-            size={ROW_MARK_PX}
-            ring={MARK_RING_PX}
-            testId="row-activity-dot"
-            className="absolute"
-            style={{ right: -1, bottom: -1 }}
-          />
-        ) : null}
+        <ActivityMark
+          activity={busy}
+          turn={turn}
+          size={ROW_MARK_PX}
+          ring={MARK_RING_PX}
+          testId="row-activity-dot"
+          className="absolute"
+          style={{ right: -1, bottom: -1 }}
+        />
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex justify-between items-baseline gap-2">

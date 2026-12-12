@@ -6,6 +6,8 @@ import { onServerForget, useServersStore } from "../stores/servers";
 import { onPoolChecked } from "./multi/poolLoop";
 import { subscribeAppEvents, type TicketEventsHandle } from "./ticketEvents";
 import { isReadFrame } from "./unread";
+import { isActivityChangedFrame } from "./activityLive";
+import { dropTurnMarks, noteTurnFrame } from "./turnMarks";
 import { useUnreadStore } from "./unreadStore";
 import { useZenStore } from "./zenStore";
 import { useZenScope } from "./zenScope";
@@ -33,6 +35,9 @@ export const UNREAD_FOREGROUND_GAP_MS = 5_000;
 export const UNREAD_BADGE_GAP_MS = 1_500;
 
 const frameSubs = new Map<string, TicketEventsHandle>();
+/** Turn ends (✓ / × marks) ride the same socket as the read frames: one
+ *  more subscriber on a hub that is already open, never a new socket. */
+const turnSubs = new Map<string, TicketEventsHandle>();
 
 function signedInIds(): string[] {
   const s = useServersStore.getState();
@@ -61,22 +66,37 @@ function syncFrames(): void {
       continue;
     }
     frameSubs.set(id, handle);
+    try {
+      turnSubs.set(
+        id,
+        subscribeAppEvents(scopeFor(id), isActivityChangedFrame, () => {}, (frame) => noteTurnFrame(id, frame))
+      );
+    } catch {
+      /* the read frames still flow */
+    }
   }
   for (const [id, h] of frameSubs) {
     if (servers[id]) continue;
     h.stop();
     frameSubs.delete(id);
+    turnSubs.get(id)?.stop();
+    turnSubs.delete(id);
   }
 }
 
 function stopFrames(): void {
   for (const h of frameSubs.values()) h.stop();
   frameSubs.clear();
+  for (const h of turnSubs.values()) h.stop();
+  turnSubs.clear();
 }
 
 onServerForget((id) => {
   frameSubs.get(id)?.stop();
   frameSubs.delete(id);
+  turnSubs.get(id)?.stop();
+  turnSubs.delete(id);
+  dropTurnMarks(id);
 });
 
 export function useUnreadSync(): void {
