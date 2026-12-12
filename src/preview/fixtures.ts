@@ -507,7 +507,7 @@ export function seedStores(screen: PreviewScreen): void {
     [unreadKey("thread", "conv-quill")]: entry("conv-quill", { muted: true }),
   };
   useUnreadStore.setState({
-    servers: { [SERVER_ID]: { byKey, total: 4, waitingTotal: 1, loaded: true } },
+    servers: { [SERVER_ID]: { byKey, total: UNREAD + 1, waitingTotal: 1, loaded: true } },
     addrs: {
       [SERVER_ID]: {
         aspen: "conv-aspen",
