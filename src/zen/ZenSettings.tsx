@@ -624,8 +624,11 @@ export function Switch({
         <span
           className="k2-pill-in absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
           style={{
-            top: 1.5,
-            left: 1.5,
+            // From the track's middle, so its border's width can't move it:
+            // 2px on every side, on and off.
+            top: "50%",
+            left: "50%",
+            margin: "-13.5px 0 0 -13.5px",
             width: 27,
             height: 27,
             borderRadius: "var(--radius-pill)",
@@ -633,7 +636,7 @@ export function Switch({
             background: "#fff",
             ["--k2-fill" as string]: "#fff",
             boxShadow: "0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16)",
-            transform: on ? "translateX(20px)" : "translateX(0)",
+            transform: on ? "translateX(10px)" : "translateX(-10px)",
           }}
         />
       </span>

@@ -25,7 +25,7 @@ import {
 import { handleAndroidBack, pushBackLayer } from "../lib/androidBack";
 import { edgeSwipe, settleSwipe, swipeTakesTouch } from "../test/edgeSwipe";
 import { useServersStore } from "../stores/servers";
-import { ZenSettings } from "./ZenSettings";
+import { Switch, ZenSettings } from "./ZenSettings";
 import { MULTI_SERVER_KEY, readMultiServer, useMultiServerPrefs } from "./multi/prefs";
 import { RECENT_FIRST_KEY, useRecentFirstStore } from "./recentFirst";
 import {
@@ -280,6 +280,23 @@ describe("ZenSettings", () => {
     const slider = screen.getByRole("slider", { name: "Text Size" }) as HTMLInputElement;
     expect(slider.value).toBe("2");
     expect(slider.getAttribute("aria-valuetext")).toBe("Large");
+  });
+});
+
+describe("Switch", () => {
+  it("guard: the knob is placed from the track's middle, 2px from every side on and off, whatever the border", () => {
+    const { rerender } = render(<Switch on={false} disabled={false} onToggle={() => {}} labelledBy="x" testId="s" />);
+    const track = () => screen.getByTestId("push-switch-track");
+    const knob = () => track().firstElementChild as HTMLElement;
+    const at = (edge: number, x: number) => edge / 2 - 13.5 + x;
+    for (const [on, x] of [[false, -10], [true, 10]] as const) {
+      rerender(<Switch on={on} disabled={false} onToggle={() => {}} labelledBy="x" testId="s" />);
+      expect([track().style.width, track().style.height, knob().style.width, knob().style.height]).toEqual(["51px", "31px", "27px", "27px"]);
+      expect([knob().style.left, knob().style.top, knob().style.margin]).toEqual(["50%", "50%", "-13.5px 0px 0px -13.5px"]);
+      expect(knob().style.transform).toBe(`translateX(${x}px)`);
+      expect(at(31, 0)).toBe(2);
+      expect(on ? 51 - at(51, x) - 27 : at(51, x)).toBe(2);
+    }
   });
 });
 
