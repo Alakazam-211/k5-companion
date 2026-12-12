@@ -174,6 +174,8 @@ import {
   threadRoomKey,
   type OutgoingMessage,
 } from "./outbox";
+import { noteResent } from "./deliveryState";
+import type { ThreadAttachment } from "../api/threadAttachmentPure";
 import {
   FEATURE_THREAD_REPLY_TO,
   REPLY_GONE_CODES,
@@ -352,6 +354,10 @@ type ZenState = {
     /** `link-preview-v1`: the composer's card, or the URL to fetch on
      *  Send (`OutgoingMessage.linkPreview`). */
     linkPreview?: LinkPreviewIntent;
+    /** Retry on "Not delivered": the failed message's id and its files
+     *  (`OutgoingMessage.resendOf` / `sentFiles`). */
+    resendOf?: string;
+    sentFiles?: ThreadAttachment[];
   }) => string;
   patchOutgoing: (localId: string, patch: Partial<OutgoingMessage>) => void;
   dropOutgoing: (localId: string) => void;
@@ -2414,7 +2420,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     }
   },
 
-  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null, replyTo, replyQuote, linkPreview }) => {
+  queueOutgoing: ({ text, files = [], attachWorkspace = null, attachDir = null, replyTo, replyQuote, linkPreview, resendOf, sentFiles }) => {
     const s = get();
     const localId = newLocalId();
     const entry: OutgoingMessage = {
@@ -2435,6 +2441,8 @@ export const useZenStore = create<ZenState>((set, get) => ({
       ...(replyTo && replyTo > 0 ? { replyTo } : {}),
       ...(replyTo && replyTo > 0 && replyQuote?.trim() ? { replyQuote } : {}),
       ...(linkPreview ? { linkPreview } : {}),
+      ...(resendOf ? { resendOf } : {}),
+      ...(sentFiles?.length ? { sentFiles } : {}),
     };
     set({ outbox: [...s.outbox, entry] });
     return localId;
@@ -2472,6 +2480,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       const here = get().threadGen === gen;
       const landed = entry && here ? landedId(entry, get().thread) : null;
       if (entry && landed) {
+        noteResent(scope.id, entry);
         set({
           sending: false,
           sendError: null,
@@ -2660,6 +2669,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
         if (sharedRoom) return sharedFail(posted.code, posted.retryAfterMs, posted.error || "send failed");
         return fail(id, posted.error || "send failed");
       }
+      noteResent(scope.id, queued);
       // The message went; a preview K2 refused or a picture it dropped is
       // only a debug note (never an error).
       if (lp) {

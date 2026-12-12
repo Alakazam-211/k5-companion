@@ -242,6 +242,10 @@ export const DAEMON_FEATURES = [
   // absent → Allow is refused `postal_code_needed` and the card says to
   // set it up on a computer.
   FEATURE_POSTAL,
+  // K2: where a Thread message is on its way to the agent (`doc.delivery`
+  // `{state, since}`: held at a prompt, in the inbox, failed). Read by the
+  // Thread's status line (zen/deliveryState); absent → the receipts alone.
+  "thread-delivery-state-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];

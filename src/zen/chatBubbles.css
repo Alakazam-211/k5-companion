@@ -133,6 +133,65 @@
   }
 }
 
+/* Where a Thread message waits for its agent (DeliveryStatus.tsx,
+   `thread-delivery-state-v1`): real words in the receipt's place. The
+   line's own words step out as above, and out of the flow: these may take
+   a second line where the column is narrow. They come in with the
+   receipt's drop, only when they came while the chat was on screen. */
+.zen-receipt[data-receipt="delivery"] {
+  height: auto;
+  min-height: 1rem;
+  white-space: normal;
+}
+.zen-receipt[data-receipt="delivery"] .zen-receipt-status {
+  position: absolute;
+  right: 0.5rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.zen-delivery {
+  min-width: 0;
+  text-wrap: balance;
+}
+.zen-delivery-in {
+  transform-origin: 100% 50%;
+  animation: zen-delivery-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+[data-testid="thread-delivery-theirs"] .zen-delivery-in {
+  transform-origin: 0 50%;
+}
+@keyframes zen-delivery-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -3px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* "Not delivered · Retry" reads like "Not sent · Retry"; its 44px hit area
+   reaches up over its own (failed) bubble, barely into the next row. */
+.zen-delivery-retry {
+  position: relative;
+  z-index: 1;
+  text-align: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.zen-delivery-retry::after {
+  content: "";
+  position: absolute;
+  top: -20px;
+  right: -8px;
+  bottom: -8px;
+  left: -8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zen-delivery-in {
+    animation: none;
+  }
+}
+
 /* Home chat's Seen line (read receipts; HomeChatMessageRow): the same
    receipt line with `data-receipt="seen"`, its words in a real element
    since they vary ("Seen by Ann and Bob"). The line's own words step out
