@@ -91,7 +91,7 @@ describe("Diagnostics → Squircle corners (temporary)", () => {
     vi.stubGlobal("CSS", { supports: () => false });
     act(() => useCornerStore.getState().setShape("squircle"));
     render(<CornerCurveRow />);
-    expect(now()).toContain("On now: Simple. The other two need iOS 18.4.");
+    expect(now()).toContain("On now: Simple. The others need iOS 18.4.");
     expect(screen.getByTestId("corner-curve-simple").getAttribute("aria-checked")).toBe("true");
     cleanup();
     vi.stubGlobal("CSS", { supports: () => true });

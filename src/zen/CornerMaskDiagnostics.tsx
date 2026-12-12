@@ -74,7 +74,7 @@ export function CornerCurveRow() {
   const now = !squircle
     ? "Pick Squircle first."
     : !can
-      ? "On now: Simple. The other two need iOS 18.4."
+      ? "On now: Simple. The others need iOS 18.4."
       : engine === "mask"
         ? "On now: Squircle by mask. Turn it off to compare these."
         : CURVE_NOW[curve];
