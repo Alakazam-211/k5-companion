@@ -1,4 +1,4 @@
-import { Component, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { Component, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import { squirclePicture } from "../lib/squirclePicture";
 import { useCurvedPictures } from "../theme/cornerStore";
 import "./workspaceAvatar.css";
@@ -51,9 +51,10 @@ function Curved({ size, fill, src, glass, ring, plain, host, text, children, onB
     () => squirclePicture({ id, size, fill, image: src, ring, ...(glass ? GLASS : null) }),
     [id, size, fill, src, ring, glass]
   );
-  // An <image>'s error doesn't bubble; it is seen on the way down.
+  // An <image>'s error doesn't bubble; it is seen on the way down. A layout
+  // effect: a cached or malformed photo can fail before a later one runs.
   const art = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = art.current;
     if (!el || !src) return;
     const failed = () => onBroken(src);
