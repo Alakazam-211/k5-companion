@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { applyCorners, readCornerShape, readMaskOn, squircleEngine, writeCornerShape, writeMaskOn, type CornerShape, type SquircleEngine } from "./corners";
+import { applyCorners, readAppleNativeOn, readCornerShape, readMaskOn, squircleEngine, writeAppleNativeOn, writeCornerShape, writeMaskOn, type CornerShape, type SquircleEngine } from "./corners";
 
 /** Settings → Themes → Corner shape: Round or Squircle, on this device
  *  (corners.ts; the same key as desktop's Glass choice). */
@@ -11,6 +11,9 @@ type CornerState = {
   /** Temporary, Diagnostics only: Squircle by mask instead of Plain. */
   maskOn: boolean;
   setMaskOn: (on: boolean) => void;
+  /** Temporary, Diagnostics only: the engine's own corners on an iPhone. */
+  appleNativeOn: boolean;
+  setAppleNativeOn: (on: boolean) => void;
   /** How Squircle is drawn here now. */
   engine: SquircleEngine;
 };
@@ -20,16 +23,23 @@ export const useCornerStore = create<CornerState>((set, get) => ({
   saveFailed: false,
   setShape: (shape) => {
     const saved = writeCornerShape(shape);
-    applyCorners(shape, undefined, squircleEngine(get().maskOn));
+    applyCorners(shape, undefined, squircleEngine(get().maskOn, get().appleNativeOn));
     set({ shape, saveFailed: !saved });
   },
   maskOn: readMaskOn(),
   engine: squircleEngine(),
   setMaskOn: (on) => {
     writeMaskOn(on);
-    const engine = squircleEngine(on);
+    const engine = squircleEngine(on, get().appleNativeOn);
     applyCorners(get().shape, undefined, engine);
     set({ maskOn: on, engine });
+  },
+  appleNativeOn: readAppleNativeOn(),
+  setAppleNativeOn: (on) => {
+    writeAppleNativeOn(on);
+    const engine = squircleEngine(get().maskOn, on);
+    applyCorners(get().shape, undefined, engine);
+    set({ appleNativeOn: on, engine });
   },
 }));
 
