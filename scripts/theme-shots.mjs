@@ -79,6 +79,9 @@ const cornerList = cornersArg ? list(cornersArg) : [null];
 const SHARED_DIR = process.env.K2C_SHARED_DIR || "/Users/Shared/k2-companion";
 const outDir = arg("out", path.join(SHARED_DIR, "theme-shots"));
 const concurrency = Number(arg("jobs", "4")) || 4;
+// How long a screen may take to settle (ms): a cold dev server on a busy
+// machine needs more than the default.
+const readyTimeout = Number(arg("timeout", "20000")) || 20000;
 
 async function loadPlaywright() {
   for (const dir of CANDIDATES) {
@@ -186,7 +189,7 @@ async function shoot(browser, engine, job, dir) {
   });
   try {
     await page.goto(urlFor(job), { waitUntil: "load" });
-    await page.waitForFunction(() => window.__previewReady === true, null, { timeout: 20000 });
+    await page.waitForFunction(() => window.__previewReady === true, null, { timeout: readyTimeout });
     const net = await page.evaluate(() => (window.__previewNet || []).length);
     const file = path.join(dir, fileFor(job));
     await page.screenshot({ path: file });
