@@ -9,6 +9,7 @@ import { ChannelAvatar, PersonAvatar } from "./homeChat/HomeChatGlyphs";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 
 const PHOTO = "data:image/png;base64,iVBORw0KGgo=";
+const JPEG = "data:image/jpeg;base64,/9j/4AAQ";
 const squircle = () => useCornerStore.setState({ shape: "squircle", engine: "plain" });
 const art = () => screen.queryAllByTestId("glass-picture");
 const root = () => screen.getByTestId("workspace-avatar");
@@ -139,18 +140,18 @@ describe("large pictures under Squircle", () => {
   });
 
   it("guard: the drawing is the shared file's, its colours live, its fill under the photo, its shadow on a box behind it", () => {
-    render(<WorkspaceAvatar initial="A" color="#ff9f0a" iconUrl={PHOTO} size={74} fontSize={26} />);
+    render(<WorkspaceAvatar initial="A" color="#ff9f0a" iconUrl={JPEG} size={74} fontSize={26} />);
     const layers = drawing.avatarLayers({
       size: 74,
       fill: "#ff9f0a",
-      photo: PHOTO,
+      photo: JPEG,
       rim: { width: 1, color: "var(--k2-avatar-rim)" },
       highlight: "inset 0 1px 0 var(--k2-avatar-sheen)",
     });
     const [svg] = art();
     expect(svg.querySelector("clipPath path")!.getAttribute("d")).toBe(layers.clip);
     const drawn = Array.from(svg.querySelector("g")!.children);
-    expect(drawn.map((el) => el.getAttribute("d") ?? el.getAttribute("href"))).toEqual([layers.body.d, PHOTO, layers.highlights[0].d, layers.rim!.d]);
+    expect(drawn.map((el) => el.getAttribute("d") ?? el.getAttribute("href"))).toEqual([layers.body.d, JPEG, layers.highlights[0].d, layers.rim!.d]);
     expect(drawn.filter((el) => el.tagName === "path").map((el) => el.getAttribute("style"))).toEqual(
       ["rgb(255, 159, 10)", "var(--k2-avatar-sheen)", "var(--k2-avatar-rim)"].map((c) => expect.stringContaining(c))
     );
@@ -160,6 +161,14 @@ describe("large pictures under Squircle", () => {
     const shadow = svg.previousElementSibling as HTMLElement;
     expect(shadow.style.boxShadow).toBe("0 1px 3px 1px var(--k2-avatar-shadow)");
     expect(shadow.style.pointerEvents).toBe("none");
+  });
+
+  it("guard: a logo with see-through edges keeps its colour under the rim; a JPEG's stops at it", () => {
+    const body = () => art()[0].querySelector("g > path")!.getAttribute("d");
+    const { rerender } = render(<WorkspaceAvatar initial="S" color="#ff3040" iconUrl={PHOTO} size={74} fontSize={26} />);
+    expect(body()).toBe(art()[0].querySelector("clipPath > path")!.getAttribute("d"));
+    rerender(<WorkspaceAvatar initial="S" color="#ff3040" iconUrl={JPEG} size={74} fontSize={26} />);
+    expect(body()).toBe(drawing.avatarLayers({ size: 74, fill: "#ff3040", photo: "x", rim: { width: 1, color: "red" } }).body.d);
   });
 
   it("guard: a channel's tile keeps its own hairline, under the light and the rim", () => {

@@ -30,6 +30,13 @@ function drawable(size: number, fill: string, src: string | null): boolean {
   return size <= 1024 && colour && (!src || /^(data:image\/|https?:|blob:)/i.test(src));
 }
 
+/** A photo with no see-through parts for certain. The shared drawing stops the
+ *  colour under a photo at the rim, so none of it fringes the photo. Any other
+ *  kind may be a logo on its colour, and then the rim needs the colour too. */
+function solid(src: string | null): boolean {
+  return !!src && /^data:image\/jpe?g[;,]/i.test(src);
+}
+
 type Props = {
   size: number;
   /** The colour behind the initial or the photo. */
@@ -73,7 +80,7 @@ function Curved({ size, fill, src, glass, ring, plain, host, text, children, onB
           <path d={art.clip} />
         </clipPath>
         <g clipPath={`url(#${id})`}>
-          <path d={art.body.d} style={{ fill: art.body.fill }} />
+          <path d={solid(src) ? art.body.d : art.clip} style={{ fill: art.body.fill }} />
           {art.photo ? (
             <image key={art.photo} href={art.photo} width={size} height={size} preserveAspectRatio="xMidYMid slice" onError={() => onBroken(art.photo!)} />
           ) : null}
