@@ -56,9 +56,6 @@ describe("radius roles", () => {
       expect(v, role.name).toBeDefined();
       if (role.factor === null) {
         expect(v).toBe(String(role.px));
-      } else if (role.name === "field-multiline") {
-        expect(v).toBe("calc(var(--radius-base) * var(--corner-multiline-factor))");
-        expect(css).toMatch(/--corner-multiline-factor: 0\.75;/);
       } else if (role.kind === "container") {
         expect(v).toBe(`calc(var(--radius-base) * ${role.factor} * var(--corner-comp))`);
       } else {
@@ -78,18 +75,18 @@ describe("radius roles", () => {
     }
   });
 
-  it("Squircle: containers grow by the comp, text boxes to 16, controls and menus keep their size", () => {
+  it("Squircle: containers (text boxes too) grow by the comp, controls and menus keep their size", () => {
     expect(rolePx(roleByName("box")!, "squircle")).toBe(24);
     expect(rolePx(roleByName("card")!, "squircle")).toBe(18);
     expect(rolePx(roleByName("sheet")!, "squircle")).toBe(21);
-    expect(rolePx(roleByName("field-multiline")!, "squircle")).toBe(16);
+    expect(rolePx(roleByName("field-multiline")!, "squircle")).toBe(18);
     expect(rolePx(roleByName("menu")!, "squircle")).toBe(22);
     expect(rolePx(roleByName("button")!, "squircle")).toBe(12);
     expect(rolePx(roleByName("pill")!, "squircle")).toBeNull();
   });
 
   it("guard: the Squircle radii are switched by the root attribute only", () => {
-    expect(css).toMatch(/html\[data-corners="squircle"\] \{\n {2}--corner-comp: var\(--corner-comp-squircle\);\n {2}--corner-multiline-factor: 1;\n\}/);
+    expect(css).toMatch(/html\[data-corners="squircle"\] \{\n {2}--corner-comp: var\(--corner-comp-squircle\);\n\}/);
     // Every squircle drawing rule is gated by the engine attribute.
     const ungated = css
       .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -142,7 +139,6 @@ describe("the root attribute", () => {
     expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("mask");
     expect(html().style.getPropertyValue("--k2-sq-mask")).toMatch(/^url\("data:image\/svg\+xml,/);
     expect(html().style.getPropertyValue("--k2-sq-ring-box")).toMatch(/^url\(/);
-    expect(html().style.getPropertyValue("--k2-sq-ring-box-s")).toBe("24");
     expect(html().style.getPropertyValue("--k2-sq-ring-circle")).toBe("");
   });
 

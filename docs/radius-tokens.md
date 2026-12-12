@@ -8,7 +8,7 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 
 - There is one knob, `--radius-base` (16px).
 - Each role is `calc(var(--radius-base) * factor)`. At 16px every role is exactly the px the phone drew before it had roles.
-- Containers (`box`, `group`, `sheet`, `card`) also multiply by `--corner-comp`. It is 1 under Round and 1.5 under Squircle, so a squircle cuts in about as far as today's round corner. `field-multiline` goes from 12 to 16 under Squircle.
+- Containers (`box`, `group`, `sheet`, `card`, `field-multiline`) also multiply by `--corner-comp`. It is 1 under Round and 1.5 under Squircle, so a squircle cuts in about as far as today's round corner (box 16 → 24, card 12 → 18, text boxes 12 → 18). Controls and menus keep their size.
 - Shapes are constants: `pill` (999px, a capsule), `avatar` (50%: avatars, round buttons, status dots) and `circle` (50%, a real circle that stays one under Squircle: spinners, rings, radio dots).
 
 | Role | px | Use |
@@ -36,7 +36,7 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 
 - **Everything rounder or squarer:** change `--radius-base` in corners.css.
 - **One kind of thing:** change that role's factor in corners.css and in `RADIUS_ROLES`. The test pins the two together.
-- **Squircle's strength:** `--corner-k` (native) and `SUPERELLIPSE_1_6` in `src/lib/squircleSvg.ts` (the mask's curve). Keep them the same k.
+- **Squircle's strength:** `--corner-k` (native) and `SUPERELLIPSE_K` / `CUBIC_A` in `src/lib/squircleSvg.ts` (the mask's curve). Keep them the same k; regenerate, never hand-edit a path.
 - **How much containers grow under Squircle:** `--corner-comp-squircle` and `CORNER_COMP_SQUIRCLE`.
 
 ## Corner shape: Round | Squircle
@@ -45,10 +45,10 @@ Settings → Themes → Corner shape. Round is the default and today's look. The
 `src/theme/corners.ts` stamps `data-corners="round|squircle"` on `<html>`, and under Squircle also `data-corner-engine`:
 
 - **`native`:** the engine has `corner-shape` (Android's Chromium, future iOS). Every element with a role gets `corner-shape: superellipse(var(--corner-k))`, as on desktop.
-- **`mask`:** iPhone WebKit today. Each element with a role gets a squircle mask, `-webkit-mask-box-image` 9-slicing one SVG at the element's radius (`--k2-r`, set per role by corners.css). A pill or an avatar clamps to half its short side, as border-radius does. The SVG comes from `src/lib/squircleSvg.ts`, which draws superellipse(1.6) as two cubics per corner, within 0.004px.
-  - A mask clips the element's border, so tiles, glass and avatar rims redraw their edge as a squircle ring (a `::after` masked to a ring, painted in `--k2-edge`).
+- **`mask`:** iPhone WebKit today. Each element with a role gets a squircle mask, `-webkit-mask-box-image` 9-slicing one SVG at the element's radius (`--k2-r`, set per role by corners.css). A pill or an avatar clamps to half its short side, as border-radius does. The SVG comes from `src/lib/squircleSvg.ts`, which implements the shared continuous-corner curve spec (with the desktop app): superellipse(1.6) as two symmetric cubics per corner, a 100×100 image sliced at 48, and its golden tests. The cubics' handle `CUBIC_A` (0.725) is provisional until the spec's final value.
+  - A mask clips the element's border, so tiles, glass and avatar rims redraw their edge as a squircle ring (a `::after` masked to a ring, painted in `--k2-edge`). Each role has its own ring image, made for its radius (stroke `48/r` units), so a 1px edge stays 1px.
   - Chat bubbles paint their colour on a masked `::before`, so the tail outside the box isn't cut off.
-  - Known losses: an outer `box-shadow` on a masked element is clipped; hairline borders outside tiles, glass and avatars fade out along the curve; the header's merged glass stays round.
+  - Known losses: an outer `box-shadow` on a masked element is clipped (the spec's fix is a shadow layer behind the surface; never a `filter: drop-shadow` on an ancestor of frost); `outline` focus rings are clipped; hairline borders outside tiles, glass and avatars fade out along the curve; the header's glass pieces stay round with their merged glass.
 - Neither: the row is hidden and the app stays Round.
 
 Opt an element out with `data-corner-skip` (its subtree too). The terminal uses px literals and the call kit (`.sew-kit`) its own tokens, so neither changes.

@@ -18,15 +18,13 @@
   --corner-k: 1.6;
   --corner-comp: 1;
   --corner-comp-squircle: 1.5;
-  /* Text boxes: 12 round, 16 as a squircle (desktop's multiline bump). */
-  --corner-multiline-factor: 0.75;
 
   /* Containers (grow under Squircle). */
   --radius-box: calc(var(--radius-base) * 1 * var(--corner-comp));
   --radius-group: calc(var(--radius-base) * 0.875 * var(--corner-comp));
   --radius-sheet: calc(var(--radius-base) * 0.875 * var(--corner-comp));
   --radius-card: calc(var(--radius-base) * 0.75 * var(--corner-comp));
-  --radius-field-multiline: calc(var(--radius-base) * var(--corner-multiline-factor));
+  --radius-field-multiline: calc(var(--radius-base) * 0.75 * var(--corner-comp));
   /* Controls (keep their size under Squircle). */
   --radius-menu: calc(var(--radius-base) * 1.375);
   --radius-field: calc(var(--radius-base) * 1.375);
@@ -47,7 +45,6 @@
 
 html[data-corners="squircle"] {
   --corner-comp: var(--corner-comp-squircle);
-  --corner-multiline-factor: 1;
 }
 
 @utility rounded-box {
@@ -112,103 +109,86 @@ html[data-corners="squircle"] {
 .rounded-box {
   --k2-r: var(--radius-box);
   --k2-ring: var(--k2-sq-ring-box);
-  --k2-ring-s: var(--k2-sq-ring-box-s);
 }
 [style*="var(--radius-group)"],
 .rounded-group {
   --k2-r: var(--radius-group);
   --k2-ring: var(--k2-sq-ring-group);
-  --k2-ring-s: var(--k2-sq-ring-group-s);
 }
 [style*="var(--radius-sheet)"],
 .rounded-sheet {
   --k2-r: var(--radius-sheet) var(--radius-sheet) 0px var(--radius-sheet);
   --k2-ring: var(--k2-sq-ring-sheet);
-  --k2-ring-s: var(--k2-sq-ring-sheet-s);
 }
 [style*="var(--radius-card)"],
 .rounded-card {
   --k2-r: var(--radius-card);
   --k2-ring: var(--k2-sq-ring-card);
-  --k2-ring-s: var(--k2-sq-ring-card-s);
 }
 [style*="var(--radius-field-multiline)"],
 .rounded-field-multiline {
   --k2-r: var(--radius-field-multiline);
   --k2-ring: var(--k2-sq-ring-field-multiline);
-  --k2-ring-s: var(--k2-sq-ring-field-multiline-s);
 }
 [style*="var(--radius-menu)"],
 .rounded-menu {
   --k2-r: var(--radius-menu);
   --k2-ring: var(--k2-sq-ring-menu);
-  --k2-ring-s: var(--k2-sq-ring-menu-s);
 }
 [style*="var(--radius-field)"],
 .rounded-field {
   --k2-r: var(--radius-field);
   --k2-ring: var(--k2-sq-ring-field);
-  --k2-ring-s: var(--k2-sq-ring-field-s);
 }
 [style*="var(--radius-composer)"],
 .rounded-composer {
   --k2-r: var(--radius-composer);
   --k2-ring: var(--k2-sq-ring-composer);
-  --k2-ring-s: var(--k2-sq-ring-composer-s);
 }
 [style*="var(--radius-bubble)"],
 .rounded-bubble {
   --k2-r: var(--radius-bubble);
   --k2-ring: var(--k2-sq-ring-bubble);
-  --k2-ring-s: var(--k2-sq-ring-bubble-s);
 }
 [style*="var(--radius-bubble-tail)"],
 .rounded-bubble-tail {
   --k2-r: var(--radius-bubble-tail);
   --k2-ring: var(--k2-sq-ring-bubble-tail);
-  --k2-ring-s: var(--k2-sq-ring-bubble-tail-s);
 }
 [style*="var(--radius-button)"],
 .rounded-button {
   --k2-r: var(--radius-button);
   --k2-ring: var(--k2-sq-ring-button);
-  --k2-ring-s: var(--k2-sq-ring-button-s);
 }
 [style*="var(--radius-control)"],
 .rounded-control {
   --k2-r: var(--radius-control);
   --k2-ring: var(--k2-sq-ring-control);
-  --k2-ring-s: var(--k2-sq-ring-control-s);
 }
 [style*="var(--radius-chip)"],
 .rounded-chip {
   --k2-r: var(--radius-chip);
   --k2-ring: var(--k2-sq-ring-chip);
-  --k2-ring-s: var(--k2-sq-ring-chip-s);
 }
 [style*="var(--radius-tag)"],
 .rounded-tag {
   --k2-r: var(--radius-tag);
   --k2-ring: var(--k2-sq-ring-tag);
-  --k2-ring-s: var(--k2-sq-ring-tag-s);
 }
 [style*="var(--radius-mark)"],
 .rounded-mark {
   --k2-r: var(--radius-mark);
   --k2-ring: var(--k2-sq-ring-mark);
-  --k2-ring-s: var(--k2-sq-ring-mark-s);
 }
 [style*="var(--radius-pill)"],
 .rounded-pill {
   --k2-r: var(--radius-pill);
   --k2-ring: var(--k2-sq-ring-pill);
-  --k2-ring-s: var(--k2-sq-ring-pill-s);
 }
 [style*="var(--radius-avatar)"],
 .rounded-avatar {
   --k2-r: var(--radius-avatar);
   --k2-ring: var(--k2-sq-ring-avatar);
-  --k2-ring-s: var(--k2-sq-ring-avatar-s);
 }
 
 /* Classes that read a role in their own rule (index.css and the other
@@ -217,42 +197,34 @@ html[data-corners="squircle"] {
 :where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip) {
   --k2-r: var(--radius-pill);
   --k2-ring: var(--k2-sq-ring-pill);
-  --k2-ring-s: var(--k2-sq-ring-pill-s);
 }
 :where(.zen-glass-round, .k2-tile.k2-drawer) {
   --k2-r: var(--radius-box);
   --k2-ring: var(--k2-sq-ring-box);
-  --k2-ring-s: var(--k2-sq-ring-box-s);
 }
 :where(.zen-glass-field, .k2-drawer-button) {
   --k2-r: var(--radius-field);
   --k2-ring: var(--k2-sq-ring-field);
-  --k2-ring-s: var(--k2-sq-ring-field-s);
 }
 :where(.k2-drawer-row, .fv-fence) {
   --k2-r: var(--radius-control);
   --k2-ring: var(--k2-sq-ring-control);
-  --k2-ring-s: var(--k2-sq-ring-control-s);
 }
 :where(.k2-reconnect-dot) {
   --k2-r: var(--radius-avatar);
   --k2-ring: var(--k2-sq-ring-avatar);
-  --k2-ring-s: var(--k2-sq-ring-avatar-s);
 }
 :where(.thread-link-card) {
   --k2-r: var(--radius-card);
   --k2-ring: var(--k2-sq-ring-card);
-  --k2-ring-s: var(--k2-sq-ring-card-s);
 }
 :where(.thread-link-card-img, .fv-md-img, .fv-docx img) {
   --k2-r: var(--radius-chip);
   --k2-ring: var(--k2-sq-ring-chip);
-  --k2-ring-s: var(--k2-sq-ring-chip-s);
 }
 :where(.k2-hc-wash) {
   --k2-r: var(--radius-group);
   --k2-ring: var(--k2-sq-ring-group);
-  --k2-ring-s: var(--k2-sq-ring-group-s);
 }
 
 /* ── Squircle ─────────────────────────────────────────────────────────
@@ -328,13 +300,13 @@ html[data-corner-engine="mask"]
   pointer-events: none;
   background: var(--k2-edge);
   opacity: var(--k2-edge-o, 1);
-  -webkit-mask-box-image: var(--k2-ring) var(--k2-ring-s) fill / var(--k2-r, 0px) stretch;
+  -webkit-mask-box-image: var(--k2-ring) 48 fill / var(--k2-r, 0px) stretch;
 }
 /* An avatar's glass rim is its own overlay: it becomes the ring. */
 html[data-corner-engine="mask"] .k2-avatar-glass {
   border-color: transparent !important;
   background: var(--tile-edge);
-  -webkit-mask-box-image: var(--k2-sq-ring-avatar) var(--k2-sq-ring-avatar-s) fill / var(--radius-avatar) stretch;
+  -webkit-mask-box-image: var(--k2-sq-ring-avatar) 48 fill / var(--radius-avatar) stretch;
 }
 
 /* Chat bubbles: the tail is a pseudo-element outside the bubble's box, so

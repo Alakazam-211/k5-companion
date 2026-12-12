@@ -6,7 +6,7 @@
 // little bigger. The CSS lives in src/styles/corners.css; this module is
 // its table (for tests and docs) and the per-device choice.
 
-import { squircleMaskSvg, squircleRingSvg, svgUrl } from "../lib/squircleSvg";
+import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib/squircleSvg";
 //
 // Round is today's look and the default (owner 2026-12-12). Squircle draws
 // the same corners as continuous curves: natively with `corner-shape`
@@ -16,8 +16,8 @@ import { squircleMaskSvg, squircleRingSvg, svgUrl } from "../lib/squircleSvg";
 /** Glass's base radius (desktop's `radius.base`). */
 export const RADIUS_BASE_PX = 16;
 /** superellipse() strength under Squircle (desktop's `corner.k`; the mask
- *  path's curve, squircleSvg.ts SUPERELLIPSE_1_6, is the same k). */
-export const CORNER_K = 1.6;
+ *  path's curve is squircleSvg.ts's, at the same k). */
+export const CORNER_K = SUPERELLIPSE_K;
 /** How much bigger a container's corner is drawn as a squircle, so it cuts
  *  in about as far as today's round one (desktop's `corner.comp-squircle`). */
 export const CORNER_COMP_SQUIRCLE = 1.5;
@@ -34,9 +34,6 @@ export type RadiusRole = {
   /** `calc(var(--radius-base) * factor)`; null for shapes. */
   factor: number | null;
   kind: RoleKind;
-  /** The Squircle size where it isn't base × factor × comp (desktop: a
-   *  multi-line field goes 12 → 16, not 18). */
-  squirclePx?: number;
   /** Only the top corners (a sheet rising from the bottom edge). */
   topOnly?: boolean;
   /** Never squircled: a real circle (spinners, rings, radio dots). */
@@ -51,7 +48,7 @@ export const RADIUS_ROLES: readonly RadiusRole[] = [
   { name: "group", px: 14, factor: 0.875, kind: "container", use: "Settings groups, list cards" },
   { name: "sheet", px: 14, factor: 0.875, kind: "container", topOnly: true, use: "bottom sheets (top corners)" },
   { name: "card", px: 12, factor: 0.75, kind: "container", use: "small cards, panels inside a sheet" },
-  { name: "field-multiline", px: 12, factor: 0.75, kind: "container", squirclePx: 16, use: "text boxes (textareas)" },
+  { name: "field-multiline", px: 12, factor: 0.75, kind: "container", use: "text boxes (textareas)" },
   { name: "menu", px: 22, factor: 1.375, kind: "control", use: "hold, attach and more menus" },
   { name: "field", px: 22, factor: 1.375, kind: "control", use: "one-line fields" },
   { name: "composer", px: 20, factor: 1.25, kind: "control", use: "the message box" },
@@ -76,7 +73,7 @@ export function rolePx(role: RadiusRole, shape: CornerShape, base = RADIUS_BASE_
   if (role.factor === null) return null;
   const round = base * role.factor;
   if (shape === "round" || role.kind !== "container") return round;
-  return role.squirclePx ?? round * CORNER_COMP_SQUIRCLE;
+  return round * CORNER_COMP_SQUIRCLE;
 }
 
 // ─── The choice (per device) ─────────────────────────────────────────────
@@ -150,14 +147,14 @@ function ringRadius(role: RadiusRole): number {
 }
 
 /** The custom properties the mask path reads, stamped on <html> under
- *  Squircle: the mask, and each role's 1px edge ring (`--k2-sq-ring-<role>`). */
+ *  Squircle: the mask, and each role's 1px edge ring (`--k2-sq-ring-<role>`,
+ *  made for the role's radius; sliced at 48 like the mask). */
 export function maskVars(): Record<string, string> {
   const out: Record<string, string> = { "--k2-sq-mask": svgUrl(squircleMaskSvg()) };
   for (const role of RADIUS_ROLES) {
     if (role.staysRound) continue;
     const r = ringRadius(role);
     out[`--k2-sq-ring-${role.name}`] = svgUrl(squircleRingSvg(r));
-    out[`--k2-sq-ring-${role.name}-s`] = String(r);
   }
   return out;
 }
