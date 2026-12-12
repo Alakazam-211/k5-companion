@@ -6,7 +6,12 @@
 // sides. Also the switch for the native "keep the keyboard on return"
 // hold (on by default, remembered on this device).
 //
+// The log's first line names the return fix this build carries and its own
+// switch (returnFix.ts).
+//
 // Everything is best effort: off iOS (or in tests) the calls do nothing.
+
+import { rememberReturnFix, returnFixHeader } from "./returnFix";
 
 const HOLD_KEY = "k2.kb.returnHold";
 
@@ -29,9 +34,10 @@ export function kbMark(label: string): void {
   void call({ action: "mark", label });
 }
 
-/** The log with the current state on top ("" off iOS). */
-export function kbReport(): Promise<string> {
-  return call({ action: "report" });
+/** The log with the current state on top (off iOS: the first line only). */
+export async function kbReport(): Promise<string> {
+  const native = await call({ action: "report" });
+  return `${returnFixHeader()}\n${native || "No log (iOS only)."}`;
 }
 
 export function kbClear(): Promise<string> {
@@ -54,6 +60,12 @@ export function setReturnHoldOn(on: boolean): void {
     /* session only */
   }
   void call({ action: "hold", on });
+}
+
+/** The return fix's switch, remembered on this device. */
+export function setReturnFixOn(on: boolean): void {
+  rememberReturnFix(on);
+  kbMark(returnFixHeader());
 }
 
 function describe(t: EventTarget | null): string {

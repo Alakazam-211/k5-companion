@@ -6,11 +6,13 @@ const invoke = vi.fn(async (_cmd: string, args: { action: string }) => (args.act
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string, args: { action: string }) => invoke(cmd, args) }));
 
 import { kbMark, returnHoldOn, setReturnHoldOn } from "../lib/kbDiag";
+import { RETURN_FIX, __rereadReturnFixForTests, returnFixOn } from "../lib/returnFix";
 import { KeyboardEventsRow } from "./KeyboardEventsDiagnostics";
 
 beforeEach(() => {
   invoke.mockClear();
   localStorage.clear();
+  __rereadReturnFixForTests();
   (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
 });
 afterEach(() => {
@@ -42,5 +44,35 @@ describe("keyboard events diagnostics", () => {
       fireEvent.click(screen.getByTestId("kb-events-toggle-panel"));
     });
     expect((await screen.findByTestId("kb-events-log")).textContent).toContain("swipe start");
+  });
+
+  it("the log starts with the return fix and its switch; Copy takes that line too", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<KeyboardEventsRow />);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("kb-events-toggle-panel"));
+    });
+    const log = await screen.findByTestId("kb-events-log");
+    await vi.waitFor(() => expect(log.textContent).toMatch(new RegExp(`^Return fix ${RETURN_FIX} · on\n`)));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("kb-events-copy"));
+    });
+    expect(writeText.mock.calls[0][0]).toMatch(/^Return fix 1 · on\n/);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("switch", { name: "Tidy up on return" }));
+    });
+    await vi.waitFor(() => expect(log.textContent).toMatch(/^Return fix 1 · off\n/));
+  });
+
+  it("the return fix is on by default and its switch is remembered", async () => {
+    expect(returnFixOn()).toBe(true);
+    render(<KeyboardEventsRow />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("switch", { name: "Tidy up on return" }));
+    });
+    expect(returnFixOn()).toBe(false);
+    __rereadReturnFixForTests(); // the next launch
+    expect(returnFixOn()).toBe(false);
   });
 });
