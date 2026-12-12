@@ -347,7 +347,7 @@ export function AddAgentSheet({
             style={{ position: "relative", height: 34, padding: 2, borderRadius: "var(--radius-pill)", overflow: "hidden", margin: "0 16px 10px" }}
           >
             <span
-              className="zen-seg-thumb"
+              className="zen-seg-thumb k2-pill-in"
               aria-hidden
               style={{
                 position: "absolute",
@@ -402,7 +402,7 @@ export function AddAgentSheet({
                     <h3 className="flex items-center text-[13px] font-semibold uppercase"
                       style={{ color: "var(--color-text-muted)", padding: "10px 16px 4px", gap: 6, letterSpacing: "0.3px" }}>
                       {sec.dot ? (
-                        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: sec.dot }} />
+                        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: sec.dot }} />
                       ) : null}
                       <span className="truncate">{sec.title}</span>
                     </h3>

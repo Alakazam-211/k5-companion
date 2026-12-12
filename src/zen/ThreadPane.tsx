@@ -864,7 +864,7 @@ const ThreadRow = memo(function ThreadRow({
         // A bubble wears its own ring (tail included, `outlined`); a row of
         // files only gets this rounded one.
         ...(highlighted && !bubble
-          ? { borderRadius: 20, boxShadow: "0 0 0 2px var(--color-accent)", transition: "box-shadow .4s" }
+          ? { borderRadius: "calc(var(--radius-bubble) + 2px)", boxShadow: "0 0 0 2px var(--color-accent)", transition: "box-shadow .4s" }
           : null),
         ...(pictureOn !== undefined
           ? { position: "relative", marginLeft: pictureOn ? THREAD_PICTURE_PX + THREAD_PICTURE_GAP : 0 }

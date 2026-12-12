@@ -66,9 +66,8 @@ export const DRAWER_EASE_OUT = "cubic-bezier(0.4, 0, 0.8, 0.4)";
 export const DRAWER_EASE_GROW = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 /** Collapsed tile height (px) above the field, top rim included. */
 export const DRAWER_TILE_PX = 32;
-/** The slot's vars (GlassComposer); the fallbacks keep it whole alone. */
+/** The slot's var (GlassComposer); the fallback keeps it whole alone. */
 const TUCK = "var(--k2-drawer-tuck, 0px)";
-const RADIUS = "var(--k2-drawer-radius, 15px)";
 /** Room the step keeps before counters start dropping. */
 const STEP_MIN_PX = 72;
 const COUNTER_FONT_PX = 12;
@@ -425,7 +424,7 @@ export function ThreadWorkingStrip({
         style={{
           height: innerH > 0 ? `calc(${innerH + 1}px + ${TUCK})` : undefined,
           paddingBottom: TUCK,
-          borderRadius: `${RADIUS} ${RADIUS} 0 0`,
+          borderRadius: "var(--radius-drawer) var(--radius-drawer) 0 0",
           borderStyle: display.tone === "unverifiable" ? "dashed" : undefined,
           transition: reduced ? "none" : undefined,
         }}

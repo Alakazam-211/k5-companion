@@ -38,7 +38,7 @@ export function HomeChatTyping({
         maxWidth: "calc(100% - 32px)",
         gap: 6,
         padding: "2px 8px",
-        borderRadius: 9,
+        borderRadius: "calc(var(--radius-base) * 0.5625 * var(--corner-fit))",
         background: "var(--color-bg)",
         color: "var(--color-text-muted)",
         opacity: on ? 1 : 0,

@@ -597,7 +597,7 @@ function TokenRow({
               style={{
                 width: 7,
                 height: 7,
-                borderRadius: "var(--radius-avatar)",
+                borderRadius: "var(--radius-circle)",
                 background: STATE_COLORS[token.state] ?? STATE_COLORS.unknown,
               }}
             />

@@ -453,7 +453,7 @@ export function AttachmentSheet({
             {folder ? <span className="truncate">{folder}</span> : null}
             {state === "changed" ? (
               <span className="flex shrink-0 items-center gap-1" style={{ color: "var(--color-status-warn-text)" }} data-testid="attachment-changed">
-                <span className="inline-block rounded-avatar" style={{ width: 6, height: 6, background: "var(--color-status-warn)" }} aria-hidden />
+                <span className="inline-block rounded-circle" style={{ width: 6, height: 6, background: "var(--color-status-warn)" }} aria-hidden />
                 {CHANGED_TEXT}
               </span>
             ) : null}

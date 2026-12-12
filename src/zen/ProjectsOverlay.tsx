@@ -298,7 +298,7 @@ export function ProjectsOverlay({ onClose }: { onClose: () => void }) {
                         style={{
                           width: 9,
                           height: 9,
-                          borderRadius: "var(--radius-avatar)",
+                          borderRadius: "var(--radius-circle)",
                           background: marks ? toneColor(marks.tone) : "var(--color-accent)",
                         }}
                       />

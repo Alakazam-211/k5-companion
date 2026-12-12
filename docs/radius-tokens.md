@@ -9,7 +9,8 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 - There is one knob, `--radius-base` (16px).
 - Each role is `calc(var(--radius-base) * factor)`. At 16px every role is exactly the px the phone drew before it had roles.
 - Containers (`box`, `group`, `sheet`, `card`, `field-multiline`) also multiply by `--corner-comp`. It is 1 under Round and 1.5 under Squircle, so a squircle cuts in about as far as today's round corner (box 16 → 24, card 12 → 18, text boxes 12 → 18). Controls and menus keep their size.
-- Shapes are constants: `pill` (999px, a capsule), `avatar` (50%: avatars, round buttons, status dots) and `circle` (50%, a real circle that stays one under Squircle: spinners, rings, radio dots).
+- Shapes are constants: `pill` (999px, a capsule), `avatar` (50%: avatars, round buttons, count badges) and `circle` (50%, a real circle that stays one under Squircle: dots and any mark with no text, spinners, rings).
+- `avatar` is a percentage, so it is for squares only: on anything else it draws an oval. A test checks it.
 
 | Role | px | Use |
 |---|---|---|
@@ -17,7 +18,8 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 | `group`, `sheet` | 14 | Settings groups; bottom sheets (top corners only) |
 | `card`, `field-multiline` | 12 | small cards; text boxes |
 | `menu`, `field` | 22 | menus; one-line fields |
-| `composer` | 20 | the message box |
+| `composer`, `drawer` | 20, 15 | the message box; the drawer behind it (top only) |
+| `row` | 10 | rows in a menu or drawer: the box less 6px |
 | `bubble`, `bubble-tail` | 18, 14 | chat bubbles; the corner under a tail |
 | `button` | 12 | sheet and form buttons |
 | `control` | 10 | small buttons, segments, drawer rows |
@@ -28,7 +30,8 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 - Inline: `borderRadius: "var(--radius-card)"`. Per corner: `borderTopLeftRadius: "var(--radius-sheet)"`.
 - Tailwind: `rounded-card`, `rounded-pill`, `rounded-avatar`, `rounded-circle` (`@utility` in corners.css). Tailwind's own `rounded`, `rounded-lg`, `rounded-full` and so on are not used.
 - A style sheet: `border-radius: var(--radius-card)`. Also add the class to the class hooks in corners.css (the block above "Squircle"), or `native` and `mask` won't see it.
-- A corner inside another one: `calc(var(--radius-box) - 4px)`.
+- A corner inside another one is the outer corner less the gap, so the two run parallel and the inner is never the rounder: `calc(var(--radius-control) - 2px)`. A segment in its track, or a switch's knob, is a pill with the class `k2-pill-in` and the gap between the two edges as `--k2-gap` (2.5px if unsaid).
+- An odd size with no role: `calc(var(--radius-base) * 1.25 * var(--corner-own))` for a container, `var(--corner-fit)` in place of `--corner-own` for anything else.
 - Some corners are not all four. A sheet's role already rounds only the top. Elsewhere, set `--k2-r` inline to the mask's four side widths (top, right, bottom, left), e.g. `["--k2-r" as string]: "var(--radius-card) var(--radius-card) 0px var(--radius-card)"`.
 - Never write a px literal. `src/theme/radiusRatchet.test.ts` counts hard-coded radii per file against `src/theme/radius-allowlist.json`, and a count may only go down. Count them with `node --experimental-strip-types scripts/radius-scan.ts [file…]`. What's left on the allowlist is geometry (animations, canvas), art, the terminal, the call kit and documents in their own frame.
 

@@ -64,11 +64,10 @@ const DEV_MODE: boolean = import.meta.env?.DEV ?? false;
 const PILL_PX = 34;
 const PILL: CSSProperties = { width: PILL_PX, height: PILL_PX, color: "var(--color-text-primary)" };
 /* Viewer/Claimer segmented control (iOS-style). The selected thumb sits
-   fully inside the glass pill: inset by SEG_PAD, radius = outer − pad. */
+   fully inside the glass pill: inset by SEG_PAD; its corner runs parallel to the pill's (k2-pill-in). */
 const SEG_H = 32;
 const SEG_PAD = 3;
 const SEG_W = 28;
-const SEG_THUMB_R = SEG_H / 2 - SEG_PAD;
 const SEG_BTN: CSSProperties = { width: SEG_W, height: "100%" };
 /** Compact row: avatar left of a name / "Terminal" stack. */
 const AVATAR_PX = 28;
@@ -570,7 +569,7 @@ export function ZenTerminal() {
               >
                 <span
                   data-k2="watch-drive-thumb"
-                  className="zen-seg-thumb"
+                  className="zen-seg-thumb k2-pill-in"
                   aria-hidden
                   style={{
                     position: "absolute",
@@ -578,7 +577,8 @@ export function ZenTerminal() {
                     bottom: SEG_PAD,
                     left: SEG_PAD,
                     width: `calc(50% - ${SEG_PAD}px)`,
-                    borderRadius: SEG_THUMB_R,
+                    borderRadius: "var(--radius-pill)",
+                    ["--k2-gap" as string]: "3.5px",
                     transform: drive ? "translateX(100%)" : "translateX(0%)",
                   }}
                 />

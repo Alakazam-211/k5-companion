@@ -181,7 +181,7 @@ export function ServerSettingsPage({
               <span className="inline-flex items-center" style={{ gap: 8, color: dot }}>
                 <span
                   className="shrink-0"
-                  style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: dot }}
+                  style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: dot }}
                   aria-hidden
                 />
                 {stateText}

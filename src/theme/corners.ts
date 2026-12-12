@@ -36,7 +36,9 @@ export type RadiusRole = {
   kind: RoleKind;
   /** Only the top corners (a sheet rising from the bottom edge). */
   topOnly?: boolean;
-  /** Never squircled: a real circle (spinners, rings, radio dots). */
+  /** A corner inside another: that role's corner less the gap (px). */
+  inner?: { of: string; gap: number };
+  /** Never squircled: a real circle (dots, spinners, rings). */
   staysRound?: boolean;
   use: string;
 };
@@ -52,6 +54,8 @@ export const RADIUS_ROLES: readonly RadiusRole[] = [
   { name: "menu", px: 22, factor: 1.375, kind: "control", use: "hold, attach and more menus" },
   { name: "field", px: 22, factor: 1.375, kind: "control", use: "one-line fields" },
   { name: "composer", px: 20, factor: 1.25, kind: "control", use: "the message box" },
+  { name: "drawer", px: 15, factor: 0.9375, kind: "control", topOnly: true, use: "the drawer behind the message box" },
+  { name: "row", px: 10, factor: 0.625, kind: "control", inner: { of: "box", gap: 6 }, use: "rows in a menu or drawer, 6px in" },
   { name: "bubble", px: 18, factor: 1.125, kind: "control", use: "chat bubbles" },
   { name: "bubble-tail", px: 14, factor: 0.875, kind: "control", use: "a bubble's corner under its tail" },
   { name: "button", px: 12, factor: 0.75, kind: "control", use: "sheet and form buttons" },
@@ -60,8 +64,8 @@ export const RADIUS_ROLES: readonly RadiusRole[] = [
   { name: "tag", px: 6, factor: 0.375, kind: "control", use: "tags, small marks with words" },
   { name: "mark", px: 4, factor: 0.25, kind: "control", use: "tiny marks (Tailwind's old `rounded`)" },
   { name: "pill", px: "999px", factor: null, kind: "shape", use: "capsules (pills, pill buttons)" },
-  { name: "avatar", px: "50%", factor: null, kind: "shape", use: "avatars, round buttons, status dots" },
-  { name: "circle", px: "50%", factor: null, kind: "shape", staysRound: true, use: "real circles: spinners, rings, radio dots" },
+  { name: "avatar", px: "50%", factor: null, kind: "shape", use: "avatars, round buttons, count badges (squares only)" },
+  { name: "circle", px: "50%", factor: null, kind: "shape", staysRound: true, use: "real circles: dots and other marks with no text, spinners, rings" },
 ];
 
 export function roleByName(name: string): RadiusRole | undefined {
@@ -71,6 +75,7 @@ export function roleByName(name: string): RadiusRole | undefined {
 /** A role's px under a corner shape (shapes: null, they have no px). */
 export function rolePx(role: RadiusRole, shape: CornerShape, base = RADIUS_BASE_PX): number | null {
   if (role.factor === null) return null;
+  if (role.inner) return rolePx(roleByName(role.inner.of)!, shape, base)! - role.inner.gap;
   const round = base * role.factor;
   if (shape === "round" || role.kind !== "container") return round;
   return round * CORNER_COMP_SQUIRCLE;

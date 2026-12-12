@@ -297,7 +297,7 @@ function AgreedSheet({
           data-testid="agreed-input"
           placeholder="The outcome, in a line"
           className="w-full resize-none text-[17px] outline-none k2-tile k2-tile-raised"
-          style={{ borderRadius: 14, padding: "10px 12px", color: "var(--color-text-primary)" }}
+          style={{ borderRadius: "calc(var(--radius-base) * 0.875 * var(--corner-own))", padding: "10px 12px", color: "var(--color-text-primary)" }}
         />
         <p className="text-[12px] mt-1" style={{ color: "var(--color-text-muted)" }}>
           Recorded on the ticket. The agent isn't told — pick an option to tell it.
@@ -400,7 +400,7 @@ export function StatusChip({ status }: { status: string }) {
       <span
         aria-hidden
         className="inline-block shrink-0"
-        style={{ width: 7, height: 7, borderRadius: "var(--radius-avatar)", background: color }}
+        style={{ width: 7, height: 7, borderRadius: "var(--radius-circle)", background: color }}
       />
       {statusLabel(status)}
     </span>

@@ -10,7 +10,7 @@ const ITEM = {
   gap: 10,
   padding: "10px 12px",
   minHeight: 44,
-  borderRadius: "var(--radius-control)",
+  borderRadius: "var(--radius-row)",
   color: "var(--color-text-primary)",
 } as const;
 
@@ -272,10 +272,11 @@ export function HomeMenu({
                         type="button"
                         role="radio"
                         aria-checked={on}
-                        className="border-0 rounded-pill text-[14px]"
+                        className="border-0 rounded-pill k2-pill-in text-[14px]"
                         style={{
                           minWidth: 34,
                           height: 28,
+                          ["--k2-gap" as string]: "2px",
                           padding: "0 8px",
                           background: on ? "var(--color-accent-fill)" : "transparent",
                           color: on ? "var(--color-on-accent)" : "var(--color-text-primary)",

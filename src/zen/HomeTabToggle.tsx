@@ -58,7 +58,7 @@ export function HomeTabToggle({
       }}
     >
       <span
-        className="zen-seg-thumb zen-seg-thumb-blue"
+        className="zen-seg-thumb zen-seg-thumb-blue k2-pill-in"
         aria-hidden
         data-testid="list-tab-thumb"
         style={{
@@ -68,6 +68,7 @@ export function HomeTabToggle({
           left: TAB_SEG_PAD,
           width: showGardens ? btnW : `calc(50% - ${TAB_SEG_PAD}px)`,
           borderRadius: "var(--radius-pill)",
+          ["--k2-gap" as string]: "3.5px",
           transform: home ? "translateX(0%)" : gardens ? "translateX(200%)" : "translateX(100%)",
         }}
       />

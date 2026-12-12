@@ -475,7 +475,7 @@ function FontRow() {
               aria-checked={on}
               data-testid={`font-${f.value}`}
               onClick={() => setFont(f.value)}
-              className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill transition-colors duration-150 motion-reduce:transition-none"
+              className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill k2-pill-in transition-colors duration-150 motion-reduce:transition-none"
               style={{
                 height: 28,
                 padding: "0 8px",
@@ -622,13 +622,14 @@ export function Switch({
         data-testid="push-switch-track"
       >
         <span
-          className="absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
+          className="k2-pill-in absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
           style={{
             top: 1.5,
             left: 1.5,
             width: 27,
             height: 27,
-            borderRadius: "var(--radius-circle)",
+            borderRadius: "var(--radius-pill)",
+            ["--k2-gap" as string]: "2px",
             background: "#fff",
             boxShadow: "0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16)",
             transform: on ? "translateX(20px)" : "translateX(0)",

@@ -104,7 +104,7 @@ function Card({ children, testId }: { children: ReactNode; testId: string }) {
       style={{
         gap: 12,
         padding: "10px 12px",
-        borderRadius: 18,
+        borderRadius: "calc(var(--radius-base) * 1.125 * var(--corner-own))",
         background: "var(--color-bg-surface)",
         boxShadow: "0 8px 24px var(--color-shadow)",
       }}

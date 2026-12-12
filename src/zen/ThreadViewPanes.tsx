@@ -224,7 +224,7 @@ function HeartbeatRowView({ row }: { row: HeartbeatRow }) {
         </span>
       </div>
       <div className="flex items-center" style={{ gap: 6, marginTop: 3, fontSize: zenTextPx(15) }}>
-        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: TONE_COLOR[row.tone], flex: "none" }} />
+        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: TONE_COLOR[row.tone], flex: "none" }} />
         <span>{row.status}</span>
       </div>
       {row.detail ? (

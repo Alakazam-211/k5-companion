@@ -126,7 +126,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
           {unread ? (
             <span
               data-testid="thread-notice-group-unread"
-              className="inline-block rounded-avatar align-middle"
+              className="inline-block rounded-circle align-middle"
               style={{ width: 6, height: 6, margin: "0 6px 2px 0", background: "var(--color-accent)" }}
             />
           ) : null}

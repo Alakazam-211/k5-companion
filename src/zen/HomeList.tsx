@@ -252,7 +252,7 @@ export function HomeList({
     ) : (
       <div
         className="zen-glass flex flex-col items-center text-center"
-        style={{ margin: "24px 20px 0", padding: "24px 18px", borderRadius: 20, gap: 6, color: "var(--color-text-primary)" }}
+        style={{ margin: "24px 20px 0", padding: "24px 18px", borderRadius: "calc(var(--radius-base) * 1.25 * var(--corner-own))", gap: 6, color: "var(--color-text-primary)" }}
         data-testid="home-empty"
       >
         <span className="text-[17px] font-semibold">{HOME_EMPTY_TITLE}</span>

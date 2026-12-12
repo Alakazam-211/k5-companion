@@ -620,7 +620,7 @@ export function Seg<V extends string>({
       data-testid={testIdPrefix}
     >
       <span
-        className="zen-seg-thumb"
+        className="zen-seg-thumb k2-pill-in"
         aria-hidden
         style={{
           position: "absolute",
