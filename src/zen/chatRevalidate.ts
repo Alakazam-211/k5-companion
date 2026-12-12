@@ -18,6 +18,7 @@ import {
   newestSeq,
   removeIds,
 } from "./threadCacheMerge";
+import { keepLiveDelivery } from "./deliveryState";
 import { groupMessagesToThread, normaliseThreadItem, type ThreadMessage } from "./threadModel";
 
 // Revalidating a chat (open, foreground re-read and prefetch share this),
@@ -273,7 +274,7 @@ export function applyThreadRead(
     t = mergeDelta(t, s.changed);
     t = mergeDelta(t, s.items);
   }
-  return t;
+  return keepLiveDelivery(current, t, arrivedLive);
 }
 
 export async function fetchGroupRead(

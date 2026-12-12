@@ -9,7 +9,9 @@
 // `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
 // picks Reply on the Thread's newest agent message so the reply bar shows
 // over the composer (focused, as after a real Reply); `draft=<text>` is the
-// composer's text (empty: none), `turn=1` pulls the working drawer out and
+// composer's text (empty: none), `delivery=<name>` the Thread with messages
+// still on their way to the agent (fixtures.ts `DeliveryPreview`),
+// `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the working drawer out and
 // `focus=1` focuses the composer; `chrome=0` hides the fake status bar and
 // home indicator. Open it at 393×852 (device mode) or use
 // scripts/theme-shots.mjs. `window.__previewReady` turns true once the
@@ -20,7 +22,7 @@ import { StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import "../styles/index.css";
-import { initZenFont } from "../zen/zenFont";
+import { initZenFont, writeZenFont, writeZenTextSize } from "../zen/zenFont";
 import { applyTheme, paletteById, writeAccent, writeSelection, DEFAULT_SELECTION, type PaletteId } from "../theme/palettes";
 import { parseAccentChoice } from "../theme/styleAccent";
 import { applyCorners, parseCornerShape, squircleEngine, writeCornerShape } from "../theme/corners";
@@ -64,6 +66,8 @@ useThemeStore.setState({
   accents: { obsidian: null, veil: null, yellow: null, [p.id]: accent },
 });
 applyTheme(p.id, accent);
+if (params.get("text") === "large") writeZenTextSize("large");
+if (params.get("font") === "meslo") writeZenFont("meslo");
 initZenFont();
 
 // Settings → Themes → Corner shape: `corners=squircle` (default round).

@@ -60,6 +60,10 @@ const SCREENS = [
   "add-to-home-channels",
   "add-to-home-new",
 ];
+// Asked for by name only (`--screens delivery-held,…`): a Thread message on
+// its way to the agent. `delivery-wrap` is the narrowest phone with large
+// text in the widest font.
+//   delivery-held|inbox|failed|mid|three|afterread|unknown|wrap
 const PALETTES = ["obsidian", "veil", "yellow"];
 const SCHEME = { obsidian: "dark", veil: "light", yellow: "dark" };
 
@@ -161,9 +165,18 @@ function jobsFor() {
 }
 
 function urlFor({ screen, palette, accent, corners }) {
-  const base = screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
+  const delivery = screen.startsWith("delivery-") ? screen.slice("delivery-".length) : null;
+  const base = delivery || screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
   const q = new URLSearchParams({ palette, screen: base });
   if (screen === "thread-jump") q.set("jump", "1");
+  if (delivery) {
+    q.set("delivery", delivery);
+    q.set("draft", "");
+  }
+  if (delivery === "wrap") {
+    q.set("text", "large");
+    q.set("font", "meslo");
+  }
   if (screen === "themes-end") q.set("scroll", "end");
   // round, squircle, or squircle-<engine> (squircle-plain, squircle-mask, …).
   const [shape, engine] = (corners ?? "").split("-");
@@ -178,7 +191,7 @@ const fileFor = ({ screen, palette, accent, corners }) =>
 
 async function shoot(browser, engine, job, dir) {
   const context = await browser.newContext({
-    viewport: { width: 393, height: 852 },
+    viewport: { width: job.screen === "delivery-wrap" ? 320 : 393, height: job.screen === "delivery-wrap" ? 568 : 852 },
     deviceScaleFactor: 3,
     hasTouch: true,
     ...(engine === "chromium" ? { isMobile: true } : {}),
