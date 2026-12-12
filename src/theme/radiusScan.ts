@@ -14,6 +14,8 @@ export const ROLE_CLASSES: ReadonlySet<string> = new Set(
     "menu",
     "field",
     "composer",
+    "drawer",
+    "row",
     "bubble",
     "bubble-tail",
     "button",

@@ -138,7 +138,7 @@ export function AgentDrawerSheet({
                 ) : null}
                 {color ? (
                   <div className="flex items-center text-[13px]" style={{ gap: 6, color: MUTED }} data-testid="agent-drawer-color">
-                    <span aria-hidden style={{ width: 12, height: 12, borderRadius: "var(--radius-avatar)", background: color }} />
+                    <span aria-hidden style={{ width: 12, height: 12, borderRadius: "var(--radius-circle)", background: color }} />
                     <span>Colour {color}</span>
                   </div>
                 ) : null}

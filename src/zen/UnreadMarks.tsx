@@ -36,7 +36,7 @@ export function UnreadDot({ unread, side = 16 }: { unread: RowUnread | null; sid
       aria-hidden
       data-testid="row-unread-dot"
       data-tone={unread.tone}
-      className="absolute rounded-avatar"
+      className="absolute rounded-circle"
       style={{ left: -side, top: "50%", width: 10, height: 10, marginTop: -5, background: c }}
     />
   );

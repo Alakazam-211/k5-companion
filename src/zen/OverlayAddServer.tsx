@@ -233,7 +233,8 @@ export function OverlayAddServer({
               className="flex-1 text-[14px] font-semibold"
               style={{
                 minHeight: 32,
-                borderRadius: "var(--radius-chip)",
+                borderRadius: "calc(var(--radius-control) - 2px)",
+                ["--k2-r" as string]: "calc(var(--radius-control) - 2px)",
                 color: "var(--color-text-primary)",
                 background: mode === m ? "var(--color-wash-3)" : "transparent",
               }}

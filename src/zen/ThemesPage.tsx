@@ -96,7 +96,7 @@ function Segments<T extends string>({
             aria-checked={on}
             data-testid={`${testId}-${o.id}`}
             onClick={() => onPick(o.id)}
-            className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill transition-colors duration-150 motion-reduce:transition-none"
+            className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill k2-pill-in transition-colors duration-150 motion-reduce:transition-none"
             style={{
               height: 28,
               padding: "0 8px",

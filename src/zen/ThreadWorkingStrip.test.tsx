@@ -381,7 +381,7 @@ describe("ThreadWorkingStrip drawer", () => {
     expect(tile.className).toContain("k2-tile");
     expect(tile.className).toContain("k2-tile-sheet");
     expect(tile.style.borderRadius).toBe(
-      "var(--k2-drawer-radius, 15px) var(--k2-drawer-radius, 15px) 0 0"
+      "var(--radius-drawer) var(--radius-drawer) 0 0"
     );
     // Its bottom tucks behind the field by the slot's tuck; nothing spaces it off.
     expect(tile.style.paddingBottom).toBe("var(--k2-drawer-tuck, 0px)");

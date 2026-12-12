@@ -186,8 +186,6 @@ export const COMPOSER_RADIUS_PX = 20;
 /** Drawer side inset: half the radius, so its sides land on the field's
  *  top edge about halfway round the corner curve. */
 export const COMPOSER_DRAWER_INSET_PX = COMPOSER_RADIUS_PX * 0.5;
-/** The drawer's own top-corner radius. */
-export const COMPOSER_DRAWER_RADIUS_PX = COMPOSER_RADIUS_PX * 0.75;
 /** How far the drawer tucks behind the field's top edge: deep enough that
  *  its square bottom corners reach under the curve at the inset (the
  *  curve drops r − √(r² − inset²) there), plus 1px of seam. */
@@ -233,7 +231,7 @@ export interface GlassComposerProps {
   /** A drawer docked on the field's top edge: flush, inset by half the
    *  radius each side, tucked behind the field so it slides out of it. It
    *  floats above the bar (the caller pads whatever it covers). Its tile
-   *  reads `--k2-drawer-radius` / `--k2-drawer-tuck` from the slot. */
+   *  reads `--k2-drawer-tuck` from the slot; its corners are --radius-drawer. */
   drawer?: ReactNode;
   /** Room (px) kept between `children` and the field so rows above the
    *  field are not covered by the drawer. 0 when there are none. */
@@ -618,7 +616,6 @@ export function GlassComposer({
                   bottom: `calc(100% - ${COMPOSER_DRAWER_TUCK_PX}px)`,
                   paddingTop: DRAWER_HEADROOM_PX,
                   zIndex: 0,
-                  "--k2-drawer-radius": `${COMPOSER_DRAWER_RADIUS_PX}px`,
                   "--k2-drawer-tuck": `${COMPOSER_DRAWER_TUCK_PX}px`,
                 } as CSSProperties
               }

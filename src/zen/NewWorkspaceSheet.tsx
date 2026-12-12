@@ -266,7 +266,7 @@ export function NewWorkspaceSheet({
                     style={{
                       minHeight: 32,
                       padding: "0 12px",
-                      borderRadius: 16,
+                      borderRadius: "calc(var(--radius-base) * var(--corner-fit))",
                       color: groupId === g.id ? "var(--color-on-accent)" : "var(--color-text-primary)",
                       background: groupId === g.id ? "var(--color-accent-fill)" : undefined,
                     }}

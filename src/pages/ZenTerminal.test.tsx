@@ -387,7 +387,7 @@ describe("ZenTerminal", () => {
     expect(h).toBeGreaterThanOrEqual(30);
     expect(h).toBeLessThanOrEqual(32);
 
-    // Thumb is inset by the padding, radius = outer radius − padding.
+    // Thumb is inset by the padding, its corner parallel to the pill's.
     const thumb = group.querySelector("[data-k2='watch-drive-thumb']") as HTMLElement;
     expect(thumb).not.toBeNull();
     expect(thumb.getAttribute("aria-hidden")).toBe("true");
@@ -396,7 +396,8 @@ describe("ZenTerminal", () => {
     expect(thumb.style.bottom).toBe(`${pad}px`);
     expect(thumb.style.left).toBe(`${pad}px`);
     expect(thumb.style.width).toBe(`calc(50% - ${pad}px)`);
-    expect(thumb.style.borderRadius).toBe(`${h / 2 - pad}px`);
+    expect(thumb.style.borderRadius).toBe("var(--radius-pill)");
+    expect(thumb.className).toContain("k2-pill-in");
 
     // Buttons carry no fill of their own — only the inset thumb highlights.
     const watch = screen.getByRole("button", { name: "Viewer — watch only" });

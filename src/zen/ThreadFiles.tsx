@@ -137,7 +137,7 @@ function FileLine({ a, compact }: { a: ThreadAttachment; compact?: boolean }) {
               <>
                 {size ? <span aria-hidden>·</span> : null}
                 <span
-                  className="inline-block rounded-avatar shrink-0"
+                  className="inline-block rounded-circle shrink-0"
                   style={{ width: 6, height: 6, background: "var(--color-status-warn)" }}
                   data-testid="thread-file-changed-dot"
                   aria-hidden

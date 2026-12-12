@@ -46,7 +46,7 @@ function ReactionTip({ anchor, text }: { anchor: DOMRect; text: string }) {
         top: pos?.top ?? -9999,
         maxWidth: 280,
         padding: "5px 10px",
-        borderRadius: 10,
+        borderRadius: "var(--radius-control)",
         zIndex: 60,
         pointerEvents: "none",
         color: "var(--color-text-primary)",

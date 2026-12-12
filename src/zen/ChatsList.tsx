@@ -1398,7 +1398,7 @@ export function ChatsList() {
         style={{
           width: 8,
           height: 8,
-          borderRadius: "var(--radius-avatar)",
+          borderRadius: "var(--radius-circle)",
           background: multi.on ? pillDot : activeServer ? RECOVERY_DOT[recoveryState] : "var(--color-neutral)",
         }}
       />
@@ -1550,7 +1550,7 @@ export function ChatsList() {
                   aria-hidden
                   className="shrink-0"
                   data-testid="chats-title-dot"
-                  style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: group.color }}
+                  style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: group.color }}
                 />
               ) : null}
               <span className="min-w-0 truncate">{title}</span>
@@ -1666,7 +1666,7 @@ export function ChatsList() {
                   role="menuitemradio"
                   aria-checked={on}
                   className="w-full flex items-center text-left bg-transparent border-0"
-                  style={{ gap: 10, padding: "10px 12px", minHeight: 44, borderRadius: "var(--radius-control)", color: "var(--color-text-primary)" }}
+                  style={{ gap: 10, padding: "10px 12px", minHeight: 44, borderRadius: "var(--radius-row)", color: "var(--color-text-primary)" }}
                   onClick={() => {
                     pickFocusGroup(g.id);
                     setGroupMenu(false);
@@ -1679,7 +1679,7 @@ export function ChatsList() {
                     style={{
                       width: 10,
                       height: 10,
-                      borderRadius: "var(--radius-avatar)",
+                      borderRadius: "var(--radius-circle)",
                       background: g.color || "transparent",
                       boxShadow: g.color ? undefined : "inset 0 0 0 1.5px var(--color-control-edge)",
                     }}

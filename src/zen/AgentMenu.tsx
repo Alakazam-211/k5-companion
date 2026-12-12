@@ -330,7 +330,7 @@ export function AgentMenu({
                 gap: 10,
                 padding: "10px 12px",
                 minHeight: ITEM_H,
-                borderRadius: "var(--radius-control)",
+                borderRadius: "var(--radius-row)",
                 color: e.danger ? REMOVE_RED : "var(--color-text-primary)",
                 opacity: e.disabled ? 0.45 : 1,
               }}

@@ -24,10 +24,12 @@ import {
 // The style sheet as text (vitest drops CSS imports, so read the file).
 const tsx = import.meta.glob("/src/**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 let css = "";
+const sheets: Record<string, string> = {};
 beforeAll(async () => {
   // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
-  const { readFileSync } = await import("fs");
+  const { readFileSync, readdirSync } = await import("fs");
   css = readFileSync("src/styles/corners.css", "utf8") as string;
+  for (const f of readdirSync("src", { recursive: true }) as string[]) if (f.endsWith(".css")) sheets[`src/${f}`] = readFileSync(`src/${f}`, "utf8") as string;
 });
 const html = () => document.documentElement;
 
@@ -58,7 +60,9 @@ describe("radius roles", () => {
     for (const role of RADIUS_ROLES) {
       const v = decl(role.name);
       expect(v, role.name).toBeDefined();
-      if (role.factor === null) {
+      if (role.inner) {
+        expect(v).toBe(`calc(var(--radius-${role.inner.of}) - ${role.inner.gap}px)`);
+      } else if (role.factor === null) {
         // An avatar is 50% at --corner-fit 1 (Round, native, mask).
         expect(v).toBe(role.name === "avatar" ? "calc(50% * var(--corner-fit))" : String(role.px));
       } else if (role.kind === "container") {
@@ -74,11 +78,17 @@ describe("radius roles", () => {
     expect(css).toMatch(new RegExp(`--corner-fit-plain: ${CORNER_PLAIN};`));
   });
 
-  it("guard: every role has a Tailwind class, and every squircled role a hook", () => {
+  it("guard: every role has a Tailwind class; a hook exists for each way a role is used, and no other", () => {
+    const source = Object.entries(tsx)
+      .filter(([path]) => !/\.test\.|^\/src\/(preview|test)\//.test(path))
+      .map(([, text]) => text)
+      .join("\n");
     for (const role of RADIUS_ROLES) {
       expect(css, role.name).toContain(`@utility rounded-${role.name} {\n  border-radius: var(--radius-${role.name});`);
-      const hook = css.includes(`[style*="var(--radius-${role.name})"],\n.rounded-${role.name} {`);
-      expect(hook, role.name).toBe(!role.staysRound);
+      const inline = source.includes(`var(--radius-${role.name})`) && !role.staysRound;
+      const asClass = new RegExp(`(?<![\\w-])rounded-${role.name}(?![\\w-])`).test(source) && !role.staysRound;
+      expect(new RegExp(`^\\[style\\*="var\\(--radius-${role.name}\\)"\\](,\\n\\.rounded-${role.name})? \\{`, "m").test(css), `${role.name} inline`).toBe(inline);
+      expect(new RegExp(`^\\.rounded-${role.name} \\{`, "m").test(css), `${role.name} class`).toBe(asClass);
     }
   });
 
@@ -104,6 +114,64 @@ describe("radius roles", () => {
   });
 });
 
+/** Every opening JSX tag in a file that reads the avatar role, as text. */
+function avatarTags(src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/<[A-Za-z][\w.]*(?=[\s>])/g)) {
+    let depth = 0;
+    let i = m.index! + m[0].length;
+    for (; i < src.length && i - m.index! < 5000; i++) {
+      if (src[i] === "{") depth++;
+      else if (src[i] === "}") depth--;
+      else if (src[i] === ">" && depth === 0 && src[i - 1] !== "=") break;
+    }
+    const tag = src.slice(m.index!, i);
+    // Not one that only holds the element in a prop: the inner tag is its own match.
+    if (/var\(--radius-avatar\)|\brounded-avatar\b/.test(tag.replace(/(?!^)<[A-Za-z][\s\S]*$/, ""))) out.push(tag);
+  }
+  return out;
+}
+
+describe("the avatar role is for squares (a percentage on anything else is an oval)", () => {
+  /** Wrappers with no size of their own: a button around one avatar. */
+  const AROUND_AN_AVATAR: Readonly<Record<string, RegExp>> = {
+    "/src/pages/Zen.tsx": /data-testid="chat-header-avatar"/,
+    "/src/zen/AgentDrawerSheet.tsx": /data-testid="agent-drawer-picture"/,
+  };
+
+  it("guard: the same width and height, or a listed wrapper around an avatar", () => {
+    const bad: string[] = [];
+    let seen = 0;
+    for (const [path, text] of Object.entries(tsx)) {
+      if (/\.test\.|^\/src\/(preview|test)\//.test(path)) continue;
+      for (const tag of avatarTags(text)) {
+        seen++;
+        const w = tag.match(/\bwidth: ([^,\n}]+)/)?.[1].trim();
+        const h = tag.match(/\bheight: ([^,\n}]+)/)?.[1].trim();
+        if (w && w === h) continue;
+        if (!w && !h && AROUND_AN_AVATAR[path]?.test(tag)) continue;
+        bad.push(`${path}: ${tag.slice(0, 90).replace(/\s+/g, " ")} (width ${w}, height ${h})`);
+      }
+    }
+    expect(seen).toBeGreaterThan(15);
+    expect(bad).toEqual([]);
+  });
+
+  it("guard: no style sheet rule uses it (a rule can't show that it is square)", () => {
+    for (const [path, text] of Object.entries(sheets)) if (!path.endsWith("/corners.css")) expect(text, path).not.toContain("var(--radius-avatar)");
+    expect(Object.keys(sheets).length).toBeGreaterThan(3);
+  });
+
+  it("guard: a mark with no text (14px or less) is a circle in every setting", () => {
+    const bad: string[] = [];
+    for (const [path, text] of Object.entries(tsx)) {
+      if (/\.test\.|^\/src\/(preview|test)\//.test(path)) continue;
+      for (const tag of avatarTags(text)) if (/\/$/.test(tag.trim()) && Number(tag.match(/\bwidth: (\d+)/)?.[1] ?? 99) <= 14) bad.push(`${path}: ${tag.slice(0, 80)}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
 describe("the mask path (Diagnostics, to compare)", () => {
   const rules = () =>
     css
@@ -113,7 +181,7 @@ describe("the mask path (Diagnostics, to compare)", () => {
 
   it("guard: what can't be masked cleanly stays round, at its Round size", () => {
     // The default for every role; masks opt in after it.
-    expect(rules()[0]).toContain("border-radius: var(--k2-round-r) !important");
+    expect(rules().find((r: string) => /\{\s*border-radius/.test(r))).toContain("border-radius: var(--k2-round-r) !important");
     const own = rules().find((r: string) => r.includes("border-radius: 0 !important"))!;
     for (const out of ["input, textarea, select", ":focus-visible", '[style*="box-shadow"]', ".k2-tile, .zen-glass", ".k2-bubble"]) expect(own).toContain(out);
   });
@@ -232,8 +300,11 @@ describe("Plain (border-radius alone)", () => {
     const missing: string[] = [];
     for (const [path, text] of Object.entries(tsx)) {
       if (/\.test\.|^\/src\/(preview|test)\//.test(path)) continue;
-      for (const [style] of text.matchAll(/\{[^{}]*radius-pill[^{}]*\}/g))
+      for (const [style] of text.matchAll(/\{[^{}]*radius-pill[^{}]*\}/g)) {
+        // One inside a track takes the track's corner, not its own height's.
+        if (style.includes("--k2-gap")) continue;
         for (const m of style.matchAll(/\b(?:height|minHeight): (\d+)\b/g)) if (Number(m[1]) >= 12 && !known.has(Number(m[1]))) missing.push(`${path}: ${m[1]}`);
+      }
     }
     expect(missing).toEqual([]);
   });

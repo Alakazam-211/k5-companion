@@ -1,9 +1,42 @@
 /* Glass edge on agent avatars — the same rim + sheen as `.k2-tile`
    (desktop Zen's tile edge), drawn as an overlay so it sits on top of
    image icons too (a plain border would be covered by the <img>). */
-.k2-avatar {
+.k2-avatar,
+.k2-picture-curve {
   /* Very subtle lift; the tile's 30px shadow is far too big here. */
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  --k2-avatar-shadow: rgba(0, 0, 0, 0.18);
+  /* The colour of --tile-sheen, for the drawing below (a drawing can't read
+     a shadow list; palettes.test.ts keeps the two the same). */
+  --k2-avatar-sheen: var(--color-ring-edge-strong);
+  --k2-avatar-rim: var(--tile-edge);
+}
+.k2-avatar {
+  box-shadow: 0 1px 3px var(--k2-avatar-shadow);
+}
+/* A large picture under Squircle (GlassPicture.tsx): the drawing, and its
+   shadow on a box behind it. The box is the closest plain corner, 1px in
+   so it never shows past the curve, with the 1px given back as spread:
+   a plain box-shadow, so a scrolling list has no filter to pay for. */
+.k2-picture-curve {
+  position: relative;
+  z-index: 0;
+}
+.k2-picture-curve::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: var(--radius-picture);
+  box-shadow: 0 1px 3px 1px var(--k2-avatar-shadow);
+  pointer-events: none;
+}
+.k2-picture-art,
+.k2-picture-art > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
 }
 .k2-avatar-glass {
   position: absolute;
@@ -21,5 +54,8 @@
 @media (prefers-reduced-transparency: reduce) {
   .k2-avatar-glass {
     border-color: var(--color-border);
+  }
+  .k2-picture-curve {
+    --k2-avatar-rim: var(--color-border);
   }
 }

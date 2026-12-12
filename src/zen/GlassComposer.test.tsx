@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import {
   COMPOSER_DRAWER_INSET_PX,
-  COMPOSER_DRAWER_RADIUS_PX,
   COMPOSER_DRAWER_TUCK_PX,
   COMPOSER_RADIUS_PX,
   GlassComposer,
@@ -63,7 +62,6 @@ describe("GlassComposer drawer slot", () => {
     expect(COMPOSER_DRAWER_TUCK_PX).toBeGreaterThan(drop);
     // Behind the field.
     expect(Number(slot.style.zIndex)).toBeLessThan(Number(field.style.zIndex));
-    expect(slot.style.getPropertyValue("--k2-drawer-radius")).toBe(`${COMPOSER_DRAWER_RADIUS_PX}px`);
     expect(slot.style.getPropertyValue("--k2-drawer-tuck")).toBe(`${COMPOSER_DRAWER_TUCK_PX}px`);
   });
 

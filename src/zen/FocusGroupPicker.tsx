@@ -67,7 +67,7 @@ export function FocusGroupPicker({
         style={{
           width: 12,
           height: 12,
-          borderRadius: "var(--radius-avatar)",
+          borderRadius: "var(--radius-circle)",
           background: dot || "transparent",
           boxShadow: dot ? undefined : "inset 0 0 0 1.5px var(--color-control-edge)",
         }}
