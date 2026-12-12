@@ -20,6 +20,7 @@ import {
   deliveryLines,
   resendPlan,
   resendTaken,
+  useDeliveryThread,
   useResentLanded,
   useResentStore,
   type DeliveryLine,
@@ -949,6 +950,7 @@ const ThreadRow = memo(function ThreadRow({
         mine={m.mine}
         steady={m.mine && (runLast || out != null || !!m.pending || !!m.failed)}
         line={delivery}
+        reason={delivery ? m.delivery?.reason : undefined}
         onResend={canResend ? () => onResend(m) : undefined}
         status={out?.status ?? (m.failed ? "failed" : m.pending ? "sending" : "sent")}
         receipt={receipt}
@@ -1525,6 +1527,7 @@ export function ThreadPane({
   // Where a message waits for the agent (deliveryState): this Thread's own
   // messages only, on a server that says so.
   const deliveryOn = !groupId && roomScope.supports(FEATURE_THREAD_DELIVERY_STATE);
+  const deliveryThread = useDeliveryThread(threadRefKey, deliveryOn, thread);
   const resent = useResentStore((s) => s.keys);
   useResentLanded(zenServer, roomKey, outbox, thread);
   const selectedNotice = selectedMessage ? drawnNotice(selectedMessage, noticesOn) != null : false;
@@ -3242,12 +3245,13 @@ export function ThreadPane({
     notice: !out && drawnNotice(m, noticesOn) != null,
   }));
   const receiptIdx = receiptRow(receiptRows);
+  const worded = new Map(deliveryThread === thread ? null : deliveryThread.map((m) => [m.id, m.delivery]));
   const lines = deliveryOn
     ? deliveryLines(
         rows.map(({ m, out }) => ({
           mine: m.mine,
           from: m.from,
-          delivery: out ? undefined : m.delivery,
+          delivery: out ? undefined : worded.get(m.id) ?? m.delivery,
           hidden: !out && daemonClosedCard(m.choice),
         }))
       )
@@ -3399,7 +3403,7 @@ export function ThreadPane({
       aria-hidden={ariaHidden || undefined}
     >
       {deliveryOn ? (
-        <DeliveryAnnouncer chat={threadRefKey} ready={source === "live" && !cachedOnly && !holding} thread={thread} />
+        <DeliveryAnnouncer chat={threadRefKey} ready={source === "live" && !cachedOnly && !holding} thread={deliveryThread} />
       ) : null}
       <div
         ref={scrollerRef}

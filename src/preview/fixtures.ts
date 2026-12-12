@@ -176,14 +176,14 @@ export function threadFixture(): ThreadMessage[] {
  *  (`thread-delivery-state-v1`): each state on the newest message, all of
  *  them mid-chat, three waiting in a row, one after a read message, a state
  *  this app doesn't know, and words long enough to wrap. */
-export type DeliveryPreview = "held" | "inbox" | "failed" | "mid" | "three" | "afterread" | "unknown" | "wrap";
+export type DeliveryPreview = "held" | "turn" | "reason" | "inbox" | "failed" | "mid" | "three" | "afterread" | "unknown" | "wrap";
 
 export function deliveryFixture(name: string): ThreadMessage[] {
-  const me = (seq: number, text: string, state?: string): ThreadMessage =>
+  const me = (seq: number, text: string, state?: string, reason?: string): ThreadMessage =>
     msg(seq, text, {
       mine: true,
       from: "sam",
-      ...(state ? { delivery: { state, since: Date.now() - (20 - seq) * MIN } } : null),
+      ...(state ? { delivery: { state, since: Date.now() - (20 - seq) * MIN, ...(reason ? { reason } : null) } } : null),
     });
   const asks = msg(6, "One question before I ship it: which accent should Dusk default to? It's open in my terminal.");
   const lead = [
@@ -205,6 +205,15 @@ export function deliveryFixture(name: string): ThreadMessage[] {
       me(14, "Then go ahead.", "held_at_prompt"),
     ];
   }
+  if (name === "reason") {
+    return [
+      ...lead.slice(0, 3),
+      me(5, "And check Veil's glass on a light photo.", "in_inbox", "The agent was closed for a day."),
+      asks,
+      me(12, "Gold, please.", "failed", "The agent's AI tool isn't signed in."),
+      me(13, "Are you there?", "failed", "The agent's workspace is on a computer that has been off since Tuesday, so there was nobody to give the message to. Turn it on and send the message again, or ask another agent."),
+    ];
+  }
   if (name === "three") {
     return [
       ...lead,
@@ -213,7 +222,7 @@ export function deliveryFixture(name: string): ThreadMessage[] {
       me(12, "Ship it once that's in.", "held_at_prompt"),
     ];
   }
-  const state = name === "inbox" ? "in_inbox" : name === "failed" ? "failed" : name === "unknown" ? "on_the_moon" : "held_at_prompt";
+  const state = name === "inbox" ? "in_inbox" : name === "failed" ? "failed" : name === "turn" ? "held_in_turn" : name === "unknown" ? "on_the_moon" : "held_at_prompt";
   // `afterread`: "Read" stays on the message the agent did pick up.
   if (name === "afterread") return [...lead.slice(0, 3), me(5, "And check Veil's glass on a light photo."), asks, me(12, "Gold, please.", state)];
   return [...lead, me(12, name === "wrap" ? "Gold." : "Gold, please. Ship it once that's in.", state)];

@@ -3,8 +3,13 @@
 // permission prompt open, a message sent to it waits; the doc then says so:
 //
 //   "delivery": {"state": "held_at_prompt", "since": <unix ms>}
+//                          "held_in_turn"  the agent is mid-turn (K2
+//                                          0.47.7); its line comes after 2s
 //                          "in_inbox"   after 24 hours; final
 //                          "failed"     final
+//
+// "in_inbox" and "failed" may say why: "reason", a short plain sentence,
+// drawn on a line under the words.
 //
 // The field is there only while there is something to say: once the message
 // was typed in it is gone, and no "delivered" is ever sent. `state` is an
@@ -16,7 +21,7 @@
 // Agent Threads only (not project chats, Home chat or tickets), and only on
 // a server that lists the feature: without it the field draws nothing.
 
-import { useEffect } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
 import { create } from "zustand";
 import type { ThreadAttachment } from "../api/threadAttachmentPure";
 import type { LinkPreviewIntent } from "../api/linkPreviewPure";
@@ -28,13 +33,26 @@ export const FEATURE_THREAD_DELIVERY_STATE = "thread-delivery-state-v1" as const
 
 /** `doc.delivery` as read: the state as sent ("" when it has none this app
  *  can read), and when it began (unix ms) if that made sense. */
-export type ThreadDelivery = { state: string; since: number | null };
+export type ThreadDelivery = { state: string; since: number | null; reason?: string };
+
+/** The longest `reason` drawn (the server's own limit). */
+export const REASON_MAX = 200;
+
+/** `reason` as one plain line, or undefined. Only a final state has one. */
+function reasonOf(state: string, raw: unknown): string | undefined {
+  if ((state !== "failed" && state !== "in_inbox") || typeof raw !== "string") return undefined;
+  // Line breaks and spaces as one space; no control or text-direction marks.
+  const line = raw.slice(0, REASON_MAX * 4).replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+  const chars = Array.from(line);
+  return (chars.length > REASON_MAX ? `${chars.slice(0, REASON_MAX - 1).join("").trimEnd()}…` : line) || undefined;
+}
 
 /** The states with a line. */
-export type DeliveryLine = "held_at_prompt" | "in_inbox" | "failed";
+export type DeliveryLine = "held_at_prompt" | "held_in_turn" | "in_inbox" | "failed";
 
 export const DELIVERY_WORDS: Readonly<Record<DeliveryLine, string>> = {
   held_at_prompt: "Waiting: the agent has a question open",
+  held_in_turn: "Waiting: the agent is still working",
   in_inbox: "In the agent's inbox",
   failed: "Not delivered",
 };
@@ -46,21 +64,22 @@ const MAX_DATE_MS = 8.64e15;
  *  (nothing to say). An object without a usable state is kept as "". */
 export function parseThreadDelivery(raw: unknown): ThreadDelivery | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const r = raw as { state?: unknown; since?: unknown };
+  const r = raw as { state?: unknown; since?: unknown; reason?: unknown };
   const state = typeof r.state === "string" ? r.state.trim().slice(0, 64) : "";
   const since =
     typeof r.since === "number" && Number.isFinite(r.since) && r.since > 0 && r.since <= MAX_DATE_MS ? r.since : null;
-  return { state, since };
+  const reason = reasonOf(state, r.reason);
+  return { state, since, ...(reason ? { reason } : {}) };
 }
 
 export function sameDelivery(a: ThreadDelivery | undefined, b: ThreadDelivery | undefined): boolean {
-  return (a?.state ?? null) === (b?.state ?? null) && (a?.since ?? null) === (b?.since ?? null);
+  return (a?.state ?? null) === (b?.state ?? null) && (a?.since ?? null) === (b?.since ?? null) && a?.reason === b?.reason;
 }
 
 /** The line a message's state has, or null (none, or one not known here). */
 export function deliveryLineOf(d: ThreadDelivery | null | undefined): DeliveryLine | null {
   const s = d?.state;
-  return s === "held_at_prompt" || s === "in_inbox" || s === "failed" ? s : null;
+  return s === "held_at_prompt" || s === "held_in_turn" || s === "in_inbox" || s === "failed" ? s : null;
 }
 
 // ── Merging ──────────────────────────────────────────────────────────────
@@ -102,10 +121,64 @@ export function keepLiveDelivery(
  *  moves on. "Waiting" is only for now, so it isn't kept on trust; the
  *  final states stay. */
 export function dropUnconfirmedWait(m: ThreadMessage): ThreadMessage {
-  if (m.delivery?.state !== "held_at_prompt") return m;
+  if (m.delivery?.state !== "held_at_prompt" && m.delivery?.state !== "held_in_turn") return m;
   const next = { ...m };
   delete next.delivery;
   return next;
+}
+
+// ── held_in_turn: no line for a quick turn ───────────────────────────────
+
+/** How long a message has waited for a turn before it says so. */
+export const TURN_WAIT_MS = 2000;
+
+/** When each held_in_turn message may have its line (id → ms, this
+ *  device's clock): once this app has had the state for TURN_WAIT_MS, or
+ *  `since` is that old already (a chat just opened, a phone that woke up).
+ *  A server whose clock is off can't hide it longer than that. */
+export function turnWaits(
+  prev: ReadonlyMap<string, number>,
+  thread: readonly ThreadMessage[],
+  now: number
+): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  for (const m of thread) {
+    if (!m.id || m.delivery?.state !== "held_in_turn") continue;
+    const had = prev.get(m.id) ?? now + TURN_WAIT_MS;
+    const since = m.delivery.since;
+    out.set(m.id, since === null ? had : Math.min(had, since + TURN_WAIT_MS));
+  }
+  return out;
+}
+
+const NO_WAITS: ReadonlyMap<string, number> = new Map();
+
+/** `thread` as its lines are drawn and said: a message held for a turn
+ *  under TURN_WAIT_MS has a state without words. It still has one, so
+ *  neither "Delivered" nor "Read" shows meanwhile. Same array when no
+ *  message is in that wait. */
+export function useDeliveryThread(chat: string, on: boolean, thread: ThreadMessage[]): ThreadMessage[] {
+  const last = useRef<{ chat: string; waits: ReadonlyMap<string, number> }>({ chat, waits: NO_WAITS });
+  const [tick, again] = useReducer((n: number) => n + 1, 0);
+  const waits = useMemo(
+    () => (on ? turnWaits(last.current.chat === chat ? last.current.waits : NO_WAITS, thread, Date.now()) : NO_WAITS),
+    [chat, on, thread]
+  );
+  useEffect(() => {
+    last.current = { chat, waits };
+  }, [chat, waits]);
+  useEffect(() => {
+    const now = Date.now();
+    const next = Math.min(...Array.from(waits.values()).filter((t) => t > now));
+    if (!Number.isFinite(next)) return;
+    const t = setTimeout(again, next - now);
+    return () => clearTimeout(t);
+  }, [waits, tick]);
+  return useMemo(() => {
+    const now = Date.now();
+    const quiet = (m: ThreadMessage) => (waits.get(m.id) ?? 0) > now;
+    return thread.some(quiet) ? thread.map((m) => (quiet(m) ? { ...m, delivery: { state: "", since: null } } : m)) : thread;
+  }, [thread, waits, tick]);
 }
 
 // ── Which rows have a line ───────────────────────────────────────────────
@@ -119,8 +192,8 @@ export type DeliveryRowInput = {
 };
 
 /** Each row's line. Messages from one person waiting in a row share one,
- *  under the last of them; another state, or anything else in between,
- *  starts a new one. "Not delivered" is always under its own message. */
+ *  under the last of them; another state or reason, or anything else in
+ *  between, starts a new one. "Not delivered" is always under its own message. */
 export function deliveryLines(rows: readonly DeliveryRowInput[]): (DeliveryLine | null)[] {
   return rows.map((r, i) => {
     const line = r.hidden ? null : deliveryLineOf(r.delivery);
@@ -129,7 +202,7 @@ export function deliveryLines(rows: readonly DeliveryRowInput[]): (DeliveryLine 
     while (n < rows.length && rows[n].hidden) n++;
     const next = rows[n];
     const shared =
-      !!next && next.mine === r.mine && (r.mine || next.from === r.from) && deliveryLineOf(next.delivery) === line;
+      !!next && next.mine === r.mine && (r.mine || next.from === r.from) && deliveryLineOf(next.delivery) === line && next.delivery?.reason === r.delivery?.reason;
     return shared ? null : line;
   });
 }
@@ -162,7 +235,9 @@ export function deliveryNews(prev: DeliverySnapshot, thread: readonly ThreadMess
     const line = m.mine && m.id ? deliveryLineOf(m.delivery) : null;
     if (!line || prev.lines.get(m.id) === line) continue;
     if (!prev.ids.has(m.id) && (m.seq ?? 0) <= prev.newest) continue;
-    if (!said.includes(DELIVERY_WORDS[line])) said.push(DELIVERY_WORDS[line]);
+    const why = m.delivery?.reason;
+    const words = why ? `${DELIVERY_WORDS[line]}. ${why}` : DELIVERY_WORDS[line];
+    if (!said.includes(words)) said.push(words);
   }
   return said.join(". ");
 }
