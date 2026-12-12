@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyCorners,
   CORNER_COMP_SQUIRCLE,
@@ -18,7 +18,12 @@ import {
   writeCornerShape,
 } from "./corners";
 
-import css from "../styles/corners.css?raw";
+// The style sheet as text (vitest drops CSS imports, so read the file).
+let css = "";
+beforeAll(async () => {
+  const { readFileSync } = await import("fs");
+  css = readFileSync("src/styles/corners.css", "utf8") as string;
+});
 const html = () => document.documentElement;
 
 /** A role's declaration in corners.css's :root block. */

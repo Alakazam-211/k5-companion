@@ -190,7 +190,7 @@ describe("ThreadWorkingStrip drawer", () => {
     const base = rule(".k2-drawer-tag");
     expect(base).toMatch(/border: 0;/);
     expect(base).toMatch(/outline: 0;/);
-    expect(base).toMatch(/border-radius: 9999px;/);
+    expect(base).toMatch(/border-radius: var\(--radius-pill\);/);
     expect(base).toMatch(/background: var\(--k2-tag-fill\)/);
     expect(base).toMatch(/color: var\(--k2-tag-ink\)/);
     const hues: Record<string, string> = {

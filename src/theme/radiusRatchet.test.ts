@@ -1,16 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { radiusHits, radiusScanned } from "./radiusScan";
 import allowlist from "./radius-allowlist.json";
 
 type Allowed = Record<string, { count: number; reason: string }>;
 const allowed = allowlist.files as Allowed;
 
-/** Every source file under src/, as text (keys like "src/zen/X.tsx"). */
-const sources = Object.fromEntries(
-  Object.entries(
-    import.meta.glob(["/src/**/*.{ts,tsx,css}", "!**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true }) as Record<string, string>
-  ).map(([key, text]) => [key.replace(/^\//, ""), text])
-);
+/** Every source file under src/, as text (keys like "src/zen/X.tsx"). Read
+ *  from disk: vitest drops CSS imports. */
+let sources: Record<string, string> = {};
+beforeAll(async () => {
+  const fs = await import("fs");
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((d: { name: string; isDirectory: () => boolean }) =>
+      d.isDirectory() ? walk(`${dir}/${d.name}`) : [`${dir}/${d.name}`]
+    );
+  sources = Object.fromEntries(walk("src").map((path) => [path, fs.readFileSync(path, "utf8") as string]));
+});
 
 describe("radius ratchet (docs/radius-tokens.md)", () => {
   it("guard: no file has more hard-coded corner radii than the allowlist says; new files have none", () => {
