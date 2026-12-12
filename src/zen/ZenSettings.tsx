@@ -161,7 +161,7 @@ export function ZenSettings({ onClose }: { onClose: () => void }) {
             data-testid="settings-acknowledgements"
             onClick={() => setNotices(true)}
           >
-            <span>Acknowledgements</span>
+            <span>Acknowledgments</span>
             <RowChevron />
           </button>
         </Group>

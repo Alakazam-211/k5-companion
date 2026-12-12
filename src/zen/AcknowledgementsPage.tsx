@@ -44,7 +44,7 @@ export function AcknowledgementsPage({ onBack }: { onBack: () => void }) {
         style={{ gridTemplateColumns: "1fr auto 1fr", minHeight: 44, padding: "12px 12px 8px", columnGap: 8 }}
       >
         <BackArrowButton onClick={onBack} />
-        <h1 className="text-[17px] font-semibold pointer-events-none">Acknowledgements</h1>
+        <h1 className="text-[17px] font-semibold pointer-events-none">Acknowledgments</h1>
         <span />
       </div>
       <div
@@ -53,7 +53,7 @@ export function AcknowledgementsPage({ onBack }: { onBack: () => void }) {
       >
         {failed ? (
           <p className="text-[15px]" style={{ color: "var(--color-text-muted)" }} data-testid="acknowledgements-failed">
-            Couldn't load the acknowledgements.
+            Couldn't load the acknowledgments.
           </p>
         ) : (
           <pre
