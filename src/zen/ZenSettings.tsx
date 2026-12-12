@@ -23,9 +23,8 @@ import { productNameOf } from "../lib/serverBrand";
 
 const MUTED = "var(--color-text-muted)";
 const HAIRLINE = "0.5px solid var(--color-wash-2)";
-/** iOS system green (Obsidian #30d158). Glass has no switch token (desktop's
- *  switches use the accent); the phone keeps iOS's green. */
-const SWITCH_ON = "var(--color-status-ok)";
+/** A switch that is on: the accent, as the desktop's switches. */
+const SWITCH_ON = "var(--color-accent)";
 
 /** Zen Settings sheet (opened by the Chats header cog). iOS grouped list
  *  of `.k2-tile` cards: Notifications (the same push toggle as the old
