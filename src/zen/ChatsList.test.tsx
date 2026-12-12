@@ -1778,6 +1778,7 @@ describe("ChatsList", () => {
       const busy = screen.getByLabelText(`Pinned ${LA.name}, Working · 14 tools`);
       const dot = busy.querySelector("[data-testid='pin-activity-dot']") as HTMLElement;
       expect(dot.className).toContain("k2-pulse");
+      expect(dot.getAttribute("data-shape")).toBe("dot");
       expect(dot.style.width).toBe("20px");
       expect(dot.style.border).toMatch(/2.5px solid/);
       const line = busy.querySelector("[data-testid='pin-activity']") as HTMLElement;
@@ -1788,7 +1789,7 @@ describe("ChatsList", () => {
       expect(quiet.querySelector("[data-testid='pin-activity']")).toBeNull();
     });
 
-    it("a pin that needs you is amber and does not pulse", () => {
+    it("a pin that needs you is an amber triangle and does not pulse", () => {
       setup([LA.id], {
         refreshActivity: vi.fn(async () => {}),
         activity: {
@@ -1800,7 +1801,10 @@ describe("ChatsList", () => {
       const pin = screen.getByLabelText(`Pinned ${LA.name}, Needs you`);
       const dot = pin.querySelector("[data-testid='pin-activity-dot']") as HTMLElement;
       expect(dot.className).not.toContain("k2-pulse");
-      expect(dot.style.background).toBe("var(--warning)");
+      expect(dot.getAttribute("data-shape")).toBe("triangle");
+      expect(dot.style.color).toBe("var(--warning)");
+      expect(dot.style.width).toBe("20px");
+      expect(dot.querySelector("[data-part='ring']")).not.toBeNull();
       expect(pin.querySelector("[data-testid='pin-activity']")?.textContent).toBe("Needs you");
     });
 

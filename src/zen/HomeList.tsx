@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { connectServer } from "../lib/revive";
 import { useServersStore } from "../stores/servers";
 import { activityColor, activityForRow, activityPinText } from "./agentActivity";
+import { ActivityMark, MARK_RING_PX, PIN_MARK_PX } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "./RowDivider";
 import { skinInitials } from "./agentRow";
@@ -733,20 +734,13 @@ export function HomeList({
                 fallback="var(--color-bg-elevated)"
               />
               {shownBusy ? (
-                <span
-                  aria-hidden
-                  data-testid="pin-activity-dot"
-                  className={`absolute rounded-circle ${shownBusy.display === "working" ? "k2-pulse" : ""}`}
-                  style={{
-                    right: chip ? -2 : 1,
-                    bottom: chip ? 12 : 1,
-                    width: 20,
-                    height: 20,
-                    background: color,
-                    color,
-                    border: "2.5px solid var(--color-bg)",
-                    ["--k2-pulse-edge" as string]: "2.5px",
-                  }}
+                <ActivityMark
+                  activity={shownBusy}
+                  size={PIN_MARK_PX}
+                  ring={MARK_RING_PX}
+                  testId="pin-activity-dot"
+                  className="absolute"
+                  style={{ right: chip ? -2 : 1, bottom: chip ? 12 : 1 }}
                 />
               ) : null}
               {chip ? (

@@ -13,6 +13,7 @@ import { isOverlayExtraAddr, visibleOverlayAgents } from "./overlayExtras";
 import { rowPreviewFor, rowPreviewText } from "./rowPreview";
 import { RowSnippet } from "./RowSnippet";
 import { activityColor, activityForRow, activityPinText, activityRowText } from "./agentActivity";
+import { ActivityMark, MARK_RING_PX, PIN_MARK_PX } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "./RowDivider";
 import { OverlayAddServer } from "./OverlayAddServer";
@@ -1304,7 +1305,6 @@ export function ChatsList() {
    *  its server, or runs its server's one fix. */
   const renderRemotePin = (r: MergedRow) => {
     const { failure, busy } = remoteView(r);
-    const color = busy ? activityColor(busy) : "";
     return (
       <button
         key={r.key}
@@ -1335,20 +1335,13 @@ export function ChatsList() {
               fallback="var(--color-bg-elevated)"
             />
             {busy ? (
-              <span
-                aria-hidden
-                data-testid="pin-activity-dot"
-                className={`absolute rounded-circle ${busy.display === "working" ? "k2-pulse" : ""}`}
-                style={{
-                  right: 1,
-                  bottom: 1,
-                  width: 20,
-                  height: 20,
-                  background: color,
-                  color,
-                  border: "2.5px solid var(--color-bg)",
-                  ["--k2-pulse-edge" as string]: "2.5px",
-                }}
+              <ActivityMark
+                activity={busy}
+                size={PIN_MARK_PX}
+                ring={MARK_RING_PX}
+                testId="pin-activity-dot"
+                className="absolute"
+                style={{ right: 1, bottom: 1 }}
               />
             ) : null}
           </span>
@@ -1926,21 +1919,14 @@ export function ChatsList() {
                     fallback="var(--color-bg-elevated)"
                   />
                   {pinBusy ? (
-                    <span
-                      aria-hidden
-                      data-testid="pin-activity-dot"
-                      className={`absolute rounded-circle ${pinBusy.display === "working" ? "k2-pulse" : ""}`}
-                      style={{
-                        // On the circle's edge at 4:30, sized up for 74px.
-                        right: 1,
-                        bottom: 1,
-                        width: 20,
-                        height: 20,
-                        background: pinColor,
-                        color: pinColor,
-                        border: "2.5px solid var(--color-bg)",
-                        ["--k2-pulse-edge" as string]: "2.5px",
-                      }}
+                    <ActivityMark
+                      activity={pinBusy}
+                      size={PIN_MARK_PX}
+                      ring={MARK_RING_PX}
+                      testId="pin-activity-dot"
+                      className="absolute"
+                      // On the circle's edge at 4:30, sized up for 74px.
+                      style={{ right: 1, bottom: 1 }}
                     />
                   ) : null}
                 </span>

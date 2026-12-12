@@ -1,4 +1,5 @@
 import { RowChevron } from "./RowChevron";
+import { ActivityMark, MARK_RING_PX, ROW_MARK_PX } from "./ActivityMark";
 import { isValidElement, memo, type ReactNode } from "react";
 import { activityColor, activityRowText, type RowActivity } from "./agentActivity";
 import { StubMark } from "./StubMark";
@@ -164,21 +165,13 @@ function AgentRowContentInner({
         <UnreadDot unread={unread} />
         {avatar ?? <WorkspaceAvatar initial={initial} color={color} iconUrl={iconUrl} size={50} fontSize={18} />}
         {busy ? (
-          <span
-            aria-hidden
-            data-testid="row-activity-dot"
-            className={`absolute rounded-circle ${busy.display === "working" ? "k2-pulse" : ""}`}
-            style={{
-              right: -1,
-              bottom: -1,
-              width: 14,
-              height: 14,
-              background: busyColor,
-              color: busyColor,
-              border: "2.5px solid var(--color-bg)",
-              // The pulse ring starts outside the cutout border.
-              ["--k2-pulse-edge" as string]: "2.5px",
-            }}
+          <ActivityMark
+            activity={busy}
+            size={ROW_MARK_PX}
+            ring={MARK_RING_PX}
+            testId="row-activity-dot"
+            className="absolute"
+            style={{ right: -1, bottom: -1 }}
           />
         ) : null}
       </span>

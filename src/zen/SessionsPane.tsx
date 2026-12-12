@@ -8,6 +8,7 @@ import {
   spawnResumeTab,
 } from "../api/client";
 import { activityColor, activityForRow, type RowActivity } from "./agentActivity";
+import { ActivityMark, SESSION_MARK_PX } from "./ActivityMark";
 import { mainHandleOf, workspaceSessions } from "./sessionDrawer";
 import { harnessOfSession } from "./llmHarness";
 import { LlmIcon } from "./LlmIcon";
@@ -96,11 +97,11 @@ function Status({ a }: { a: RowActivity | null }) {
       style={{ color }}
       data-testid="session-activity"
     >
-      <span
-        aria-hidden
-        className={`relative inline-block rounded-circle shrink-0${a.display === "working" ? " k2-pulse" : ""}`}
-        style={{ width: 8, height: 8, background: color, color }}
-        data-testid="session-activity-dot"
+      <ActivityMark
+        activity={a}
+        size={SESSION_MARK_PX}
+        testId="session-activity-dot"
+        className="relative inline-block shrink-0"
       />
       {activityWord(a)}
     </span>
