@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import * as drawing from "../lib/squirclePicture";
+import * as drawing from "../shared/shape-calc.mjs";
 import { useCornerStore } from "../theme/cornerStore";
 import { SHARED_VARS } from "../theme/palettes";
+import { GlassPicture } from "./GlassPicture";
 import { ChannelAvatar, PersonAvatar } from "./homeChat/HomeChatGlyphs";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 
@@ -57,7 +58,7 @@ describe("large pictures under Squircle", () => {
 
   it("a drawing that throws, or values it can't draw: the plain corner, and the row stands", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const spy = vi.spyOn(drawing, "squirclePicture").mockImplementation(() => {
+    const spy = vi.spyOn(drawing, "avatarLayers").mockImplementation(() => {
       throw new Error("boom");
     });
     render(
@@ -71,8 +72,8 @@ describe("large pictures under Squircle", () => {
     expect(root().textContent).toBe("A");
     expect(root().style.borderRadius).toBe("var(--radius-avatar)");
     cleanup();
-    spy.mockImplementation(() => null);
-    render(<WorkspaceAvatar initial="B" iconUrl={PHOTO} size={50} fontSize={18} />);
+    spy.mockRestore();
+    render(<WorkspaceAvatar initial="B" color="red;background:url(x)" iconUrl={PHOTO} size={50} fontSize={18} />);
     expect(art()).toHaveLength(0);
     expect(root().querySelector("img")!.getAttribute("src")).toBe(PHOTO);
   });
@@ -86,7 +87,7 @@ describe("large pictures under Squircle", () => {
       </>
     );
     const ids = Array.from(document.querySelectorAll("clipPath")).map((c) => c.id);
-    expect(ids.length).toBe(5);
+    expect(ids.length).toBe(3);
     expect(new Set(ids).size).toBe(ids.length);
     for (const el of document.querySelectorAll("[clip-path]")) {
       const id = el.getAttribute("clip-path")!.match(/^url\(#([\w-]+)\)$/)![1];
@@ -117,7 +118,7 @@ describe("large pictures under Squircle", () => {
   });
 
   it("Round, a small picture and an engine with corner-shape never use the drawing", () => {
-    const spy = vi.spyOn(drawing, "squirclePicture");
+    const spy = vi.spyOn(drawing, "avatarLayers");
     render(<WorkspaceAvatar initial="A" size={44} fontSize={16} />);
     cleanup();
     act(() => useCornerStore.setState({ engine: "native" }));
@@ -135,6 +136,52 @@ describe("large pictures under Squircle", () => {
     expect(root().className).toContain("k2-avatar");
     expect(screen.getAllByTestId("workspace-avatar-glass")).toHaveLength(1);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("guard: the drawing is the shared file's, its colours live, its fill under the photo, its shadow on a box behind it", () => {
+    render(<WorkspaceAvatar initial="A" color="#ff9f0a" iconUrl={PHOTO} size={74} fontSize={26} />);
+    const layers = drawing.avatarLayers({
+      size: 74,
+      fill: "#ff9f0a",
+      photo: PHOTO,
+      rim: { width: 1, color: "var(--k2-avatar-rim)" },
+      highlight: "inset 0 1px 0 var(--k2-avatar-sheen)",
+    });
+    const [svg] = art();
+    expect(svg.querySelector("clipPath path")!.getAttribute("d")).toBe(layers.clip);
+    const drawn = Array.from(svg.querySelector("g")!.children);
+    expect(drawn.map((el) => el.getAttribute("d") ?? el.getAttribute("href"))).toEqual([layers.body.d, PHOTO, layers.highlights[0].d, layers.rim!.d]);
+    expect(drawn.filter((el) => el.tagName === "path").map((el) => el.getAttribute("style"))).toEqual(
+      ["#ff9f0a", "var(--k2-avatar-sheen)", "var(--k2-avatar-rim)"].map((c) => expect.stringContaining(c))
+    );
+    expect(drawn[3].getAttribute("fill-rule")).toBe("evenodd");
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    expect(svg.getAttribute("focusable")).toBe("false");
+    const shadow = svg.previousElementSibling as HTMLElement;
+    expect(shadow.style.boxShadow).toBe("0 1px 3px 1px var(--k2-avatar-shadow)");
+    expect(shadow.style.pointerEvents).toBe("none");
+  });
+
+  it("guard: a channel's tile keeps its own hairline, under the light and the rim", () => {
+    render(<ChannelAvatar inviteOnly={false} size={74} glass />);
+    const fills = Array.from(art()[0].querySelectorAll("g > path")).map((p) => p.getAttribute("style"));
+    expect(fills).toEqual(
+      ["var(--color-bg-elevated)", "var(--color-control-edge)", "var(--k2-avatar-sheen)", "var(--k2-avatar-rim)"].map((c) => expect.stringContaining(c))
+    );
+    expect(art()[0].querySelector("g > path:nth-of-type(2)")!.getAttribute("d")).toBe(drawing.avatarBand(74, "squircle", -1, 2));
+  });
+
+  it("guard: a change of ring keeps the photo's own element", () => {
+    const picture = (ring?: string) => (
+      <GlassPicture size={74} fill="#fff" src={PHOTO} glass ring={ring} plain={() => null} host={{}} text={{}}>
+        A
+      </GlassPicture>
+    );
+    const view = render(picture());
+    const photo = art()[0].querySelector("image");
+    view.rerender(picture("red"));
+    expect(art()[0].innerHTML).toContain("red");
+    expect(art()[0].querySelector("image")).toBe(photo);
   });
 
   it("guard: the light's colour is --tile-sheen's", () => {

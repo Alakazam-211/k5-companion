@@ -13,25 +13,14 @@
 .k2-avatar {
   box-shadow: 0 1px 3px var(--k2-avatar-shadow);
 }
-/* A large picture under Squircle (GlassPicture.tsx): the drawing, and its
-   shadow on a box behind it. The box is the closest plain corner, 1px in
-   so it never shows past the curve, with the 1px given back as spread:
-   a plain box-shadow, so a scrolling list has no filter to pay for. */
+/* A large picture under Squircle (GlassPicture.tsx): its shadow, on a plain
+   box just inside the curve (a plain box-shadow, so a scrolling list has no
+   filter to pay for), then the drawing. */
 .k2-picture-curve {
   position: relative;
   z-index: 0;
 }
-.k2-picture-curve::before {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  z-index: -1;
-  border-radius: var(--radius-picture);
-  box-shadow: 0 1px 3px 1px var(--k2-avatar-shadow);
-  pointer-events: none;
-}
-.k2-picture-art,
-.k2-picture-art > svg {
+.k2-picture-art {
   position: absolute;
   inset: 0;
   display: block;

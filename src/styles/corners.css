@@ -24,7 +24,7 @@
   /* For a container at an odd size, with no role: calc(base * factor *
      --corner-own). (1 under the mask, which leaves such a box round.) */
   --corner-own: calc(var(--corner-comp) * var(--corner-fit));
-  --corner-fit-plain: 0.723;
+  /* --corner-fit-plain is in cornerFit.css (generated). */
 
   /* Containers (grow under Squircle). */
   --radius-box: calc(var(--radius-base) * 1 * var(--corner-comp) * var(--corner-fit));
@@ -54,9 +54,6 @@
   --radius-pill: 999px;
   --radius-avatar: calc(50% * var(--corner-fit));
   --radius-circle: 50%;
-  /* The plain corner closest to a large picture's own curve, for the box
-     that carries its shadow (zen/GlassPicture.tsx). */
-  --radius-picture: calc(50% * var(--corner-fit-plain));
 }
 
 html[data-corners="squircle"] {

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CORNER_FIT_SHEET } from "./cornerFit";
 import {
   applyCorners,
   CORNER_COMP_SQUIRCLE,
@@ -28,15 +29,18 @@ import {
   writeCurveChoice,
   writeMaskOn,
 } from "./corners";
+import { cssEngine } from "../test/cssEngine";
 
 // The style sheet as text (vitest drops CSS imports, so read the file).
 const tsx = import.meta.glob("/src/**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 let css = "";
+let fit = "";
 const sheets: Record<string, string> = {};
 beforeAll(async () => {
   // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
   const { readFileSync, readdirSync } = await import("fs");
   css = readFileSync("src/styles/corners.css", "utf8") as string;
+  fit = readFileSync("src/styles/cornerFit.css", "utf8") as string;
   for (const f of readdirSync("src", { recursive: true }) as string[]) if (f.endsWith(".css")) sheets[`src/${f}`] = readFileSync(`src/${f}`, "utf8") as string;
 });
 const html = () => document.documentElement;
@@ -83,7 +87,12 @@ describe("radius roles", () => {
     expect(css).toMatch(new RegExp(`--corner-comp-squircle: ${CORNER_COMP_SQUIRCLE};`));
     expect(css).toMatch(/--corner-comp: 1;/);
     expect(css).toMatch(/--corner-fit: 1;/);
-    expect(css).toMatch(new RegExp(`--corner-fit-plain: ${CORNER_PLAIN};`));
+    expect(fit).toContain(`--corner-fit-plain: ${CORNER_PLAIN};`);
+  });
+
+  it("guard: cornerFit.css is what scripts/gen-curve-css.ts writes, and index.css loads it", () => {
+    expect({ "src/styles/cornerFit.css": fit }, "run node --experimental-strip-types scripts/gen-curve-css.ts").toEqual(CORNER_FIT_SHEET);
+    expect(sheets["src/styles/index.css"]).toContain('@import "./cornerFit.css";');
   });
 
   it("guard: every role has a Tailwind class; a hook exists for each way a role is used, and no other", () => {
@@ -291,34 +300,32 @@ describe("the root attribute", () => {
 });
 
 describe("Apple's own corner-shape (iOS 27.3)", () => {
-  const ua = (userAgent: string) => vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 5 });
-  afterEach(() => vi.unstubAllGlobals());
+  const NEW = ["corner-shape", "clip-path", "-webkit-mask-box-image"];
+  const iphone = () => vi.stubGlobal("CSS", cssEngine(NEW, true));
 
   it("guard: an iPhone keeps its own drawing while it is held, even when its engine has corner-shape", () => {
-    vi.stubGlobal("CSS", { supports: () => true });
-    ua("Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148");
+    iphone();
     expect(HOLD_APPLE_NATIVE).toBe(true);
     expect(squircleEngine(false)).toBe("curve");
   });
 
   it("the Diagnostics switch lifts the hold on this phone, and only where the engine can", () => {
-    ua("Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148");
-    vi.stubGlobal("CSS", { supports: () => true });
+    iphone();
     expect(appleNativeAvailable()).toBe(true);
     writeAppleNativeOn(true);
     expect(squircleEngine(false)).toBe("native");
     writeAppleNativeOn(false);
     expect(localStorage.getItem(APPLE_NATIVE_KEY)).toBeNull();
     expect(squircleEngine(false)).toBe("curve");
-    vi.stubGlobal("CSS", { supports: () => false });
+    vi.stubGlobal("CSS", cssEngine([], true));
     expect(appleNativeAvailable()).toBe(false);
     expect(squircleEngine(false, true)).toBe("plain");
   });
 
-  it("Android's Chromium still draws its own", () => {
-    vi.stubGlobal("CSS", { supports: () => true });
-    ua("Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36");
+  it("guard: Android's Chromium still draws its own, and has no switch", () => {
+    vi.stubGlobal("CSS", cssEngine(NEW));
     expect(squircleEngine(false)).toBe("native");
+    expect(appleNativeAvailable()).toBe(false);
   });
 });
 
@@ -336,7 +343,7 @@ describe("the true curve (clip-path: shape())", () => {
   });
 
   it("guard: the order is native, then shape(), then Plain", () => {
-    const has = (...props: string[]) => vi.stubGlobal("CSS", { supports: (p: string) => props.includes(p) });
+    const has = (...props: string[]) => vi.stubGlobal("CSS", cssEngine(props));
     has("corner-shape", "clip-path");
     expect(squircleEngine()).toBe("native");
     has("clip-path");

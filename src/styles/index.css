@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./corners.css";
+@import "./cornerFit.css";
 @import "./curve.css";
 @import "./curveStrong.css";
 

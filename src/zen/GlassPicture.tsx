@@ -1,11 +1,7 @@
-import { Component, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import { squirclePicture } from "../lib/squirclePicture";
+import { Component, useId, useMemo, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { avatarBand, avatarLayers, avatarShadowBox, TRUE_CURVE_MIN_PX } from "../shared/shape-calc.mjs";
 import { useCurvedPictures } from "../theme/cornerStore";
 import "./workspaceAvatar.css";
-
-/** From this size up, Squircle draws a picture's true curve (a plain corner
- *  shows its flat sides that big); smaller ones keep the plain corner. */
-export const GLASS_PICTURE_MIN_PX = 48;
 
 /** Anything that throws inside: the plain picture instead, until the photo
  *  (`of`) changes. */
@@ -22,8 +18,17 @@ class Fallback extends Component<{ of: string | null; plain: ReactNode; children
   }
 }
 
-type Glass = { rim: string; highlight: string };
-const GLASS: Glass = { rim: "var(--k2-avatar-rim)", highlight: "var(--k2-avatar-sheen)" };
+/** The rim, and the light along the top, as box-shadow text. The colours
+ *  stay variables (workspaceAvatar.css), so a theme change repaints them. */
+const GLASS = { rim: { width: 1, color: "var(--k2-avatar-rim)" }, highlight: "inset 0 1px 0 var(--k2-avatar-sheen)" };
+const SHADOW = "0 1px 3px var(--k2-avatar-shadow)";
+
+/** What can be drawn. An SVG paints a colour it can't read black, so a value
+ *  that makes no sense gets the plain picture. */
+function drawable(size: number, fill: string, src: string | null): boolean {
+  const colour = fill.trim() !== "" && !/[;:{}<>"'\\]|url\(/i.test(fill);
+  return size <= 1024 && colour && (!src || /^(data:image\/|https?:|blob:)/i.test(src));
+}
 
 type Props = {
   size: number;
@@ -47,36 +52,50 @@ type Props = {
 
 function Curved({ size, fill, src, glass, ring, plain, host, text, children, onBroken }: Props & { onBroken: (src: string) => void }) {
   const id = `k2p${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const svg = useMemo(
-    () => squirclePicture({ id, size, fill, image: src, ring, ...(glass ? GLASS : null) }),
-    [id, size, fill, src, ring, glass]
+  const art = useMemo(
+    () =>
+      drawable(size, fill, src)
+        ? {
+            ...avatarLayers({ size, fill, photo: src ?? undefined, ...(glass ? GLASS : null) }),
+            // From past the edge, as the rim: the clip alone cuts its outside.
+            ring: ring ? { d: avatarBand(size, "squircle", -1, 2), fill: ring } : null,
+            shadow: avatarShadowBox("squircle", SHADOW),
+          }
+        : null,
+    [size, fill, src, ring, glass]
   );
-  // An <image>'s error doesn't bubble; it is seen on the way down. A layout
-  // effect: a cached or malformed photo can fail before a later one runs.
-  const art = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const el = art.current;
-    if (!el || !src) return;
-    const failed = () => onBroken(src);
-    el.addEventListener("error", failed, true);
-    return () => el.removeEventListener("error", failed, true);
-  }, [src, svg, onBroken]);
-  if (!svg) return <>{plain(src)}</>;
+  if (!art) return <>{plain(src)}</>;
   return (
     <span {...host} className="k2-picture-curve flex items-center justify-center shrink-0 font-bold" style={{ ...text, width: size, height: size }}>
-      <span ref={art} className="k2-picture-art" aria-hidden data-testid="glass-picture" dangerouslySetInnerHTML={{ __html: svg }} />
+      <span aria-hidden style={art.shadow} />
+      <svg className="k2-picture-art" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden focusable={false} data-testid="glass-picture">
+        <clipPath id={id}>
+          <path d={art.clip} />
+        </clipPath>
+        <g clipPath={`url(#${id})`}>
+          <path d={art.body.d} style={{ fill: art.body.fill }} />
+          {art.photo ? (
+            <image key={art.photo} href={art.photo} width={size} height={size} preserveAspectRatio="xMidYMid slice" onError={() => onBroken(art.photo!)} />
+          ) : null}
+          {art.ring ? <path d={art.ring.d} fillRule="evenodd" style={{ fill: art.ring.fill }} /> : null}
+          {art.highlights.map((h, i) => (
+            <path key={i} d={h.d} style={{ fill: h.fill }} />
+          ))}
+          {art.rim ? <path d={art.rim.d} fillRule="evenodd" style={{ fill: art.rim.fill }} /> : null}
+        </g>
+      </svg>
       {src ? null : <span className="relative flex">{children}</span>}
     </span>
   );
 }
 
-/** A picture of any size: under Squircle, from GLASS_PICTURE_MIN_PX up, its
- *  true curve with the glass redrawn along it (squirclePicture.ts). Round,
+/** A picture of any size: under Squircle, from TRUE_CURVE_MIN_PX up, its true
+ *  curve with the glass along it (the shared shape-calc.mjs). Round,
  *  an engine with corner-shape, smaller pictures and every failure draw
  *  `plain`. */
 export function GlassPicture(props: Props) {
   const { size, src, plain } = props;
-  const curved = useCurvedPictures() && size >= GLASS_PICTURE_MIN_PX;
+  const curved = useCurvedPictures() && size >= TRUE_CURVE_MIN_PX;
   const [broken, setBroken] = useState<string | null>(null);
   if (!curved) return <>{plain(src)}</>;
   // A photo that didn't load: its colour and initial.

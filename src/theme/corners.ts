@@ -6,8 +6,8 @@
 // little bigger. The CSS lives in src/styles/corners.css; this module is
 // its table (for tests and docs) and the per-device choice.
 
-import { isIosWebView } from "../lib/nativePicker";
-import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib/squircleSvg";
+import { HOLD_APPLE_NATIVE, K, MATCH, nativeCondition } from "../shared/shape-calc.mjs";
+import { squircleMaskSvg, squircleRingSvg, svgUrl } from "../lib/squircleSvg";
 //
 // Round is today's look and the default (owner 2026-12-12). Squircle draws
 // the same corners as continuous curves: natively with `corner-shape`
@@ -16,9 +16,9 @@ import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib
 
 /** Glass's base radius (desktop's `radius.base`). */
 export const RADIUS_BASE_PX = 16;
-/** superellipse() strength under Squircle (desktop's `corner.k`; the mask
- *  path's curve is squircleSvg.ts's, at the same k). */
-export const CORNER_K = SUPERELLIPSE_K;
+/** superellipse() strength under Squircle (desktop's `corner.k`): the shared
+ *  file's. */
+export const CORNER_K = K;
 /** How much bigger a container's corner is drawn as a squircle, so it cuts
  *  in about as far as today's round one (desktop's `corner.comp-squircle`). */
 export const CORNER_COMP_SQUIRCLE = 1.5;
@@ -133,8 +133,9 @@ export function writeCornerShape(shape: CornerShape): boolean {
 export type SquircleEngine = "native" | "curve" | "plain" | "mask";
 
 /** Plain's radius, as a share of the squircle's: the round corner closest
- *  to superellipse(1.6), within 0.0104 r of it (0.25px at r 24). */
-export const CORNER_PLAIN = 0.723;
+ *  to superellipse(1.6), within 0.0104 r of it (0.25px at r 24). CSS reads it
+ *  as --corner-fit-plain (styles/cornerFit.css, generated). */
+export const CORNER_PLAIN = MATCH;
 
 function supports(prop: string, value: string): boolean {
   try {
@@ -144,10 +145,20 @@ function supports(prop: string, value: string): boolean {
   }
 }
 
+/** A whole @supports condition. */
+function supportsCondition(condition: string): boolean {
+  try {
+    return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports(condition);
+  } catch {
+    return false;
+  }
+}
+
 /** Apple's own corner-shape (iOS 27.3) stays off: nobody has seen this app
  *  drawn with it, and an installed app would switch by itself on the day iOS
- *  updates. Remove once Squircle has been checked on a 27.3 iPhone. */
-export const HOLD_APPLE_NATIVE = true;
+ *  updates. The shared file holds it, for the desktop app too; a version
+ *  with the hold off lifts it here with no other change. */
+export { HOLD_APPLE_NATIVE };
 
 /** Temporary (Server settings → Diagnostics → Apple's own squircles): lift
  *  the hold on this phone, to do that check. Goes with HOLD_APPLE_NATIVE. */
@@ -170,14 +181,13 @@ export function writeAppleNativeOn(on: boolean): void {
   }
 }
 
-/** An iPhone whose engine has corner-shape, held back or not. */
+/** Apple's engine, with a corner-shape of its own that is held back. */
 export function appleNativeAvailable(): boolean {
-  return HOLD_APPLE_NATIVE && isIosWebView() && supports("corner-shape", "superellipse(2)");
+  return HOLD_APPLE_NATIVE && supportsCondition(nativeCondition(false)) && !supportsCondition(nativeCondition(true));
 }
 
 export function nativeCorners(appleOn = readAppleNativeOn()): boolean {
-  if (HOLD_APPLE_NATIVE && !appleOn && isIosWebView()) return false;
-  return supports("corner-shape", "superellipse(2)");
+  return supportsCondition(nativeCondition(HOLD_APPLE_NATIVE && !appleOn));
 }
 
 /** Temporary (Server settings → Diagnostics → Squircle by mask): draw with
