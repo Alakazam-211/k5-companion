@@ -81,8 +81,24 @@
 // measurement moves them) and the returning WillShow finds them already
 // there. If no keyboard comes back within RETURN_HOLD_MS of the return,
 // they play the hide then (the composer's blur waits the same time).
+//
+// The shell's ping (`window.__k2ViewportPing({why, active, overlap, held})`
+// → `k2-viewport-ping`): how the app and the keyboard stand now, as the app
+// is left, when it is active again, a second later, and when the keyboard
+// did show / hide (keyboardTruth.ts). "Active again" is the only sign of a
+// return from something that covers the app without hiding the page
+// (Control Center, Notification Center, a call): no visibilitychange then.
 
 import { useCallback, useRef, useSyncExternalStore } from "react";
+import {
+  KEYBOARD_SLOP,
+  forgetKeyboardTruth,
+  noteKeyboardWill,
+  notePing,
+  readPing,
+  type KeyboardPing,
+} from "./keyboardTruth";
+import { returnFixOn } from "./returnFix";
 
 /** The iOS keyboard is animating: the keyboard's top (as a column
  *  height) goes `from` → `to`. Hide: `height` is already `to`; show:
@@ -199,9 +215,6 @@ function reducedMotion(): boolean {
   }
 }
 
-/** A viewport this much shorter than the window = keyboard open (the
- *  ChatSession -100px heuristic). */
-const KEYBOARD_SLOP = 100;
 /** Re-measures after a focus change / resume: the keyboard animates in
  *  (and iOS pans the page) after the triggering event. */
 const FOCUS_IN_DELAYS = [100, 300, 500];
@@ -620,7 +633,19 @@ function install(): () => void {
   };
   const onWill = (e: Event) => {
     const d = (e as CustomEvent<KeyboardWill>).detail;
-    if (d && typeof d === "object") keyboardWill(d);
+    if (!d || typeof d !== "object") return;
+    noteKeyboardWill(d);
+    keyboardWill(d);
+  };
+  const onPing = (e: Event) => {
+    const p = readPing((e as CustomEvent).detail);
+    if (!p) return;
+    notePing(p);
+    if (!returnFixOn()) return;
+    if (p.why === "active") {
+      endInteractive();
+      returned();
+    }
   };
   // Native Did* / app-active pings (and pageshow / focus).
   const onResync = () => {
@@ -638,6 +663,7 @@ function install(): () => void {
 
   window.addEventListener("k2-viewport-resize", onCustom);
   window.addEventListener("k2-keyboard-will", onWill);
+  window.addEventListener("k2-viewport-ping", onPing);
   window.addEventListener("k2-keyboard-track", onTrack);
   window.addEventListener("k2-keyboard-sample", onSample);
   window.addEventListener("k2-viewport-resync", onResync);
@@ -653,6 +679,8 @@ function install(): () => void {
   return () => {
     window.removeEventListener("k2-viewport-resize", onCustom);
     window.removeEventListener("k2-keyboard-will", onWill);
+    window.removeEventListener("k2-viewport-ping", onPing);
+    forgetKeyboardTruth();
     window.removeEventListener("k2-keyboard-track", onTrack);
     window.removeEventListener("k2-keyboard-sample", onSample);
     window.removeEventListener("k2-viewport-resync", onResync);
@@ -697,13 +725,20 @@ function getSnapshot(): ViewportState {
   return state;
 }
 
-// The shell's hook (lib.rs also injects it; this survives a page reload).
+// The shell's hooks (lib.rs calls them; installed here, so a reloaded page
+// has them too).
 if (typeof window !== "undefined") {
   const w = window as unknown as {
     __k2KeyboardWill?: (d: KeyboardWill) => void;
     __k2KeyboardTrack?: (overlap: number) => void;
     __k2KeyboardSample?: (s: KeyboardSample) => void;
+    __k2ViewportPing?: (p: KeyboardPing) => void;
   };
+  if (typeof w.__k2ViewportPing !== "function") {
+    w.__k2ViewportPing = (p: KeyboardPing) => {
+      window.dispatchEvent(new CustomEvent("k2-viewport-ping", { detail: p }));
+    };
+  }
   if (typeof w.__k2KeyboardSample !== "function") {
     w.__k2KeyboardSample = (s: KeyboardSample) => {
       window.dispatchEvent(new CustomEvent("k2-keyboard-sample", { detail: s }));

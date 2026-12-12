@@ -11,7 +11,7 @@
 //
 // Everything is best effort: off iOS (or in tests) the calls do nothing.
 
-import { rememberReturnFix, returnFixHeader } from "./returnFix";
+import { rememberReturnFix, returnFixHeader, returnFixOn } from "./returnFix";
 
 const HOLD_KEY = "k2.kb.returnHold";
 
@@ -65,7 +65,7 @@ export function setReturnHoldOn(on: boolean): void {
 /** The return fix's switch, remembered on this device. */
 export function setReturnFixOn(on: boolean): void {
   rememberReturnFix(on);
-  kbMark(returnFixHeader());
+  void call({ action: "fix", on });
 }
 
 function describe(t: EventTarget | null): string {
@@ -76,12 +76,13 @@ function describe(t: EventTarget | null): string {
 
 let installed = false;
 
-/** Once at startup: push the remembered switch to native and mark DOM
+/** Once at startup: push the remembered switches to native and mark DOM
  *  focus changes and page visibility in the log. */
 export function initKbDiag(): void {
   if (installed || !inShell() || typeof document === "undefined") return;
   installed = true;
   if (!returnHoldOn()) void call({ action: "hold", on: false });
+  if (!returnFixOn()) void call({ action: "fix", on: false });
   document.addEventListener("focusin", (e) => kbMark(`focusin ${describe(e.target)}`), true);
   document.addEventListener("focusout", (e) => kbMark(`focusout ${describe(e.target)}`), true);
   document.addEventListener("visibilitychange", () => kbMark(`visibility ${document.visibilityState}`));
