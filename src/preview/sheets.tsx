@@ -50,8 +50,13 @@ const ticket = (): FeedbackShow => {
 type Step = { tap: string } | { type: string; in: string };
 /** What each needs once it is up: the buttons to press, the fields to fill. */
 const STEPS: Record<string, readonly Step[]> = {
-  "add-server": [{ tap: "[data-testid=add-server-mode-password]" }, { type: "studio-in-the-basement.preview.invalid", in: "input:not([type=password])" }, { type: "correct-horse-battery-staple-and-more", in: "input[type=password]" }, { tap: '[aria-label="Show password"]' }],
-  pair: [{ type: "K2P-7QX4M-9TRWC-H2VKD-5NPZB", in: "[data-testid=pair-code]" }, { type: "studio-in-the-basement.preview.invalid", in: "[data-testid=pair-server]" }],
+  "add-server": [
+    { type: "studio-in-the-basement-next-to-the-old-printer.k2.dev", in: "[placeholder$='.dev']" },
+    { type: "sam", in: "[placeholder=Username]" },
+    { type: "correct-horse-battery-staple-and-more", in: "[placeholder=Password]" },
+    { tap: '[aria-label="Show password"]' },
+  ],
+  pair: [{ tap: "[data-testid=add-server-mode-pair]" }, { type: "K2P-7QX4M-9TRWC-H2VKD-5NPZB", in: "[data-testid=pair-code]" }, { type: "studio-in-the-basement-next-to-the-old-printer.k2.dev", in: "[data-testid=pair-server]" }],
   "focus-groups": [{ tap: "[data-testid=group-pick-new]" }, { type: LONG_NAME, in: "[data-testid=group-new-name]" }],
   "server-settings": [{ tap: "[data-testid=server-settings-pair-open]" }, { type: "correct-horse", in: "[data-testid=server-settings-pair-password]" }],
   "server-remove": [{ tap: "[data-testid=server-settings-remove]" }],
@@ -104,6 +109,8 @@ function type(el: HTMLInputElement, text: string): void {
 export function seedSheet(name: string | null): void {
   if (!name) return;
   noteBootStatus(SERVER_ID, { version: "0.48.0", features: ["companion-pairing-v1"] });
+  // (The app has a few requests out at once: one that never answers holds its place.)
+  answerPreview("/cli/auth/whoami", { username: "sam", role: "owner", mustChangePassword: false });
   answerPreview("/cli/vault/confirm/start", { methods: ["connect-password"], expiresIn: 60 });
   answerPreview("/cli/feedback/show", ticket());
   answerPreview("/cli/feedback/users", { users: ["sam", "ana", "ben"] });
