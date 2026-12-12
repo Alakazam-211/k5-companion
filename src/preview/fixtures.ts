@@ -520,6 +520,7 @@ export function seedStores(screen: PreviewScreen): void {
   const rowLasts = lasts(now);
   const thread = screen === "thread";
   if (deliveryPreview) noteBootStatus(SERVER_ID, { features: ["thread-delivery-state-v1"] });
+  if (CARDS) noteBootStatus(SERVER_ID, { features: ["thread-system-notice-v1"] });
   useZenStore.setState({
     agentSource: "live",
     fileSource: "live",
