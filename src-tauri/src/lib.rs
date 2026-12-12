@@ -1447,9 +1447,6 @@ mod ios_keyboard {
             release_focus_hold();
             if RETURN_FIX_ON.load(Ordering::Acquire) {
                 if let Some(wk) = live_webview() {
-                    // A page reloaded while away (iOS ended its process) may
-                    // have a new content view, with the accessory bar back.
-                    strip_accessory_bar(wk.cast());
                     ping_page(wk, "settled");
                 }
             }
@@ -1556,8 +1553,9 @@ mod ios_keyboard {
 /// Tauri commands don't run on the main thread, but `with_webview` dispatches
 /// its closure through the runtime's event loop, which IS the main thread on
 /// iOS — so no raw-pointer stash is needed; we re-fetch the platform webview
-/// each call. No-op on non-iOS targets (and the calling JS is only injected
-/// on iOS anyway).
+/// each call. No-op on non-iOS targets. The page calls it as it loads
+/// (src/lib/useViewportHeight.ts): a page reloaded after WebKit's content
+/// process ended has a new content view, with the bar back.
 #[tauri::command]
 fn open_external_url(url: String, webview: tauri::WebviewWindow) -> Result<(), String> {
     let trimmed = url.trim().to_string();

@@ -890,6 +890,18 @@ if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("k2-viewport-ping", { detail: p }));
     };
   }
+  // A page reloaded after WebKit's content process ended has a new content
+  // view, with the keyboard's accessory bar back: put it away again (iOS;
+  // a no-op elsewhere). The script lib.rs once injected for this never ran.
+  const tauri = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: (cmd: string) => Promise<unknown> } })
+    .__TAURI_INTERNALS__;
+  if (returnFixOn() && typeof tauri?.invoke === "function") {
+    try {
+      void tauri.invoke("ios_strip_accessory_bar").catch(() => {});
+    } catch {
+      /* no shell */
+    }
+  }
   if (typeof w.__k2KeyboardSample !== "function") {
     w.__k2KeyboardSample = (s: KeyboardSample) => {
       window.dispatchEvent(new CustomEvent("k2-keyboard-sample", { detail: s }));
