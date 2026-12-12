@@ -84,6 +84,7 @@ When you add or change a rounded thing:
 - A pill whose words can wrap has the class `k2-pill-fit` and `<PillCurve />` as its first child.
 - A corner inside another one: `--k2-in`, the gap. Only the top corners, with a role other than a sheet's: `data-corner-top`.
 - A badge over the edge of glass stands beside it, not inside: the cut draws a hairline through it.
+- A button that is only a frame for a picture (nothing of its own painted) has `data-corner-bare`: the cut would take the picture's shadow off.
 - A menu scrolls inside its glass, in a child.
 - A tile has `overflow: hidden` only if its content paints its corners.
 - **Temporary:** Server settings → Diagnostics → Squircle corners switches between Simple (`plain`) and True curve. It goes, with `CurveChoice` and its key in `corners.ts`, once the owner has approved every shape; the curve stays.

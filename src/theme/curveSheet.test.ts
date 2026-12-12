@@ -140,6 +140,14 @@ describe("the generated curve sheet", () => {
     }
   });
 
+  it("guard: a frame around a picture is never cut: it would take the picture's shadow off", () => {
+    const frames = screens.filter(([path]) => /\/(Zen|AgentDrawerSheet)\.tsx$/.test(path)).flatMap(([, text]) => text.match(/<button(?:(?!<\/?button)[\s\S])*?borderRadius: "var\(--radius-avatar\)"(?:(?!<\/?button)[\s\S])*?>/g) ?? []);
+    const around = frames.filter((t) => /chat-header-avatar|agent-drawer-picture/.test(t));
+    expect(around).toHaveLength(2);
+    for (const t of around) expect(t).toContain("data-corner-bare");
+    expect(css).toContain("[data-corner-bare]");
+  });
+
   it("guard: the Text Size slider's knob is a squircle at its own size, as the switch knobs are", () => {
     const knob = index.match(/\.zen-text-slider::-webkit-slider-thumb \{[^}]*\}/)?.[0] ?? "";
     expect(knob).toContain("width: 28px;");

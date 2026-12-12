@@ -57,7 +57,7 @@ const SHADOWED = '[style*="box-shadow"]:not([style*="box-shadow: inset"])';
 const CLIPS = '.overflow-hidden, .k2-drawer, [style*="overflow: hidden"]';
 const SCROLLS = '[class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"]';
 /** Made of layers, drawn some other way, or never painted. */
-const LAYERED = ".k2-pill-fit, .zen-seg-btn, .k2-tile, .zen-glass, .k2-bubble, .k2-avatar, .k2-avatar-glass, .k2-picture-curve";
+const LAYERED = "[data-corner-bare], .k2-pill-fit, .zen-seg-btn, .k2-tile, .zen-glass, .k2-bubble, .k2-avatar, .k2-avatar-glass, .k2-picture-curve";
 /** A tile or glass with an inline background says it again as --k2-fill. */
 const UNSAID = '[style*="background"]:not([style*="--k2-fill"])';
 

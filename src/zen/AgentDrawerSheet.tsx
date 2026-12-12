@@ -120,6 +120,7 @@ export function AgentDrawerSheet({
                     aria-label={`Change icon for ${name}`}
                     onClick={onChangeIcon}
                     data-testid="agent-drawer-picture"
+                    data-corner-bare=""
                   >
                     {picture}
                   </button>

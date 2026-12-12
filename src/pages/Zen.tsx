@@ -788,6 +788,7 @@ export function Zen() {
                 <button
                   type="button"
                   data-testid="chat-header-avatar"
+                  data-corner-bare=""
                   className="flex bg-transparent border-0 p-0"
                   style={{ borderRadius: "var(--radius-avatar)", pointerEvents: "auto", filter: AVATAR_LIFT }}
                   aria-label={`Open ${headerTitle}'s workspace and agent`}
