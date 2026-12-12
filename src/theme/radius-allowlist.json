@@ -1,0 +1,90 @@
+{
+  "$comment": "Hard-coded corner radii allowed per file (radiusRatchet.test.ts). Counts may only go down; a file not listed may have none. docs/radius-tokens.md.",
+  "total": 35,
+  "files": {
+    "src/api/ticketBrief.ts": {
+      "count": 4,
+      "reason": "document: the ticket brief's own HTML in a frame, no app tokens"
+    },
+    "src/components/TerminalGridParts.tsx": {
+      "count": 3,
+      "reason": "terminal: keeps its own corners"
+    },
+    "src/kit/mobileChat/sendFly.ts": {
+      "count": 1,
+      "reason": "geometry: the send flight's measured bubble radius"
+    },
+    "src/pages/ZenTerminal.tsx": {
+      "count": 1,
+      "reason": "terminal: keeps its own corners"
+    },
+    "src/preview/ThemePreview.tsx": {
+      "count": 1,
+      "reason": "art: the preview's fake home indicator (3px)"
+    },
+    "src/styles/index.css": {
+      "count": 1,
+      "reason": "mark: 3px mention highlight"
+    },
+    "src/zen/HomeList.tsx": {
+      "count": 1,
+      "reason": "odd value: empty-state card at 20, no container role"
+    },
+    "src/zen/NewWorkspaceSheet.tsx": {
+      "count": 1,
+      "reason": "unsure: a wrapping chip at 16 (min-height 32)"
+    },
+    "src/zen/ThreadPane.tsx": {
+      "count": 1,
+      "reason": "odd value: 20px highlight ring around a file row"
+    },
+    "src/zen/ThreadWorkingStrip.tsx": {
+      "count": 1,
+      "reason": "geometry: reads the composer drawer's radius (15px fallback)"
+    },
+    "src/zen/TicketView.tsx": {
+      "count": 1,
+      "reason": "odd value: a 14px textarea (text boxes are 12)"
+    },
+    "src/zen/TicketsOverlay.tsx": {
+      "count": 1,
+      "reason": "mark: 5px HTML mark"
+    },
+    "src/zen/ZenSettings.tsx": {
+      "count": 1,
+      "reason": "mark: 1px text-size ticks"
+    },
+    "src/zen/calls/DmCallLayer.tsx": {
+      "count": 1,
+      "reason": "odd value: call card at 18"
+    },
+    "src/zen/homeChat/HomeChatNotifySetting.tsx": {
+      "count": 1,
+      "reason": "odd value: 9px segment inside a 12px group"
+    },
+    "src/zen/homeChat/HomeChatReactions.tsx": {
+      "count": 1,
+      "reason": "odd value: 10px tooltip"
+    },
+    "src/zen/homeChat/HomeChatTyping.tsx": {
+      "count": 1,
+      "reason": "odd value: 9px typing bubble"
+    },
+    "src/zen/serverUpdate.css": {
+      "count": 2,
+      "reason": "mark: 2px progress bar ends"
+    },
+    "src/zen/voice/callTile.tsx": {
+      "count": 3,
+      "reason": "geometry: the card's opening animation works the corners out per frame"
+    },
+    "src/zen/voice/kit/sewKit.css": {
+      "count": 4,
+      "reason": "call kit: Sew's own radius tokens, kept as the kit draws them"
+    },
+    "src/zen/voice/videoLayer.tsx": {
+      "count": 4,
+      "reason": "geometry: the same radius goes to the native video layer"
+    }
+  }
+}

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyCorners,
@@ -19,7 +18,7 @@ import {
   writeCornerShape,
 } from "./corners";
 
-const css = readFileSync("src/styles/corners.css", "utf8");
+import css from "../styles/corners.css?raw";
 const html = () => document.documentElement;
 
 /** A role's declaration in corners.css's :root block. */
@@ -89,8 +88,8 @@ describe("radius roles", () => {
     const ungated = css
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .split("}")
-      .filter((block) => /-webkit-mask-box-image|corner-shape:/.test(block))
-      .filter((block) => !/data-corner-engine="(?:mask|native)"/.test(block));
+      .filter((block: string) => /-webkit-mask-box-image|corner-shape:/.test(block))
+      .filter((block: string) => !/data-corner-engine="(?:mask|native)"/.test(block));
     expect(ungated).toEqual([]);
   });
 });
