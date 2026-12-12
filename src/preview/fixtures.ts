@@ -32,6 +32,7 @@ import {
   type HomeChatSummaryRow,
 } from "../api/homeChatPure";
 import { seedHomeChat } from "./homeChatFixtures";
+import type { StashItem } from "../zen/stash/stashModel";
 
 export const SERVER_ID = "preview";
 const SERVER: ServerEntry = {
@@ -547,4 +548,28 @@ export function seedStores(screen: PreviewScreen): void {
 /** The composer's text in the open Thread (a saved draft, as on the phone). */
 export function seedDraft(text = "Gold for Dusk, and check Veil's glass"): void {
   useComposerDrafts.getState().setDraft(composerDraftKey(SERVER_ID, null, "aspen"), text);
+}
+
+/** `stash=1`: saved messages of every length, one with files. */
+export function stashFixture(): StashItem[] {
+  const item = (n: number, age: number, text: string, agent: string, files: string[] = []): StashItem => ({
+    v: 1,
+    id: `00000000-0000-4000-8000-00000000000${n}`,
+    text,
+    attachments: files.map((name, i) => ({ id: `${n}-${i}`, name, type: "image/png", size: 1000, device_id: null, path: null })),
+    quotes: [],
+    source: { server_id: "studio.example", server_label: "Studio", user: "sam", agent, agent_name: agent },
+    created_at: Date.now() - age * MIN,
+    updated_at: Date.now() - age * MIN,
+    updated_by: null,
+    deleted_at: null,
+  });
+  return [
+    item(1, 1, "Choose a picture for yourself that fits the work we have done so far.", "Aspen"),
+    item(2, 180, "Can the release notes list the fixes people asked for first?", "Quill", ["notes.png", "list.png"]),
+    item(3, 2900, "So, the design team wants its own copy of the palette. They can decide whether it stays in step with ours, and for how long. They have given us the first set of colors, and now they would like everything to follow them, all the way through.", "Builder"),
+    item(4, 9000, "Make a table of the two options and weigh them.", "Ledger"),
+    item(5, 21000, "Ship it.", "Atlas"),
+    item(6, 30000, "It might not happen early on, but we should be able to make it work in pieces over time, so the parts can be swapped.", "Harbor"),
+  ];
 }
