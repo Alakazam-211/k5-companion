@@ -148,8 +148,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-group);
   --k2-ring2: var(--k2-sq-ring2-group);
 }
-[style*="var(--radius-sheet)"],
-.rounded-sheet {
+[style*="var(--radius-sheet)"] {
   --k2-r: var(--radius-sheet) var(--radius-sheet) 0px var(--radius-sheet);
   --k2-round-r: calc(var(--radius-sheet) / var(--corner-comp)) calc(var(--radius-sheet) / var(--corner-comp)) 0 0;
   --k2-host-r: calc(var(--radius-sheet) / var(--corner-comp)) calc(var(--radius-sheet) / var(--corner-comp)) 0 0;
@@ -166,17 +165,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-card);
   --k2-ring2: var(--k2-sq-ring2-card);
 }
-[style*="var(--radius-field-multiline)"],
-.rounded-field-multiline {
-  --k2-r: var(--radius-field-multiline);
-  --k2-round-r: calc(var(--radius-field-multiline) / var(--corner-comp));
-  --k2-host-r: calc(var(--radius-field-multiline) / var(--corner-comp));
-  --k2-clip-r: calc(var(--radius-field-multiline) / var(--corner-comp));
-  --k2-ring: var(--k2-sq-ring-field-multiline);
-  --k2-ring2: var(--k2-sq-ring2-field-multiline);
-}
-[style*="var(--radius-menu)"],
-.rounded-menu {
+[style*="var(--radius-menu)"] {
   --k2-r: var(--radius-menu);
   --k2-round-r: var(--radius-menu);
   --k2-host-r: calc(var(--radius-menu) / var(--corner-comp-squircle));
@@ -184,17 +173,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-menu);
   --k2-ring2: var(--k2-sq-ring2-menu);
 }
-[style*="var(--radius-field)"],
-.rounded-field {
-  --k2-r: var(--radius-field);
-  --k2-round-r: var(--radius-field);
-  --k2-host-r: calc(var(--radius-field) / var(--corner-comp-squircle));
-  --k2-clip-r: calc(var(--radius-field) / var(--corner-comp-squircle));
-  --k2-ring: var(--k2-sq-ring-field);
-  --k2-ring2: var(--k2-sq-ring2-field);
-}
-[style*="var(--radius-composer)"],
-.rounded-composer {
+[style*="var(--radius-composer)"] {
   --k2-r: var(--radius-composer);
   --k2-round-r: var(--radius-composer);
   --k2-host-r: calc(var(--radius-composer) / var(--corner-comp-squircle));
@@ -202,8 +181,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-composer);
   --k2-ring2: var(--k2-sq-ring2-composer);
 }
-[style*="var(--radius-drawer)"],
-.rounded-drawer {
+[style*="var(--radius-drawer)"] {
   --k2-r: var(--radius-drawer) var(--radius-drawer) 0px var(--radius-drawer);
   --k2-round-r: var(--radius-drawer) var(--radius-drawer) 0 0;
   --k2-host-r: calc(var(--radius-drawer) / var(--corner-comp-squircle)) calc(var(--radius-drawer) / var(--corner-comp-squircle)) 0 0;
@@ -211,8 +189,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-drawer);
   --k2-ring2: var(--k2-sq-ring2-drawer);
 }
-[style*="var(--radius-row)"],
-.rounded-row {
+[style*="var(--radius-row)"] {
   --k2-r: var(--radius-row);
   --k2-round-r: calc(var(--radius-box) / var(--corner-comp) - 6px);
   --k2-host-r: calc(var(--radius-box) / var(--corner-comp) - 6px);
@@ -220,8 +197,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-row);
   --k2-ring2: var(--k2-sq-ring2-row);
 }
-[style*="var(--radius-bubble)"],
-.rounded-bubble {
+[style*="var(--radius-bubble)"] {
   --k2-r: var(--radius-bubble);
   --k2-round-r: var(--radius-bubble);
   --k2-host-r: calc(var(--radius-bubble) / var(--corner-comp-squircle));
@@ -229,17 +205,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-bubble);
   --k2-ring2: var(--k2-sq-ring2-bubble);
 }
-[style*="var(--radius-bubble-tail)"],
-.rounded-bubble-tail {
-  --k2-r: var(--radius-bubble-tail);
-  --k2-round-r: var(--radius-bubble-tail);
-  --k2-host-r: calc(var(--radius-bubble-tail) / var(--corner-comp-squircle));
-  --k2-clip-r: calc(var(--radius-bubble-tail) / var(--corner-comp-squircle));
-  --k2-ring: var(--k2-sq-ring-bubble-tail);
-  --k2-ring2: var(--k2-sq-ring2-bubble-tail);
-}
-[style*="var(--radius-button)"],
-.rounded-button {
+[style*="var(--radius-button)"] {
   --k2-r: var(--radius-button);
   --k2-round-r: var(--radius-button);
   --k2-host-r: calc(var(--radius-button) / var(--corner-comp-squircle));
@@ -265,8 +231,7 @@ html[data-corners="squircle"] {
   --k2-ring: var(--k2-sq-ring-chip);
   --k2-ring2: var(--k2-sq-ring2-chip);
 }
-[style*="var(--radius-tag)"],
-.rounded-tag {
+[style*="var(--radius-tag)"] {
   --k2-r: var(--radius-tag);
   --k2-round-r: var(--radius-tag);
   --k2-host-r: calc(var(--radius-tag) / var(--corner-comp-squircle));

@@ -106,6 +106,8 @@ export function ThreadReplyBar({ target, onCancel }: { target: ThreadReplyTarget
         aria-label={`${who}: ${line}`}
         style={{
           minHeight: THREAD_REPLY_BAR_H,
+          // With its edge: the × fills the bar's height.
+          ["--k2-pill-h" as string]: `${THREAD_REPLY_BAR_H + 2}px`,
           padding: `0 4px 0 ${PAD_X}px`,
           color: STRIP_STEP_INK,
           lineHeight: "16px",

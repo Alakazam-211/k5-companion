@@ -78,11 +78,17 @@ describe("radius roles", () => {
     expect(css).toMatch(new RegExp(`--corner-fit-plain: ${CORNER_PLAIN};`));
   });
 
-  it("guard: every role has a Tailwind class, and every squircled role a hook", () => {
+  it("guard: every role has a Tailwind class; a hook exists for each way a role is used, and no other", () => {
+    const source = Object.entries(tsx)
+      .filter(([path]) => !/\.test\.|^\/src\/(preview|test)\//.test(path))
+      .map(([, text]) => text)
+      .join("\n");
     for (const role of RADIUS_ROLES) {
       expect(css, role.name).toContain(`@utility rounded-${role.name} {\n  border-radius: var(--radius-${role.name});`);
-      const hook = css.includes(`[style*="var(--radius-${role.name})"],\n.rounded-${role.name} {`);
-      expect(hook, role.name).toBe(!role.staysRound);
+      const inline = source.includes(`var(--radius-${role.name})`) && !role.staysRound;
+      const asClass = new RegExp(`(?<![\\w-])rounded-${role.name}(?![\\w-])`).test(source) && !role.staysRound;
+      expect(new RegExp(`^\\[style\\*="var\\(--radius-${role.name}\\)"\\](,\\n\\.rounded-${role.name})? \\{`, "m").test(css), `${role.name} inline`).toBe(inline);
+      expect(new RegExp(`^\\.rounded-${role.name} \\{`, "m").test(css), `${role.name} class`).toBe(asClass);
     }
   });
 
