@@ -1,5 +1,19 @@
 import { create } from "zustand";
-import { applyCorners, readAppleNativeOn, readCornerShape, readMaskOn, squircleEngine, writeAppleNativeOn, writeCornerShape, writeMaskOn, type CornerShape, type SquircleEngine } from "./corners";
+import {
+  applyCorners,
+  readAppleNativeOn,
+  readCornerShape,
+  readCurveChoice,
+  readMaskOn,
+  squircleEngine,
+  writeAppleNativeOn,
+  writeCornerShape,
+  writeCurveChoice,
+  writeMaskOn,
+  type CornerShape,
+  type CurveChoice,
+  type SquircleEngine,
+} from "./corners";
 
 /** Settings → Themes → Corner shape: Round or Squircle, on this device
  *  (corners.ts; the same key as desktop's Glass choice). */
@@ -14,6 +28,10 @@ type CornerState = {
   /** Temporary, Diagnostics only: the engine's own corners on an iPhone. */
   appleNativeOn: boolean;
   setAppleNativeOn: (on: boolean) => void;
+  /** Temporary, Diagnostics only: matched corners, the true curve, or a
+   *  stronger one. */
+  curve: CurveChoice;
+  setCurve: (choice: CurveChoice) => void;
   /** How Squircle is drawn here now. */
   engine: SquircleEngine;
 };
@@ -23,23 +41,30 @@ export const useCornerStore = create<CornerState>((set, get) => ({
   saveFailed: false,
   setShape: (shape) => {
     const saved = writeCornerShape(shape);
-    applyCorners(shape, undefined, squircleEngine(get().maskOn, get().appleNativeOn));
+    applyCorners(shape, undefined, squircleEngine(get().maskOn, get().appleNativeOn, get().curve), get().curve);
     set({ shape, saveFailed: !saved });
   },
   maskOn: readMaskOn(),
   engine: squircleEngine(),
   setMaskOn: (on) => {
     writeMaskOn(on);
-    const engine = squircleEngine(on, get().appleNativeOn);
-    applyCorners(get().shape, undefined, engine);
+    const engine = squircleEngine(on, get().appleNativeOn, get().curve);
+    applyCorners(get().shape, undefined, engine, get().curve);
     set({ maskOn: on, engine });
   },
   appleNativeOn: readAppleNativeOn(),
   setAppleNativeOn: (on) => {
     writeAppleNativeOn(on);
-    const engine = squircleEngine(get().maskOn, on);
-    applyCorners(get().shape, undefined, engine);
+    const engine = squircleEngine(get().maskOn, on, get().curve);
+    applyCorners(get().shape, undefined, engine, get().curve);
     set({ appleNativeOn: on, engine });
+  },
+  curve: readCurveChoice(),
+  setCurve: (curve) => {
+    writeCurveChoice(curve);
+    const engine = squircleEngine(get().maskOn, get().appleNativeOn, curve);
+    applyCorners(get().shape, undefined, engine, curve);
+    set({ curve, engine });
   },
 }));
 

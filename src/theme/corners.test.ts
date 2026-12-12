@@ -3,6 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import {
   applyCorners,
   CORNER_COMP_SQUIRCLE,
+  CORNER_CURVE_ATTR,
+  CORNER_CURVE_KEY,
   CORNER_ENGINE_ATTR,
   CORNER_K,
   CORNER_MASK_KEY,
@@ -18,10 +20,12 @@ import {
   RADIUS_BASE_PX,
   RADIUS_ROLES,
   readCornerShape,
+  readCurveChoice,
   roleByName,
   rolePx,
   squircleEngine,
   writeCornerShape,
+  writeCurveChoice,
   writeMaskOn,
 } from "./corners";
 
@@ -271,6 +275,9 @@ describe("the root attribute", () => {
   it("squircleEngine: native corner-shape wherever it exists, else Plain; the mask only by the diagnostics switch", () => {
     vi.stubGlobal("CSS", { supports: () => true });
     expect(squircleEngine(true)).toBe("native");
+    vi.stubGlobal("CSS", { supports: (p: string) => p === "-webkit-mask-box-image" || p === "clip-path" });
+    expect(squircleEngine()).toBe("curve");
+    expect(squircleEngine(true)).toBe("mask");
     vi.stubGlobal("CSS", { supports: (p: string) => p === "-webkit-mask-box-image" });
     expect(squircleEngine()).toBe("plain");
     expect(squircleEngine(true)).toBe("mask");
@@ -287,11 +294,11 @@ describe("Apple's own corner-shape (iOS 27.3)", () => {
   const ua = (userAgent: string) => vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 5 });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("guard: an iPhone keeps Plain while it is held, even when its engine has corner-shape", () => {
+  it("guard: an iPhone keeps its own drawing while it is held, even when its engine has corner-shape", () => {
     vi.stubGlobal("CSS", { supports: () => true });
     ua("Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148");
     expect(HOLD_APPLE_NATIVE).toBe(true);
-    expect(squircleEngine(false)).toBe("plain");
+    expect(squircleEngine(false)).toBe("curve");
   });
 
   it("the Diagnostics switch lifts the hold on this phone, and only where the engine can", () => {
@@ -302,7 +309,7 @@ describe("Apple's own corner-shape (iOS 27.3)", () => {
     expect(squircleEngine(false)).toBe("native");
     writeAppleNativeOn(false);
     expect(localStorage.getItem(APPLE_NATIVE_KEY)).toBeNull();
-    expect(squircleEngine(false)).toBe("plain");
+    expect(squircleEngine(false)).toBe("curve");
     vi.stubGlobal("CSS", { supports: () => false });
     expect(appleNativeAvailable()).toBe(false);
     expect(squircleEngine(false, true)).toBe("plain");
@@ -312,6 +319,42 @@ describe("Apple's own corner-shape (iOS 27.3)", () => {
     vi.stubGlobal("CSS", { supports: () => true });
     ua("Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36");
     expect(squircleEngine(false)).toBe("native");
+  });
+});
+
+describe("the true curve (clip-path: shape())", () => {
+  const shapes = () => vi.stubGlobal("CSS", { supports: (p: string, v: string) => p === "clip-path" && v.startsWith("shape(") });
+
+  it("is stamped as Plain plus its strength, so what it doesn't draw stays Plain's", () => {
+    applyCorners("squircle", undefined, "curve", "curve");
+    expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("plain");
+    expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("1.6");
+    applyCorners("squircle", undefined, "curve", "stronger");
+    expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("2");
+  });
+
+  it("guard: Round, native, Plain and the mask never carry it", () => {
+    for (const [shape, engine] of [["round", "curve"], ["squircle", "native"], ["squircle", "plain"], ["squircle", "mask"]] as const) {
+      applyCorners("squircle", undefined, "curve", "stronger");
+      applyCorners(shape, undefined, engine, "stronger");
+      expect(html().hasAttribute(CORNER_CURVE_ATTR), `${shape} ${engine}`).toBe(false);
+    }
+  });
+
+  it("used where shape() is, unless Simple is picked; without shape() it is Plain", () => {
+    shapes();
+    expect(squircleEngine()).toBe("curve");
+    writeCurveChoice("simple");
+    expect(squircleEngine()).toBe("plain");
+    writeCurveChoice("stronger");
+    expect(readCurveChoice()).toBe("stronger");
+    expect(squircleEngine()).toBe("curve");
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(squircleEngine()).toBe("plain");
+    writeCurveChoice("curve");
+    expect(localStorage.getItem(CORNER_CURVE_KEY)).toBeNull();
+    localStorage.setItem(CORNER_CURVE_KEY, "oval");
+    expect(readCurveChoice()).toBe("curve");
   });
 });
 

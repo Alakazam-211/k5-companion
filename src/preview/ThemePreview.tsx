@@ -5,11 +5,12 @@
 //   /preview/theme.html?palette=obsidian|veil|yellow&accent=<hex|yellow>&screen=thread|home|settings|themes|home-chat|home-chat-channel|home-chat-menu|home-chat-members
 //
 // Extras: `corners=squircle` shows Settings → Themes → Corner shape's
-// Squircle (default round), `engine=plain|mask|native` how; `scroll=end` scrolls Themes to its bottom;
+// Squircle (default round), `engine=curve|stronger|plain|mask|native` how; `scroll=end` scrolls Themes to its bottom;
 // `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
 // picks Reply on the Thread's newest agent message so the reply bar shows
-// over the composer (focused, as after a real Reply); `chrome=0`
-// hides the fake status bar and home indicator. Open it at 393×852 (device
+// over the composer (focused, as after a real Reply); `draft=<text>` is the
+// composer's text (empty: none), `turn=1` pulls the working drawer out and
+// `focus=1` focuses the composer; `chrome=0` hides the fake status bar and home indicator. Open it at 393×852 (device
 // mode) or use scripts/theme-shots.mjs. `window.__previewReady` turns true
 // once the screen has settled.
 
@@ -69,12 +70,14 @@ const corners = parseCornerShape(params.get("corners"));
 writeCornerShape(corners);
 useCornerStore.setState({ shape: corners });
 const asked = params.get("engine");
-const engine = asked === "plain" || asked === "mask" || asked === "native" ? asked : squircleEngine();
-applyCorners(corners, undefined, engine);
-useCornerStore.setState({ engine });
+const curve = asked === "stronger" ? "stronger" : "curve";
+const engine =
+  asked === "stronger" ? "curve" : asked === "plain" || asked === "mask" || asked === "native" || asked === "curve" ? asked : squircleEngine();
+applyCorners(corners, undefined, engine, curve);
+useCornerStore.setState({ engine, curve });
 
 seedStores(screen);
-if (screen === "thread") seedDraft();
+if (screen === "thread") seedDraft(params.get("draft") ?? undefined);
 if (screen === "home-groups" || screen === "home-groups-sheet") seedHomeGroups(screen === "home-groups-sheet");
 if (HOME_ROWS_SCREENS.includes(screen)) seedHomeRows(screen);
 
@@ -197,6 +200,12 @@ function Settle({ children }: { children: ReactNode }) {
           await new Promise((r) => window.setTimeout(r, 50));
           document.querySelector<HTMLElement>("[data-testid=menu-reply]")?.click();
         }
+        if (screen === "thread" && params.get("turn") === "1") {
+          // A return to the app is when the Thread asks what the agent does.
+          document.dispatchEvent(new Event("visibilitychange"));
+          await new Promise((r) => window.setTimeout(r, 900));
+        }
+        if (params.get("focus") === "1") document.querySelector<HTMLElement>("[data-testid=composer-input]")?.focus();
         if (screen === "home-chat-members") {
           document.querySelector<HTMLElement>("[data-testid=home-chat-title-button]")?.click();
         }

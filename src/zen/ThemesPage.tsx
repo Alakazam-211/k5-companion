@@ -71,18 +71,20 @@ function Group({ label, footnote, testId, children }: { label: string; footnote?
 }
 
 /** iOS segmented control in the settings glass (the Font row's look). */
-function Segments<T extends string>({
+export function Segments<T extends string>({
   options,
   value,
   onPick,
   label,
   testId,
+  disabled,
 }: {
   options: readonly { id: T; label: string }[];
   value: T;
   onPick: (id: T) => void;
   label: string;
   testId: string;
+  disabled?: boolean;
 }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex min-w-0 zen-glass zen-glass-pill" style={{ padding: 2, ["--k2-pill-h" as string]: "33px" }} data-testid={testId}>
@@ -94,6 +96,7 @@ function Segments<T extends string>({
             type="button"
             role="radio"
             aria-checked={on}
+            disabled={disabled}
             data-testid={`${testId}-${o.id}`}
             onClick={() => onPick(o.id)}
             className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill k2-pill-in transition-colors duration-150 motion-reduce:transition-none"
