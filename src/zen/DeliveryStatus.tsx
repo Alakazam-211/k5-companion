@@ -6,6 +6,8 @@ import type { ThreadMessage } from "./threadModel";
 /** The receipt's own motion (chatBubbles.css). */
 const SLIDE_MS = 240;
 const SLIDE_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+/** The line's height (`h-4`). */
+const LINE_PX = 16;
 
 /**
  * The status line under a Thread message: the time, Sending… or the receipt
@@ -42,6 +44,7 @@ export function DeliveryStatus({
   const [closing, setClosing] = useState<DeliveryLine | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const slide = useRef<Animation | null>(null);
+  const height = useRef(LINE_PX);
   // The words that came in while this row was on screen fade in.
   const arrived = useRef<DeliveryLine | null>(null);
   if (before && before.line !== line) arrived.current = line;
@@ -51,16 +54,23 @@ export function DeliveryStatus({
   useLayoutEffect(() => {
     const el = ref.current;
     last.current = { line, steady };
-    if (!before || (before.line === line && before.steady === steady)) return;
+    if (before && before.line === line && before.steady === steady) return;
     if (line || steady) {
-      // Open only for words that came to a row with no box.
-      const open = !!line && !before.line && !before.steady;
-      const from = closing && el ? el.getBoundingClientRect().height : 0;
+      const now = closing && el ? el.getBoundingClientRect().height : 0;
       slide.current?.cancel();
-      slide.current = open && el ? slideHeight(el, from, el.offsetHeight) : null;
+      slide.current = null;
       setClosing(null);
+      // One line tall but for the words, which may wrap.
+      const from = height.current;
+      const to = line && el ? el.offsetHeight : LINE_PX;
+      height.current = to;
+      if (!before || !el) return;
+      // Open for words that came to a row with no box; else only a wrap.
+      if (line && !before.line && !before.steady) slide.current = slideHeight(el, now, to);
+      else if ((line || before.line) && from !== to) slide.current = slideHeight(el, from, to);
       return;
     }
+    if (!before) return;
     // Both gone with nothing to slide shut: drawn as nothing already.
     if (!before.line || before.steady) return;
     slide.current = el ? slideHeight(el, el.offsetHeight, 0) : null;
