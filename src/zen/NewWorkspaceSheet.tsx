@@ -222,9 +222,9 @@ export function NewWorkspaceSheet({
 
         <div className="flex flex-col" style={{ gap: 6 }}>
           <span className={label} style={{ color: "var(--color-text-muted)" }}>
-            Colour
+            Color
           </span>
-          <div className="flex flex-wrap" style={{ gap: 10 }} role="radiogroup" aria-label="Colour">
+          <div className="flex flex-wrap" style={{ gap: 10 }} role="radiogroup" aria-label="Color">
             {WORKSPACE_COLORS.map((c) => (
               <button
                 key={c}

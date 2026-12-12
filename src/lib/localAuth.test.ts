@@ -41,6 +41,6 @@ describe("confirmWithDevice", () => {
 
   it("plain lines", () => {
     expect(deviceCheckText("unavailable")).toBe("This phone needs Face ID or a passcode to change permissions.");
-    expect(deviceCheckText("cancelled")).toBe("Not changed: Face ID was cancelled.");
+    expect(deviceCheckText("cancelled")).toBe("Not changed: Face ID was canceled.");
   });
 });

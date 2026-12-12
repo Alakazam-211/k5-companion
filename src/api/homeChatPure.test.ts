@@ -537,7 +537,7 @@ describe("DM calls: the two ids stay apart", () => {
   it("the record line: cancelled is never missed", () => {
     const base = parseCallSummary({ call_id: "1", ended_at: "x", missed_ids: ["9"] })!;
     expect(callRecordLine(base, "9").text).toBe("Missed call");
-    expect(callRecordLine({ ...base, endReason: "cancelled" }, "9").text).toBe("Cancelled");
+    expect(callRecordLine({ ...base, endReason: "cancelled" }, "9").text).toBe("Canceled");
     expect(callRecordLine({ ...base, missedIds: [], joinedIds: ["1", "2"], durationMs: 64_000 }, "9").text).toBe("Call · 1:04");
     expect(callRecordLine({ ...base, ended: false }, "9")).toEqual({ kind: "live", text: "Call in progress", callBack: false });
   });

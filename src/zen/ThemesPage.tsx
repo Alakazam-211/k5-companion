@@ -236,7 +236,7 @@ function AccentPicker({ p }: { p: Palette }) {
         >
           <input
             type="color"
-            aria-label={`Any colour for ${p.name}'s accent`}
+            aria-label={`Any color for ${p.name}'s accent`}
             data-testid="accent-custom"
             value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : "#0a84ff"}
             onChange={(e) => setAccent(p.id, e.target.value)}

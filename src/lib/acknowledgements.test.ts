@@ -47,7 +47,7 @@ describe("public/acknowledgements.txt", () => {
     expect(text).toContain("The WebRTC Project Authors");
     expect(text).toContain("Copyright (c) 2020 OpenMLS Authors");
     expect(text).toMatch(/objc2-core-foundation 0\.3\.2: .*\(taken under Apache-2\.0\)/);
-    expect(text).toMatch(/isarray 1\.0\.0: MIT.*no licence file upstream either/);
+    expect(text).toMatch(/isarray 1\.0\.0: MIT.*no license file upstream either/);
     expect(text).toMatch(/selectors 0\.36\.1: MPL-2\.0.*source: https:\/\/github\.com\/servo\/stylo/);
   });
 });

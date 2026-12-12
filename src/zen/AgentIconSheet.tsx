@@ -153,9 +153,9 @@ export function AgentIconSheet({
 
         <div className="flex flex-col items-center w-full" style={{ gap: 6 }}>
           <span className="text-[13px]" style={{ color: "var(--color-text-muted)" }}>
-            Colour (shown without a photo)
+            Color (shown without a photo)
           </span>
-          <div className="flex flex-wrap justify-center" style={{ gap: 10 }} role="radiogroup" aria-label="Colour">
+          <div className="flex flex-wrap justify-center" style={{ gap: 10 }} role="radiogroup" aria-label="Color">
             {WORKSPACE_COLORS.map((c) => (
               <button
                 key={c}

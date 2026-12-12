@@ -26,6 +26,6 @@ export async function confirmWithDevice(reason: string): Promise<DeviceCheck> {
 /** The plain line when the check didn't pass (nothing was sent). */
 export function deviceCheckText(r: Exclude<DeviceCheck, "ok">): string {
   if (r === "unavailable") return "This phone needs Face ID or a passcode to change permissions.";
-  if (r === "cancelled") return "Not changed: Face ID was cancelled.";
+  if (r === "cancelled") return "Not changed: Face ID was canceled.";
   return "Not changed: Face ID didn't confirm it's you.";
 }

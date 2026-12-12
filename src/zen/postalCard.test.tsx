@@ -132,7 +132,7 @@ describe("postal card: the code box", () => {
     type("123456");
     fireEvent.click(screen.getByTestId("postal-accept"));
     fireEvent.click(screen.getByTestId("postal-confirm-accept"));
-    expect(await screen.findByTestId("postal-error")).toHaveProperty("textContent", "Not changed: Face ID was cancelled.");
+    expect(await screen.findByTestId("postal-error")).toHaveProperty("textContent", "Not changed: Face ID was canceled.");
     expect(calls("/cli/postal/decide")).toHaveLength(0);
     expect(onWritten).not.toHaveBeenCalled();
   });

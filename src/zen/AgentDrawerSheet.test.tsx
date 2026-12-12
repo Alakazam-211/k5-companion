@@ -155,7 +155,7 @@ describe("agent drawer: Agent tab", () => {
     await screen.findByTestId("agent-access-switches");
     fireEvent.click(switchOf("remote_instruct"));
     fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Not changed: Face ID was cancelled.");
+    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Not changed: Face ID was canceled.");
     expect(posts()).toHaveLength(0);
     expect(switchOf("remote_instruct").getAttribute("aria-checked")).toBe("true");
   });

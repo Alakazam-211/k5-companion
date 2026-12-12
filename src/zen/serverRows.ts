@@ -203,7 +203,7 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
       mapped = mergeSidecarTitles(mapped, sides);
     } else {
       notices.push(
-        "GET /cli/companion/sessions returned an unrecognised shape. Sidecars were not listed."
+        "GET /cli/companion/sessions returned an unrecognized shape. Sidecars were not listed."
       );
     }
   } else {

@@ -148,7 +148,7 @@ export function callingLine(state: CallingState, name: string): string {
     case "missed":
       return `${name} didn't answer`;
     case "cancelled":
-      return "Cancelled";
+      return "Canceled";
     case "ended":
       return "Call ended";
   }
@@ -157,7 +157,7 @@ export function callingLine(state: CallingState, name: string): string {
 /** Cancel without Sew's `callCancel`: the server left instead, and the
  *  other person sees a missed call. */
 export function cancelFellBackText(name: string): string {
-  return `Cancelled. ${name} will see a missed call: this server can't take a ring back yet.`;
+  return `Canceled. ${name} will see a missed call: this server can't take a ring back yet.`;
 }
 
 /** What a ring stop or a call's end says on the caller's side. */

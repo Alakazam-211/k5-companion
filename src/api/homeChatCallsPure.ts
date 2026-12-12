@@ -187,7 +187,7 @@ export function callRecordLine(
   me: string | null
 ): { kind: CallRecordKind; text: string; callBack: boolean } {
   if (!s.ended) return { kind: "live", text: "Call in progress", callBack: false };
-  if (s.endReason === "cancelled") return { kind: "cancelled", text: "Cancelled", callBack: true };
+  if (s.endReason === "cancelled") return { kind: "cancelled", text: "Canceled", callBack: true };
   if (s.endReason === "declined" || (me !== null && s.declinedIds.includes(me)))
     return { kind: "declined", text: "Declined", callBack: true };
   if (s.joinedIds.length >= 2)

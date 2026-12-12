@@ -144,7 +144,7 @@ const dfn3Dir = join(ROOT, "src-tauri/resources/dfn3");
 const section = (title, body) => `${rule()}\n${title}\n${rule()}\n\n${body.trim()}\n`;
 
 const parts = [
-  "K5 is built with the open-source software and assets listed here.\nEach keeps its own licence, and those licences are reproduced below.\n",
+  "K5 is built with the open-source software and assets listed here.\nEach keeps its own license, and those licenses are reproduced below.\n",
   section("K5", read(join(ROOT, "LICENSE"))),
   section("Bundled: Seti UI file icons", read(join(ROOT, "src/assets/seti/THIRD_PARTY_NOTICES.txt"))),
   section("Bundled: LLM provider icons (Lobe Icons)", read(join(ROOT, "src/assets/llm/NOTICE.md"))),
@@ -156,11 +156,11 @@ const parts = [
     "Bundled: DeepFilterNet3 noise removal model (MIT OR Apache-2.0)",
     ["NOTICE", "LICENSE-MIT", "LICENSE-APACHE"].map((f) => tidy(read(join(dfn3Dir, f)))).join(`\n\n${rule("-")}\n\n`)
   ),
-  ...fontFiles.map((f) => section(`Font licence: ${f}`, read(join(fontDir, "licenses", f)))),
+  ...fontFiles.map((f) => section(`Font license: ${f}`, read(join(fontDir, "licenses", f)))),
   section(
     "Packages",
     pkgs
-      .map((p) => `${p.name} ${p.version} (${p.kind}): ${p.license || "see licence text"}${/MPL/.test(p.license) && p.repository ? `, source: ${p.repository}` : ""}`)
+      .map((p) => `${p.name} ${p.version} (${p.kind}): ${p.license || "see license text"}${/MPL/.test(p.license) && p.repository ? `, source: ${p.repository}` : ""}`)
       .join("\n")
   ),
 ];
@@ -168,8 +168,8 @@ const parts = [
 if (unlisted.length) {
   parts.push(
     section(
-      "Packages whose licence is declared but ship no licence file",
-      "The full text of each licence named here appears elsewhere on this page.\n\n" +
+      "Packages whose license is declared but ship no license file",
+      "The full text of each license named here appears elsewhere on this page.\n\n" +
         unlisted
           .map((p) => {
             const checked = upstreamRows.get(`${p.name}@${p.version}`);
@@ -177,7 +177,7 @@ if (unlisted.length) {
               `${p.name} ${p.version}: ${p.license}${optionTaken(p.license)}`,
               p.authors?.length ? p.authors.join(", ") : "",
               p.repository ? `source: ${p.repository}` : "",
-              checked?.status === "none" ? `no licence file upstream either (checked ${checked.source})` : "",
+              checked?.status === "none" ? `no license file upstream either (checked ${checked.source})` : "",
             ]
               .filter(Boolean)
               .join(", ");
@@ -189,7 +189,7 @@ if (unlisted.length) {
 
 const ordered = [...texts.values()].sort((a, b) => [...a.users][0].localeCompare([...b.users][0]));
 for (const t of ordered) {
-  parts.push(section(`Licence text for: ${[...t.users].sort().join(", ")}`, t.text));
+  parts.push(section(`License text for: ${[...t.users].sort().join(", ")}`, t.text));
 }
 
 writeFileSync(OUT, parts.join("\n") + "\n");
