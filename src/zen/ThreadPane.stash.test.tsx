@@ -149,6 +149,13 @@ describe("the stash button and sheet", () => {
     fireEvent.click(button);
     const items = screen.getAllByTestId("stash-item");
     expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining("newer"), expect.stringContaining("older")]);
+    // Each is a card of its own, and a long one stops after three lines
+    // (`block` beside a line clamp undoes it).
+    for (const i of items) {
+      expect(i.closest("li")?.className).toContain("k2-tile");
+      expect(i.firstElementChild?.classList.contains("line-clamp-3")).toBe(true);
+      expect(i.firstElementChild?.classList.contains("block")).toBe(false);
+    }
     expect(screen.getByTestId("thread-working-strip").getAttribute("data-leaving")).toBe("true");
 
     const close = screen.getByTestId("stash-sheet-close");

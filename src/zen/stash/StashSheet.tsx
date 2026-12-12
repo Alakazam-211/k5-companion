@@ -7,12 +7,14 @@ import { useLiveStash, useStashStore } from "./stashStore";
 import { useStashSyncStore } from "./stashSync";
 
 // The stash list (phone): a bottom sheet over the Thread, newest first.
-// Each row shows a preview, where it came from, its age and a files badge;
+// Each is a card: a preview, where it came from, its age and a files badge;
 // a tap puts it in the composer (the Thread inserts it below any text),
 // ✕ deletes it; the header's X closes it. Opened from the bookmark in an
 // empty message field.
 
 const MUTED = "var(--color-text-muted)";
+/** Under the words of an empty sheet: theirs, then the screen's. */
+const EMPTY_BOTTOM = "calc(2rem + max(12px, var(--safe-bottom)))";
 
 export function StashSheet({ onChoose, onClose }: { onChoose: (id: string) => void; onClose: () => void }) {
   useBackHandler(true, onClose);
@@ -47,7 +49,8 @@ export function StashSheet({ onChoose, onClose }: { onChoose: (id: string) => vo
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
-          padding: "14px 0 max(12px, var(--safe-bottom))",
+          // The list runs to the screen's edge and ends clear of it.
+          padding: "14px 0 0",
           maxHeight: "75vh",
           color: "var(--color-text-primary)",
         }}
@@ -72,31 +75,36 @@ export function StashSheet({ onChoose, onClose }: { onChoose: (id: string) => vo
           </button>
         </div>
         {items.length === 0 && unavailable ? (
-          <p className="text-[14px] text-center px-8 py-8 leading-snug" style={{ color: MUTED }} role="alert" data-testid="stash-unavailable">
+          <p className="text-[14px] text-center px-8 pt-8 leading-snug" style={{ color: MUTED, paddingBottom: EMPTY_BOTTOM }} role="alert" data-testid="stash-unavailable">
             Your stash isn't available on this phone right now. Try again in a moment.
           </p>
         ) : items.length === 0 ? (
-          <div className="flex flex-col items-center text-center px-8 py-8" style={{ gap: 10, color: MUTED }} data-testid="stash-empty">
+          <div className="flex flex-col items-center text-center px-8 pt-8" style={{ gap: 10, color: MUTED, paddingBottom: EMPTY_BOTTOM }} data-testid="stash-empty">
             <BookmarkIcon size={28} strokeWidth={1.5} />
             <p className="text-[14px] leading-snug">
               Nothing stashed yet. While you type, tap ＋ and choose Save to stash to keep the message for later. Or hold an agent's message and choose Save to stash.
             </p>
           </div>
         ) : (
-          <ul className="overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: "touch" }} data-testid="stash-list">
+          <ul
+            className="flex flex-col overflow-y-auto overscroll-contain"
+            style={{ WebkitOverflowScrolling: "touch", gap: 10, padding: "4px 12px max(16px, calc(var(--safe-bottom) + 4px))" }}
+            data-testid="stash-list"
+          >
             {items.map((item) => {
               const source = stashSourceLabel(item.source);
               const files = item.attachments.length;
               return (
-                <li key={item.id} className="flex items-stretch" style={{ borderTop: "0.5px solid var(--color-wash-2)" }}>
+                <li key={item.id} className="flex items-stretch shrink-0 k2-tile k2-tile-raised" style={{ borderRadius: "var(--radius-card)" }}>
                   <button
                     type="button"
-                    className="flex-1 min-w-0 text-left px-4 py-2.5"
+                    className="flex-1 min-w-0 text-left pl-3.5 py-3"
                     data-testid="stash-item"
                     onClick={() => onChoose(item.id)}
                   >
-                    <span className="block text-[15px] leading-snug line-clamp-2 break-words">{stashPreview(item)}</span>
-                    <span className="flex items-center gap-1.5 mt-0.5 text-[12px]" style={{ color: MUTED }}>
+                    {/* No `block`: it would undo the clamp's own display. */}
+                    <span className="text-[15px] leading-snug line-clamp-3 break-words">{stashPreview(item)}</span>
+                    <span className="flex items-center gap-1.5 mt-1 text-[12px]" style={{ color: MUTED }}>
                       {source ? <span className="min-w-0 truncate">{source}</span> : null}
                       {source ? <span aria-hidden="true">·</span> : null}
                       <span className="flex-none tabular-nums">{stashAge(item.created_at, now)}</span>

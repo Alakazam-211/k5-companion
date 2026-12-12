@@ -11,8 +11,8 @@
 // over the composer (focused, as after a real Reply); `draft=<text>` is the
 // composer's text (empty: none), `delivery=<name>` the Thread with messages
 // still on their way to the agent (fixtures.ts `DeliveryPreview`),
-// `cards=1` a permission card and a notice with Send again, `logo=1`
-// agents with a see-through logo,
+// `stash=1` the stash sheet over the Thread, `cards=1` a permission card and
+// a notice with Send again, `logo=1` agents with a see-through logo,
 // `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the
 // working drawer out and `focus=1` focuses the composer; `many=1` has 40
 // rows and 100 messages (for timing); `chrome=0` hides the fake status bar and
@@ -34,8 +34,10 @@ import { useThemeStore } from "../theme/themeStore";
 import { Zen } from "../pages/Zen";
 import { ZenSettings } from "../zen/ZenSettings";
 import { ThemesPage } from "../zen/ThemesPage";
-import { HOME_ROWS_SCREENS, PREVIEW_SCREENS, seedDraft, seedHomeGroups, seedHomeRows, seedStores, type PreviewScreen } from "./fixtures";
+import { HOME_ROWS_SCREENS, PREVIEW_SCREENS, seedDraft, seedHomeGroups, seedHomeRows, seedStores, stashFixture, type PreviewScreen } from "./fixtures";
 import { askHome } from "../zen/homeChat/HomeConfirmSheet";
+import { StashSheet } from "../zen/stash/StashSheet";
+import { useStashStore } from "../zen/stash/stashStore";
 import { samePersonCopy } from "../zen/homeChat/homeChatRows";
 
 const params = new URLSearchParams(location.search);
@@ -44,6 +46,7 @@ const accent = parseAccentChoice(params.get("accent"));
 const screen: PreviewScreen = PREVIEW_SCREENS.find((s) => s === params.get("screen")) ?? "thread";
 const jump = params.get("jump") === "1";
 const reply = params.get("reply") === "1";
+const stash = params.get("stash") === "1";
 const chrome = params.get("chrome") !== "0";
 
 // iPhone 15/16 Pro insets (portrait): the status bar and the home indicator.
@@ -84,6 +87,7 @@ useCornerStore.setState({ engine, curve: engine === "plain" ? "simple" : "curve"
 
 seedStores(screen);
 if (screen === "thread") seedDraft(params.get("draft") ?? undefined);
+if (stash) useStashStore.setState({ items: stashFixture(), hydrated: true });
 if (screen === "home-groups" || screen === "home-groups-sheet") seedHomeGroups(screen === "home-groups-sheet");
 if (HOME_ROWS_SCREENS.includes(screen)) seedHomeRows(screen);
 
@@ -253,6 +257,7 @@ createRoot(document.getElementById("root")!).render(
         <Screen />
       </Settle>
     </MemoryRouter>
+    {stash ? <StashSheet onChoose={() => undefined} onClose={() => undefined} /> : null}
     <PhoneChrome />
   </StrictMode>
 );
