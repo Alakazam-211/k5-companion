@@ -262,10 +262,10 @@ html, body, #root {
   border-radius: var(--radius-circle);
   background: #fff;
   border: 0;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--knob-shadow);
 }
 .zen-text-slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--color-accent), 0 3px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 0 3px var(--color-accent), var(--knob-shadow);
 }
 .zen-text-slider::-moz-range-track {
   height: 44px;
@@ -278,7 +278,7 @@ html, body, #root {
   border-radius: var(--radius-circle);
   background: #fff;
   border: 0;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--knob-shadow);
 }
 
 /* System font for key symbols (⌫ ↑ ↓ ← → ⇧ ⌘ …) — the desktop K2
@@ -396,6 +396,8 @@ html, body, #root {
    control edge, 3:1 on the pale track. */
 :root {
   --switch-knob-edge: transparent;
+  /* Under a switch's knob and the Text Size slider's: the desktop's, crisp. */
+  --knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
 }
 :root[data-scheme="light"] {
   --switch-knob-edge: var(--color-control-edge);

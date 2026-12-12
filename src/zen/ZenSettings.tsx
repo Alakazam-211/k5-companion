@@ -636,7 +636,7 @@ export function Switch({
             // Off on a light palette: a rim, or white on the pale track
             // can't be seen (index.css).
             border: `1px solid ${on ? "transparent" : "var(--switch-knob-edge)"}`,
-            boxShadow: "0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16)",
+            boxShadow: "var(--knob-shadow)",
             transform: on ? "translateX(10px)" : "translateX(-10px)",
           }}
         />
