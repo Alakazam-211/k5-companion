@@ -598,7 +598,13 @@ export function runSendFly(opts: {
     const cs = getComputedStyle(bubble);
     const pad = { x: num(cs.paddingLeft, PAD_X), y: num(cs.paddingTop, PAD_Y) };
     endOpacity = num(bubble.style.opacity || cs.opacity, 1);
-    const blue = cs.backgroundColor || "rgb(10, 132, 255)";
+    // Its fill may be on a layer of its own (the squircle): then the colour
+    // is the one it gives its tail.
+    const own = cs.backgroundColor;
+    const blue =
+      (own && !/^(?:transparent|rgba\(0, 0, 0, 0\))$/.test(own) ? own : cs.getPropertyValue?.("--k2-bubble").trim()) ||
+      own ||
+      "rgb(10, 132, 255)";
     const bubbleRadius = num(cs.borderTopLeftRadius) || num(bubble.style.borderRadius) || 18;
     const bubbleFont = fontPxOf(bubble.querySelector(opts.textSelector ?? FLY_TEXT_SELECTOR) ?? bubble);
     const s = clampScale(source.fontPx / bubbleFont);

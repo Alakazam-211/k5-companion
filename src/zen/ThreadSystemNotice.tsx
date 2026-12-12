@@ -293,7 +293,7 @@ export const ThreadSystemNoticeRow = memo(function ThreadSystemNoticeRow({
         gap: 6,
         padding: "4px 8px",
         color: "var(--color-text-secondary)",
-        ...(outlined ? { boxShadow: "0 0 0 2px var(--color-accent)", transition: "box-shadow .4s" } : null),
+        ...(outlined ? { boxShadow: "0 0 0 2px var(--color-accent)", ["--k2-ring-close" as string]: "var(--color-accent)", transition: "box-shadow .4s" } : null),
       }}
     >
       <div className="flex items-center w-full min-w-0" style={{ gap: 10 }} aria-hidden="true">

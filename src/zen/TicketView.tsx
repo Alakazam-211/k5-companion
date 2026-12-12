@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { PillCurve } from "./PillCurve";
 import { SENDING_OPACITY, useDeliverBrighten } from "../kit/mobileChat/useDeliverBrighten";
 import { receiptRow } from "./chatReceipt";
 import {
@@ -146,10 +147,10 @@ function Sheet({
       <div className="absolute inset-0" style={{ background: "var(--color-scrim)" }} onClick={onClose} />
       <div
         className="relative k2-tile k2-tile-sheet flex flex-col"
+        data-corner-top=""
         style={{
           borderTopLeftRadius: "var(--radius-box)",
           borderTopRightRadius: "var(--radius-box)",
-          ["--k2-r" as string]: "var(--radius-box) var(--radius-box) 0px var(--radius-box)",
           maxHeight: "80%",
           paddingBottom: "max(12px, var(--safe-bottom))",
         }}
@@ -297,7 +298,7 @@ function AgreedSheet({
           data-testid="agreed-input"
           placeholder="The outcome, in a line"
           className="w-full resize-none text-[17px] outline-none k2-tile k2-tile-raised"
-          style={{ borderRadius: "calc(var(--radius-base) * 0.875 * var(--corner-own))", padding: "10px 12px", color: "var(--color-text-primary)" }}
+          style={{ borderRadius: "calc(var(--radius-base) * 0.875 * var(--corner-own))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.875 * var(--corner-own))", padding: "10px 12px", color: "var(--color-text-primary)" }}
         />
         <p className="text-[12px] mt-1" style={{ color: "var(--color-text-muted)" }}>
           Recorded on the ticket. The agent isn't told — pick an option to tell it.
@@ -435,15 +436,17 @@ function AnswerPills({
             title={o.detail}
             disabled={!tappable}
             onClick={() => onPick(o.answer)}
-            className="k2-edge rounded-pill px-3.5 py-2 text-[15px] leading-tight border text-left"
+            className="k2-pill-fit rounded-pill px-3.5 py-2 text-[15px] leading-tight border text-left"
             style={{
               ["--k2-edge" as string]: picked ? "var(--color-text-primary)" : "var(--color-border-strong)",
               borderColor: picked ? "var(--color-text-primary)" : "var(--color-border-strong)",
               background: picked ? "var(--color-text-primary)" : "transparent",
+              ["--k2-fill" as string]: picked ? "var(--color-text-primary)" : "transparent",
               color: picked ? "var(--color-bg-surface)" : "var(--color-text-primary)",
               opacity: tappable || picked ? 1 : 0.5,
             }}
           >
+            <PillCurve />
             {picked ? "✓ " : ""}
             {o.label}
           </button>

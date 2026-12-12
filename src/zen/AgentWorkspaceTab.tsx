@@ -168,7 +168,7 @@ function Section({ id, children }: { id: WsSectionId; children: ReactNode }) {
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         {WS_SECTION_TITLE[id]}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
     </section>

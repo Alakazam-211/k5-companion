@@ -1,56 +1,22 @@
-// The squircle's curve as an SVG path (a picture's drawing,
-// squirclePicture.ts; CSS's outlines are squircleShape.ts). Pure and
-// standalone: no app imports, so the desktop app can copy this file as it
-// is and both draw the same curve. It implements the shared continuous-corner curve spec (v0.2):
-//
-//   the curve  |1 − x|^n + |1 − y|^n = 1, n = 2^k, k 1.6 (CSS Borders 4
-//              `superellipse(k)`), in a unit corner: the vertex at the
-//              origin, the curve from (0, 1) to (1, 0);
-//   drawn as   two symmetric cubics meeting at the 45° point (m, m):
-//              P0 (0,1) P1 (0,a) P2 (0,2m) P3 (m,m) P4 (2m,0) P5 (a,0) P6 (1,0).
-//
-// A uniform-angle polyline is never used: by the straight edges it leaves
-// a flat chord of about 0.085 r. Everything is generated from K and
-// CUBIC_A; never hand-edit a path.
+// The squircle's curve as an SVG path. The curve and its numbers are the shared
+// shape calculator's (src/shared/shape-calc.mjs): a unit corner, the vertex
+// at the origin, as two cubics from (0, 1) to (1, 0). Never hand-edit a path.
 
-export type Point = readonly [number, number];
+import { A, corner, K } from "../shared/shape-calc.mjs";
+import type { Corner, Point as SharedPoint } from "../shared/shape-calc.mjs";
+
+export type Point = SharedPoint;
 
 /** superellipse(k): 1 is a circle's arc, 2 a full squircle. */
-export const SUPERELLIPSE_K = 1.6;
-/** The cubics' edge handle (spec v0.2 §4.1, final): 0.000199 r off the
- *  true curve, 0.0083 px at r 42 (the earlier 0.725 was 0.0167 px). */
-export const CUBIC_A = 0.7211;
+export const SUPERELLIPSE_K = K;
+/** The cubics' handle along each edge. */
+export const CUBIC_A = A;
 
-/** n = 2^k. */
-export function exponent(k = SUPERELLIPSE_K): number {
-  return Math.pow(2, k);
-}
+/** One corner in a unit box (seven points, two cubics through the fourth). */
+export type UnitCorner = Corner;
 
-/** The 45° point's inset in a unit corner: m = 1 − 2^(−1/n). */
-export function diagonalInset(k = SUPERELLIPSE_K): number {
-  return 1 - Math.pow(2, -1 / exponent(k));
-}
-
-/** A point on the true curve, for tests (spec §3): t in [0, π/2]. */
-export function curvePoint(t: number, k = SUPERELLIPSE_K): Point {
-  const e = 2 / exponent(k);
-  return [1 - Math.pow(Math.max(0, Math.cos(t)), e), 1 - Math.pow(Math.max(0, Math.sin(t)), e)];
-}
-
-/** One corner in a unit box (seven points, two cubics through P3). */
-export type UnitCorner = readonly [Point, Point, Point, Point, Point, Point, Point];
-
-export function unitCorner(k = SUPERELLIPSE_K, a = CUBIC_A): UnitCorner {
-  const m = diagonalInset(k);
-  return [
-    [0, 1],
-    [0, a],
-    [0, 2 * m],
-    [m, m],
-    [2 * m, 0],
-    [a, 0],
-    [1, 0],
-  ];
+export function unitCorner(): UnitCorner {
+  return corner();
 }
 
 const num = (v: number): string => String(Number(v.toFixed(3)));

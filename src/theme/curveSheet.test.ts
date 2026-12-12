@@ -1,29 +1,47 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { curveShape, DEFAULT_STRENGTH } from "../lib/squircleShape";
+import { DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
 import { CORNER_K } from "./corners";
-import { CURVE_SHEETS, CURVED_TILES, curveSheet, VEIL_SHADOW } from "./curveSheet";
+import { CURVE_SHEETS, curveSheet, DRAWN, HOOKED, LEFT_OUT, MIN_RADIUS_PX, VEIL_SHADOW } from "./curveSheet";
 
 const files: Record<string, string> = {};
 let index = "";
+let corners = "";
 let composer = "";
 beforeAll(async () => {
   // @ts-expect-error Node fs — vitest runtime, not in app tsconfig libs
   const { readFileSync } = await import("fs");
   for (const f of Object.keys(CURVE_SHEETS)) files[f] = readFileSync(f, "utf8") as string;
   index = readFileSync("src/styles/index.css", "utf8") as string;
+  corners = readFileSync("src/styles/corners.css", "utf8") as string;
   composer = readFileSync("src/zen/GlassComposer.tsx", "utf8") as string;
 });
 
+const css = curveSheet();
+const tsx = import.meta.glob("/src/**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const screens = Object.entries(tsx).filter(([path]) => !/\.test\.|^\/src\/(preview|test)\//.test(path));
+
 /** The sheet's rules as [selector, declarations], at-rules opened up. */
-function rules(css: string): [string, string][] {
-  return Array.from(css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g), (m) => [m[1].trim(), m[2].trim()]);
+function rules(text: string): [string, string][] {
+  return Array.from(text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g), (m) => [m[1].trim(), m[2].trim()]);
+}
+/** A selector list's parts (its commas outside brackets). */
+function parts(selector: string): string[] {
+  const out = [""];
+  let depth = 0;
+  for (const c of selector) {
+    if (c === "(" || c === "[") depth++;
+    if (c === ")" || c === "]") depth--;
+    if (c === "," && !depth) out.push("");
+    else out[out.length - 1] += c;
+  }
+  return out.map((s) => s.trim());
 }
 
-describe("the generated curve sheets", () => {
-  it("guard: the files are what scripts/gen-curve-css.ts writes, and index.css loads them", () => {
-    for (const [f, css] of Object.entries(CURVE_SHEETS)) {
-      expect(files[f], `${f}: run node --experimental-strip-types scripts/gen-curve-css.ts`).toBe(css);
+describe("the generated curve sheet", () => {
+  it("guard: the file is what scripts/gen-curve-css.ts writes, and index.css loads it", () => {
+    for (const [f, text] of Object.entries(CURVE_SHEETS)) {
+      expect(files[f], `${f}: run node --experimental-strip-types scripts/gen-curve-css.ts`).toBe(text);
       expect(index).toContain(`@import "./${f.split("/").pop()}";`);
     }
   });
@@ -34,17 +52,12 @@ describe("the generated curve sheets", () => {
   });
 
   it("guard: every rule needs Squircle, drawn Plain, with the curve on: never Round or native", () => {
-    for (const k of [DEFAULT_STRENGTH]) {
-      const all = rules(curveSheet(k));
-      expect(all.length).toBeGreaterThan(8);
-      for (const [selector] of all) {
-        for (const one of selector.split(/,(?![^()]*\))/)) expect(one.trim()).toMatch(new RegExp(`^html\\[data-corner-engine="plain"\\]\\[data-corner-curve="${k}"\\]`));
-      }
-    }
+    const all = rules(css);
+    expect(all.length).toBeGreaterThan(20);
+    for (const [selector] of all) for (const one of parts(selector)) expect(one).toMatch(/^html\[data-corner-engine="plain"\]\[data-corner-curve="1\.6"\]/);
   });
 
   it("guard: without clip-path: shape() nothing of Plain's changes", () => {
-    const css = curveSheet();
     const at = css.indexOf("@supports (clip-path: shape(");
     expect(at).toBeGreaterThan(0);
     // Before it, only the layers' containing block, which draws nothing.
@@ -59,31 +72,34 @@ describe("the generated curve sheets", () => {
     throw new Error("unbalanced");
   });
 
-  it("guard: the element itself is never clipped, masked or filtered; only its two layers are cut, and they take no taps", () => {
-    for (const [selector, body] of rules(curveSheet())) {
-      expect(body).not.toMatch(/mask|filter/);
-      if (body.includes("clip-path")) expect(selector).toMatch(/::(before|after)$/);
+  it("guard: it covers every way corners.css hooks a role, and leaves out the same things", () => {
+    const native = corners.match(/html\[data-corner-engine="native"\]\n\s+:where\(([^\n]*)\):where\(:not\(([^\n]*)\)\),/);
+    expect(native?.[1]).toBe(HOOKED);
+    expect(native?.[2]).toBe(LEFT_OUT);
+  });
+
+  it("guard: no mask, and no filter over anything (it would stop a blur); every layer takes no taps", () => {
+    for (const [, body] of rules(css)) expect(body).not.toMatch(/mask|(?<!backdrop-)filter: /);
+    for (const [selector, body] of rules(css)) if (body.includes('content: ""')) expect(body, selector).toContain("pointer-events: none;");
+  });
+
+  it("guard: no shape can turn inside out: no radius is drawn smaller than a rim's inset", () => {
+    expect(css).toContain(`--k2-cr: max(${MIN_RADIUS_PX}px, `);
+    // Every other radius is a fixed share of a role or half a picture.
+    for (const m of css.matchAll(/--k2-cr: ([^;]+);/g)) expect(m[1]).toMatch(/^(max\(2px, |50%$|min\((?:var\(--k2-r\)|50cqh))/);
+    // A square corner is the number 0, never a custom property: a custom
+    // property is only ever --k2-cr, or a bubble's own corners in its fill.
+    for (const [, body] of rules(css)) {
+      const shape = body.match(/clip-path: (shape\([^;]+\));/)?.[1];
+      if (!shape) continue;
+      const used = new Set(Array.from(shape.matchAll(/var\((--[\w-]+)\)/g), (m) => m[1]));
+      used.delete("--k2-cr");
+      if (used.size) {
+        expect([...used].sort()).toEqual(["--k2-crl", "--k2-crr"]);
+        // That one isn't inset: no `px` beside the radius.
+        expect(shape).not.toMatch(/calc\([\d.]+px/);
+      }
     }
-    expect(curveSheet()).toMatch(/::after \{\n\s+content: "";[^}]*pointer-events: none;/);
-  });
-
-  it("guard: no outline is written by hand: each comes from curveShape", () => {
-    const R = "var(--k2-cr)";
-    const made = new Set([
-      curveShape({ radius: R, layer: { kind: "highlight", inset: 1, offset: 1, tuck: 0.5 } }),
-      curveShape({ radius: R, layer: { kind: "rim", width: 1 } }),
-      curveShape({ radius: R, layer: { kind: "rim", width: 1, inset: -1 }, grow: 1 }),
-      curveShape({ radius: R, layer: { kind: "rim", width: 2, inset: -2 }, grow: 2 }),
-    ]);
-    const used = Array.from(curveSheet().matchAll(/^\s+clip-path: (shape\([^;]+\));$/gm), (m) => m[1]);
-    expect(used.length).toBe(4);
-    for (const s of used) expect(made).toContain(s);
-  });
-
-  it("guard: a new role needs no new outline: the radius is the role's own (--k2-r), never a number", () => {
-    const css = curveSheet();
-    expect(css).toContain("--k2-cr: calc(var(--k2-r) / var(--corner-fit));");
-    for (const d of css.matchAll(/(?:border-radius|--k2-cr): ([^;]+);/g)) expect(d[1]).toMatch(/var\(--k2-(?:r|cr)\)|^0$/);
   });
 
   it("guard: Veil's shadow is the tile's own, with 1px of spread for its box 1px in", () => {
@@ -92,9 +108,60 @@ describe("the generated curve sheets", () => {
     expect(VEIL_SHADOW.replace(/(\d+px \d+px) 1px rgba/g, "$1 rgba")).toBe(own);
   });
 
-  it("guard: the message box and Send are what it draws, by their markup", () => {
-    expect(CURVED_TILES).toEqual(["[data-composer-field]", '[data-composer-field] > [type="submit"]']);
-    expect(curveSheet()).toContain('.k2-tile:where([data-composer-field], [data-composer-field] > [type="submit"])');
+  it("a material can be held back: its rules then match nothing", () => {
+    for (const m of DRAWN) {
+      const without = curveSheet(DEFAULT_STRENGTH, DRAWN.filter((x) => x !== m));
+      expect(without, m).not.toBe(css);
+      expect(without, m).toContain(".k2-not-drawn");
+    }
+    expect(css).not.toContain("k2-not-drawn");
+  });
+
+  it("guard: a tile clips only where its content paints its corners (the cut shows a hairline in Veil's shadow)", () => {
+    const clips = screens.flatMap(([path, text]) => (text.match(/className=[^\n]*k2-tile[^\n]*overflow-hidden|className=[^\n]*overflow-hidden[^\n]*k2-tile/g) ?? []).map(() => path.split("/").pop()));
+    // The brief's card and reader (a web page in them), a file's menu, a
+    // ticket's menu, the drawer behind the message box, the message box.
+    expect(clips.sort()).toEqual(["FileViewer.tsx", "GlassComposer.tsx", "ThreadWorkingStrip.tsx", "TicketBrief.tsx", "TicketBrief.tsx", "TicketView.tsx"]);
+  });
+
+  it("guard: a tile or a shadowed fill with its own background says it as --k2-fill, or it would keep Plain's corners", () => {
+    const bad: string[] = [];
+    for (const [path, text] of screens) {
+      for (const [style] of text.matchAll(/className="[^"]*k2-tile[^"]*"\s+style=\{\{[^}]*\}\}/g)) {
+        if (/\bbackground(?:Color)?:/.test(style) && !style.includes("--k2-fill")) bad.push(`${path}: ${style.slice(0, 80)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("guard: a menu's scroll is inside its glass, so its rim's layer doesn't scroll away", () => {
+    for (const [path, text] of screens) {
+      for (const [style] of text.matchAll(/className="zen-glass[^"]*"[^>]*?style=\{\{[^}]*\}\}/g)) expect(style, path).not.toContain("overflowY");
+    }
+  });
+
+  it("guard: the Text Size slider's knob is a squircle at its own size, as the switch knobs are", () => {
+    const knob = index.match(/\.zen-text-slider::-webkit-slider-thumb \{[^}]*\}/)?.[0] ?? "";
+    expect(knob).toContain("width: 28px;");
+    const mine = rules(css).find(([s]) => s.endsWith(".zen-text-slider::-webkit-slider-thumb"))?.[1] ?? "";
+    expect(mine).toContain("move to 0px 14px, curve to");
+    expect(corners).toContain('html[data-corner-engine="native"] .zen-text-slider::-webkit-slider-thumb {');
+  });
+
+  it("guard: the fading frost at the top and bottom of a chat is never cut (a cut on its wrapper stops all its blur)", () => {
+    expect(css).not.toMatch(/blur-|-blur|glass-merged/);
+    let seen = 0;
+    for (const [path, text] of screens) {
+      for (const [tag] of text.matchAll(/<(?:div|span)[^>]*zen-(?:header|footer)-blur[^>]*>/g)) {
+        seen++;
+        // Nothing that reads a role, so no rule of the sheet can match.
+        expect(tag, path).not.toMatch(/--radius-|rounded-|zen-glass|k2-/);
+      }
+    }
+    expect(seen).toBeGreaterThan(15);
+  });
+
+  it("guard: the message box is found by its markup", () => {
     expect(composer).toContain('data-composer-field=""');
     expect(composer).toContain('type="submit"');
   });

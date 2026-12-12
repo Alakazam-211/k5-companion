@@ -210,7 +210,7 @@ function ServerRooms({ server }: { server: ServerEntry }) {
       <h2 className="text-[13px] uppercase" style={{ color: "var(--color-text-muted)", padding: "0 14px 6px", letterSpacing: 0.4 }}>
         {label}
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)", overflow: "hidden" }}>
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
         {!r ? (
           <p className="text-[14px]" style={{ padding: 14, color: "var(--color-text-muted)" }}>
             Loading…

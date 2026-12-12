@@ -227,7 +227,7 @@ export function AgentMenu({
     : { menu: agentMenuPlacement(rect, entries.length + (head ? headPx / ITEM_H : 0), align, visibleBottom), head: null, shift: 0 };
   const place = placed.menu;
   const z = focus ? LIFT_Z : 29;
-  const material: CSSProperties = focus ? { background: fill } : {};
+  const material: CSSProperties = focus ? { background: fill, ["--k2-fill" as string]: fill } : {};
 
   const body = (
     <div
@@ -266,7 +266,7 @@ export function AgentMenu({
             top: lifted.rect.top - placed.shift,
             width: lifted.rect.width,
             ...(liftSurface
-              ? { background: fill, borderRadius: "var(--radius-group)", boxShadow: "0 10px 28px var(--color-shadow)", overflow: "hidden" }
+              ? { background: fill, ["--k2-fill" as string]: fill, borderRadius: "var(--radius-group)", boxShadow: "0 10px 28px var(--color-shadow)", overflow: "hidden" }
               : null),
           }}
         />
@@ -295,20 +295,20 @@ export function AgentMenu({
       <div
         role="menu"
         aria-label={label}
-        className="zen-glass fixed"
+        className="zen-glass fixed flex flex-col"
         data-testid={testId}
         data-lifted={focus ? "1" : undefined}
         style={{
           zIndex: z + 2,
           ...place,
           width: MENU_W,
-          overflowY: "auto",
           borderRadius: "var(--radius-box)",
-          padding: 6,
           color: "var(--color-text-primary)",
           ...material,
         }}
       >
+        {/* The scroll is inside: the glass is drawn on layers of the menu. */}
+        <div className="min-h-0 overflow-y-auto" style={{ padding: 6 }}>
         {head && !floated ? head(take) : null}
         {entries.map((e) =>
           isMute(e) ? (
@@ -357,6 +357,7 @@ export function AgentMenu({
             </button>
           )
         )}
+        </div>
       </div>
     </div>
   );

@@ -81,7 +81,7 @@ export function InfoGroup({ label, rows, testId }: { label: string; rows: AgentI
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         {label}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
         {rows.map((r, i) => (
           <div
             key={r.label}
@@ -325,7 +325,7 @@ export function AgentAccessPanel({
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         Permissions
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
         {switches.map((sw, i) => {
           // 5d: one heading over its per-core sub-switches.
           const coresStart = sw.group === "app_cores" && switches[i - 1]?.group !== "app_cores";

@@ -11,9 +11,20 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { PillCurve } from "./PillCurve";
 import { SENDING_OPACITY, useDeliverBrighten } from "../kit/mobileChat/useDeliverBrighten";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { chatRuns, pictureRows, receiptFor, receiptRow } from "./chatReceipt";
+import {
+  FEATURE_THREAD_DELIVERY_STATE,
+  deliveryLines,
+  resendPlan,
+  resendTaken,
+  useResentLanded,
+  useResentStore,
+  type DeliveryLine,
+} from "./deliveryState";
+import { DeliveryAnnouncer, DeliveryStatus } from "./DeliveryStatus";
 import {
   clearThreadSearchPaint,
   currentMatchIndex,
@@ -540,7 +551,7 @@ const Bubble = memo(function Bubble({
                     disabled={!tappable}
                     aria-pressed={picked}
                     onClick={() => onAnswer(m.id, o)}
-                    className="k2-edge rounded-pill px-3 py-1.5 text-[15px] leading-none border"
+                    className="k2-pill-fit rounded-pill px-3 py-1.5 text-[15px] leading-none border"
                     style={{
                       // 44pt hit area (Apple HIG).
                       minHeight: CARD_HIT_MIN,
@@ -548,10 +559,12 @@ const Bubble = memo(function Bubble({
                       ["--k2-edge" as string]: picked ? "var(--color-text-primary)" : "var(--color-control-edge)",
                       borderColor: picked ? "var(--color-text-primary)" : "var(--color-control-edge)",
                       background: picked ? "var(--color-text-primary)" : "transparent",
+                      ["--k2-fill" as string]: picked ? "var(--color-text-primary)" : "transparent",
                       color: picked ? "var(--color-bg-surface)" : "var(--color-text-primary)",
                       opacity: open || picked ? 1 : 0.55,
                     }}
                   >
+                    <PillCurve />
                     {o}
                   </button>
                 );
@@ -702,6 +715,8 @@ const ThreadRow = memo(function ThreadRow({
   highlighted,
   revealed,
   receipt,
+  delivery,
+  canResend,
   canAnswer,
   answerHeld,
   answering,
@@ -710,6 +725,7 @@ const ThreadRow = memo(function ThreadRow({
   fadeIn,
   canRestore,
   onAnswer,
+  onResend,
   onRetry,
   onRestore,
   onOpenFile,
@@ -738,6 +754,10 @@ const ThreadRow = memo(function ThreadRow({
   revealed: boolean;
   /** The chat's one "Delivered" / "Read" receipt sits on this row. */
   receipt: string | undefined;
+  /** Not with the agent yet: its words, in the receipt's place. */
+  delivery: DeliveryLine | null;
+  /** "Not delivered" can be sent again, whole, from here. */
+  canResend: boolean;
   canAnswer: boolean;
   answerHeld: boolean;
   answering: boolean;
@@ -747,6 +767,7 @@ const ThreadRow = memo(function ThreadRow({
   /** A "Not sent" send can go back into the (empty) composer. */
   canRestore: boolean;
   onAnswer: (id: string, option: string) => void;
+  onResend: (m: ThreadMessage) => void;
   onRetry: (localId: string) => void;
   onRestore: (o: OutgoingMessage) => void;
   onOpenFile: (m: ThreadMessage, a: ThreadAttachment) => void;
@@ -864,7 +885,7 @@ const ThreadRow = memo(function ThreadRow({
         // A bubble wears its own ring (tail included, `outlined`); a row of
         // files only gets this rounded one.
         ...(highlighted && !bubble
-          ? { borderRadius: "calc(var(--radius-bubble) + 2px)", boxShadow: "0 0 0 2px var(--color-accent)", transition: "box-shadow .4s" }
+          ? { borderRadius: "calc(var(--radius-bubble) + 2px)", ["--k2-in" as string]: "-2px", boxShadow: "0 0 0 2px var(--color-accent)", ["--k2-ring-close" as string]: "var(--color-accent)", transition: "box-shadow .4s" }
           : null),
         ...(pictureOn !== undefined
           ? { position: "relative", marginLeft: pictureOn ? THREAD_PICTURE_PX + THREAD_PICTURE_GAP : 0 }
@@ -918,18 +939,21 @@ const ThreadRow = memo(function ThreadRow({
           messageId={m.id}
         />
       ) : null}
-      {m.mine && (runLast || out != null || m.pending || m.failed) ? (
-        // One box from Send to delivered: "Sending…", then the
-        // time (or "Not sent · Retry"), or the chat's one
-        // receipt — "Delivered" / "Read", drawn over it by CSS
-        // (chatBubbles.css). Fixed height, so no swap ever
-        // moves the bubble or the rows around it.
-        <span
-          className="zen-receipt flex items-center gap-2 h-4 leading-4 whitespace-nowrap text-[11px] text-[var(--color-text-muted)] px-2 mt-0.5"
-          data-testid="thread-msg-time"
-          data-status={out?.status ?? (m.failed ? "failed" : m.pending ? "sending" : "sent")}
-          data-receipt={receipt}
-        >
+      {/* One box from Send to delivered: "Sending…", then the
+          time (or "Not sent · Retry"), or the chat's one
+          receipt — "Delivered" / "Read", drawn over it by CSS
+          (chatBubbles.css) — or where it waits for the agent
+          (DeliveryStatus; theirs too). Fixed height, so no swap
+          ever moves the bubble or the rows around it. */}
+      <DeliveryStatus
+        mine={m.mine}
+        steady={m.mine && (runLast || out != null || !!m.pending || !!m.failed)}
+        line={delivery}
+        onResend={canResend ? () => onResend(m) : undefined}
+        status={out?.status ?? (m.failed ? "failed" : m.pending ? "sending" : "sent")}
+        receipt={receipt}
+      >
+        {m.mine ? (
           <span className="zen-receipt-status">
           {out?.status === "failed" ? (
             <span className="contents" data-testid="outgoing-failed">
@@ -965,8 +989,8 @@ const ThreadRow = memo(function ThreadRow({
             mountainTime(m.at)
           )}
           </span>
-        </span>
-      ) : null}
+        ) : null}
+      </DeliveryStatus>
     </div>
   );
 }, sameRowProps);
@@ -1498,6 +1522,11 @@ export function ThreadPane({
   const selectedMessage = msgSel.sel ? thread.find((m) => m.id === msgSel.sel?.id) ?? null : null;
   // K2's own notices draw as system rows on a server that posts them.
   const noticesOn = !groupId && roomScope.supports(FEATURE_THREAD_SYSTEM_NOTICE);
+  // Where a message waits for the agent (deliveryState): this Thread's own
+  // messages only, on a server that says so.
+  const deliveryOn = !groupId && roomScope.supports(FEATURE_THREAD_DELIVERY_STATE);
+  const resent = useResentStore((s) => s.keys);
+  useResentLanded(zenServer, roomKey, outbox, thread);
   const selectedNotice = selectedMessage ? drawnNotice(selectedMessage, noticesOn) != null : false;
   // Every row above the field: the working drawer then gets its own room
   // above them, instead of sliding over them (the owner's screenshot: the
@@ -1775,7 +1804,7 @@ export function ThreadPane({
     setOpenFile(null);
   }, [agentId, zenServer]);
   function openAttachment(m: ThreadMessage, a: ThreadAttachment) {
-    if (!m.id || groupId) return;
+    if (!m.id || m.pending || m.failed || groupId) return;
     const scope = zenScope();
     const pictures = isImageAttachment(a)
       ? (m.files ?? []).filter((f) => attachmentOpenable(f) && isImageAttachment(f))
@@ -2143,7 +2172,7 @@ export function ThreadPane({
   useEffect(() => {
     for (const o of outgoing) {
       if (o.status !== "failed" || !o.replyGone) continue;
-      if ((draftApi.current?.get() ?? "").trim() || o.files.length) continue;
+      if ((draftApi.current?.get() ?? "").trim() || o.files.length || o.sentFiles?.length) continue;
       draftApi.current?.set(o.text);
       useZenStore.getState().dropOutgoing(o.localId);
     }
@@ -2260,7 +2289,9 @@ export function ThreadPane({
         }
         if (isThreadFrame(raw)) {
           // Their message landed: their typing line goes at once.
-          if (typingOnRef.current) typingRef.current.notePost(threadPostAuthor(raw));
+          // (A message already here coming again is only its new state.)
+          const held = useZenStore.getState().thread.some((m) => m.id && m.id === (raw.doc?.id ?? raw.id));
+          if (typingOnRef.current && !held) typingRef.current.notePost(threadPostAuthor(raw));
           useZenStore.getState().ingestThreadRaw(raw);
         }
       },
@@ -2562,8 +2593,15 @@ export function ThreadPane({
     // K2 0.46.3: a Thread on a server with `thread-attachments-v1` takes
     // the files as real attachments (workspace-relative paths), not their
     // quoted paths in the text. Project chats and older servers: as before.
+    // Files sent again (Retry on "Not delivered") are in the workspace
+    // already. Never without them: no files route here, not sent.
+    const again = entry.sentFiles?.map((f) => f.path);
+    if (again?.length && (!filesOn || store().threadGroupId)) {
+      failed(ATTACH_UNAVAILABLE);
+      return;
+    }
     const asAttachments =
-      filesOn && !store().threadGroupId ? workspaceRelative(uploaded, entry.attachDir) : null;
+      again?.length ? again : filesOn && !store().threadGroupId ? workspaceRelative(uploaded, entry.attachDir) : null;
     if (asAttachments) {
       await store().sendThread(entry.text, { localId, attachments: asAttachments });
     } else {
@@ -2708,6 +2746,34 @@ export function ThreadPane({
   function onRetry(localId: string) {
     const st = useZenStore.getState();
     if (sendInFlight(st.outbox, st.thread, roomKey)) return;
+    void deliver(localId);
+  }
+
+  /** Retry on "Not delivered": all of it as a new message, through the
+   *  normal send (a new id, the same reply). The failed one stays. One tap,
+   *  one message: the outbox entry itself takes the button away. */
+  function onResend(m: ThreadMessage) {
+    const st = useZenStore.getState();
+    if (!canSend || sendInFlight(st.outbox, st.thread, roomKey)) return;
+    if (resendTaken(zenServer, m.id, st.outbox, useResentStore.getState().keys)) return;
+    const plan = resendPlan(m, { filesOn, linkPreviewOn });
+    if (!plan) return;
+    onComposerInput?.();
+    const rowsNow = scrollerRef.current?.querySelectorAll<HTMLElement>("[data-thread-msg]");
+    const lastRow = rowsNow && rowsNow.length ? rowsNow[rowsNow.length - 1] : null;
+    const anchorRect = prefersReducedMotion() ? null : rectOf(lastRow);
+    const localId = st.queueOutgoing({ ...plan, resendOf: m.id });
+    useRecentFirstStore.getState().markSent(recentSentKey(zenServer, { addr: threadAddr }));
+    if (!following.current && !useJumpOnSendStore.getState().on) {
+      setFly({ localId, source: null, fade: true, anchor: null, stay: true });
+      setNewBelow((cur) => cur || "sent");
+    } else {
+      // No composer to fly from: it fades in as the list glides up for it.
+      setFly({ localId, source: null, fade: true, anchor: lastRow && anchorRect ? { el: lastRow, top: anchorRect.top } : null });
+      setFollowing(true);
+      const view = winDrawn.current;
+      if (view && view.hi < view.keys.length) setWindow(null, false);
+    }
     void deliver(localId);
   }
 
@@ -2902,13 +2968,14 @@ export function ThreadPane({
 
   // The rows' callbacks: stable, so a re-render of the pane leaves
   // unchanged rows alone (ThreadRow is memoized).
-  const handlers = useRef({ onRetry, onRestore, openAttachment, onStashOffer });
-  handlers.current = { onRetry, onRestore, openAttachment, onStashOffer };
+  const handlers = useRef({ onRetry, onResend, onRestore, openAttachment, onStashOffer });
+  handlers.current = { onRetry, onResend, onRestore, openAttachment, onStashOffer };
   const onAnswerRow = useCallback(
     (id: string, option: string) => void answerChoice(id, option),
     [answerChoice]
   );
   const onRetryRow = useCallback((id: string) => handlers.current.onRetry(id), []);
+  const onResendRow = useCallback((m: ThreadMessage) => handlers.current.onResend(m), []);
   // A K2 notice's Open its terminal: this chat's agent, through the
   // header's path; none for a Voice & Chat only login (no terminals).
   const openTerminalRef = useRef(onOpenTerminal);
@@ -2957,6 +3024,11 @@ export function ThreadPane({
     }
     if (el && !fly.stay) stick(el);
     if (fly.fade || !fly.source) {
+      // A Retry (a send with no text box to fly from) makes room smoothly.
+      const was = fly.anchor;
+      const at = el && was?.el.isConnected ? rectOf(was.el) : null;
+      const by = was && at ? was.top - at.top : 0;
+      if (el && Math.abs(by) >= 1 && Math.abs(by) <= el.clientHeight) glider.shift(by, { motion: incomingMotion() });
       const t = setTimeout(clear, 220);
       return () => clearTimeout(t);
     }
@@ -3163,12 +3235,23 @@ export function ThreadPane({
   // A deleted message never carries the receipt: it moves to the one before.
   const receiptRows = rows.map(({ key, m, out }) => ({
     mine: m.mine,
-    confirmed: !out && !m.pending && !m.failed && !m.deleted && key !== fly?.localId,
+    // Nor one still on its way to the agent, whatever its state says.
+    confirmed: !out && !m.pending && !m.failed && !m.deleted && key !== fly?.localId && !(deliveryOn && m.delivery),
     at: m.at,
     // A K2 notice (say, "didn't take the message") is not the agent reading it.
     notice: !out && drawnNotice(m, noticesOn) != null,
   }));
   const receiptIdx = receiptRow(receiptRows);
+  const lines = deliveryOn
+    ? deliveryLines(
+        rows.map(({ m, out }) => ({
+          mine: m.mine,
+          from: m.from,
+          delivery: out ? undefined : m.delivery,
+          hidden: !out && daemonClosedCard(m.choice),
+        }))
+      )
+    : null;
   // Agent Threads only: a project chat has no one reader to say "Read".
   const receipt = receiptFor(receiptRows, receiptIdx, { readSignals: !groupId, turn });
 
@@ -3225,7 +3308,8 @@ export function ThreadPane({
     const run = runs[i];
     // Files ride Thread messages only (not project chat lines,
     // not this phone's own optimistic sends).
-    const files = filesOn && !out && !groupId && m.files?.length ? m.files : null;
+    // (but for files sent again: they are in the workspace already).
+    const files = filesOn && !groupId && m.files?.length ? m.files : null;
     const wordless = !m.text.trim() && !m.choice && !m.secret && !m.approval && !cardFallback(m);
     // Files-only, on a server without the feature: nothing to draw.
     if (wordless && !files && !out && m.files?.length) return null;
@@ -3240,7 +3324,7 @@ export function ThreadPane({
         m={m}
         out={out}
         files={files}
-        imagesOn={imagesOn}
+        imagesOn={imagesOn && !out}
         pictureOn={m.mine ? undefined : picturesOn}
         picture={pictureAt[i] ? pictureFor(m.from) : null}
         fromLabel={!m.mine && run.first ? senderLabel(m.from, agents) : undefined}
@@ -3256,6 +3340,13 @@ export function ThreadPane({
         }
         revealed={highlightSeq != null && m.seq != null && m.seq === highlightSeq}
         receipt={i === receiptIdx && receipt ? receipt : undefined}
+        delivery={lines?.[i] ?? null}
+        canResend={
+          lines?.[i] === "failed" &&
+          canSend &&
+          resendPlan(m, { filesOn, linkPreviewOn }) != null &&
+          !resendTaken(zenServer, m.id, outbox, resent)
+        }
         canAnswer={
           !out &&
           canSend &&
@@ -3267,8 +3358,10 @@ export function ThreadPane({
         answerError={!out && answerErrorId === m.id ? answerError : null}
         flying={flying && !fly?.fade}
         fadeIn={flying && Boolean(fly?.fade)}
-        canRestore={out?.status === "failed" && draftBlank && !attachments.length}
+        // Files sent again by path can't go back into the composer.
+        canRestore={out?.status === "failed" && !out.sentFiles?.length && draftBlank && !attachments.length}
         onAnswer={onAnswerRow}
+        onResend={onResendRow}
         onRetry={onRetryRow}
         onRestore={onRestoreRow}
         onOpenFile={onOpenFileRow}
@@ -3305,6 +3398,9 @@ export function ThreadPane({
       style={{ fontFamily: "var(--zen-font)" }}
       aria-hidden={ariaHidden || undefined}
     >
+      {deliveryOn ? (
+        <DeliveryAnnouncer chat={threadRefKey} ready={source === "live" && !cachedOnly && !holding} thread={thread} />
+      ) : null}
       <div
         ref={scrollerRef}
         data-testid="thread-scroller"

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./corners.css";
+@import "./cornerFit.css";
 @import "./curve.css";
 
 /* Colours come from K2 desktop Glass's palettes (src/theme/palettes.ts
@@ -565,6 +566,17 @@ html, body, #root {
 }
 :root[data-scheme="light"] [data-glass-merged] [data-glass-shape].k2-pressing {
   border-color: rgba(0, 0, 0, 0.16);
+}
+/* Squircle: glassMerge.ts draws the merged outline's curve. What a piece
+   still draws itself (a lit button's fill, the edge while it is pressed, a
+   focus ring, its own glass until the merged layer is there) takes the same
+   corner: the engine's own, or the closest plain one, to its height as
+   HeaderGlass measured it. (corners.css leaves these pieces out.) */
+html[data-corner-engine="native"] [data-glass-shape] {
+  corner-shape: superellipse(var(--corner-k));
+}
+html[data-corner-engine="plain"] [data-glass-shape] {
+  --radius-pill: calc(var(--k2-glass-h, 36px) * 0.5 * var(--corner-fit-plain));
 }
 
 /* Composer attach menu (AttachMenu.tsx): grows out of the ＋ corner. */

@@ -205,7 +205,7 @@ function HeartbeatRowView({ row }: { row: HeartbeatRow }) {
     <div
       className="k2-tile relative"
       // isolate: the tint (z -1) paints over the row's own fill, under its words.
-      style={{ borderRadius: "var(--radius-group)", padding: "9px 12px", color: "var(--color-text-primary)", background: "transparent", isolation: "isolate" }}
+      style={{ borderRadius: "var(--radius-group)", padding: "9px 12px", color: "var(--color-text-primary)", background: "transparent", ["--k2-fill" as string]: "var(--color-bg)", isolation: "isolate" }}
       data-testid="heartbeat-row"
     >
       {/* The heartbeat tint: the status red at 8% (no color-mix on iOS 15). */}

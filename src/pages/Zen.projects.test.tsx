@@ -228,7 +228,7 @@ describe("Zen Projects", () => {
 
     const right = screen.getByTestId("chats-header-right");
     const more = screen.getByTestId("chats-header-more");
-    expect(right.firstElementChild).toBe(more);
+    expect(right.firstElementChild?.contains(more)).toBe(true);
     // Alpha and Bravo have messages this device never saw: blue on More.
     await waitFor(() => expect(screen.getByTestId("chats-header-more-badge").textContent).toBe("2"));
     expect(screen.getByTestId("chats-header-more-badge").getAttribute("data-tone")).toBe("projects");

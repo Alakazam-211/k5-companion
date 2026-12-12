@@ -5,6 +5,7 @@ import { AppleNativeCornersRow, CornerCurveRow } from "./CornerDiagnostics";
 import { ThemesPage } from "./ThemesPage";
 import { useCornerStore } from "../theme/cornerStore";
 import { CORNER_SHAPE_KEY } from "../theme/corners";
+import { cssEngine } from "../test/cssEngine";
 
 beforeEach(() => {
   localStorage.clear();
@@ -20,8 +21,7 @@ describe("Diagnostics → Apple's own squircles (temporary)", () => {
   it("Apple's own squircles: only on an iPhone that has them; the switch draws with them and back", () => {
     const { rerender } = render(<AppleNativeCornersRow />);
     expect(screen.queryByTestId("server-settings-corner-apple-native")).toBeNull();
-    vi.stubGlobal("CSS", { supports: () => true });
-    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X)", maxTouchPoints: 5 });
+    vi.stubGlobal("CSS", cssEngine(["corner-shape", "clip-path"], true));
     act(() => useCornerStore.getState().setShape("squircle"));
     expect(useCornerStore.getState().engine).not.toBe("native");
     rerender(<AppleNativeCornersRow />);

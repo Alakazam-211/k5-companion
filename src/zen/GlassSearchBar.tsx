@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { PillCurve } from "./PillCurve";
 import { PlusGlyph } from "./PlusGlyph";
 import { FOOTER_BLUR_FADE_PX, ZenFooterBlur } from "./ZenHeaderBlur";
 
@@ -150,7 +151,7 @@ export function GlassSearchBar({
       {blocked && noteUp ? (
         <div
           role="status"
-          className="absolute right-0 zen-glass zen-glass-pill text-[13px]"
+          className="k2-pill-fit absolute right-0 zen-glass zen-glass-pill text-[13px]"
           style={{
             bottom: SEARCH_BAR_HEIGHT + 8,
             padding: "8px 12px",
@@ -159,6 +160,7 @@ export function GlassSearchBar({
           }}
           data-testid={plusTestId ? `${plusTestId}-note` : "search-plus-note"}
         >
+          <PillCurve />
           {plusBlockedNote}
         </div>
       ) : null}

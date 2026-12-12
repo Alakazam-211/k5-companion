@@ -479,7 +479,7 @@ function ToolSection({
         <LlmIcon harness={tool.tool} size={14} />
         {tool.display}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
         {!active ? (
           <p className="text-[13px]" style={{ color: MUTED, padding: "10px 14px", borderBottom: HAIRLINE }}>
             No server default for {tool.display}.
@@ -527,7 +527,7 @@ function AntigravitySection({ usage, now }: { usage: TokenUsage; now: number }) 
         <LlmIcon harness={ANTIGRAVITY_TOOL} size={14} />
         {ANTIGRAVITY_DISPLAY}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
         <div style={{ padding: "12px 14px" }} data-testid={`usage-token-${ANTIGRAVITY_TOOL}`}>
           <span className="text-[15px] font-semibold truncate block" data-testid={`usage-token-name-${ANTIGRAVITY_TOOL}`}>
             {usage.plan ? `${ANTIGRAVITY_DISPLAY} · ${usage.plan}` : ANTIGRAVITY_DISPLAY}
@@ -708,11 +708,12 @@ function UsageWindows({
                 </span>
               ) : null}
             </div>
-            <div style={{ height: 4, borderRadius: "var(--radius-pill)", background: "var(--color-wash-2)", marginTop: 3 }}>
+            <div style={{ height: 4, borderRadius: "var(--radius-pill)", ["--k2-pill-h" as string]: "4px", background: "var(--color-wash-2)", marginTop: 3 }}>
               <div
                 style={{
                   height: 4,
                   borderRadius: "var(--radius-pill)",
+                  ["--k2-pill-h" as string]: "4px",
                   width: `${pct}%`,
                   background: pct >= 90 ? "var(--color-status-error)" : "var(--color-accent)",
                 }}

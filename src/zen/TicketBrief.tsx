@@ -147,7 +147,7 @@ export function BriefLinks({ links, maxHeight }: { links: BriefLink[]; maxHeight
 /** Plain-text card: the summary (no brief) or the brief's text fallback. */
 function TextCard({ label, text, testId }: { label: string; text: string; testId: string }) {
   return (
-    <section className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-box)" }} data-testid={testId}>
+    <section className="k2-tile" style={{ borderRadius: "var(--radius-box)" }} data-testid={testId}>
       <CardLabel>{label}</CardLabel>
       <div
         className="leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
@@ -181,7 +181,7 @@ export function BriefCard({
   }
   if (!entry || entry.state === "loading") {
     return (
-      <section className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-box)" }} data-testid="brief-loading">
+      <section className="k2-tile" style={{ borderRadius: "var(--radius-box)" }} data-testid="brief-loading">
         <CardLabel>Brief</CardLabel>
         <p className="text-[14px]" style={{ padding: "0 14px 14px", color: "var(--color-text-muted)" }}>
           Loading brief…

@@ -32,36 +32,60 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 - A style sheet: `border-radius: var(--radius-card)`. Also add the class to the class hooks in corners.css (the block above "Squircle"), or Squircle won't see it.
 - A corner inside another one is the outer corner less the gap, so the two run parallel and the inner is never the rounder: `calc(var(--radius-control) - 2px)`. A segment in its track, or a switch's knob, is a pill with the class `k2-pill-in` and the gap between the two edges as `--k2-gap` (2.5px if unsaid).
 - An odd size with no role: `calc(var(--radius-base) * 1.25 * var(--corner-own))` for a container, `var(--corner-fit)` in place of `--corner-own` for anything else.
-- Some corners are not all four. A sheet's role already rounds only the top. Elsewhere, set `--k2-r` inline to the mask's four side widths (top, right, bottom, left), e.g. `["--k2-r" as string]: "var(--radius-card) var(--radius-card) 0px var(--radius-card)"`.
+- Some corners are not all four. A sheet's role already rounds only the top. With another role, round the top two and add `data-corner-top`.
 - Never write a px literal. `src/theme/radiusRatchet.test.ts` counts hard-coded radii per file against `src/theme/radius-allowlist.json`, and a count may only go down. Count them with `node --experimental-strip-types scripts/radius-scan.ts [file…]`. What's left on the allowlist is geometry (animations, canvas), art, the terminal, the call kit and documents in their own frame.
 
 ## Changing corners later
 
 - **Everything rounder or squarer:** change `--radius-base` in corners.css.
 - **One kind of thing:** change that role's factor in corners.css and in `RADIUS_ROLES`. The test pins the two together.
-- **Plain's fit:** `--corner-fit-plain` and `CORNER_PLAIN`. It belongs to k 1.6; a new k needs a new fit.
-- **Squircle's strength:** `--corner-k` (native), `SUPERELLIPSE_K` / `CUBIC_A` in `src/lib/squircleSvg.ts` (pictures) and `DEFAULT_STRENGTH` in `src/lib/squircleShape.ts` (the true curve). Keep them the same k, then regenerate; never hand-edit a path.
+- **Plain's fit:** `MATCH` in the shared file (below). `CORNER_PLAIN` reads it, and `--corner-fit-plain` is in `src/styles/cornerFit.css`, which is generated from it. It belongs to k 1.6; a new k needs a new fit.
+- **Squircle's strength:** `K` in the shared file, and `--corner-k` (native) in corners.css; a test keeps the two the same. Regenerate, never hand-edit a path.
 - **How much containers grow under Squircle:** `--corner-comp-squircle` and `CORNER_COMP_SQUIRCLE`.
+
+## The curve's maths is one shared file
+
+`src/shared/shape-calc.mjs` ("shape calculator") has the curve, its numbers, the matched corner, the outlines as SVG and as CSS `shape()`, the drawing of a picture and the hold on Apple's own corners. The desktop app has the same file. It comes as four files, word for word: `shape-calc.mjs`, `.d.mts`, `.golden.json` and `.test.ts`. Never change a byte of them here; a change goes to the file's owner and comes back as a new version. `src/theme/shapeCalc.guard.test.ts` checks them against `src/shared/shape-calc.sums`, and fails if one of the curve's numbers is typed anywhere else in `src/`.
+
+To take a new version, from a folder with the four files and their checksums (`sums`):
+
+```sh
+NEW=/path/to/the/new/version
+(cd "$NEW" && shasum -a 256 -c sums) && cp "$NEW"/shape-calc.* src/shared/ && cp "$NEW/sums" src/shared/shape-calc.sums \
+  && node --experimental-strip-types scripts/gen-curve-css.ts
+```
+
+The last command writes the generated style sheets again (`curve.css`, `cornerFit.css`). Then run the tests, look at Squircle, and commit it all together.
 
 ## Corner shape: Round | Squircle
 
 Settings → Themes → Corner shape. Round is the default and today's look. The choice is per device, under desktop's key `k2.choice.glass.corner-shape`.
 `src/theme/corners.ts` stamps `data-corners="round|squircle"` on `<html>`, and under Squircle also `data-corner-engine`:
 
-- **`native`:** the engine has `corner-shape` (Android's Chromium). iOS gets it in 27.3, but `HOLD_APPLE_NATIVE` in `src/theme/corners.ts` keeps it off there until Squircle has been checked on a 27.3 iPhone; delete that line to turn it on. Every element with a role gets `corner-shape: superellipse(var(--corner-k))`, as on desktop.
-- **`curve`:** every other engine with `clip-path: shape()` (iOS 18.4), and only where `src/styles/curve.css` draws it: so far the message box and its Send button. It is `plain` (the attribute says so) plus `data-corner-curve="1.6"`, so everything it doesn't draw is Plain's. See "The true curve" below.
-- **`plain`:** the rest, so iPhones before iOS 18.4, and every shape `curve` doesn't draw yet. `border-radius` alone, at 0.723 (`CORNER_PLAIN`, `--corner-fit-plain`) of the squircle's radius. That round corner stays within 0.0104 r of the curve: 0.25px at r 24. Borders, shadows, focus rings, blur and clipping work as in Round.
+- **`native`:** the engine has `corner-shape` (Android's Chromium). iOS gets it in 27.3, but `HOLD_APPLE_NATIVE` in the shared file keeps it off there until Squircle has been checked on a 27.3 iPhone; a version of that file with it off turns it on. (Server settings → Diagnostics → Apple's own squircles lifts it on one phone.) Every element with a role gets `corner-shape: superellipse(var(--corner-k))`, as on desktop.
+- **`curve`:** every other engine with `clip-path: shape()` (iOS 18.4). It is `plain` (the attribute says so) plus `data-corner-curve="1.6"`, so anything it can't draw is Plain's. See "The true curve" below.
+- **`plain`:** the rest, so iPhones before iOS 18.4. `border-radius` alone, at 0.723 (`CORNER_PLAIN`, `--corner-fit-plain`) of the squircle's radius. That round corner stays within 0.0104 r of the curve: 0.25px at r 24. Borders, shadows, focus rings, blur and clipping work as in Round.
   - A pill needs 0.723 of half its height, and CSS can't read a height. An inline `height` or `minHeight` is matched from a list in corners.css (a test checks the list). Where the content fixes the height instead, say it: `["--k2-pill-h" as string]: "33px"`. A pill that is always one line takes the class `k2-pill-line`, with its vertical padding and borders as `--k2-pill-pad` (2px if unsaid); that uses the `lh` unit, so before iOS 16.4 it stays a capsule. Any other pill, one that can wrap above all, stays a full capsule.
 
 ### The true curve
 
 The lasting fallback for iPhones whose WebKit has no `corner-shape`: they keep it for good. The order is native (where supported and not held back), then `shape()`, then Plain.
 
-- **The outline** is `curveShape()` in `src/lib/squircleShape.ts`: radius, layer (body, highlight, rim) and strength in, a `shape()` string out. No imports, so another app can copy the file. Its test ties it to `squircleSvg.ts` and to the true superellipse.
+- **The outline** is `curveShape()` in the shared file, which the app imports through `src/lib/squircleShape.ts`: radius, layer (body, highlight, rim) and strength in, a `shape()` string out. `src/lib/squircleWindow.ts` makes the trim from it: one clip for what can't be taken apart.
+- **Pictures** draw their own curve: `src/zen/GlassPicture.tsx`, from the shared file's `avatarLayers()` and `avatarShadowBox()`. Beside Plain's corners, only from `TRUE_CURVE_MIN_PX` (48px) up.
 - **The style sheet** `src/styles/curve.css` is generated: edit `src/theme/curveSheet.ts`, then run `node --experimental-strip-types scripts/gen-curve-css.ts`. A test fails when they differ.
-- **A tile** (`.k2-tile`) needs no elements for it. It keeps its fill, on a round corner just inside the curve. `::before` is the light along the top (on Veil, which has none, the shadow) and `::after` the rim, cut to the curve. The tile itself is never clipped, so what hangs over its edge stays.
-- **To draw another tile or role:** add its selector to `CURVED_TILES` in `curveSheet.ts`, run the generator, and look at it in both schemes. The radius comes from the role (`--k2-r`), so it needs no outline of its own. Check three things first: `::before` and `::after` are free; its fill is opaque (an inline background says it again as `--k2-fill`); its radius is at most half its shorter side, because `shape()` doesn't clamp.
-- A tile with `overflow: hidden` would cut its own rim off, so the message box stops clipping; its text field scrolls by itself.
+- **An element needs nothing of its own.** The radius comes from its role and the drawing from its material, which the sheet reads from its class and inline style. The materials, and how each is drawn, are at the top of `curveSheet.ts`. One can be held back: take it out of `DRAWN`.
+
+When you add or change a rounded thing:
+
+- An inline `background` on a `.k2-tile`, or on a fill with an outer `boxShadow`, is said again as `--k2-fill`. Without it the element keeps Plain's corners.
+- A picked ring around something is `--k2-ring` (2px away) or `--k2-ring-close`, beside the box-shadow Round uses.
+- A pill says its height (an inline height, `--k2-pill-h`, or `k2-pill-line`), or it is drawn for its line of text alone. `shape()` doesn't clamp: a radius over half the height draws a point.
+- A pill whose words can wrap has the class `k2-pill-fit` and `<PillCurve />` as its first child.
+- A corner inside another one: `--k2-in`, the gap. Only the top corners, with a role other than a sheet's: `data-corner-top`.
+- A badge over the edge of glass stands beside it, not inside: the cut draws a hairline through it.
+- A menu scrolls inside its glass, in a child.
+- A tile has `overflow: hidden` only if its content paints its corners.
 - **Temporary:** Server settings → Diagnostics → Squircle corners switches between Simple (`plain`) and True curve. It goes, with `CurveChoice` and its key in `corners.ts`, once the owner has approved every shape; the curve stays.
 
-Opt an element out with `data-corner-skip`. The header's glass pieces stay round with their merged glass. The terminal and the call kit (`.sew-kit`) have their own corners.
+Opt an element out with `data-corner-skip`. The glass pieces in a chat's header (`[data-glass-shape]`) are left out of these rules too: they merge into one drawn shape, and `src/zen/glassMerge.ts` draws it with the same curve, on every engine. The terminal and the call kit (`.sew-kit`) have their own corners.

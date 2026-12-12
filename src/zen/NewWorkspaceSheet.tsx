@@ -266,9 +266,10 @@ export function NewWorkspaceSheet({
                     style={{
                       minHeight: 32,
                       padding: "0 12px",
-                      borderRadius: "calc(var(--radius-base) * var(--corner-fit))",
+                      borderRadius: "calc(var(--radius-base) * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * var(--corner-fit))",
                       color: groupId === g.id ? "var(--color-on-accent)" : "var(--color-text-primary)",
                       background: groupId === g.id ? "var(--color-accent-fill)" : undefined,
+                      ["--k2-fill" as string]: groupId === g.id ? "var(--color-accent-fill)" : undefined,
                     }}
                     data-testid={`new-workspace-group-${g.id ?? "none"}`}
                   >

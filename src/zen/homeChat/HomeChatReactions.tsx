@@ -207,6 +207,7 @@ export function QuickReactionRow({
             lineHeight: 1,
             background: mine.has(e) ? "var(--color-wash-3)" : "transparent",
             boxShadow: mine.has(e) ? "0 0 0 1.5px var(--color-accent)" : undefined,
+            ["--k2-ring-close" as string]: mine.has(e) ? "var(--color-accent)" : undefined,
           }}
           onClick={() => onPick(e)}
         >

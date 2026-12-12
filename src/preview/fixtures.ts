@@ -5,6 +5,7 @@
 
 import { serverHostKey, useServersStore, type ServerEntry } from "../stores/servers";
 import { HOMES_LAST_SELECTED_KEY, HOMES_STORAGE_KEY, LIST_TAB_KEY, homeAddress, useHomesStore } from "../zen/homes";
+import { noteBootStatus } from "../api/scope";
 import { useGroupsSheet } from "../zen/groups/groupsSheetStore";
 import { groupRowId, useZenStore } from "../zen/zenStore";
 import { useMultiServerPrefs } from "../zen/multi/prefs";
@@ -64,7 +65,18 @@ const LAUNCH: Agent = {
   color: "#0a84ff",
 };
 
-const AGENTS: Agent[] = [ASPEN, BUILDER, SCRIBE, LEDGER, ATLAS, QUILL, HARBOR, RELAY, LAUNCH];
+/** `many=1`: 40 rows on Home and 100 messages in the Thread, for timing. */
+const MANY = typeof location !== "undefined" && new URLSearchParams(location.search).get("many") === "1";
+const EXTRA: Agent[] = MANY ? Array.from({ length: 34 }, (_, i) => agent(`extra${i}`, `Agent ${i + 1}`, ["#5e5ce6", "#30b0c7", "#ff9f0a", "#34c759"][i % 4])) : [];
+
+const AGENTS: Agent[] = [ASPEN, BUILDER, SCRIBE, LEDGER, ATLAS, QUILL, HARBOR, RELAY, LAUNCH, ...EXTRA];
+
+/** A thread repeated to 100 messages, its newest kept last. */
+function repeated<T extends { id: string; seq?: number | null }>(one: T[]): T[] {
+  const out: T[] = [];
+  for (let round = 0; out.length < 100; round++) for (const m of one) out.push({ ...m, id: `${m.id}-r${round}`, seq: out.length + 1 });
+  return out.slice(0, 100);
+}
 
 const PROJECTS: ServerProject[] = AGENTS.filter((a) => a.kind === "agent").map((a, i) => ({
   id: `p-${a.addr}`,
@@ -159,6 +171,55 @@ export function threadFixture(): ThreadMessage[] {
     }),
   ];
 }
+
+/** `delivery=<name>`: an own message still on its way to the agent
+ *  (`thread-delivery-state-v1`): each state on the newest message, all of
+ *  them mid-chat, three waiting in a row, one after a read message, a state
+ *  this app doesn't know, and words long enough to wrap. */
+export type DeliveryPreview = "held" | "inbox" | "failed" | "mid" | "three" | "afterread" | "unknown" | "wrap";
+
+export function deliveryFixture(name: string): ThreadMessage[] {
+  const me = (seq: number, text: string, state?: string): ThreadMessage =>
+    msg(seq, text, {
+      mine: true,
+      from: "sam",
+      ...(state ? { delivery: { state, since: Date.now() - (20 - seq) * MIN } } : null),
+    });
+  const asks = msg(6, "One question before I ship it: which accent should Dusk default to? It's open in my terminal.");
+  const lead = [
+    msg(1, "The palette build is ready. I left the jump pill for last."),
+    me(2, "Great, thanks. Send me the link when it's up."),
+    msg(3, "Will do."),
+    me(5, "And check Veil's glass on a light photo."),
+    asks,
+  ];
+  if (name === "mid") {
+    return [
+      msg(1, "The palette build is ready. I left the jump pill for last."),
+      me(2, "Put it on the second phone too.", "failed"),
+      msg(3, "Starting the light pass now."),
+      me(5, "Check Veil's glass on a light photo.", "in_inbox"),
+      asks,
+      me(8, "Gold, please.", "held_at_prompt"),
+      msg(11, "I'd pick gold too.", { from: "ana", delivery: { state: "held_at_prompt", since: Date.now() - 9 * MIN } }),
+      me(14, "Then go ahead.", "held_at_prompt"),
+    ];
+  }
+  if (name === "three") {
+    return [
+      ...lead,
+      me(10, "Gold, please.", "held_at_prompt"),
+      me(11, "And keep the dark grounds.", "held_at_prompt"),
+      me(12, "Ship it once that's in.", "held_at_prompt"),
+    ];
+  }
+  const state = name === "inbox" ? "in_inbox" : name === "failed" ? "failed" : name === "unknown" ? "on_the_moon" : "held_at_prompt";
+  // `afterread`: "Read" stays on the message the agent did pick up.
+  if (name === "afterread") return [...lead.slice(0, 3), me(5, "And check Veil's glass on a light photo."), asks, me(12, "Gold, please.", state)];
+  return [...lead, me(12, name === "wrap" ? "Gold." : "Gold, please. Ship it once that's in.", state)];
+}
+
+const deliveryPreview = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("delivery");
 
 export type PreviewScreen =
   | "thread"
@@ -420,6 +481,7 @@ export function seedStores(screen: PreviewScreen): void {
 
   const rowLasts = lasts(now);
   const thread = screen === "thread";
+  if (deliveryPreview) noteBootStatus(SERVER_ID, { features: ["thread-delivery-state-v1"] });
   useZenStore.setState({
     agentSource: "live",
     fileSource: "live",
@@ -442,7 +504,7 @@ export function seedStores(screen: PreviewScreen): void {
     threadAddr: thread ? "aspen" : null,
     threadGroupId: null,
     threadConversationId: thread ? "conv-aspen" : null,
-    thread: thread ? threadFixture() : [],
+    thread: thread ? (deliveryPreview ? deliveryFixture(deliveryPreview) : MANY ? repeated(threadFixture()) : threadFixture()) : [],
     threadSource: thread ? "live" : "stub",
     threadError: null,
     outbox: [],

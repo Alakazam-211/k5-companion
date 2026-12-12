@@ -246,7 +246,7 @@ function Group({
       >
         {label}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
       {footnote ? (
@@ -529,7 +529,7 @@ function TextSizeRow() {
           >
             <span
               className="absolute zen-glass zen-glass-pill"
-              style={{ left: 0, right: 0, top: "50%", height: 6, transform: "translateY(-50%)" }}
+              style={{ left: 0, right: 0, top: "50%", height: 6, ["--k2-pill-h" as string]: "6px", transform: "translateY(-50%)" }}
               data-testid="text-size-track"
             />
             {ZEN_TEXT_SIZES.map((t, i) => (
@@ -631,6 +631,7 @@ export function Switch({
             borderRadius: "var(--radius-pill)",
             ["--k2-gap" as string]: "2px",
             background: "#fff",
+            ["--k2-fill" as string]: "#fff",
             boxShadow: "0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16)",
             transform: on ? "translateX(20px)" : "translateX(0)",
           }}

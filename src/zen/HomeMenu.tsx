@@ -91,7 +91,7 @@ export function HomeMenu({
       <div
         role="menu"
         aria-label="Groups"
-        className="zen-glass absolute"
+        className="zen-glass absolute flex flex-col"
         data-no-pin="1"
         data-testid="home-title-menu"
         style={{
@@ -101,12 +101,12 @@ export function HomeMenu({
           transform: "translateX(-50%)",
           width: "min(260px, calc(100vw - 32px))",
           maxHeight: "60vh",
-          overflowY: "auto",
           borderRadius: "var(--radius-box)",
-          padding: 6,
           color: "var(--color-text-primary)",
         }}
       >
+        {/* The scroll is inside: the glass is drawn on layers of the menu. */}
+        <div className="min-h-0 overflow-y-auto" style={{ padding: 6 }}>
         {mode.kind === "new" || mode.kind === "rename" ? (
           <form
             className="flex flex-col"
@@ -322,6 +322,7 @@ export function HomeMenu({
             )}
           </>
         )}
+        </div>
       </div>
     </>
   );

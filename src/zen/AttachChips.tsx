@@ -2,6 +2,7 @@
 // chip each ("name ×"), a tap removes it. Every chat that takes files draws
 // these (attachFlow.ts); the send flies from them when there are no words.
 
+import { PillCurve } from "./PillCurve";
 import type { Ref } from "react";
 import { uploadFilename } from "./composerAttach";
 
@@ -22,10 +23,12 @@ export function AttachChips({
           key={`${f.name}-${i}`}
           type="button"
           data-testid="attach-chip"
-          className="text-[12px] px-2 py-1 rounded-pill bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
+          className="k2-pill-fit text-[12px] px-2 py-1 rounded-pill bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
+          style={{ ["--k2-fill" as string]: "var(--color-bg-surface)", ["--k2-edge" as string]: "transparent" }}
           onClick={() => onRemove(i)}
           aria-label={`Remove ${uploadFilename(f)}`}
         >
+          <PillCurve />
           {uploadFilename(f)} ×
         </button>
       ))}

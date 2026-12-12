@@ -33,6 +33,8 @@ const TINT = `var(--jump-pill-tint, ${JUMP_PILL_DARK.tint})`;
 export const JUMP_PILL_FILL = {
   backgroundImage: `linear-gradient(${TINT}, ${TINT})`,
   backgroundColor: `var(--jump-pill-scrim, ${JUMP_PILL_DARK.scrim})`,
+  // The same two, for the squircle's own layer (curve.css).
+  ["--k2-fill" as string]: `linear-gradient(${TINT}, ${TINT}), var(--jump-pill-scrim, ${JUMP_PILL_DARK.scrim})`,
   color: "var(--jump-pill-ink, #fff)",
 } as const;
 const WIDTH_MS = 220;

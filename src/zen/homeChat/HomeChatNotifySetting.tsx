@@ -97,7 +97,7 @@ export function HomeChatNotifySetting({ scope, conv }: { scope: ServerScope; con
             style={{
               minHeight: 38,
               borderRadius: "calc(var(--radius-button) - 3px)",
-              ["--k2-r" as string]: "calc(var(--radius-button) - 3px)",
+              ["--k2-in" as string]: "3px",
               background: c.checked ? "var(--color-accent-fill)" : "transparent",
               color: c.checked ? "var(--color-on-accent)" : "var(--color-text-primary)",
               fontWeight: c.checked ? 600 : 400,

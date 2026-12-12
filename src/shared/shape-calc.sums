@@ -1,0 +1,4 @@
+e694468875323eed0e5b4a9c5bbd4c0b29c49b0107eee653d3a3a347cec4dd74  shape-calc.mjs
+c8761f772ca78cfe3bc17b7bb751b54df9fa1b8e6a7c59311f968efbe320d2bb  shape-calc.d.mts
+2f8b7598c6b7abe38158e77bbd2a280095e451be97f7874137f742f33fa536c2  shape-calc.golden.json
+df7aae5ba7d452ee44b44e54488e15890f868e0673bea7a3d2db2f7f129f8f1f  shape-calc.test.ts

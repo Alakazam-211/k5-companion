@@ -280,7 +280,7 @@ describe("ChatsList", () => {
 
     const right = screen.getByTestId("chats-header-right");
     const more = screen.getByRole("button", { name: "More" });
-    expect(Array.from(right.children)).toEqual([more]);
+    expect(Array.from(right.children, (c) => c.contains(more))).toEqual([true]);
     expect(more.getAttribute("data-testid")).toBe("chats-header-more");
     expect(more.textContent).toBe("");
     expect(more.querySelector("[data-testid=more-icon]")?.getAttribute("data-k2-icon")).toBe("more");

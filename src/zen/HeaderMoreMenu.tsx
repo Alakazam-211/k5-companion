@@ -96,54 +96,58 @@ export function HeaderMoreButton({
   buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className="relative flex items-center justify-center shrink-0 zen-glass zen-glass-pill"
-      style={{ width: 40, height: 40, color: "var(--color-text-primary)" }}
-      onClick={onToggle}
-      aria-haspopup="menu"
-      aria-expanded={open}
-      aria-label={ariaLabel}
-      title="More"
-      data-testid="chats-header-more"
-    >
-      <MoreIcon size={20} strokeWidth={2.4} testId="more-icon" />
-      {badge ? (
-        <span
-          className="absolute"
-          aria-hidden
-          data-testid="chats-header-more-badge"
-          data-tone={badge.tone}
-          style={{
-            ...BADGE,
-            top: -2,
-            right: -2,
-            background: badge.tone === "tickets" ? TICKETS_AMBER : PROJECTS_BLUE,
-            color: badge.tone === "tickets" ? "var(--color-on-warn)" : "var(--color-on-accent)",
-          }}
-        >
-          {badgeText(badge.count)}
-        </span>
-      ) : null}
-      {inCall ? (
-        <span
-          className="absolute"
-          aria-hidden
-          data-testid="chats-header-more-call"
-          style={{
-            bottom: 0,
-            right: 0,
-            width: 10,
-            height: 10,
-            borderRadius: "var(--radius-circle)",
-            background: IN_CALL_GREEN,
-            // A page-coloured rim so the dot reads over the glass.
-            boxShadow: "0 0 0 1.5px var(--color-bg)",
-          }}
-        />
-      ) : null}
-    </button>
+    // The badge stands beside the button, not in it: the squircle's clip
+    // would draw a hairline through it where it hangs over the edge.
+    <span className="relative flex shrink-0">
+      <button
+        ref={buttonRef}
+        type="button"
+        className="flex items-center justify-center zen-glass zen-glass-pill"
+        style={{ width: 40, height: 40, color: "var(--color-text-primary)" }}
+        onClick={onToggle}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        title="More"
+        data-testid="chats-header-more"
+      >
+        <MoreIcon size={20} strokeWidth={2.4} testId="more-icon" />
+      </button>
+        {badge ? (
+          <span
+            className="absolute pointer-events-none"
+            aria-hidden
+            data-testid="chats-header-more-badge"
+            data-tone={badge.tone}
+            style={{
+              ...BADGE,
+              top: -2,
+              right: -2,
+              background: badge.tone === "tickets" ? TICKETS_AMBER : PROJECTS_BLUE,
+              color: badge.tone === "tickets" ? "var(--color-on-warn)" : "var(--color-on-accent)",
+            }}
+          >
+            {badgeText(badge.count)}
+          </span>
+        ) : null}
+        {inCall ? (
+          <span
+            className="absolute pointer-events-none"
+            aria-hidden
+            data-testid="chats-header-more-call"
+            style={{
+              bottom: 0,
+              right: 0,
+              width: 10,
+              height: 10,
+              borderRadius: "var(--radius-circle)",
+              background: IN_CALL_GREEN,
+              // A page-coloured rim so the dot reads over the glass.
+              boxShadow: "0 0 0 1.5px var(--color-bg)",
+            }}
+          />
+        ) : null}
+    </span>
   );
 }
 
@@ -201,7 +205,7 @@ export function HeaderMoreMenu({
       <div
         role="menu"
         aria-label="More"
-        className="zen-glass k2-more-menu absolute"
+        className="zen-glass k2-more-menu absolute flex flex-col"
         data-no-pin="1"
         data-testid="chats-more-menu"
         style={{
@@ -211,14 +215,15 @@ export function HeaderMoreMenu({
           right: 12,
           width: "min(240px, calc(100vw - 24px))",
           maxHeight: "calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 72px)",
-          overflowY: "auto",
           borderRadius: "var(--radius-menu)",
-          padding: "6px 0",
           color: "var(--color-text-primary)",
           // The attach menu's fill (dark glass; Veil's frost on light).
           background: fill,
+          ["--k2-fill" as string]: fill,
         }}
       >
+        {/* The scroll is inside: the glass is drawn on layers of the menu. */}
+        <div className="min-h-0 overflow-y-auto" style={{ padding: "6px 0" }}>
         {items.map((item) => (
           <button
             key={item.key}
@@ -266,6 +271,7 @@ export function HeaderMoreMenu({
             ) : null}
           </button>
         ))}
+        </div>
       </div>
     </>
   );

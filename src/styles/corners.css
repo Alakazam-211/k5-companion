@@ -24,7 +24,7 @@
   /* For a container at an odd size, with no role: calc(base * factor *
      --corner-own). */
   --corner-own: calc(var(--corner-comp) * var(--corner-fit));
-  --corner-fit-plain: 0.723;
+  /* --corner-fit-plain is in cornerFit.css (generated). */
 
   /* Containers (grow under Squircle). */
   --radius-box: calc(var(--radius-base) * 1 * var(--corner-comp) * var(--corner-fit));
@@ -54,9 +54,6 @@
   --radius-pill: 999px;
   --radius-avatar: calc(50% * var(--corner-fit));
   --radius-circle: 50%;
-  /* The plain corner closest to a large picture's own curve, for the box
-     that carries its shadow (zen/GlassPicture.tsx). */
-  --radius-picture: calc(50% * var(--corner-fit-plain));
 }
 
 html[data-corners="squircle"] {
@@ -125,8 +122,12 @@ html[data-corners="squircle"] {
 }
 
 /* What Squircle reads of a rounded element, one rule per role, matched on
-   the token in the inline style or the class: --k2-r, its squircle's
-   radius. */
+   the token in the inline style or the class: --k2-r, the role, and --k2-in,
+   how far inside that corner it runs (a row in a drawer, a thumb in its
+   track). */
+:where([style*="var(--radius-"], [class*="rounded-"]) {
+  --k2-in: 0px;
+}
 [style*="var(--radius-box)"],
 .rounded-box {
   --k2-r: var(--radius-box);
@@ -136,7 +137,7 @@ html[data-corners="squircle"] {
   --k2-r: var(--radius-group);
 }
 [style*="var(--radius-sheet)"] {
-  --k2-r: var(--radius-sheet) var(--radius-sheet) 0px var(--radius-sheet);
+  --k2-r: var(--radius-sheet);
 }
 [style*="var(--radius-card)"],
 .rounded-card {
@@ -149,10 +150,11 @@ html[data-corners="squircle"] {
   --k2-r: var(--radius-composer);
 }
 [style*="var(--radius-drawer)"] {
-  --k2-r: var(--radius-drawer) var(--radius-drawer) 0px var(--radius-drawer);
+  --k2-r: var(--radius-drawer);
 }
 [style*="var(--radius-row)"] {
-  --k2-r: var(--radius-row);
+  --k2-r: var(--radius-box);
+  --k2-in: 6px;
 }
 [style*="var(--radius-bubble)"] {
   --k2-r: var(--radius-bubble);
@@ -186,7 +188,13 @@ html[data-corners="squircle"] {
 
 /* Classes that read a role in their own rule (index.css and the other
    style sheets): the same hook, at no weight, so an inline role wins. A new
-   one goes here and in HOOKED below. */
+   one goes here, in the native rule below and in src/theme/curveSheet.ts. */
+:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash) {
+  --k2-in: 0px;
+}
+.k2-pill-in {
+  --k2-in: var(--k2-gap, 2.5px);
+}
 :where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
   --k2-r: var(--radius-pill);
 }
@@ -197,7 +205,8 @@ html[data-corners="squircle"] {
   --k2-r: var(--radius-field);
 }
 :where(.k2-drawer-row) {
-  --k2-r: var(--radius-row);
+  --k2-r: var(--radius-box);
+  --k2-in: 6px;
 }
 :where(.fv-fence) {
   --k2-r: var(--radius-control);
@@ -215,8 +224,8 @@ html[data-corners="squircle"] {
 /* ── Squircle ─────────────────────────────────────────────────────────
    Everything that reads a role, except real circles and what opts out
    (data-corner-skip; the call kit, .sew-kit, keeps its own; the header's
-   glass pieces, [data-glass-shape], stay round with the merged glass
-   glassMerge.ts draws around them). HOOKED: the inline token, a
+   glass pieces, [data-glass-shape], have the curve glassMerge.ts draws
+   around them, and index.css's corner to match). HOOKED: the inline token, a
    rounded-<role> class, or a class listed above. Three ways to draw it
    (corners.ts squircleEngine): native, the true curve (curve.css, over
    plain), plain. Gated by the attributes
@@ -243,6 +252,11 @@ html[data-corner-engine="plain"] {
 }
 html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
   --k2-pill-h: 99999px;
+}
+/* The true curve can't draw a radius over half the height: a pill that
+   doesn't say its height is drawn for its line alone, until it does. */
+html[data-corner-curve] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
+  --k2-pill-h: 1lh;
 }
 html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 12px;
@@ -308,8 +322,8 @@ html[data-corner-engine="plain"] .zen-fold-toggle {
     --k2-pill-h: calc(1lh + var(--k2-pill-pad, 2px));
   }
 }
-/* The header's glass pieces stay round with the merged glass that
-   glassMerge.ts draws around them. */
+/* What opts out, and the header's glass pieces, whose corner index.css
+   sets. */
 html[data-corner-engine="plain"] :where([data-glass-shape], [data-corner-skip]) {
   --radius-pill: 999px;
   --radius-avatar: 50%;
@@ -321,46 +335,49 @@ html[data-corner-engine="plain"] .k2-pill-in {
   border-radius: max(0px, calc(var(--radius-pill) - var(--k2-gap, 2.5px))) !important;
 }
 
-/* 2. Tiles and glass: what each paints, for the layer behind its content.
-   One with its own inline background says it again as --k2-fill, or it
-   stays round; so do form fields (no layers on an <input>) and boxes that
-   scroll themselves (a layer inside them would scroll away). */
+/* The Text Size slider's knob is a control, like a switch's: a circle in
+   Round (index.css), the same squircle as the switch knobs in Squircle. A
+   range's knob can't carry an inline role, so it is named here. */
+html[data-corners="squircle"] .zen-text-slider::-webkit-slider-thumb {
+  border-radius: var(--radius-avatar);
+}
+html[data-corner-engine="native"] .zen-text-slider::-webkit-slider-thumb {
+  corner-shape: superellipse(var(--corner-k));
+}
+
+/* What tiles, glass and outlined buttons paint, for the true curve's layers
+   (curve.css): --k2-fill, --k2-edge. One with its own inline background says
+   it again as --k2-fill, or it keeps Plain's corners. */
 .k2-tile {
   --k2-fill: var(--tile-fill);
   --k2-edge: var(--tile-edge);
-  --k2-sheen: var(--tile-sheen);
 }
 .k2-tile-raised {
   --k2-fill: var(--tile-raised);
 }
 :root[data-scheme="light"] .k2-tile {
   --k2-edge: var(--color-border);
-  --k2-sheen: none;
 }
 :root .k2-tile.k2-drawer {
   --k2-edge: var(--drawer-edge);
 }
 :where(.k2-tile)[style*="border: 0px;"] {
   --k2-edge: transparent !important;
-  --k2-edge-w: 0px;
 }
 .zen-glass {
   --k2-fill: var(--color-frost-fill);
   --k2-edge: var(--color-frost-edge);
-  --k2-sheen: inset 0 1px 0 var(--color-frost-sheen);
-  --k2-edge-w: 0.5px;
-  /* A 1px ring at half strength reads as the 0.5px edge. */
-  --k2-edge-o: 0.5;
+  --k2-frost-filter: blur(28px) saturate(180%);
 }
 :root[data-scheme="light"] .zen-glass {
   --k2-fill: var(--k2-veil-frost-fill);
+  --k2-frost-filter: var(--k2-veil-frost-filter);
   --k2-edge: rgba(0, 0, 0, 0.16);
-  --k2-sheen: none;
 }
 .zen-glass.zen-jump-pill {
   --k2-edge: var(--jump-pill-edge);
 }
-/* 3. Outlined buttons: their own mask (rule 1); the border becomes the ring. */
+/* Outlined buttons: the border becomes the rim. */
 .k2-hc-chip {
   --k2-edge: var(--color-control-edge);
 }
@@ -369,9 +386,14 @@ html[data-corner-engine="plain"] .k2-pill-in {
 }
 .thread-link-card {
   --k2-edge: var(--color-wash-3);
-  --k2-edge-w: 0.5px;
+  /* Its border is half a pixel: the 1px rim at half strength. */
   --k2-edge-o: 0.5;
 }
 .k2-hc-chip[data-mine] {
   --k2-edge: var(--color-accent);
+}
+/* The size container of a pill that can wrap (PillCurve.tsx): only there for
+   the true curve. */
+.k2-pill-curve {
+  display: none;
 }

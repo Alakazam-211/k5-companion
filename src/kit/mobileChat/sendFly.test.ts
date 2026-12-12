@@ -358,6 +358,15 @@ describe("runSendFly's app names are options (the kit imports nothing from the a
     cancel();
   });
 
+  it("a bubble whose fill is on a layer (the squircle): the flight is its tail's colour, never see-through", () => {
+    const { root, bubble } = setup();
+    bubble.style.background = "transparent";
+    bubble.style.setProperty("--k2-bubble", "rgb(8, 108, 209)");
+    const cancel = runSendFly({ root, bubble, source, done: () => {} });
+    expect(root.querySelector<HTMLElement>('[data-fly-part="backdrop"]')?.style.background).toBe("rgb(8, 108, 209)");
+    cancel();
+  });
+
   it("a surface passes its own tail class and words selector", () => {
     const { root, bubble, scales } = setup();
     const cancel = runSendFly({ root, bubble, source, done: () => {}, tailClass: "my-tail", textSelector: ".words" });

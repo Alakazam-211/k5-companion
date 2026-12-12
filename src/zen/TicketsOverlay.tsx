@@ -386,7 +386,7 @@ const TicketCard = memo(function TicketCard({
             className="text-[10px] font-semibold tracking-wide"
             style={{
               padding: "1px 5px",
-              borderRadius: "calc(var(--radius-base) * 0.3125 * var(--corner-fit))",
+              borderRadius: "calc(var(--radius-base) * 0.3125 * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.3125 * var(--corner-fit))",
               border: "1px solid var(--color-border-strong)",
               color: "var(--color-text-secondary)",
             }}

@@ -1641,7 +1641,7 @@ export function ChatsList() {
           <div
             role="menu"
             aria-label="Focus groups"
-            className="zen-glass absolute"
+            className="zen-glass absolute flex flex-col"
             data-no-pin="1"
             data-testid="focus-menu"
             style={{
@@ -1651,12 +1651,12 @@ export function ChatsList() {
               transform: "translateX(-50%)",
               width: "min(260px, calc(100vw - 32px))",
               maxHeight: "50vh",
-              overflowY: "auto",
-              borderRadius: "var(--radius-box)",
-              padding: 6,
+                  borderRadius: "var(--radius-box)",
               color: "var(--color-text-primary)",
             }}
           >
+            {/* The scroll is inside: the glass is drawn on layers of the menu. */}
+            <div className="min-h-0 overflow-y-auto" style={{ padding: 6 }}>
             {headerFocus.groups.map((g) => {
               const on = g.id === headerFocus.currentId;
               return (
@@ -1693,6 +1693,7 @@ export function ChatsList() {
                 </button>
               );
             })}
+            </div>
           </div>
         </>
       ) : null}
@@ -2025,6 +2026,7 @@ export function ChatsList() {
                   .filter(Boolean)
                   .join(", ") || undefined,
               zIndex: shift.dragging ? 3 : undefined,
+              ["--k2-fill" as string]: shift.dragging ? "var(--color-bg-elevated)" : undefined,
               boxShadow: shift.dragging ? "0 10px 28px var(--color-shadow)" : undefined,
               borderRadius: shift.dragging ? "var(--radius-group)" : undefined,
             }}

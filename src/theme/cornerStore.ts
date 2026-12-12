@@ -55,8 +55,9 @@ export const useCornerStore = create<CornerState>((set, get) => ({
   },
 }));
 
-/** Large pictures draw their own curve (zen/GlassPicture.tsx): under
- *  Squircle, unless the engine draws corner-shape itself. */
-export function useCurvedPictures(): boolean {
-  return useCornerStore((s) => s.shape === "squircle" && s.engine !== "native");
+/** Pictures draw their own curve (zen/GlassPicture.tsx): under Squircle,
+ *  unless the engine draws corner-shape itself. Beside Plain's corners only
+ *  the large ones do, where a round corner's flat sides show. */
+export function useCurvedPictures(): "all" | "large" | "none" {
+  return useCornerStore((s) => (s.shape !== "squircle" || s.engine === "native" ? "none" : s.engine === "curve" ? "all" : "large"));
 }

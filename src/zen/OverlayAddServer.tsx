@@ -234,7 +234,7 @@ export function OverlayAddServer({
               style={{
                 minHeight: 32,
                 borderRadius: "calc(var(--radius-control) - 2px)",
-                ["--k2-r" as string]: "calc(var(--radius-control) - 2px)",
+                ["--k2-in" as string]: "2px",
                 color: "var(--color-text-primary)",
                 background: mode === m ? "var(--color-wash-3)" : "transparent",
               }}

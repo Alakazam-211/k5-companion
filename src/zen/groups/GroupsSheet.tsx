@@ -196,6 +196,7 @@ function GroupList({
                 transition: shift.transition,
                 zIndex: shift.dragging ? 3 : undefined,
                 background: shift.dragging ? "var(--color-bg-elevated)" : undefined,
+                ["--k2-fill" as string]: shift.dragging ? "var(--color-bg-elevated)" : undefined,
                 boxShadow: shift.dragging ? "0 10px 28px var(--color-shadow)" : undefined,
                 borderRadius: shift.dragging ? "var(--radius-group)" : undefined,
               }}

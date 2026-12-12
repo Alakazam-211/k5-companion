@@ -705,7 +705,7 @@ function Group({ label, testId, children }: { label: string; testId: string; chi
       >
         {label}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
     </section>

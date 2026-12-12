@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { PillCurve } from "./PillCurve";
 import { createPortal } from "react-dom";
 import { asErrorText } from "../lib/apiError";
 import { copyPlainText } from "../lib/clipboard";
@@ -568,12 +569,13 @@ function FilePaneOpen({ active }: { active: boolean }) {
       {drag
         ? createPortal(
             <div
-              className="fixed z-[80] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 zen-glass zen-glass-pill text-[12px] text-[var(--color-text-primary)]"
+              className="k2-pill-line fixed z-[80] pointer-events-none flex items-center gap-1.5 px-3 py-1.5 zen-glass zen-glass-pill text-[12px] text-[var(--color-text-primary)]"
               style={{
                 left: drag.x,
                 top: drag.y,
                 transform: "translate(-50%, -130%)",
                 maxWidth: 220,
+                ["--k2-pill-pad" as string]: "13px",
               }}
               data-testid="file-drag-ghost"
               aria-hidden
@@ -591,10 +593,11 @@ function FilePaneOpen({ active }: { active: boolean }) {
         ? createPortal(
             <div
               role="status"
-              className="fixed left-1/2 z-[90] px-3 py-1.5 zen-glass zen-glass-pill text-[13px] text-[var(--color-text-primary)] pointer-events-none"
+              className="k2-pill-fit fixed left-1/2 z-[90] px-3 py-1.5 zen-glass zen-glass-pill text-[13px] text-[var(--color-text-primary)] pointer-events-none"
               style={{ top: "calc(env(safe-area-inset-top) + 56px)", transform: "translateX(-50%)" }}
               data-testid="files-toast"
             >
+              <PillCurve />
               {toast}
             </div>,
             document.body

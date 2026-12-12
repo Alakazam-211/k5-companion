@@ -99,13 +99,14 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
         <div
           role="status"
           data-k2="paste-note"
-          className="zen-glass zen-glass-pill text-[var(--color-text-muted)] text-[12px]"
+          className="k2-pill-line zen-glass zen-glass-pill text-[var(--color-text-muted)] text-[12px]"
           style={{
             position: "absolute",
             left: 0,
             bottom: "100%",
             marginBottom: 6,
             padding: "4px 10px",
+            ["--k2-pill-pad" as string]: "9px",
             pointerEvents: "none",
             whiteSpace: "nowrap",
             zIndex: 3,

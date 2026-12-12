@@ -1,4 +1,5 @@
 import { attachmentsKey, keepKnownAttachmentStates } from "../api/threadAttachmentPure";
+import { dropUnconfirmedWait, keepLiveDelivery, sameDelivery } from "./deliveryState";
 import type { ThreadMessage } from "./threadModel";
 
 // Chat cache merges (stale-while-revalidate). Pure: no store, no I/O.
@@ -68,7 +69,9 @@ export function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
     JSON.stringify(a.linkPreview ?? null) === JSON.stringify(b.linkPreview ?? null) &&
     // K2 0.46.19/20 card tiers: a new sha, `canAnswer` or stub is a change.
     JSON.stringify(a.tiers ?? null) === JSON.stringify(b.tiers ?? null) &&
-    JSON.stringify(a.cardStub ?? null) === JSON.stringify(b.cardStub ?? null)
+    JSON.stringify(a.cardStub ?? null) === JSON.stringify(b.cardStub ?? null) &&
+    // "Waiting" coming or going (the rest of the doc is the same).
+    sameDelivery(a.delivery, b.delivery)
   );
 }
 
@@ -104,11 +107,12 @@ export function mergeServerPage(
   page: ThreadMessage[],
   opts: { hasMore: boolean; sameConversation?: boolean; arrivedLive?: ReadonlySet<string> }
 ): ThreadMessage[] {
-  const pageSorted = [...page].sort(bySeq);
+  const sorted = [...page].sort(bySeq);
   const keepLocal = current.filter(local);
   if (opts.sameConversation === false || !current.length) {
-    return shareUnchanged(current, [...pageSorted, ...keepLocal]);
+    return shareUnchanged(current, [...sorted, ...keepLocal]);
   }
+  const pageSorted = keepLiveDelivery(current, sorted, opts.arrivedLive);
   const seqs = pageSorted.map((m) => m.seq).filter((s): s is number => s != null);
   const hi = seqs.length ? Math.max(...seqs) : null;
   const lo = seqs.length ? Math.min(...seqs) : null;
@@ -127,7 +131,10 @@ export function mergeServerPage(
       // Newer than the read: a live frame that raced it stays.
       if (opts.arrivedLive?.has(m.id)) kept.push(m);
     }
-    else if (m.seq < (lo as number) && opts.hasMore) kept.push(m); // older than the page
+    else if (m.seq < (lo as number) && opts.hasMore) {
+      // Older than the page, which says nothing about it.
+      kept.push(opts.arrivedLive?.has(m.id) ? m : dropUnconfirmedWait(m));
+    }
     // else inside the page's window (or proven gone below it): dropped
   }
   const merged = [...kept, ...pageSorted].sort(bySeq);
