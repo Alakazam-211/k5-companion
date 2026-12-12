@@ -26,7 +26,7 @@
   position: absolute;
   inset: 1px;
   z-index: -1;
-  border-radius: 36.15%;
+  border-radius: var(--radius-picture);
   box-shadow: 0 1px 3px 1px var(--k2-avatar-shadow);
   pointer-events: none;
 }

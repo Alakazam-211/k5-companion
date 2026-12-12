@@ -54,6 +54,9 @@
   --radius-pill: 999px;
   --radius-avatar: calc(50% * var(--corner-fit));
   --radius-circle: 50%;
+  /* The plain corner closest to a large picture's own curve, for the box
+     that carries its shadow (zen/GlassPicture.tsx). */
+  --radius-picture: calc(50% * var(--corner-fit-plain));
 }
 
 html[data-corners="squircle"] {
