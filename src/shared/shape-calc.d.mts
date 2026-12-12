@@ -38,9 +38,9 @@ export type Point = readonly [number, number]
 export type Corner = readonly [Point, Point, Point, Point, Point, Point, Point]
 /** A number of px, or any CSS length (`var(--r)`). A sum needs its own calc(). */
 export type Length = number | string
-/** All four corners, or top left, top right, bottom right, bottom left. The
- *  number 0 is a square corner. At most half the shorter side: curveShape
- *  doesn't cap it. */
+/** All four corners, or top left, top right, bottom right, bottom left.
+ *  0 is a square corner. At most half the shorter side: curveShape doesn't cap
+ *  it. */
 export type Radius = Length | readonly [Length, Length, Length, Length]
 
 /** What to outline, px, counted inwards from the box's edge. */

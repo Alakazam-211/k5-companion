@@ -127,38 +127,53 @@ describe('the native condition', () => {
   })
 })
 
-/** One length from a shape() string, in px: a side (`size` long), px and
- *  shares of the radius, added up. */
+/** Split at the separators outside brackets. */
+function topLevel(text: string, sep: string): string[] {
+  const out = ['']
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++
+    if (text[i] === ')') depth--
+    if (!depth && text.startsWith(sep, i)) {
+      out.push('')
+      i += sep.length - 1
+    } else out[out.length - 1] += text[i]
+  }
+  return out
+}
+
+/** One length from a shape() string, in px, on a side `size` long: px, 100%
+ *  and var(--r), with + - * and calc(), min() and max(). */
 function px(text: string, size: number, r: number): number {
-  return text
-    .replace(/^calc\((.*)\)$/, '$1')
-    .split(/ (?=[+-] )/)
-    .reduce((sum, term) => {
-      const m = /^([+-] )?(?:(100%)|(-?[\d.]+)px|var\(--r\)(?: \* ([\d.]+))?)$/.exec(term)
-      if (!m) throw new Error(`not a length this test reads: ${text}`)
-      const value = m[2] ? size : m[3] !== undefined ? Number(m[3]) : r * Number(m[4] ?? 1)
-      return sum + (m[1] === '- ' ? -value : value)
-    }, 0)
+  const plus = topLevel(text, ' + ')
+  if (plus.length > 1) return plus.reduce((sum, t) => sum + px(t, size, r), 0)
+  const minus = topLevel(text, ' - ')
+  if (minus.length > 1) return minus.slice(1).reduce((sum, t) => sum - px(t, size, r), px(minus[0], size, r))
+  const times = topLevel(text, ' * ')
+  if (times.length > 1) return times.reduce((product, t) => product * px(t, size, r), 1)
+  if (text === 'var(--r)') return r
+  if (text === '100%') return size
+  const call = /^(calc|min|max)\((.*)\)$/.exec(text)
+  if (call) {
+    const args = topLevel(call[2], ', ').map((t) => px(t, size, r))
+    return call[1] === 'min' ? Math.min(...args) : Math.max(...args)
+  }
+  if (!/^-?[\d.]+(px)?$/.test(text)) throw new Error(`not a length this test reads: ${text}`)
+  return parseFloat(text)
 }
 
 /** A shape() string as outlines of points, its curves sampled, for a W x H box. */
 function outlines(css: string, W: number, H: number, r: number, steps = 64): Pt[][] {
   const body = /^shape\((?:evenodd )?(.*)\)$/.exec(css)?.[1] ?? ''
-  const len = String.raw`(100%|var\(--r\)|-?[\d.]+px|calc\((?:[^()]|\([^()]*\))*\))`
-  const pt = `${len} ${len}`
-  const command = new RegExp(`(?:(from|move to|line to) ${pt}|curve to ${pt} with ${pt} / ${pt}|close)(?:, |$)`, 'g')
-  // Every character is a command this reads.
-  expect(body.replace(command, '')).toBe('')
   const out: Pt[][] = []
   let at: Pt = [0, 0]
-  for (const m of body.matchAll(command)) {
-    const p = (i: number): Pt => [px(m[i], W, r), px(m[i + 1], H, r)]
-    if (m[1]) {
-      at = p(2)
-      if (m[1] === 'line to') out[out.length - 1].push(at)
-      else out.push([at])
-    } else if (m[4]) {
-      const [end, a, b] = [p(4), p(6), p(8)]
+  for (const command of topLevel(body, ', ')) {
+    if (command === 'close') continue
+    const w = topLevel(command, ' ')
+    const p = (i: number): Pt => [px(w[i], W, r), px(w[i + 1], H, r)]
+    if (w[0] === 'curve') {
+      expect([w.length, w[1], w[4], w[7]]).toEqual([10, 'to', 'with', '/'])
+      const [end, a, b] = [p(2), p(5), p(8)]
       const from = at
       for (let i = 1; i <= steps; i++) {
         const t = i / steps
@@ -167,10 +182,19 @@ function outlines(css: string, W: number, H: number, r: number, steps = 64): Pt[
         out[out.length - 1].push([f(0), f(1)])
       }
       at = end
+    } else {
+      const line = w[0] === 'line'
+      expect(w.slice(0, -2).join(' ')).toMatch(/^(from|move to|line to)$/)
+      at = p(w.length - 2)
+      if (line) out[out.length - 1].push(at)
+      else out.push([at])
     }
   }
   return out
 }
+
+/** The different points of an outline, to 0.001px, in the order met. */
+const distinct = (line: Pt[]): string[] => [...new Set(line.map(([x, y]) => `${Math.round(x * 1000) / 1000} ${Math.round(y * 1000) / 1000}`))]
 
 /** The largest distance, px, of an outline from the true shape: the box inset
  *  by `inset`, its corners superellipses of radius r - inset. */
@@ -283,6 +307,38 @@ describe('the outline as CSS shape()', () => {
     // The tuck lifts only its upper edge.
     const tucked = outlines(calc.curveShape({ radius: 20, layer: { kind: 'highlight', inset: 1, offset: 1, tuck: 0.5 } }), 200, 60, 20)[0].map(([, y]) => y)
     expect([Math.min(...tucked), Math.max(...tucked)]).toEqual([0.5, 21])
+  })
+
+  it('guard: at radius 0, as a number or a variable, every layer has square corners', () => {
+    const at0 = (layer: Layer, grow: number, W: number, H: number): string[][][] =>
+      [0, 'var(--r)'].map((radius) => outlines(calc.curveShape({ radius, layer, grow }), W, H, 0).map(distinct))
+    const box = (l: number, t: number, r: number, b: number): string[] => [`${l} ${t}`, `${r} ${t}`, `${r} ${b}`, `${l} ${b}`]
+    // The rim: an even band, 1px inside a 100 x 40 box.
+    for (const got of at0({ kind: 'rim', width: 1 }, 0, 100, 40)) expect(got).toEqual([box(0, 0, 100, 40), box(1, 1, 99, 39)])
+    // The highlight: a straight line along the top, from under the rim (0.5) to 2px.
+    for (const got of at0({ kind: 'highlight', inset: 1, offset: 1, tuck: 0.5 }, 0, 100, 40)) expect(got).toEqual([['0.5 0.5', '99.5 0.5', '99 2', '1 2']])
+    // A focus ring outside the box is square too, as an outline is there.
+    for (const got of at0({ kind: 'rim', width: 2, inset: -2 }, 2, 104, 44)) expect(got).toEqual([box(0, 0, 104, 44), box(2, 2, 102, 42)])
+  })
+
+  it('guard: a radius under the inset gives a square inset corner, never one turned inside out', () => {
+    for (const radius of [0.25, 1, 1.9]) {
+      for (const given of [radius, 'var(--r)']) {
+        const [outer, inner] = outlines(calc.curveShape({ radius: given, layer: { kind: 'rim', width: 2 } }), 100, 40, radius)
+        expect([given, radius, distinct(inner)]).toEqual([given, radius, ['2 2', '98 2', '98 38', '2 38']])
+        expect(worstOff(outer, 100, 40, radius, 0, calc.K)).toBeLessThan(0.005)
+      }
+    }
+  })
+
+  it('guard: from the inset up, inset and ring corners are the radius less, or plus, the distance', () => {
+    for (const radius of [1.5, 2, 4, 20]) {
+      for (const given of [radius, 'var(--r)']) {
+        const [, inner] = outlines(calc.curveShape({ radius: given, layer: { kind: 'rim', width: 1 } }), 100, 40, radius)
+        const [ring] = outlines(calc.curveShape({ radius: given, layer: { kind: 'rim', width: 2, inset: -2 }, grow: 2 }), 104, 44, radius)
+        expect([given, radius, worstOff(inner, 100, 40, radius, 1, calc.K) < 0.005, worstOff(ring, 104, 44, radius + 2, 0, calc.K) < 0.005]).toEqual([given, radius, true, true])
+      }
+    }
   })
 
   it('guard: each corner can have its own radius, and the number 0 is square', () => {

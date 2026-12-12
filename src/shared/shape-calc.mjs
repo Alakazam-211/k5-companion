@@ -20,7 +20,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 //
-// Shape calculator, version 1.1.0
+// Shape calculator, version 1.1.1
+//   1.1.1  curveShape: at a radius of 0 every layer has square corners, and a
+//          radius under a layer's inset no longer turns its corner inside out.
 //   1.1.0  curveShape: the true curve on any box, as a CSS shape() string, with
 //          the condition for an engine that reads it. Errors say "shape-calc:".
 //   1.0.0  The first version.
@@ -288,16 +290,27 @@ const PLACES = [
   [false, true, true],
 ]
 
+/** The radius an outline `inset` px in is drawn from; its own corner is this
+ *  less the inset. Never under the inset, so that corner stops at square. An
+ *  outline outside the box (inset below 0) grows its corner by the distance,
+ *  but not at 0: a square box keeps a square ring, as an outline does. The * 99
+ *  makes that jump while the radius is a few hundredths of a px. */
+function held(r, inset) {
+  if (!inset) return r
+  if (typeof r === 'number') return inset > 0 ? Math.max(r, inset) : Math.min(r, r * 99 + inset)
+  return inset > 0 ? `max(${r}, ${dec(inset)}px)` : `min(${r}, ${r} * 99 - ${dec(-inset)}px)`
+}
+
 /** One corner's seven points, of the box inset by `inset` and moved down by
  *  `down`, clockwise (`back`: anticlockwise). */
-function cornerPoints(c, i, r, inset, grow, down = 0, back = false) {
+function cornerPoints(c, i, radius, inset, grow, down = 0, back = false) {
   const [right, bottom, turned] = PLACES[i]
-  const square = r === 0
+  const r = held(radius, inset)
   const pts = c.map(([u, v]) => {
-    // Inset by h: h + (r - h) * t. A square corner stays a point.
-    const x = along(grow + (square ? inset : inset * (1 - u)), square ? 0 : u, r, right)
-    const off = grow + (square ? inset : inset * (1 - v))
-    const y = along(bottom ? off - down : off + down, square ? 0 : v, r, bottom)
+    // Inset by h: h + (r - h) * t.
+    const x = along(grow + inset * (1 - u), u, r, right)
+    const off = grow + inset * (1 - v)
+    const y = along(bottom ? off - down : off + down, v, r, bottom)
     return `${x} ${y}`
   })
   return turned !== back ? pts.reverse() : pts
@@ -314,9 +327,11 @@ const curves = (p) => `curve to ${p[3]} with ${p[1]} / ${p[2]}, curve to ${p[6]}
  * shorter side; shape() doesn't, and a bigger one draws a pointed lens. Pass
  * `min(var(--r), 20px)` for a box that can be as short as 40px. Don't reach
  * for 50%: in shape() a percentage is of that axis, so it is right only on a
- * square. And keep it at or above the layer's deepest inset: below that the
- * inset corner turns inside out. For a square corner pass the number 0, not a
- * variable that holds 0px.
+ * square.
+ *
+ * A small radius is safe. An inset outline's corner is square once the radius
+ * is no bigger than the inset, and at 0, as a number or a variable that holds
+ * 0px, every layer is square, a ring outside the box too.
  *
  * @param {object} o
  * @param {number|string|(number|string)[]} o.radius  px, or a CSS length
