@@ -1,7 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
-import { CORNER_K } from "./corners";
+import { CORNER_K, CURVE_SAMPLES, curveAvailable } from "./corners";
 import { CURVE_SHEETS, curveSheet, DRAWN, HOOKED, LEFT_OUT, MIN_RADIUS_PX, VEIL_SHADOW } from "./curveSheet";
 
 const files: Record<string, string> = {};
@@ -172,5 +172,29 @@ describe("the generated curve sheet", () => {
   it("guard: the message box is found by its markup", () => {
     expect(composer).toContain('data-composer-field=""');
     expect(composer).toContain('type="submit"');
+  });
+});
+
+describe("the app asks for every form the sheet draws with", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("guard: no word or function in a drawn shape is missing from the samples", () => {
+    const forms = (t: string) => new Set(t.replace(/var\([^()]*\)/g, "20px").match(/[a-z]+\(?/g)!.filter((w) => w !== "px"));
+    const asked = forms(CURVE_SAMPLES.join(" "));
+    const drawn = Array.from(css.matchAll(/^\s*clip-path: (shape\(.*\));$/gm), (m) => m[1]);
+    expect(drawn.length).toBeGreaterThan(10);
+    for (const w of forms(drawn.join(" "))) expect(asked, w).toContain(w);
+    // An engine accepts anything with a var() in it, so a sample has none.
+    expect(CURVE_SAMPLES.join(" ")).not.toContain("var(");
+  });
+
+  it("an engine that can't read one of them gets Plain", () => {
+    const engine = (reads: (v: string) => boolean) => vi.stubGlobal("CSS", { supports: (p: string, v: string) => p === "clip-path" && reads(v) });
+    engine(() => true);
+    expect(curveAvailable()).toBe(true);
+    for (const form of ["evenodd", "curve to", "arc to", "min(", "max(", "calc("]) {
+      engine((v) => !v.includes(form));
+      expect(curveAvailable(), form).toBe(false);
+    }
   });
 });
