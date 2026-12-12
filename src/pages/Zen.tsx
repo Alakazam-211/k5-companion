@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { fullViewportHeight, useViewport, useViewportTrackRef } from "../lib/useViewportHeight";
+import { noteScreen } from "../lib/drawnLine";
 import { WorkspaceAvatar } from "../zen/WorkspaceAvatar";
 import { GroupChatAvatar } from "../zen/GroupChatAvatar";
 import { useWorkspacesStore } from "../stores/workspaces";
@@ -54,6 +55,7 @@ import { ZEN_SERVER_PARAM, resolveServerRef, withServerParam } from "../zen/room
 import { OverlayAddServer } from "../zen/OverlayAddServer";
 import { PairLinkHost } from "../zen/PairLinkHost";
 import { HomeChatHost } from "../zen/homeChat/HomeChatHost";
+import { useHomeChatStore } from "../zen/homeChat/homeChatStore";
 import { returnFromPage, threadPageKey } from "../zen/pushReturn";
 import { UsagePage } from "../zen/UsagePage";
 import { pool } from "../zen/multi/pool";
@@ -352,6 +354,11 @@ export function Zen() {
   const wantThread =
     screen === "thread" ||
     (Boolean((threadParam || "").trim() || addrParam) && !ignoreThreadQuery && !deadServerLink);
+  // The keyboard log says what is open (drawnLine.ts).
+  const homeChatOpen = useHomeChatStore((s) => s.open !== null);
+  useEffect(() => noteScreen({ screen, chat: wantThread, homeChat: homeChatOpen }), [screen, wantThread, homeChatOpen]);
+  useEffect(() => () => noteScreen(null), []);
+
   // The open room's life: keep-alive, foreground resync, failure banner
   // (multi-server MS24/MS28/MS36). Inert with the flag off.
   const room = useRoomLife({ open: wantThread, agent });

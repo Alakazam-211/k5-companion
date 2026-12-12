@@ -330,6 +330,17 @@ export function fullViewportHeight(): number {
   return fullHeight();
 }
 
+/** For the keyboard log: this store's state as drawn. */
+export function viewportDrawn(): { height: number; full: number; held: boolean; dragging: boolean; motion: boolean } {
+  return {
+    height: state.height,
+    full: fullHeight(),
+    held: heldForReturn,
+    dragging: state.interactive,
+    motion: state.motion != null || animating,
+  };
+}
+
 /** Start a drag: columns full, pads take the keyboard's height (one
  *  layout; nothing on screen moves). False when no keyboard is up. */
 export function beginKeyboardDrag(): boolean {

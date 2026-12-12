@@ -58,7 +58,7 @@ describe("keyboard events diagnostics", () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId("kb-events-copy"));
     });
-    expect(writeText.mock.calls[0][0]).toMatch(/^Return fix 1 · on\n/);
+    expect(writeText.mock.calls[0][0]).toMatch(/^Return fix 1 · on\ndrawn: .*\nnow: retaining=no\n/);
     await act(async () => {
       fireEvent.click(screen.getByRole("switch", { name: "Tidy up on return" }));
     });

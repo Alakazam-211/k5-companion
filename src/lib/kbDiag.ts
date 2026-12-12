@@ -7,10 +7,13 @@
 // hold (on by default, remembered on this device).
 //
 // The log's first line names the return fix this build carries and its own
-// switch (returnFix.ts).
+// switch (returnFix.ts); the next says what the page draws now
+// (drawnLine.ts), which is also marked at every return.
 //
 // Everything is best effort: off iOS (or in tests) the calls do nothing.
 
+import { drawnLine } from "./drawnLine";
+import { readPing } from "./keyboardTruth";
 import { rememberReturnFix, returnFixHeader, returnFixOn } from "./returnFix";
 
 const HOLD_KEY = "k2.kb.returnHold";
@@ -34,10 +37,12 @@ export function kbMark(label: string): void {
   void call({ action: "mark", label });
 }
 
-/** The log with the current state on top (off iOS: the first line only). */
+/** The log with the current state on top: the return fix, what the page
+ *  draws, then the shell's own (off iOS: without that). */
 export async function kbReport(): Promise<string> {
+  const drawn = drawnLine();
   const native = await call({ action: "report" });
-  return `${returnFixHeader()}\n${native || "No log (iOS only)."}`;
+  return [returnFixHeader(), drawn, native || "No log (iOS only)."].join("\n");
 }
 
 export function kbClear(): Promise<string> {
@@ -86,4 +91,11 @@ export function initKbDiag(): void {
   document.addEventListener("focusin", (e) => kbMark(`focusin ${describe(e.target)}`), true);
   document.addEventListener("focusout", (e) => kbMark(`focusout ${describe(e.target)}`), true);
   document.addEventListener("visibilitychange", () => kbMark(`visibility ${document.visibilityState}`));
+  // What the page draws at each return, and a second later (the same
+  // moment the shell's word on the keyboard is final).
+  window.addEventListener("k2-viewport-ping", (e) => {
+    const why = readPing((e as CustomEvent).detail)?.why;
+    if (why === "active") kbMark(`back · ${drawnLine()}`);
+    else if (why === "settled") setTimeout(() => kbMark(`back 1s · ${drawnLine()}`), 0);
+  });
 }

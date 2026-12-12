@@ -1324,7 +1324,10 @@ mod ios_keyboard {
     static RETURN_FIX_ON: AtomicBool = AtomicBool::new(true);
     static DIAG: std::sync::Mutex<std::collections::VecDeque<String>> =
         std::sync::Mutex::new(std::collections::VecDeque::new());
-    const DIAG_MAX: usize = 80;
+    /// Full: the oldest line goes.
+    const DIAG_MAX: usize = 120;
+    /// A page mark's length: room for the page's state (src/lib/drawnLine.ts).
+    const DIAG_MARK_MAX: usize = 480;
 
     fn diag(line: String) {
         static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -1382,7 +1385,7 @@ mod ios_keyboard {
     /// A page mark (e.g. "swipe start") with the state at that moment.
     pub fn diag_mark(webview_ptr: *mut std::ffi::c_void, label: &str) {
         let wk: *mut AnyObject = webview_ptr.cast();
-        let label: String = label.chars().filter(|c| !c.is_control()).take(80).collect();
+        let label: String = label.chars().filter(|c| !c.is_control()).take(DIAG_MARK_MAX).collect();
         diag(format!(
             "page: {} · retaining={} · held={} · {}",
             label,
