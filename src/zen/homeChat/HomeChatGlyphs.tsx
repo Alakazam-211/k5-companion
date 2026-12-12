@@ -9,6 +9,7 @@
 
 import { personColor, personInitials, personInk } from "./homeChatModel";
 import { usePersonPicture, type PersonPictureRef } from "./personPictures";
+import { GlassPicture } from "../GlassPicture";
 import "../workspaceAvatar.css";
 
 /** The agent avatars' glass edge (rim + top sheen), over the picture. */
@@ -43,9 +44,10 @@ export function PersonAvatar({
   glass?: boolean;
 }) {
   const loaded = usePersonPicture(pictureOf);
-  const shown = picture || loaded;
+  const photo = picture || loaded;
   const color = personColor(username || name);
-  return (
+  const textPx = fontSize ?? Math.round(size * (size >= 20 ? 0.4 : 0.5));
+  const plain = (shown: string | null) => (
     <span
       aria-hidden
       data-testid={testId}
@@ -58,7 +60,7 @@ export function PersonAvatar({
         borderRadius: "var(--radius-avatar)",
         background: color,
         color: personInk(color),
-        fontSize: fontSize ?? Math.round(size * (size >= 20 ? 0.4 : 0.5)),
+        fontSize: textPx,
         lineHeight: 1,
         position: "relative",
         zIndex: 0,
@@ -71,6 +73,19 @@ export function PersonAvatar({
       )}
       {glass ? <GlassEdge /> : null}
     </span>
+  );
+  return (
+    <GlassPicture
+      size={size}
+      fill={color}
+      src={photo}
+      glass={glass}
+      plain={plain}
+      host={{ "aria-hidden": true, "data-testid": testId, "data-person-avatar": photo ? "picture" : "initials", "data-person-color": color }}
+      text={{ fontSize: textPx, color: personInk(color), lineHeight: 1 }}
+    >
+      {personInitials(name, size)}
+    </GlassPicture>
   );
 }
 
@@ -120,26 +135,43 @@ export function ChannelAvatar({
   /** The glass edge and a hairline ring (Home rows). */
   glass?: boolean;
 }) {
-  return (
+  const only = inviteOnly === null || inviteOnly === undefined ? undefined : String(inviteOnly);
+  const ink = glass ? "var(--color-text-secondary)" : "var(--color-text-primary)";
+  const glyph = <ChannelGlyph inviteOnly={inviteOnly} size={Math.round(size * (glass ? 0.42 : 0.45))} />;
+  const plain = () => (
     <span
       aria-hidden
       data-testid={testId}
-      data-invite-only={inviteOnly === null || inviteOnly === undefined ? undefined : String(inviteOnly)}
+      data-invite-only={only}
       className={`k2-avatar${glass && size <= 32 ? " k2-avatar-sm" : ""} flex items-center justify-center shrink-0 overflow-hidden`}
       style={{
         width: size,
         height: size,
         borderRadius: "var(--radius-avatar)",
         background: "var(--color-bg-elevated)",
-        color: glass ? "var(--color-text-secondary)" : "var(--color-text-primary)",
+        color: ink,
         boxShadow: glass ? "inset 0 0 0 1px var(--color-control-edge)" : undefined,
         position: "relative",
         zIndex: 0,
       }}
     >
-      <ChannelGlyph inviteOnly={inviteOnly} size={Math.round(size * (glass ? 0.42 : 0.45))} />
+      {glyph}
       {glass ? <GlassEdge /> : null}
     </span>
+  );
+  return (
+    <GlassPicture
+      size={size}
+      fill="var(--color-bg-elevated)"
+      src={null}
+      glass={glass}
+      ring={glass ? "var(--color-control-edge)" : undefined}
+      plain={plain}
+      host={{ "aria-hidden": true, "data-testid": testId, "data-invite-only": only }}
+      text={{ color: ink }}
+    >
+      {glyph}
+    </GlassPicture>
   );
 }
 

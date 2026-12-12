@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { applyCorners, readCornerShape, readMaskOn, squircleEngine, writeCornerShape, writeMaskOn, type CornerShape } from "./corners";
+import { applyCorners, readCornerShape, readMaskOn, squircleEngine, writeCornerShape, writeMaskOn, type CornerShape, type SquircleEngine } from "./corners";
 
 /** Settings → Themes → Corner shape: Round or Squircle, on this device
  *  (corners.ts; the same key as desktop's Glass choice). */
@@ -11,6 +11,8 @@ type CornerState = {
   /** Temporary, Diagnostics only: Squircle by mask instead of Plain. */
   maskOn: boolean;
   setMaskOn: (on: boolean) => void;
+  /** How Squircle is drawn here now. */
+  engine: SquircleEngine;
 };
 
 export const useCornerStore = create<CornerState>((set, get) => ({
@@ -22,9 +24,17 @@ export const useCornerStore = create<CornerState>((set, get) => ({
     set({ shape, saveFailed: !saved });
   },
   maskOn: readMaskOn(),
+  engine: squircleEngine(),
   setMaskOn: (on) => {
     writeMaskOn(on);
-    applyCorners(get().shape, undefined, squircleEngine(on));
-    set({ maskOn: on });
+    const engine = squircleEngine(on);
+    applyCorners(get().shape, undefined, engine);
+    set({ maskOn: on, engine });
   },
 }));
+
+/** Large pictures draw their own curve (zen/GlassPicture.tsx): under
+ *  Squircle, unless the engine draws corner-shape itself. */
+export function useCurvedPictures(): boolean {
+  return useCornerStore((s) => s.shape === "squircle" && s.engine !== "native");
+}

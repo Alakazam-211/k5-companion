@@ -1,5 +1,6 @@
 import "./workspaceAvatar.css";
 import { useShownIcon } from "./agentPictureStore";
+import { GlassPicture } from "./GlassPicture";
 
 /** At or below this size the glass sheen is softened (28px headers). */
 export const AVATAR_SMALL_PX = 32;
@@ -25,8 +26,9 @@ export function WorkspaceAvatar({
 }: Props) {
   const small = size <= AVATAR_SMALL_PX;
   // The device's copy of an http(s) or by-rev picture (agentPictureStore).
-  const shown = useShownIcon(iconUrl);
-  return (
+  const icon = useShownIcon(iconUrl);
+  const ink = color ? "#fff" : "var(--color-text-primary)";
+  const plain = (shown: string | null) => (
     <span
       data-testid="workspace-avatar"
       className={`k2-avatar${small ? " k2-avatar-sm" : size > AVATAR_LARGE_PX ? " k2-avatar-lg" : ""} flex items-center justify-center shrink-0 font-bold overflow-hidden`}
@@ -36,7 +38,7 @@ export function WorkspaceAvatar({
         borderRadius: "var(--radius-avatar)",
         background: color || fallback,
         fontSize,
-        color: color ? "#fff" : "var(--color-text-primary)",
+        color: ink,
         position: "relative",
         // Own stacking context: the glass layer stays inside the avatar,
         // so a sibling activity dot (later in the DOM) paints above it.
@@ -68,5 +70,10 @@ export function WorkspaceAvatar({
         style={{ pointerEvents: "none", borderRadius: "inherit", zIndex: 1 }}
       />
     </span>
+  );
+  return (
+    <GlassPicture size={size} fill={color || fallback} src={icon} glass plain={plain} host={{ "data-testid": "workspace-avatar" }} text={{ fontSize, color: ink }}>
+      {initial}
+    </GlassPicture>
   );
 }
