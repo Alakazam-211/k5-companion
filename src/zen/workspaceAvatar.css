@@ -14,8 +14,8 @@
   box-shadow: 0 1px 3px var(--k2-avatar-shadow);
 }
 /* A large picture under Squircle (GlassPicture.tsx): the drawing, and its
-   shadow on a box behind it. The box is the closest plain corner, 0.4px in
-   so it never shows past the curve, with the 0.4px given back as spread:
+   shadow on a box behind it. The box is the closest plain corner, 1px in
+   so it never shows past the curve, with the 1px given back as spread:
    a plain box-shadow, so a scrolling list has no filter to pay for. */
 .k2-picture-curve {
   position: relative;
@@ -24,10 +24,10 @@
 .k2-picture-curve::before {
   content: "";
   position: absolute;
-  inset: 0.4px;
+  inset: 1px;
   z-index: -1;
   border-radius: 36.15%;
-  box-shadow: 0 1px 3px 0.4px var(--k2-avatar-shadow);
+  box-shadow: 0 1px 3px 1px var(--k2-avatar-shadow);
   pointer-events: none;
 }
 .k2-picture-art,
