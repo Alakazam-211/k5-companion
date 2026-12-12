@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MERGE_K, mergedDistance, renderGlassMasks, sdBox, sdShape, sdSquircle, shapeFromRect, smin, type GlassShape } from "./glassMerge";
+import { trueDistance, MERGE_K, mergedDistance, renderGlassMasks, sdBox, sdShape, sdSquircle, shapeFromRect, smin, type GlassShape } from "./glassMerge";
 import { cubicPoint, corner, offCurve } from "../lib/squircleShape";
 
 const circle = (cx: number, cy: number, r: number): GlassShape => ({ cx, cy, hx: r, hy: r, r });
@@ -165,5 +165,49 @@ describe("the masks", () => {
     expect(header(1.6)!.fill).not.toBe("ddb4f67a");
     expect(header(1.6)!.rim).not.toBe("3952a154");
     expect(header(1)).toEqual({ fill: "ddb4f67a", rim: "3952a154" });
+  });
+});
+
+describe("trueDistance: an edge line of one width", () => {
+  const K = 1.6;
+  const base = { left: 0, top: 0, width: 393, height: 88 } as DOMRect;
+  const at = (left: number, top: number, width: number, height: number) =>
+    shapeFromRect({ left, top, width, height } as DOMRect, base, K);
+  const button = at(257.5, 8, 36, 36);
+  // A name close to the button, nearly touching it, and just joined to it.
+  const names = [117, 121, 128].map((w) => at(196.5 - w / 2, 39, w, 41));
+
+  /** Where the outline is on the way from inside a piece, at (x, y), along
+   *  (ux, uy), and how far in from it the line's inner edge (0.5) lies. */
+  function lineWidth(dist: typeof trueDistance, name: ReturnType<typeof at>, x: number, y: number, ux: number, uy: number): number {
+    let edge = -1;
+    for (let t = 0; t < 30; t += 0.01) if (dist(x + ux * t, y + uy * t, [button], name) >= 0) { edge = t; break; }
+    let inner = edge;
+    while (inner > 0 && dist(x + ux * inner, y + uy * inner, [button], name) > -0.5) inner -= 0.01;
+    return edge - inner;
+  }
+
+  it("guard: the button's corner facing a close name is no thicker than its far corner", () => {
+    const d = Math.SQRT1_2;
+    for (const name of names.slice(0, 2)) {
+      const near = lineWidth(trueDistance, name, 275.5, 26, -d, d);
+      const far = lineWidth(trueDistance, name, 275.5, 26, d, -d);
+      expect(Math.abs(near - far)).toBeLessThan(0.12);
+      // What it is there for: without it the facing corner is clearly thicker.
+      expect(lineWidth(mergedDistance, name, 275.5, 26, -d, d) - far).toBeGreaterThan(0.15);
+    }
+  });
+
+  it("the outline stays where it was, and nothing changes out of reach", () => {
+    for (const name of names)
+      for (let x = 180; x < 300; x += 1.7)
+        for (let y = 2; y < 86; y += 1.3) {
+          const a = mergedDistance(x, y, [button], name);
+          const b = trueDistance(x, y, [button], name);
+          expect(Math.sign(a)).toBe(Math.sign(b));
+          expect(Math.abs(b)).toBeGreaterThanOrEqual(Math.abs(a) - 1e-9);
+        }
+    const far = at(60, 39, 78, 41);
+    for (let x = 250; x < 300; x += 1.1) expect(trueDistance(x, 20, [button], far)).toBe(mergedDistance(x, 20, [button], far));
   });
 });

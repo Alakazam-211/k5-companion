@@ -91,6 +91,28 @@ export function mergedDistance(x: number, y: number, buttons: GlassShape[], pill
   return pill ? smin(sdShape(x, y, pill), db, k) : db;
 }
 
+/** How far each way (px) trueDistance looks for the slope. */
+const SLOPE_STEP = 0.25;
+
+/** mergedDistance in real px near the outline. Where two pieces reach for
+ *  each other the smooth minimum stretches its distances, so a line drawn
+ *  from them comes out thicker on the sides that face each other, before the
+ *  pieces even touch. Dividing by the slope undoes it. The outline itself
+ *  (distance 0) stays where it is. */
+export function trueDistance(x: number, y: number, buttons: GlassShape[], pill: GlassShape | null, k = MERGE_K): number {
+  const d = mergedDistance(x, y, buttons, pill, k);
+  if (!pill || Math.abs(d) > 4) return d;
+  let db = Infinity;
+  for (const s of buttons) db = Math.min(db, sdShape(x, y, s));
+  // Out of reach of each other: nothing is stretched.
+  if (Math.abs(db - sdShape(x, y, pill)) >= k + 1) return d;
+  const at = (px: number, py: number) => mergedDistance(px, py, buttons, pill, k);
+  const gx = (at(x + SLOPE_STEP, y) - at(x - SLOPE_STEP, y)) / (2 * SLOPE_STEP);
+  const gy = (at(x, y + SLOPE_STEP) - at(x, y - SLOPE_STEP)) / (2 * SLOPE_STEP);
+  // Between two pieces the slope runs out; keep the line from vanishing.
+  return d / Math.min(1, Math.max(0.35, Math.hypot(gx, gy)));
+}
+
 /** A shape from an element's box, relative to the layer's box. Pills and
  *  circles: the radius is half the short side. `strength`: squircles. */
 export function shapeFromRect(r: DOMRect, base: DOMRect, strength?: number): GlassShape {
@@ -144,11 +166,13 @@ export function renderGlassMasks(
   const y0 = Math.max(0, Math.floor((Math.min(...all.map((s) => s.cy - s.hy)) - pad) * dpr));
   const y1 = Math.min(ch, Math.ceil((Math.max(...all.map((s) => s.cy + s.hy)) + pad) * dpr));
   const cov = (d: number) => Math.max(0, Math.min(1, 0.5 - d * dpr));
+  // Round pieces keep the edge they have always had.
+  const distance = all.some((s) => s.strength !== undefined) ? trueDistance : mergedDistance;
   for (let j = y0; j < y1; j++) {
     const y = (j + 0.5) / dpr;
     for (let i = x0; i < x1; i++) {
       const x = (i + 0.5) / dpr;
-      const d = mergedDistance(x, y, buttons, pill, k);
+      const d = distance(x, y, buttons, pill, k);
       const a = cov(d);
       const o = (j * cw + i) * 4;
       fd[o + 3] = a * 255;
@@ -162,7 +186,7 @@ export function renderGlassMasks(
       }
       const inner = cov(d + 0.5);
       const edge = (a - inner) * EDGE_ALPHA;
-      const sheen = Math.max(0, inner - cov(mergedDistance(x, y - 1, buttons, pill, k) + 0.5)) * SHEEN_ALPHA;
+      const sheen = Math.max(0, inner - cov(distance(x, y - 1, buttons, pill, k) + 0.5)) * SHEEN_ALPHA;
       rd[o + 3] = Math.min(1, edge + sheen) * 255;
     }
   }
