@@ -270,7 +270,7 @@ html[data-corners="squircle"] {
 /* Classes that read a role in their own rule (index.css and the other
    style sheets): the same hook, at no weight, so an inline role wins. A new
    one goes here and in HOOKED below. */
-:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip) {
+:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
   --k2-r: var(--radius-pill);
   --k2-round-r: var(--radius-pill);
   --k2-host-r: var(--radius-pill);
@@ -344,7 +344,7 @@ html[data-corners="squircle"] {
 
 /* Native (an engine with corner-shape): the element's own corners. */
 html[data-corner-engine="native"]
-  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
 html[data-corner-engine="native"] .k2-avatar-glass {
   corner-shape: superellipse(var(--corner-k));
 }
@@ -360,62 +360,65 @@ html[data-corner-engine="native"] .k2-avatar-glass {
 html[data-corner-engine="plain"] {
   --corner-fit: var(--corner-fit-plain);
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
   --k2-pill-h: 99999px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 12px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 15px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 16px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 18px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 20px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 24px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 26px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 28px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 30px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 31px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 32px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 34px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 36px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 38px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 40px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 44px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .k2-hc-chip):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --radius-pill: calc(var(--k2-pill-h) * 0.5 * var(--corner-fit));
 }
 html[data-corner-engine="plain"] .k2-hc-chip {
   --k2-pill-h: 26px;
+}
+html[data-corner-engine="plain"] .zen-fold-toggle {
+  --k2-pill-h: calc(var(--zen-fold-line, 1.5em) * 0.92 + 3px);
 }
 /* A pill that is always one line: the line plus its vertical padding and
    borders (--k2-pill-pad). iOS 16.4 has lh; before it, a full capsule. */
@@ -452,14 +455,14 @@ html[data-corner-engine="mask"] {
   --corner-own: 1;
 }
 html[data-corner-engine="mask"]
-  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"])) {
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"])) {
   border-radius: var(--k2-round-r) !important;
 }
 
 /* 1. The element itself. Not with a border or a shadow of its own, not a
    form field, and not while it shows a keyboard focus ring. */
 html[data-corner-engine="mask"]
-  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], .k2-tile, .zen-glass, .k2-bubble, .fv-fence, input, textarea, select, :focus-visible, [style*="box-shadow"])):where(.k2-edge, :not(.border, [style*="border: "]:not([style*="border: 0px;"], [style*="border: none;"]))) {
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], .k2-tile, .zen-glass, .k2-bubble, .fv-fence, input, textarea, select, :focus-visible, [style*="box-shadow"])):where(.k2-edge, :not(.border, [style*="border: "]:not([style*="border: 0px;"], [style*="border: none;"]))) {
   border-radius: 0 !important;
   -webkit-mask-box-image: var(--k2-sq-mask) 48 fill / var(--k2-r, 0px) stretch;
 }
@@ -506,19 +509,19 @@ html[data-corner-engine="mask"]
 @layer components {
   /* The layers' box. Under Tailwind's utilities and inline styles, so an
      absolute or fixed tile keeps its own position. */
-  html[data-corner-engine="mask"] :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash) {
+  html[data-corner-engine="mask"] :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash) {
     position: relative;
   }
 }
 html[data-corner-engine="mask"]
-  :where(.k2-tile, .zen-glass):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not([style*="background"]:not([style*="--k2-fill"]))) {
+  :where(.k2-tile, .zen-glass):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not([style*="background"]:not([style*="--k2-fill"]))) {
   border-radius: var(--k2-host-r) !important;
   border-color: transparent !important;
   background: transparent !important;
   isolation: isolate;
 }
 html[data-corner-engine="mask"]
-  :where(.k2-tile, .zen-glass):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not([style*="background"]:not([style*="--k2-fill"])))::before {
+  :where(.k2-tile, .zen-glass):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not([style*="background"]:not([style*="--k2-fill"])))::before {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--k2-edge-w, 1px));
@@ -546,16 +549,16 @@ html[data-corner-engine="mask"]
   --k2-edge: var(--color-accent);
 }
 html[data-corner-engine="mask"]
-  :where(.k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not(.k2-tile, .zen-glass, [style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)) {
+  :where(.k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not(.k2-tile, .zen-glass, [style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)) {
   border-color: transparent !important;
 }
 
 /* The ring of 2 and 3: the edge's colour, masked to its role's ring. (Two
    tiles draw something else on their ::after and go without it then.) */
 html[data-corner-engine="mask"]
-  :where(.k2-tile, .zen-glass):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not([style*="background"]:not([style*="--k2-fill"]))):where(:not(.k2-server-just-connected, .k2-update-bar))::after,
+  :where(.k2-tile, .zen-glass):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not([style*="background"]:not([style*="--k2-fill"]))):where(:not(.k2-server-just-connected, .k2-update-bar))::after,
 html[data-corner-engine="mask"]
-  :where(.k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not(.k2-tile, .zen-glass, [style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence))::after {
+  :where(.k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not(.k2-tile, .zen-glass, [style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence))::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--k2-edge-w, 1px));
@@ -572,7 +575,7 @@ html[data-corner-engine="mask"]
 /* A host that clips its content clips at its padding box, which would cut
    the edge off the layers: its border gives way to the ring. */
 html[data-corner-engine="mask"]
-  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(.overflow-hidden, .k2-drawer, [style*="overflow: hidden"]):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not(.k2-tile, .zen-glass), :not([style*="background"]:not([style*="--k2-fill"]))) {
+  :where(.k2-tile, .zen-glass, .k2-edge):where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(.overflow-hidden, .k2-drawer, [style*="overflow: hidden"]):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape], [style*="var(--radius-base)"], input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"], .fv-fence)):where(:not(.k2-tile, .zen-glass), :not([style*="background"]:not([style*="--k2-fill"]))) {
   border-width: 0 !important;
   border-radius: var(--k2-clip-r) !important;
   --k2-edge-w: 0px;
