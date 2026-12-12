@@ -1,8 +1,21 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
+import { useRef } from "react";
+import { useComposerFocusGap } from "../kit/mobileChat/useComposerFocusGap";
+import { useKeyboardFlip } from "../kit/mobileChat/useKeyboardFlip";
 import { rememberReturnFix } from "./returnFix";
-import { __resetViewportForTests, useViewport, type KeyboardWill, type ViewportState } from "./useViewportHeight";
+import { useSwipeBack } from "./useSwipeBack";
+import {
+  CHECK_AFTER_MS,
+  __resetViewportForTests,
+  checkDrawn,
+  checkDrawnSoon,
+  useViewport,
+  type DrawnCheck,
+  type KeyboardWill,
+  type ViewportState,
+} from "./useViewportHeight";
 
 // Coming back to the app with the events in a bad order (dropped, late,
 // doubled). Each edge runs twice: with the return fix, and with its switch
@@ -53,7 +66,7 @@ function wait(ms: number) {
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+    toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "Date"],
   });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: FULL });
   vv = new FakeVisualViewport();
@@ -245,5 +258,149 @@ describe("a normal return (Home and back with the keyboard up)", () => {
     expect(seen).toEqual({ height: UP, offsetTop: 0, motion: null, interactive: false });
     // Never a frame without the keyboard's height, never a motion.
     expect(renders.slice(before).every((r) => r.height === UP && r.motion === null)).toBe(true);
+  });
+});
+
+describe("the one rule: on a return, what is drawn matches what is true", () => {
+  const checked: string[][] = [];
+  const onChecked = (e: Event) => checked.push([...((e as CustomEvent<DrawnCheck>).detail?.fixed ?? [])]);
+  beforeEach(() => {
+    checked.length = 0;
+    window.addEventListener("k2-viewport-checked", onChecked);
+  });
+  afterEach(() => window.removeEventListener("k2-viewport-checked", onChecked));
+
+  /** A chat screen: column, a docked box the kit moves, a swipe-back root. */
+  function Chat() {
+    const vp = useViewport();
+    seen = vp;
+    const scroller = useRef<HTMLDivElement>(null);
+    const dock = useRef<HTMLDivElement>(null);
+    const root = useRef<HTMLDivElement>(null);
+    const bar = useRef<HTMLDivElement>(null);
+    const swipe = useSwipeBack(() => {});
+    useKeyboardFlip({
+      viewportHeight: vp.height,
+      motion: vp.motion,
+      interactive: vp.interactive,
+      scroller: () => scroller.current,
+      docks: () => [dock.current],
+    });
+    useComposerFocusGap({ root: () => root.current, bar: () => bar.current });
+    return (
+      <div ref={swipe} data-testid="screen">
+        <div ref={root} data-testid="root">
+          <div ref={scroller} />
+          <div ref={dock} data-testid="dock">
+            <div ref={bar}>
+              <textarea data-testid="field" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const el = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+  /** Back from away: active, then the shell's second (`settled`). */
+  function back(overlap: number) {
+    ping({ why: "leaving", active: false, overlap });
+    ping({ why: "active", active: true, overlap });
+    wait(1000);
+    ping({ why: "settled", active: true, overlap });
+    wait(1);
+  }
+
+  it("all well, keyboard down or up: nothing moves, nothing is set right", () => {
+    render(<Chat />);
+    back(0);
+    expect(seen).toEqual({ height: FULL, offsetTop: 0, motion: null, interactive: false });
+    keyboardUp();
+    act(() => el("field").focus());
+    back(KEYBOARD);
+    expect(seen).toEqual({ height: UP, offsetTop: 0, motion: null, interactive: false });
+    expect(document.activeElement).toBe(el("field"));
+    expect(checked).toEqual([[], []]);
+  });
+
+  it("a column left at the keyboard's height with no keyboard (late visualViewport): down", () => {
+    render(<Chat />);
+    vv.height = UP; // a stale reading measured as the keyboard went
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    wait(20);
+    expect(seen.height).toBe(UP);
+    vv.height = FULL;
+    back(0);
+    expect(seen.height).toBe(FULL);
+    expect(checked.flat()).toContain("height");
+  });
+
+  it("a box left moved, a swipe left part way, a typing gap with nothing focused: put right", () => {
+    render(<Chat />);
+    el("dock").style.transform = "translate3d(0, -336px, 0)";
+    el("screen").style.transform = "translateX(120px)";
+    el("root").setAttribute("data-composer-focused", "");
+    back(0);
+    expect(el("dock").style.transform).toBe("");
+    expect(el("screen").style.transform).toBe("");
+    expect(el("root").hasAttribute("data-composer-focused")).toBe(false);
+    expect(checked.flat()).toEqual(expect.arrayContaining(["moved box", "swipe", "typing gap"]));
+  });
+
+  it("a hardware keyboard: the field keeps its focus and its gap", () => {
+    render(<Chat />);
+    act(() => el("field").focus());
+    expect(el("root").hasAttribute("data-composer-focused")).toBe(true);
+    back(0); // no software keyboard covers anything
+    expect(document.activeElement).toBe(el("field"));
+    expect(el("root").hasAttribute("data-composer-focused")).toBe(true);
+    expect(checked).toEqual([[]]);
+  });
+
+  it("a finger down: later, not now", () => {
+    render(<Chat />);
+    el("dock").style.transform = "translate3d(0, -336px, 0)";
+    const down = new Event("touchstart") as TouchEvent;
+    Object.defineProperty(down, "touches", { value: [{ clientY: 1 }] });
+    act(() => {
+      window.dispatchEvent(down);
+    });
+    back(0);
+    expect(el("dock").style.transform).not.toBe("");
+    const up = new Event("touchend") as TouchEvent;
+    Object.defineProperty(up, "touches", { value: [] });
+    act(() => {
+      window.dispatchEvent(up);
+    });
+    wait(1500);
+    expect(el("dock").style.transform).toBe("");
+  });
+
+  it("covered again: nothing is touched while the app is not active", () => {
+    render(<Chat />);
+    el("dock").style.transform = "translate3d(0, -336px, 0)";
+    ping({ why: "leaving", active: false, overlap: 0 });
+    act(() => checkDrawn());
+    expect(el("dock").style.transform).not.toBe("");
+  });
+
+  it("a screen change is checked once it has settled", () => {
+    render(<Chat />);
+    el("dock").style.transform = "translate3d(0, -336px, 0)";
+    ping({ why: "hidden", active: true, overlap: 0 });
+    act(() => checkDrawnSoon());
+    wait(CHECK_AFTER_MS);
+    expect(el("dock").style.transform).toBe("");
+  });
+
+  it("with the switch off: nothing is checked", () => {
+    rememberReturnFix(false);
+    render(<Chat />);
+    el("dock").style.transform = "translate3d(0, -336px, 0)";
+    back(0);
+    act(() => checkDrawn());
+    expect(el("dock").style.transform).not.toBe("");
+    expect(checked).toEqual([]);
   });
 });

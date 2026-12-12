@@ -44,6 +44,7 @@ import {
   keyboardTopNow,
   setKeyboardDragHandler,
   viewportInteractiveNow,
+  type DrawnCheck,
   type KeyboardDragHandler,
   type KeyboardSample,
 } from "../../lib/useViewportHeight";
@@ -436,8 +437,15 @@ export function installKeyboardDragDock(parts: DockParts): () => void {
     const d = (e as CustomEvent<{ show?: boolean }>).detail;
     if (d && d.show) orphanCheck();
   };
+  // The return fix's check (useViewportHeight `checkDrawn`): the same.
+  const onCheck = (e: Event) => {
+    if (!standIn || viewportInteractiveNow()) return;
+    (e as CustomEvent<DrawnCheck>).detail?.fixed.push("stand-in");
+    orphanCheck();
+  };
   window.addEventListener("focusin", orphanCheck);
   window.addEventListener("k2-keyboard-will", onWillShow);
+  window.addEventListener("k2-viewport-check", onCheck);
 
   const scroller = parts.scroller();
   const opts: AddEventListenerOptions = { passive: true };
@@ -452,6 +460,7 @@ export function installKeyboardDragDock(parts: DockParts): () => void {
     scroller?.removeEventListener("touchcancel", onEnd);
     window.removeEventListener("focusin", orphanCheck);
     window.removeEventListener("k2-keyboard-will", onWillShow);
+    window.removeEventListener("k2-viewport-check", onCheck);
     if (standIn) endKeyboardDrag();
     detach();
     if (currentHandler === handler) {

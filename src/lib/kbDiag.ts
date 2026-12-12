@@ -98,4 +98,9 @@ export function initKbDiag(): void {
     if (why === "active") kbMark(`back · ${drawnLine()}`);
     else if (why === "settled") setTimeout(() => kbMark(`back 1s · ${drawnLine()}`), 0);
   });
+  // What the return fix's check set right (only when it did).
+  window.addEventListener("k2-viewport-checked", (e) => {
+    const fixed = (e as CustomEvent<{ fixed?: string[] }>).detail?.fixed ?? [];
+    if (fixed.length) kbMark(`tidied ${fixed.join(", ")} · ${drawnLine()}`);
+  });
 }

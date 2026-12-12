@@ -88,6 +88,14 @@
 // did show / hide (keyboardTruth.ts). "Active again" is the only sign of a
 // return from something that covers the app without hiding the page
 // (Control Center, Notification Center, a call): no visibilitychange then.
+//
+// The one rule (return fix, `checkDrawn`): on every return, once its window
+// is over, and after the screen changes, what is drawn is compared with what
+// is true. App active, no keyboard: the columns are full height, no drag is
+// left over (no stand-in), no transform is left on a box, nothing is held.
+// Each screen's own parts answer `k2-viewport-check` the same way (the kit's
+// hooks, the swipe back). Idempotent: when all is well nothing moves. It
+// never changes focus (a hardware keyboard keeps its field).
 
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
@@ -333,6 +341,11 @@ export function fullViewportHeight(): number {
   return fullHeight();
 }
 
+/** No keyboard motion and no drag: whatever moves a box is done. */
+export function viewportAtRest(): boolean {
+  return !animating && state.motion == null && !state.interactive;
+}
+
 /** For the keyboard log: this store's state as drawn. */
 export function viewportDrawn(): { height: number; full: number; held: boolean; dragging: boolean; motion: boolean } {
   return {
@@ -538,6 +551,68 @@ function keyboardStayed(): void {
   if (Math.abs(height - state.height) >= 1) set({ ...state, height });
 }
 
+/** After a return or a screen change, how long (ms) before what is drawn
+ *  is compared with what is true: iOS has brought the keyboard back by
+ *  then, or let it go (the shell's own second, FOCUS_RELEASE_S). */
+export const CHECK_AFTER_MS = 1000;
+/** A finger down this recently (ms) may be moving things: check later.
+ *  A touch whose end never came counts for TOUCH_STALE_MS at most. */
+const TOUCH_QUIET_MS = 300;
+const TOUCH_STALE_MS = 10_000;
+let checkTimer: ReturnType<typeof setTimeout> | null = null;
+/** Back from away and not yet past the shell's second. */
+let returning = false;
+let fingers = 0;
+let touchAt = Number.NEGATIVE_INFINITY;
+
+function touchedNow(): boolean {
+  const since = Date.now() - touchAt;
+  return fingers > 0 ? since < TOUCH_STALE_MS : since < TOUCH_QUIET_MS;
+}
+
+/** `checkDrawn` in `ms` (one pending; a later call moves it). `endReturn`:
+ *  the return's window is over by then whatever the shell said. */
+export function checkDrawnSoon(ms = CHECK_AFTER_MS, endReturn = false): void {
+  if (!returnFixOn() || typeof window === "undefined") return;
+  if (checkTimer !== null) clearTimeout(checkTimer);
+  checkTimer = setTimeout(() => {
+    checkTimer = null;
+    if (endReturn) returning = false;
+    checkDrawn();
+  }, ms);
+}
+
+/** What `checkDrawn` set right (for the keyboard log). */
+export type DrawnCheck = { fixed: string[] };
+
+/** Make what is drawn agree with what is true (see the header). Does
+ *  nothing while the app is away or covered, a keyboard moves, a finger is
+ *  down or a return is still in its window. */
+export function checkDrawn(): void {
+  if (!returnFixOn() || typeof document === "undefined") return;
+  if (document.visibilityState === "hidden" || appInactive() || returning) return;
+  if (animating || state.motion || holdTimer !== null || touchedNow()) {
+    checkDrawnSoon(); // once it has settled
+    return;
+  }
+  const fixed: string[] = [];
+  if (state.interactive) {
+    fixed.push("drag");
+    endKeyboardDrag();
+  }
+  const keyboard = nativeKeyboard();
+  if (heldForReturn && keyboard === "up") {
+    fixed.push("hold");
+    keyboardStayed();
+  } else if (keyboard === "none" && (heldForReturn || keyboardTopNow() != null)) {
+    fixed.push(heldForReturn ? "hold" : "height");
+    playHeldHide();
+  }
+  const detail: DrawnCheck = { fixed };
+  window.dispatchEvent(new CustomEvent("k2-viewport-check", { detail }));
+  window.dispatchEvent(new CustomEvent("k2-viewport-checked", { detail }));
+}
+
 /** Back in the foreground with the height held: give iOS RETURN_HOLD_MS
  *  to bring the keyboard back, else play the hide now. */
 function returned(): void {
@@ -678,10 +753,21 @@ function install(): () => void {
     if (!p) return;
     notePing(p);
     if (!returnFixOn()) return;
+    if (p.why === "leaving") {
+      returning = true;
+      return;
+    }
     if (p.why === "active") {
+      returning = true;
       endInteractive();
       returned();
+      // The shell's second should end it; if it never comes, this does.
+      checkDrawnSoon(CHECK_AFTER_MS * 2, true);
       return;
+    }
+    if (p.why === "settled" && p.active) {
+      returning = false;
+      checkDrawnSoon(0);
     }
     if (!heldForReturn || !p.active) return;
     if ((p.why === "shown" || p.why === "settled") && nativeKeyboard() === "up") keyboardStayed();
@@ -698,6 +784,12 @@ function install(): () => void {
     if (document.visibilityState === "hidden") return;
     returned();
     scheduleAfter(RESUME_DELAYS);
+    // No shell to say when the return is over (Android, a browser): later.
+    if (keyboardTruth() == null) checkDrawnSoon();
+  };
+  const onTouch = (e: TouchEvent) => {
+    fingers = e.touches.length;
+    touchAt = Date.now();
   };
   const onFocusIn = () => scheduleAfter(FOCUS_IN_DELAYS);
   const onFocusOut = () => scheduleAfter(FOCUS_OUT_DELAYS);
@@ -716,8 +808,21 @@ function install(): () => void {
   document.addEventListener("focusout", onFocusOut);
   vv?.addEventListener("resize", schedule);
   vv?.addEventListener("scroll", schedule);
+  // Only whether a finger is down (start / end, never a move).
+  const passive: AddEventListenerOptions = { passive: true, capture: true };
+  window.addEventListener("touchstart", onTouch, passive);
+  window.addEventListener("touchend", onTouch, passive);
+  window.addEventListener("touchcancel", onTouch, passive);
 
   return () => {
+    window.removeEventListener("touchstart", onTouch, passive);
+    window.removeEventListener("touchend", onTouch, passive);
+    window.removeEventListener("touchcancel", onTouch, passive);
+    if (checkTimer !== null) clearTimeout(checkTimer);
+    checkTimer = null;
+    returning = false;
+    fingers = 0;
+    touchAt = Number.NEGATIVE_INFINITY;
     window.removeEventListener("k2-viewport-resize", onCustom);
     window.removeEventListener("k2-keyboard-will", onWill);
     window.removeEventListener("k2-viewport-ping", onPing);

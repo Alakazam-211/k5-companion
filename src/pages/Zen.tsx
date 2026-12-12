@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { fullViewportHeight, useViewport, useViewportTrackRef } from "../lib/useViewportHeight";
+import { checkDrawnSoon, fullViewportHeight, useViewport, useViewportTrackRef } from "../lib/useViewportHeight";
 import { noteScreen } from "../lib/drawnLine";
 import { WorkspaceAvatar } from "../zen/WorkspaceAvatar";
 import { GroupChatAvatar } from "../zen/GroupChatAvatar";
@@ -357,6 +357,14 @@ export function Zen() {
   // The keyboard log says what is open (drawnLine.ts).
   const homeChatOpen = useHomeChatStore((s) => s.open !== null);
   useEffect(() => noteScreen({ screen, chat: wantThread, homeChat: homeChatOpen }), [screen, wantThread, homeChatOpen]);
+  // Another screen on top: once it has settled, what is drawn is checked
+  // against what is true (return fix; useViewportHeight `checkDrawn`).
+  const shown = useRef({ wantThread, homeChatOpen });
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = { wantThread, homeChatOpen };
+    if (was.wantThread !== wantThread || was.homeChatOpen !== homeChatOpen) checkDrawnSoon();
+  }, [wantThread, homeChatOpen]);
   useEffect(() => () => noteScreen(null), []);
 
   // The open room's life: keep-alive, foreground resync, failure banner

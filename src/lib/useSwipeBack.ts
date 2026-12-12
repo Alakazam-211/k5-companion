@@ -325,6 +325,17 @@ export function useSwipeBack(
       const why = readPing((e as CustomEvent).detail)?.why;
       if (why === "leaving" || why === "active") interrupt();
     };
+    // The return fix's check (useViewportHeight `checkDrawn`): no drag and
+    // no release running, so the screen is home and nothing peeks under it.
+    const onCheck = (e: Event): void => {
+      if (phase === "tracking" || anim) return;
+      if (!dragging && !under && !el.style.transform && !el.style.opacity) return;
+      (e as CustomEvent<{ fixed: string[] }>).detail?.fixed.push("swipe");
+      typed = null;
+      clearScreen();
+      clearUnderlay();
+      settle();
+    };
 
     const onTouchStart = (e: TouchEvent): void => {
       interrupt();
@@ -394,7 +405,9 @@ export function useSwipeBack(
     el.addEventListener("transitionend", onTransitionEnd);
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("k2-viewport-ping", onPing);
+    window.addEventListener("k2-viewport-check", onCheck);
     return () => {
+      window.removeEventListener("k2-viewport-check", onCheck);
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("k2-viewport-ping", onPing);
       el.removeEventListener("touchstart", onTouchStart);

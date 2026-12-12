@@ -15,8 +15,13 @@
 // After an interactive drag the finger owns the scroll: the list is never
 // moved or re-stuck, only the docks play (the drag hand-off placed them).
 
-import { useLayoutEffect, useRef } from "react";
-import { keyboardFlipTransition, type ViewportMotion } from "../../lib/useViewportHeight";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  keyboardFlipTransition,
+  viewportAtRest,
+  type DrawnCheck,
+  type ViewportMotion,
+} from "../../lib/useViewportHeight";
 
 /** How a list that sticks to its newest item takes part. */
 export type FlipList = {
@@ -173,6 +178,28 @@ export function useKeyboardFlip(o: KeyboardFlipOptions): void {
   useLayoutEffect(() => {
     if (!interactive) afterDrag.current = false;
   }, [interactive]);
+
+  // The return fix's check (useViewportHeight `checkDrawn`): at rest, no
+  // dock (and no list) is left moved. Not while hidden (disabled).
+  const rest = useRef({ motion, interactive, enabled });
+  rest.current = { motion, interactive, enabled };
+  useEffect(() => {
+    const onCheck = (e: Event) => {
+      const r = rest.current;
+      if (!r.enabled || r.motion || r.interactive || !viewportAtRest()) return;
+      const el = opts.current.scroller();
+      const ds = opts.current.docks().filter((d): d is HTMLElement => !!d);
+      const moved = (x: HTMLElement) => x.style.transform !== "";
+      const list = flipList.current !== 0 && el ? (Array.from(el.children) as HTMLElement[]) : [];
+      if (!ds.some(moved) && !list.some(moved)) return;
+      (e as CustomEvent<DrawnCheck>).detail?.fixed.push("moved box");
+      setT(ds, 0, "none");
+      setT(list, 0, "none");
+      flipList.current = 0;
+    };
+    window.addEventListener("k2-viewport-check", onCheck);
+    return () => window.removeEventListener("k2-viewport-check", onCheck);
+  }, []);
 }
 
 /** The column height a FLIP screen renders: full during an interactive

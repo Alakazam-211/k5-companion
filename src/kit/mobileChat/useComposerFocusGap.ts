@@ -25,7 +25,12 @@
 import { useEffect, useRef } from "react";
 import { appInactive, nativeKeyboard, readPing } from "../../lib/keyboardTruth";
 import { returnFixOn } from "../../lib/returnFix";
-import { keyboardHeldNow, keyboardMotionMs, keyboardTopNow } from "../../lib/useViewportHeight";
+import {
+  keyboardHeldNow,
+  keyboardMotionMs,
+  keyboardTopNow,
+  type DrawnCheck,
+} from "../../lib/useViewportHeight";
 
 /** The keyboard's curve as the CSS has it (useViewportHeight keeps
  *  --k2-kb-ease in step with the native notifications). */
@@ -188,6 +193,14 @@ export function useComposerFocusGap(opts: {
     };
     // Back from something that covered the app without hiding the page
     // (Control Center, a call): only the shell's ping says so.
+    // The return fix's check: the gap says what has the focus. Never a
+    // focus change (a hardware keyboard keeps its field).
+    const onCheck = (e: Event) => {
+      const on = inBar(document.activeElement);
+      if (root.hasAttribute(COMPOSER_FOCUSED_ATTR) === on || pendingBlur) return;
+      (e as CustomEvent<DrawnCheck>).detail?.fixed.push("typing gap");
+      apply(on);
+    };
     const onPing = (e: Event) => {
       if (returnFixOn() && readPing((e as CustomEvent).detail)?.why === "active") onReturn();
     };
@@ -197,11 +210,13 @@ export function useComposerFocusGap(opts: {
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("k2-viewport-resync", onReturn);
     window.addEventListener("k2-viewport-ping", onPing);
+    window.addEventListener("k2-viewport-check", onCheck);
     return () => {
       clearTimeout(deferredBlur);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("k2-viewport-resync", onReturn);
       window.removeEventListener("k2-viewport-ping", onPing);
+      window.removeEventListener("k2-viewport-check", onCheck);
       root.removeEventListener("focusin", onIn);
       root.removeEventListener("focusout", onOut);
       window.removeEventListener("k2-keyboard-will", onKeyboardWill);
