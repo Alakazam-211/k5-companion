@@ -115,7 +115,10 @@ describe("the generated curve sheet", () => {
     // The old inset light goes with --tile-sheen.
     expect(index.match(/:root:not\(\[data-scheme="light"\]\) \.k2-tile\.k2-accent-tile \{([^}]*)\}/)?.[1].trim()).toBe("box-shadow: var(--tile-shadow);");
     // A tile in the accent has the class, never the colour by hand.
-    const bad = screens.flatMap(([path, text]) => (text.match(/className=(?:"[^"]*k2-tile[^"]*"|\{`[^`]*k2-tile[^`]*`\})\s+style=\{\{[^}]*background: [^,}]*accent-fill/g) ?? []).map((t) => `${path}: ${t.slice(0, 60)}`));
+    const bad = screens.flatMap(([path, text]) => (text.match(/className=(?:"[^"]*k2-tile[^"]*"|\{`[^`]*k2-tile[^`]*`\})\s+style=\{\{[^}]*background: [^,}]*accent-fill/g) ?? [])
+      // A tile only when it isn't in the accent.
+      .filter((t) => !/\? "[^"]*" : "k2-tile"/.test(t))
+      .map((t) => `${path}: ${t.slice(0, 60)}`));
     expect(bad).toEqual([]);
     expect(screens.filter(([, text]) => text.includes("k2-accent-tile")).map(([path]) => path.split("/").pop()).sort()).toEqual(["AccessoryBar.tsx", "GlassComposer.tsx", "NewWorkspaceSheet.tsx", "RearrangeBits.tsx"]);
   });
