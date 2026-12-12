@@ -257,7 +257,7 @@ function CornerShapeGroup() {
       footnote={
         saveFailed
           ? `Couldn't save this on your ${deviceWord()}. It lasts until the app closes.`
-          : `Squircle corners curve smoothly into the sides. Round corners are plain arcs. Only this ${deviceWord()}.`
+          : `Squircle makes pictures, buttons and menus a little squarer. Only this ${deviceWord()}.`
       }
     >
       <div style={{ padding: "11px 12px 12px 16px" }}>
