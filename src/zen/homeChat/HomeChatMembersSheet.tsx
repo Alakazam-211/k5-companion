@@ -197,8 +197,8 @@ export function HomeChatMembersSheet({
                 />
                 <button
                   type="submit"
-                  className="shrink-0 text-[15px] font-semibold"
-                  style={{ minHeight: 36, padding: "0 12px", borderRadius: "var(--radius-control)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+                  className="shrink-0 text-[15px] font-semibold k2-accent-button"
+                  style={{ minHeight: 36, padding: "0 12px", borderRadius: "var(--radius-control)" }}
                   disabled={busy || !renaming.trim()}
                   data-testid="home-chat-rename-save"
                 >
@@ -348,8 +348,8 @@ export function HomeChatMembersSheet({
                   <div className="flex mt-2" style={{ gap: 10 }}>
                     <button
                       type="button"
-                      className="flex-1 text-[16px] font-semibold"
-                      style={{ minHeight: 42, borderRadius: "var(--radius-button)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)", opacity: busy || picked.size === 0 ? 0.5 : 1 }}
+                      className="flex-1 text-[16px] font-semibold k2-accent-button"
+                      style={{ minHeight: 42, borderRadius: "var(--radius-button)", opacity: busy || picked.size === 0 ? 0.5 : 1 }}
                       disabled={busy || picked.size === 0}
                       data-testid="home-chat-invite-confirm"
                       onClick={invite}
@@ -383,8 +383,8 @@ export function HomeChatMembersSheet({
             {perms.addPeople && !inviting ? (
               <button
                 type="button"
-                className="text-[15px] font-semibold"
-                style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+                className="text-[15px] font-semibold k2-accent-button"
+                style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)" }}
                 disabled={busy}
                 data-testid="home-chat-invite"
                 onClick={() => setInviting(true)}

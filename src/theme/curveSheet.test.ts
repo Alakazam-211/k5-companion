@@ -113,16 +113,41 @@ describe("the generated curve sheet", () => {
   it("guard: an accent tile's light: the same width in both drawings, on every accent tile, and no light of its own beside it", () => {
     expect(index).toContain(`--accent-light-width: ${ACCENT_LIGHT_PX}px;`);
     expect(css).toContain("background: var(--accent-light), var(--k2-fill);");
-    expect(index).toContain("html:not([data-corner-curve]) .k2-accent-tile::before {");
+    expect(index).toContain("html:not([data-corner-curve]) :is(.k2-accent-tile, .k2-accent-button)::before {");
     // The old inset light goes with --tile-sheen.
-    expect(index.match(/:root:not\(\[data-scheme="light"\]\) \.k2-tile\.k2-accent-tile \{([^}]*)\}/)?.[1].trim()).toBe("box-shadow: var(--tile-shadow);");
-    // A tile in the accent has the class, never the colour by hand.
-    const bad = screens.flatMap(([path, text]) => (text.match(/className=(?:"[^"]*k2-tile[^"]*"|\{`[^`]*k2-tile[^`]*`\})\s+style=\{\{[^}]*background: [^,}]*accent-fill/g) ?? [])
-      // A tile only when it isn't in the accent.
-      .filter((t) => !/\? "[^"]*" : "k2-tile"/.test(t))
-      .map((t) => `${path}: ${t.slice(0, 60)}`));
+    expect(index.match(/:root:not\(\[data-scheme="light"\]\) \.k2-tile\.k2-accent-flat \{([^}]*)\}/)?.[1].trim()).toBe("box-shadow: var(--tile-shadow);");
+  });
+
+  it("guard: filled with the accent and you press it: it has the light; what stays flat is listed here", () => {
+    // [file, what it is]. The chosen part of a set, a mark, your own bubble.
+    const FLAT: readonly [string, RegExp][] = [
+      ["ChatsList.tsx", /badge: \{/],
+      ["AgentDrawerSheet.tsx", /agent-drawer-tab-/],
+      ["HomeMenu.tsx", /home-grid-/],
+      ["HomeChatNotifySetting.tsx", /home-chat-notify-/],
+      ["AddToHomePanels.tsx", /new-channel-server-/],
+      ["AddToHomePanels.tsx", /<CheckIcon|radius-circle/],
+      ["HomeChatMembersSheet.tsx", /radius-circle/],
+      ["ThreadPane.tsx", /k2-bubble/],
+      ["HomeChatMessageRow.tsx", /k2-bubble/],
+      ["TicketView.tsx", /--k2-bubble/],
+    ];
+    const bad: string[] = [];
+    let seen = 0;
+    for (const [path, text] of screens) {
+      const file = path.split("/").pop()!;
+      for (const m of text.matchAll(/background: [^,\n}]*accent-fill/g)) {
+        const tag = text.slice(Math.min(text.lastIndexOf("<", m.index), m.index! - 60), m.index! + 700);
+        seen++;
+        if (!FLAT.some(([f, what]) => f === file && what.test(tag))) bad.push(`${file}: ${tag.slice(0, 90).replace(/\s+/g, " ")}`);
+      }
+    }
     expect(bad).toEqual([]);
-    expect(screens.filter(([, text]) => text.includes("k2-accent-tile")).map(([path]) => path.split("/").pop()).sort()).toEqual(["AccessoryBar.tsx", "GlassComposer.tsx", "NewWorkspaceSheet.tsx", "RearrangeBits.tsx"]);
+    expect(seen).toBeGreaterThanOrEqual(FLAT.length);
+    const uses = (c: string) => screens.filter(([, text]) => text.includes(c)).map(([path]) => path.split("/").pop()).sort();
+    expect(uses("k2-accent-tile")).toEqual(["AccessoryBar.tsx", "GlassComposer.tsx", "RearrangeBits.tsx"]);
+    expect(uses("k2-accent-flat")).toEqual(["NewWorkspaceSheet.tsx"]);
+    expect(uses("k2-accent-button").length).toBeGreaterThan(18);
   });
 
   it("a material can be held back: its rules then match nothing", () => {

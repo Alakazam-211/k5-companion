@@ -424,12 +424,10 @@ export function SetPasswordStep({
       <button
         type="submit"
         disabled={!isValid || busy || locked}
-        className="w-full font-semibold"
+        className="w-full font-semibold k2-accent-button"
         style={{
           minHeight: 44,
           borderRadius: "var(--radius-button)",
-          background: "var(--color-accent-fill)",
-          color: "var(--color-on-accent)",
           opacity: !isValid || busy || locked ? 0.4 : 1,
         }}
         data-testid="set-password-submit"

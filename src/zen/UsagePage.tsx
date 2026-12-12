@@ -419,8 +419,8 @@ function MakeDefaultSheet({
           </button>
           <button
             type="button"
-            className="flex-1 text-[17px] font-semibold"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-on-accent)", background: "var(--color-accent-fill)" }}
+            className="flex-1 text-[17px] font-semibold k2-accent-button"
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)" }}
             data-testid="usage-switch-confirm-go"
             onClick={onConfirm}
           >

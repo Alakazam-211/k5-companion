@@ -305,12 +305,10 @@ export function GitAccessSetupSheet({
           </button>
           <button
             type="submit"
-            className="flex-1 text-[17px] font-semibold"
+            className="flex-1 text-[17px] font-semibold k2-accent-button"
             style={{
               minHeight: 44,
               borderRadius: "var(--radius-button)",
-              color: "var(--color-on-accent)",
-              background: "var(--color-accent-fill)",
               opacity: busy ? 0.5 : 1,
             }}
             disabled={busy}

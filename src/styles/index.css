@@ -901,17 +901,23 @@ html[data-corner-engine="plain"] [data-glass-shape] {
 .k2-tile-raised {
   background: var(--tile-raised);
 }
-/* A tile in the accent: Send when it's ready, the armed Ctrl key, Done while
-   rearranging, a picked group. Its light is a band at the very edge, along
-   the outline, fading out on the way down (the owner's choice 2026-12-12).
-   The desktop reads the same three numbers. */
+/* Filled with the accent, and you press it: it has the light, a band at the
+   very edge, along the outline, fading out on the way down (the owner's choice
+   2026-12-12). What only tells you something stays flat: a badge, a dot, your
+   own bubble, the chosen part of a set. The desktop has the same rule and
+   reads the same three numbers.
+     .k2-accent-tile    a tile (with .k2-tile): Send when it's ready, the armed
+                        Ctrl key, Done while rearranging;
+     .k2-accent-button  any other button, flat on its surface: Create, Allow;
+     .k2-accent-flat    a tile that is only the chosen one: no light. */
 :root {
   --accent-light-width: 1.5px;
   --accent-light-top: rgba(255, 255, 255, 0.34);
   --accent-light-end: 55%;
   --accent-light: linear-gradient(to bottom, var(--accent-light-top), rgba(255, 255, 255, 0) var(--accent-light-end));
 }
-:root .k2-tile.k2-accent-tile {
+:root .k2-tile.k2-accent-tile,
+:root .k2-tile.k2-accent-flat {
   --k2-fill: var(--color-accent-fill);
   --k2-edge: var(--color-accent-fill);
   background: var(--color-accent-fill);
@@ -919,15 +925,27 @@ html[data-corner-engine="plain"] [data-glass-shape] {
   color: var(--color-on-accent);
   isolation: isolate;
 }
-:root:not([data-scheme="light"]) .k2-tile.k2-accent-tile {
+:root:not([data-scheme="light"]) .k2-tile.k2-accent-tile,
+:root:not([data-scheme="light"]) .k2-tile.k2-accent-flat {
   box-shadow: var(--tile-shadow);
 }
+.k2-accent-button {
+  --k2-bw: 0px;
+  background: var(--color-accent-fill);
+  border-color: transparent;
+  color: var(--color-on-accent);
+  isolation: isolate;
+}
+/* One with a border, beside an outlined button of the same size. */
+.k2-accent-button.border {
+  --k2-bw: 1px;
+}
 /* The band, under the words: the border's box, cut to a ring. (The true curve
-   draws it on its own rim: curve.css.) */
-html:not([data-corner-curve]) .k2-accent-tile::before {
+   draws it its own way: curve.css.) */
+html:not([data-corner-curve]) :is(.k2-accent-tile, .k2-accent-button)::before {
   content: "";
   position: absolute;
-  inset: -1px;
+  inset: calc(-1 * var(--k2-bw, 1px));
   z-index: -1;
   padding: var(--accent-light-width);
   border-radius: inherit;
@@ -940,12 +958,13 @@ html:not([data-corner-curve]) .k2-accent-tile::before {
   mask-composite: exclude;
   pointer-events: none;
 }
-html[data-corner-engine="native"] .k2-accent-tile::before {
+html[data-corner-engine="native"] :is(.k2-accent-tile, .k2-accent-button)::before {
   corner-shape: superellipse(var(--corner-k));
 }
 @layer components {
   /* Under the utilities: one with a position of its own keeps it. */
-  .k2-accent-tile {
+  .k2-accent-tile,
+  .k2-accent-button {
     position: relative;
   }
 }

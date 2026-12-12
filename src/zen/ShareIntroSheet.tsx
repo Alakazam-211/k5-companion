@@ -82,13 +82,11 @@ export function ShareIntroSheet({ onClose }: { onClose: () => void }) {
         <div className="flex flex-col w-full" style={{ gap: 8, marginTop: 2 }}>
           <button
             type="button"
-            className="w-full text-[17px] font-semibold"
+            className="w-full text-[17px] font-semibold k2-accent-button"
             style={{
               minHeight: 48,
               borderRadius: "var(--radius-button)",
               border: 0,
-              background: "var(--color-accent-fill)",
-              color: "var(--color-on-accent)",
             }}
             data-testid="share-intro-yes"
             onClick={onYes}

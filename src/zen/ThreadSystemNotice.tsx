@@ -21,6 +21,7 @@
 //   - The words select like a message's (Copy and Save to stash, from the
 //     words without the "K2: " lead); there is no Reply on a notice.
 
+import { CARD_BUTTON_QUIET } from "./cardTiers";
 import { memo, useState, type CSSProperties } from "react";
 import { postNoticeAction } from "../api/client";
 import { ChatMessageBody } from "../components/ChatMessage";
@@ -135,14 +136,11 @@ function NoticeButton({
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={onClick}
-      className="k2-edge rounded-pill px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70"
+      className={`k2-edge rounded-pill px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70${primary ? " k2-accent-button" : ""}`}
       style={{
         minHeight: HIT_PX,
         minWidth: HIT_PX,
-        ["--k2-edge" as string]: primary ? "transparent" : "var(--color-control-edge)",
-        borderColor: primary ? "transparent" : "var(--color-control-edge)",
-        background: primary ? "var(--color-accent-fill)" : "transparent",
-        color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",
+        ...(primary ? null : CARD_BUTTON_QUIET),
       }}
     >
       {label}

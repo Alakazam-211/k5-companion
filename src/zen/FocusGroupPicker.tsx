@@ -136,8 +136,8 @@ export function FocusGroupPicker({
             />
             <button
               type="submit"
-              className="shrink-0 font-semibold text-[16px] disabled:opacity-40"
-              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 14px", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+              className="shrink-0 font-semibold text-[16px] disabled:opacity-40 k2-accent-button"
+              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 14px" }}
               disabled={busy || !name.trim()}
               data-testid="group-new-add"
             >

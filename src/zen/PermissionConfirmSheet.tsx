@@ -179,8 +179,8 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
           {phase.kind === "ready" || phase.kind === "busy" ? (
             <button
               type="submit"
-              className="flex-1 text-[17px] font-semibold"
-              style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-on-accent)", background: "var(--color-accent-fill)", opacity: password && !busy ? 1 : 0.5 }}
+              className="flex-1 text-[17px] font-semibold k2-accent-button"
+              style={{ minHeight: 44, borderRadius: "var(--radius-button)", opacity: password && !busy ? 1 : 0.5 }}
               disabled={!password || busy}
               data-testid="permission-confirm-allow"
             >

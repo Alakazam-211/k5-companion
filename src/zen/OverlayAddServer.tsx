@@ -381,12 +381,10 @@ export function OverlayAddServer({
         <button
           type="submit"
           disabled={!isValid || busy}
-          className="w-full font-semibold"
+          className="w-full font-semibold k2-accent-button"
           style={{
             minHeight: 44,
             borderRadius: "var(--radius-button)",
-            background: "var(--color-accent-fill)",
-            color: "var(--color-on-accent)",
             opacity: !isValid || busy ? 0.4 : 1,
           }}
         >

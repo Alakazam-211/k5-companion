@@ -263,8 +263,8 @@ function Confirm({
         </button>
         <button
           type="button"
-          className="flex-1 text-[16px] font-semibold"
-          style={{ minHeight: 38, borderRadius: "var(--radius-button)", color: danger ? "var(--color-on-danger)" : "var(--color-on-accent)", background: danger ? "var(--color-danger)" : "var(--color-accent-fill)" }}
+          className={`flex-1 text-[16px] font-semibold${danger ? "" : " k2-accent-button"}`}
+          style={{ minHeight: 38, borderRadius: "var(--radius-button)", ...(danger ? { color: "var(--color-on-danger)", background: "var(--color-danger)" } : null) }}
           onClick={onYes}
           data-testid={`${testId}-yes`}
         >

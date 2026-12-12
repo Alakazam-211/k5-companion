@@ -149,13 +149,12 @@ function RowButton({
   return (
     <button
       type="button"
-      className={`text-[15px] ${primary ? "font-semibold" : "k2-tile"}`}
+      className={`text-[15px] ${primary ? "font-semibold k2-accent-button" : "k2-tile"}`}
       style={{
         minHeight: 36,
         padding: "0 14px",
         borderRadius: "var(--radius-control)",
-        color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",
-        background: primary ? "var(--color-accent-fill)" : undefined,
+        color: primary ? undefined : "var(--color-text-primary)",
         opacity: disabled ? 0.5 : 1,
       }}
       disabled={disabled}

@@ -262,7 +262,7 @@ export function NewWorkspaceSheet({
                     aria-checked={groupId === g.id}
                     disabled={busy}
                     onClick={() => setGroupId(g.id)}
-                    className={`text-[14px] k2-tile ${groupId === g.id ? "k2-accent-tile" : "k2-tile-raised"}`}
+                    className={`text-[14px] k2-tile ${groupId === g.id ? "k2-accent-flat" : "k2-tile-raised"}`}
                     style={{
                       minHeight: 32,
                       padding: "0 12px",
@@ -292,12 +292,10 @@ export function NewWorkspaceSheet({
 
         <button
           type="submit"
-          className="w-full font-semibold text-[17px] shrink-0"
+          className="w-full font-semibold text-[17px] shrink-0 k2-accent-button"
           style={{
             minHeight: 44,
             borderRadius: "var(--radius-button)",
-            background: "var(--color-accent-fill)",
-            color: "var(--color-on-accent)",
             opacity: busy || problem ? 0.4 : 1,
           }}
           disabled={busy}

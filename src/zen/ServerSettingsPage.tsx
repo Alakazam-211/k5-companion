@@ -671,8 +671,8 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
             </button>
             <button
               type="button"
-              className="flex-1 text-[17px] font-semibold"
-              style={{ minHeight: 40, borderRadius: "var(--radius-button)", color: "var(--color-on-accent)", background: "var(--color-accent-fill)", opacity: !password || busy ? 0.4 : 1 }}
+              className="flex-1 text-[17px] font-semibold k2-accent-button"
+              style={{ minHeight: 40, borderRadius: "var(--radius-button)", opacity: !password || busy ? 0.4 : 1 }}
               disabled={!password || busy}
               onClick={() => void onSwitch()}
               data-testid="server-settings-pair-confirm"

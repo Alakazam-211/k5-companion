@@ -24,7 +24,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useStore } from "zustand";
 import { answerSecretCard } from "../api/secretCard";
 import { CARD_CHANGED } from "../api/permissionCards";
-import { CARD_HIT_MIN, readOnlyCard } from "./cardTiers";
+import { CARD_BUTTON_QUIET, CARD_HIT_MIN, readOnlyCard } from "./cardTiers";
 import { pool, roleAllowsRoom } from "./multi/pool";
 import { cardAuthorLabel, closedCardLine, type SecretInject, type ThreadMessage, type ThreadSecret } from "./threadModel";
 import { useZenScope } from "./zenScope";
@@ -200,15 +200,12 @@ function Button({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="k2-edge rounded-pill px-3.5 py-1.5 text-[15px] leading-none border"
+      className={`k2-edge rounded-pill px-3.5 py-1.5 text-[15px] leading-none border${primary ? " k2-accent-button" : ""}`}
       style={{
         // 44pt hit area (Apple HIG).
         minHeight: CARD_HIT_MIN,
         minWidth: CARD_HIT_MIN,
-        ["--k2-edge" as string]: primary ? "var(--color-accent-fill)" : "var(--color-control-edge)",
-        borderColor: primary ? "var(--color-accent-fill)" : "var(--color-control-edge)",
-        background: primary ? "var(--color-accent-fill)" : "transparent",
-        color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",
+        ...(primary ? null : CARD_BUTTON_QUIET),
         opacity: disabled ? 0.5 : 1,
       }}
       data-testid={testId}

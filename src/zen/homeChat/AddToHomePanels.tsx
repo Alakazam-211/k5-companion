@@ -571,14 +571,12 @@ export function NewChannelForm({
         </p>
         <button
           type="button"
-          className="shrink-0 text-[16px] font-semibold"
+          className="shrink-0 text-[16px] font-semibold k2-accent-button"
           style={{
             minHeight: 44,
             padding: "0 18px",
             borderRadius: "var(--radius-pill)",
             border: 0,
-            background: "var(--color-accent-fill)",
-            color: "var(--color-on-accent)",
             opacity: !name.trim() || state.kind === "busy" ? 0.45 : 1,
           }}
           disabled={!name.trim() || state.kind === "busy"}

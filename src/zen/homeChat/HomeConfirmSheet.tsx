@@ -114,13 +114,12 @@ function Sheet({ ask }: { ask: HomeAsk }) {
             <button
               key={c.id}
               type="button"
-              className={`w-full text-[17px] ${c.primary ? "font-semibold" : "k2-tile"}`}
+              className={`w-full text-[17px] ${c.primary ? "font-semibold k2-accent-button" : "k2-tile"}`}
               style={{
                 minHeight: 48,
                 borderRadius: "var(--radius-button)",
                 border: 0,
-                background: c.primary ? "var(--color-accent-fill)" : undefined,
-                color: c.primary ? "var(--color-on-accent)" : c.danger ? "var(--color-status-error-text)" : "var(--color-text-primary)",
+                color: c.primary ? undefined : c.danger ? "var(--color-status-error-text)" : "var(--color-text-primary)",
               }}
               data-testid={`${testId}-${c.id}`}
               onClick={() => answer(c.id)}
