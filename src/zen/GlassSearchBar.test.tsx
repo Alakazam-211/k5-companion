@@ -153,7 +153,12 @@ describe("GlassSearchBar clear", () => {
     expect(screen.queryByTestId("q-clear")).toBeNull();
     rerender(<GlassSearchBar query="alp" onQuery={onQuery} inputTestId="q" />);
     const clear = screen.getByTestId("q-clear");
-    expect(clear.className).toContain("zen-glass");
+    // The glass disc, centered in 44px to tap.
+    expect(clear.style.width).toBe("44px");
+    expect(clear.style.height).toBe("44px");
+    const disc = clear.firstElementChild as HTMLElement;
+    expect(disc.className).toContain("zen-glass zen-glass-pill");
+    expect(disc.style.width).toBe("24px");
     // Last in the field, after the input: right-justified.
     expect(clear.previousElementSibling).toBe(screen.getByTestId("q"));
     expect(fireEvent.pointerDown(clear)).toBe(false);
