@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { corner, curveShape, diagonal, offCurve, underlayRatio, worstError, type Layer } from "./squircleShape";
+import { CORNER_PLAIN } from "../theme/corners";
+import { corner, curveShape, diagonal, matchedRatio, offCurve, underlayRatio, worstError, type Layer } from "./squircleShape";
 import { CUBIC_A, curvePoint, SUPERELLIPSE_K, unitCorner } from "./squircleSvg";
 
 type P = [number, number];
@@ -77,6 +78,11 @@ describe("the curve, from its strength", () => {
         expect(worstError([c[0], [0, a], c[2], c[3], c[4], [a, 0], c[6]], k)).toBeGreaterThan(best);
       }
     }
+  });
+
+  it("guard: the closest round corner at 1.6 is Plain's", () => {
+    expect(matchedRatio()).toBeCloseTo(CORNER_PLAIN, 2);
+    expect(matchedRatio(1)).toBeCloseTo(1, 2);
   });
 
   it("offCurve reads the true curve as 0, outside above it and inside below", () => {

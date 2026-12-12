@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { curveShape, DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
 import { CURVE_STRENGTH } from "./corners";
-import { CURVE_SHEETS, CURVED_TILES, curveSheet, STRONGER } from "./curveSheet";
+import { CURVE_SHEETS, CURVED_TILES, curveSheet, STRONGER, VEIL_SHADOW } from "./curveSheet";
 
 const files: Record<string, string> = {};
 let index = "";
@@ -83,8 +83,14 @@ describe("the generated curve sheets", () => {
   it("guard: a new role needs no new outline: the radius is the role's own (--k2-r), never a number", () => {
     const css = curveSheet();
     expect(css).toContain("--k2-cr: calc(var(--k2-r) / var(--corner-fit));");
-    for (const d of css.matchAll(/(?:border-radius|--k2-cr): ([^;]+);/g)) expect(d[1]).toMatch(/var\(--k2-(?:r|cr)\)/);
+    for (const d of css.matchAll(/(?:border-radius|--k2-cr): ([^;]+);/g)) expect(d[1]).toMatch(/var\(--k2-(?:r|cr)\)|^0$/);
     expect(css).not.toContain(`"${STRONGER}"`);
+  });
+
+  it("guard: Veil's shadow is the tile's own, with 1px of spread for its box 1px in", () => {
+    const own = index.match(/:root\[data-scheme="light"\] \.k2-tile \{[^}]*box-shadow: ([^;]+);/)?.[1] ?? "";
+    expect(own).toMatch(/px/);
+    expect(VEIL_SHADOW.replace(/(\d+px \d+px) 1px rgba/g, "$1 rgba")).toBe(own);
   });
 
   it("guard: the message box and Send are what it draws, by their markup", () => {

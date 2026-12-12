@@ -87,31 +87,46 @@ export function worstError(c: Corner, k = DEFAULT_STRENGTH): number {
 
 const fitted = new Map<number, Corner>();
 
-/** The unit corner at a strength: `a` by a golden-section search on the
- *  worst error. */
-export function corner(k = DEFAULT_STRENGTH): Corner {
-  const known = fitted.get(k);
-  if (known) return known;
-  const m = diagonal(k);
-  const cost = (a: number) => worstError(cornerWith(m, a), k);
+/** Where a one-dip function is smallest between lo and hi (golden section). */
+function smallest(cost: (v: number) => number, lo: number, hi: number): number {
   const g = (Math.sqrt(5) - 1) / 2;
-  let lo = 2 * m;
-  let hi = 1;
   for (let i = 0; i < 40; i++) {
     const p = hi - g * (hi - lo);
     const q = lo + g * (hi - lo);
     if (cost(p) < cost(q)) hi = q;
     else lo = p;
   }
-  const c = cornerWith(m, Number(((lo + hi) / 2).toFixed(4)));
+  return (lo + hi) / 2;
+}
+
+/** The unit corner at a strength: `a` by a search on the worst error. */
+export function corner(k = DEFAULT_STRENGTH): Corner {
+  const known = fitted.get(k);
+  if (known) return known;
+  const m = diagonal(k);
+  const a = smallest((v) => worstError(cornerWith(m, v), k), 2 * m, 1);
+  const c = cornerWith(m, Number(a.toFixed(4)));
   fitted.set(k, c);
   return c;
 }
 
+/** The radius, as a share of the curve's, of the plain round corner closest
+ *  to it: what a shadow behind the shape is cast from. */
+export function matchedRatio(k = DEFAULT_STRENGTH): number {
+  const worst = (share: number) => {
+    let off = 0;
+    for (let i = 1; i < 200; i++) {
+      const t = (i / 200) * (Math.PI / 2);
+      off = Math.max(off, Math.abs(offCurve([share * (1 - Math.cos(t)), share * (1 - Math.sin(t))], k)));
+    }
+    return off;
+  };
+  return Number(smallest(worst, 0.4, 1).toFixed(3));
+}
+
 /** The radius, as a share of the curve's, of a plain round corner that runs
  *  just inside the curve: never past it, and within 1px of it up to a 24px
- *  radius. A box behind the layers (its fill, its shadow) takes it, and a
- *  1px rim hides its edge. */
+ *  radius. A fill behind the layers takes it, and a 1px rim hides its edge. */
 export function underlayRatio(k = DEFAULT_STRENGTH): number {
   return Number(((diagonal(k) + 0.0275) / (1 - Math.SQRT1_2)).toFixed(3));
 }
