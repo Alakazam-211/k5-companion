@@ -23,6 +23,8 @@
 // tap that is bringing the keyboard back.
 
 import { useEffect, useRef } from "react";
+import { appInactive, nativeKeyboard, readPing } from "../../lib/keyboardTruth";
+import { returnFixOn } from "../../lib/returnFix";
 import { keyboardHeldNow, keyboardMotionMs, keyboardTopNow } from "../../lib/useViewportHeight";
 
 /** The keyboard's curve as the CSS has it (useViewportHeight keeps
@@ -176,20 +178,30 @@ export function useComposerFocusGap(opts: {
       clearTimeout(deferredBlur);
       deferredBlur = setTimeout(() => {
         if (!pendingBlur || (keyboardTopNow() != null && !keyboardHeldNow())) return;
+        // Covered again already: no focus change now, the next return
+        // starts over. Or the keyboard came back without a Will*Show.
+        if (appInactive() || nativeKeyboard() === "up") return;
         pendingBlur = false;
         blurBar();
         apply(inBar(document.activeElement));
       }, RETURN_BLUR_MS);
+    };
+    // Back from something that covered the app without hiding the page
+    // (Control Center, a call): only the shell's ping says so.
+    const onPing = (e: Event) => {
+      if (returnFixOn() && readPing((e as CustomEvent).detail)?.why === "active") onReturn();
     };
     root.addEventListener("focusin", onIn);
     root.addEventListener("focusout", onOut);
     window.addEventListener("k2-keyboard-will", onKeyboardWill);
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("k2-viewport-resync", onReturn);
+    window.addEventListener("k2-viewport-ping", onPing);
     return () => {
       clearTimeout(deferredBlur);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("k2-viewport-resync", onReturn);
+      window.removeEventListener("k2-viewport-ping", onPing);
       root.removeEventListener("focusin", onIn);
       root.removeEventListener("focusout", onOut);
       window.removeEventListener("k2-keyboard-will", onKeyboardWill);

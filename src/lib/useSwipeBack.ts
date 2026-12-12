@@ -61,6 +61,12 @@
 // (`focusWithKeyboard`: iOS shows a keyboard for a script's focus only
 // when the shell allows it); a completing one leaves it closed. Touches
 // are ignored while a release animation runs.
+//
+// Interrupted (return fix): the app is left or covered mid-drag, or a new
+// touch starts while the old one never ended (iOS can drop its touchend /
+// touchcancel then). The screen goes straight home, unanimated, and the
+// list under it is put away; the field is NOT refocused (no focus change
+// while the app is not active; its keyboard was dropped anyway).
 
 import { useEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -76,7 +82,9 @@ import {
   type SwipePhase,
 } from "./swipeBack";
 import { kbMark } from "./kbDiag";
+import { readPing } from "./keyboardTruth";
 import { focusWithKeyboard } from "./nativeKeyboard";
+import { returnFixOn } from "./returnFix";
 
 /** Touches starting on (or inside) these never arm: sideways controls
  *  keep their own drags even when they start at the edge. */
@@ -300,7 +308,26 @@ export function useSwipeBack(
       animateTo(0, velocity, done);
     };
 
+    /** A drag whose touch never ended: home at once, nothing refocused. */
+    const interrupt = (): void => {
+      if (phase !== "tracking" || anim || !returnFixOn()) return;
+      kbMark("swipe interrupted");
+      phase = null;
+      typed = null;
+      clearScreen();
+      clearUnderlay();
+      settle();
+    };
+    const onHidden = (): void => {
+      if (document.visibilityState === "hidden") interrupt();
+    };
+    const onPing = (e: Event): void => {
+      const why = readPing((e as CustomEvent).detail)?.why;
+      if (why === "leaving" || why === "active") interrupt();
+    };
+
     const onTouchStart = (e: TouchEvent): void => {
+      interrupt();
       // A release animation owns the screen until it ends.
       if (anim || e.touches.length !== 1) {
         phase = null; // a second finger cancels any armed gesture
@@ -365,7 +392,11 @@ export function useSwipeBack(
     el.addEventListener("touchend", onTouchEnd);
     el.addEventListener("touchcancel", onTouchCancel);
     el.addEventListener("transitionend", onTransitionEnd);
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("k2-viewport-ping", onPing);
     return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("k2-viewport-ping", onPing);
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
       el.removeEventListener("touchend", onTouchEnd);

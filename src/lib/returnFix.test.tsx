@@ -120,3 +120,130 @@ describe("the shell's ping", () => {
     expect(seen.height).toBe(UP);
   });
 });
+
+describe("A1: covered while typing (Control Center, Notification Center, a call)", () => {
+  // The page stays visible: no visibilitychange, so only the shell's
+  // "active again" says the app is back.
+  function coverAndUncover() {
+    ping({ why: "leaving", active: false, overlap: KEYBOARD });
+    will({ show: false, active: false });
+    vv.height = FULL;
+    ping({ why: "active", active: true, overlap: 0 });
+  }
+
+  it("no keyboard back: the box goes down after the return window", () => {
+    render(<Probe />);
+    keyboardUp();
+    coverAndUncover();
+    expect(seen.height).toBe(UP); // still the return window: as left
+    wait(700);
+    expect(seen.height).toBe(FULL);
+    expect(seen.motion).toMatchObject({ from: UP, to: FULL });
+    wait(400);
+    expect(seen).toMatchObject({ height: FULL, motion: null });
+  });
+
+  it("with the switch off: stuck up, as before", () => {
+    rememberReturnFix(false);
+    render(<Probe />);
+    keyboardUp();
+    coverAndUncover();
+    wait(5000);
+    expect(seen.height).toBe(UP);
+  });
+
+  it("the keyboard comes back by itself: it stays up, nothing moves", () => {
+    render(<Probe />);
+    keyboardUp();
+    ping({ why: "leaving", active: false, overlap: KEYBOARD });
+    will({ show: false, active: false });
+    ping({ why: "active", active: true, overlap: 0, held: true });
+    vv.height = UP;
+    will({ show: true });
+    wait(2000);
+    expect(seen).toMatchObject({ height: UP, motion: null });
+  });
+
+  it("covered while the keyboard was still rising: the motion does not stay behind", () => {
+    render(<Probe />);
+    will({ show: true }); // rising: the screen holds its column at `from`
+    expect(seen.motion).toMatchObject({ from: FULL, to: UP });
+    ping({ why: "leaving", active: false, overlap: KEYBOARD });
+    will({ show: false, active: false });
+    expect(seen.motion).toBeNull();
+  });
+
+  it("the motion stays behind with the switch off (the old way)", () => {
+    rememberReturnFix(false);
+    render(<Probe />);
+    will({ show: true });
+    will({ show: false, active: false });
+    wait(5000);
+    expect(seen.motion).toMatchObject({ from: FULL, to: UP });
+  });
+
+  it("covered again before the window ran out: no hide while away", () => {
+    render(<Probe />);
+    keyboardUp();
+    coverAndUncover();
+    wait(300);
+    ping({ why: "leaving", active: false, overlap: 0 });
+    wait(2000);
+    expect(seen.height).toBe(UP);
+    ping({ why: "active", active: true, overlap: 0 });
+    wait(700);
+    expect(seen.height).toBe(FULL);
+  });
+
+  it("a keyboard iOS put back without a WillShow: the shell says so and the box stays", () => {
+    render(<Probe />);
+    keyboardUp();
+    coverAndUncover();
+    vv.height = UP;
+    ping({ why: "shown", active: true, overlap: KEYBOARD });
+    wait(700);
+    expect(seen.height).toBe(UP);
+    ping({ why: "settled", active: true, overlap: KEYBOARD });
+    wait(2000);
+    expect(seen).toMatchObject({ height: UP, motion: null });
+  });
+});
+
+describe("a normal return (Home and back with the keyboard up)", () => {
+  it("as it was: held while away, the returning keyboard finds it there", () => {
+    const renders: ViewportState[] = [];
+    function Count() {
+      renders.push(useViewport());
+      return null;
+    }
+    render(
+      <>
+        <Probe />
+        <Count />
+      </>
+    );
+    keyboardUp();
+    const before = renders.length;
+    // Home: resign active (hold on), the keyboard goes with the app.
+    ping({ why: "leaving", active: false, overlap: KEYBOARD });
+    will({ show: false, active: false });
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    // Back: visible, active, iOS restores the keyboard, a second later the hold goes.
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    ping({ why: "active", active: true, overlap: 0, held: true });
+    will({ show: true });
+    ping({ why: "shown", active: true, overlap: KEYBOARD, held: true });
+    wait(1000);
+    ping({ why: "settled", active: true, overlap: KEYBOARD });
+    wait(2000);
+    expect(seen).toEqual({ height: UP, offsetTop: 0, motion: null, interactive: false });
+    // Never a frame without the keyboard's height, never a motion.
+    expect(renders.slice(before).every((r) => r.height === UP && r.motion === null)).toBe(true);
+  });
+});

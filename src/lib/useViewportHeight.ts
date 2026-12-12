@@ -92,7 +92,10 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   KEYBOARD_SLOP,
+  appInactive,
   forgetKeyboardTruth,
+  keyboardTruth,
+  nativeKeyboard,
   noteKeyboardWill,
   notePing,
   readPing,
@@ -518,6 +521,23 @@ function clearHold(): void {
   holdTimer = null;
 }
 
+/** The held height is let go: no keyboard came back, play the hide now. */
+function playHeldHide(): void {
+  clearHold();
+  heldForReturn = false;
+  keyboardWill({ height: 0, duration: keyboardMs, curve: 7, show: false });
+}
+
+/** …or it came back without a Will*Show (iOS restored it as it was): the
+ *  columns stay where they are, on the keyboard's real top. */
+function keyboardStayed(): void {
+  const overlap = keyboardTruth()?.overlap ?? 0;
+  clearHold();
+  heldForReturn = false;
+  const height = heightFor(fullHeight() - overlap);
+  if (Math.abs(height - state.height) >= 1) set({ ...state, height });
+}
+
 /** Back in the foreground with the height held: give iOS RETURN_HOLD_MS
  *  to bring the keyboard back, else play the hide now. */
 function returned(): void {
@@ -526,8 +546,10 @@ function returned(): void {
   holdTimer = setTimeout(() => {
     holdTimer = null;
     if (!heldForReturn) return;
-    heldForReturn = false;
-    keyboardWill({ height: 0, duration: keyboardMs, curve: 7, show: false });
+    // Covered again already (the next return starts over), or the keyboard
+    // is there with no Will*Show for it (the shell's next ping settles it).
+    if (appInactive() || nativeKeyboard() === "up") return;
+    playHeldHide();
   }, RETURN_HOLD_MS);
 }
 
@@ -545,6 +567,9 @@ function keyboardWill(will: KeyboardWill): void {
     clearHold();
     clearSettle();
     animating = false;
+    // Left while the keyboard was still rising: nothing ends that motion
+    // any more, so land it now (the same final picture).
+    if (state.motion && returnFixOn()) set({ ...state, motion: null });
     return;
   }
   if (heldForReturn) {
@@ -656,7 +681,12 @@ function install(): () => void {
     if (p.why === "active") {
       endInteractive();
       returned();
+      return;
     }
+    if (!heldForReturn || !p.active) return;
+    if ((p.why === "shown" || p.why === "settled") && nativeKeyboard() === "up") keyboardStayed();
+    // The hide came after the return, so nothing timed it.
+    else if (p.why === "settled" && holdTimer === null) playHeldHide();
   };
   // Native Did* / app-active pings (and pageshow / focus).
   const onResync = () => {
@@ -815,5 +845,6 @@ export function __resetViewportForTests(): void {
   padEls.clear();
   dragHandler = null;
   latestOverlap = 0;
+  forgetKeyboardTruth();
   state = { height: window.innerHeight, offsetTop: 0, motion: null, interactive: false };
 }

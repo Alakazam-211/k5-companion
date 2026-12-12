@@ -1,6 +1,6 @@
 import { mainHandleOf, writeDrawerOrigin } from "./sessionDrawer";
 import type { ZenTerminalReturn } from "./terminalJump";
-import { useZenStore } from "./zenStore";
+import { chatClosedSince, chatCloseMark, useZenStore } from "./zenStore";
 import { zenScope } from "./zenScope";
 import { productNameOf, productOr } from "../lib/serverBrand";
 
@@ -43,7 +43,10 @@ export async function resumeSessionThread(
     return rows.find((a) => a.id === back?.agentId) ?? rows.find((a) => samePath(a.path)) ?? rows[0];
   };
 
+  const mark = chatCloseMark();
   await z.getState().hydrateAgents({ resumeId: back?.agentId || rowFor()?.id || want });
+  // Back while it read: stay where Back went.
+  if (chatClosedSince(mark)) return;
 
   let row = rowFor();
   if (row) {

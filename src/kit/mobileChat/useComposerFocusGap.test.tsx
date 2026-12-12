@@ -16,6 +16,8 @@ import {
   RETURN_BLUR_MS,
   useComposerFocusGap,
 } from "./useComposerFocusGap";
+import { forgetKeyboardTruth, notePing, readPing } from "../../lib/keyboardTruth";
+import { rememberReturnFix } from "../../lib/returnFix";
 
 function Screen() {
   const root = useRef<HTMLDivElement>(null);
@@ -51,7 +53,15 @@ function typing() {
 
 let visibility: DocumentVisibilityState = "visible";
 
+// The store is mocked here; it is what notes the shell's word on the app.
+const notePings = (e: Event) => {
+  const p = readPing((e as CustomEvent).detail);
+  if (p) notePing(p);
+};
+
 beforeEach(() => {
+  forgetKeyboardTruth();
+  window.addEventListener("k2-viewport-ping", notePings, true);
   vi.useFakeTimers();
   kb.top = null;
   kb.held = false;
@@ -60,6 +70,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.removeEventListener("k2-viewport-ping", notePings, true);
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -138,5 +149,65 @@ describe("useComposerFocusGap: blur on the keyboard's own hide", () => {
     });
     expect(document.activeElement).toBe(f);
     expect(screen.getByTestId("root").hasAttribute(COMPOSER_FOCUSED_ATTR)).toBe(true);
+  });
+});
+
+describe("useComposerFocusGap: return fix", () => {
+  const ping = (why: string, active: boolean) =>
+    act(() => {
+      window.dispatchEvent(new CustomEvent("k2-viewport-ping", { detail: { why, active, overlap: 0, held: false } }));
+    });
+
+  it("A1: covered while typing, the page never hidden; no keyboard back: blur after the return window", () => {
+    render(<Screen />);
+    const f = typing();
+    kb.top = null;
+    ping("leaving", false);
+    will({ show: false, active: false });
+    ping("active", true);
+    act(() => {
+      vi.advanceTimersByTime(RETURN_BLUR_MS);
+    });
+    expect(document.activeElement).not.toBe(f);
+    expect(screen.getByTestId("root").hasAttribute(COMPOSER_FOCUSED_ATTR)).toBe(false);
+  });
+
+  it("A1 with the switch off: still focused, typing gap and all", () => {
+    rememberReturnFix(false);
+    try {
+      render(<Screen />);
+      const f = typing();
+      kb.top = null;
+      will({ show: false, active: false });
+      ping("active", true);
+      act(() => {
+        vi.advanceTimersByTime(RETURN_BLUR_MS * 3);
+      });
+      expect(document.activeElement).toBe(f);
+    } finally {
+      rememberReturnFix(true);
+    }
+  });
+
+  it("covered again before the blur: no focus change while not active", () => {
+    render(<Screen />);
+    const f = typing();
+    kb.top = null;
+    ping("leaving", false);
+    will({ show: false, active: false });
+    ping("active", true);
+    act(() => {
+      vi.advanceTimersByTime(RETURN_BLUR_MS - 100);
+    });
+    ping("leaving", false);
+    act(() => {
+      vi.advanceTimersByTime(RETURN_BLUR_MS * 3);
+    });
+    expect(document.activeElement).toBe(f);
+    ping("active", true);
+    act(() => {
+      vi.advanceTimersByTime(RETURN_BLUR_MS);
+    });
+    expect(document.activeElement).not.toBe(f);
   });
 });

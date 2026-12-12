@@ -41,11 +41,12 @@ export function notePing(p: KeyboardPing): void {
   truth = { active: p.active, overlap: p.overlap, held: p.held };
 }
 
-/** A UIKeyboardWill*: where the keyboard is heading. */
-export function noteKeyboardWill(will: { show?: boolean; height?: number; active?: boolean }): void {
+/** A UIKeyboardWill*: where the keyboard is heading. Whether the app is
+ *  active is the ping's to say (a Will* tells only its own moment). */
+export function noteKeyboardWill(will: { show?: boolean; height?: number }): void {
   const overlap =
     will.show === false ? 0 : typeof will.height === "number" && Number.isFinite(will.height) ? will.height : null;
-  truth = { active: will.active !== false, overlap, held: truth?.held ?? false };
+  truth = { active: truth?.active ?? true, overlap, held: truth?.held ?? false };
 }
 
 /** The last word (null: none, e.g. off iOS). */
