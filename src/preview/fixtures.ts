@@ -31,7 +31,9 @@ import {
   type HomeChatPerson,
   type HomeChatSummaryRow,
 } from "../api/homeChatPure";
-import { seedHomeChat } from "./homeChatFixtures";
+import { CHANNEL_CONV, seedHomeChat } from "./homeChatFixtures";
+import { useHomeChatNotify } from "../zen/homeChat/homeChatNotify";
+import { convKey } from "../zen/homeChat/homeChatModel";
 import type { StashItem } from "../zen/stash/stashModel";
 
 export const SERVER_ID = "preview";
@@ -555,6 +557,12 @@ export function seedStores(screen: PreviewScreen): void {
   });
   const chat = homeChatKindOf(screen);
   if (chat) seedHomeChat(chat, SERVER_ID);
+  if (screen === "home-chat-members") {
+    // The channel's All messages | @mentions only.
+    noteBootStatus(SERVER_ID, { features: ["home-chat-push-v1"] });
+    const conv = CHANNEL_CONV;
+    useHomeChatNotify.setState({ byConv: { [convKey(SERVER_ID, conv)]: { conv, convKind: "channel", level: "mentions", effective: "mentions", inherited: false, fixed: false, muted: false, allMessagesLive: true } } });
+  }
 }
 
 /** The composer's text in the open Thread (a saved draft, as on the phone). */
