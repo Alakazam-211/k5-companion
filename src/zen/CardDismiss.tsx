@@ -81,8 +81,8 @@ export function CardDismiss({ id }: { id: string }) {
           data-testid="thread-card-dismiss-confirm"
           disabled={busy}
           onClick={() => void send()}
-          className="rounded-pill px-3 py-1.5 text-[15px] leading-none border"
-          style={{ borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)", opacity: busy ? 0.6 : 1 }}
+          className="k2-edge rounded-pill px-3 py-1.5 text-[15px] leading-none border"
+          style={{ ["--k2-edge" as string]: "var(--color-control-edge)", borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)", opacity: busy ? 0.6 : 1 }}
         >
           {busy ? "Dismissing…" : "Dismiss card"}
         </button>
@@ -91,8 +91,8 @@ export function CardDismiss({ id }: { id: string }) {
           data-testid="thread-card-dismiss-keep"
           disabled={busy}
           onClick={keep}
-          className="rounded-pill px-3 py-1.5 text-[15px] leading-none border"
-          style={{ borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)", opacity: busy ? 0.6 : 1 }}
+          className="k2-edge rounded-pill px-3 py-1.5 text-[15px] leading-none border"
+          style={{ ["--k2-edge" as string]: "var(--color-control-edge)", borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)", opacity: busy ? 0.6 : 1 }}
         >
           Keep
         </button>

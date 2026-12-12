@@ -469,7 +469,7 @@ function FilePaneOpen({ active }: { active: boolean }) {
         <div className="k2-drawer-foot p-2 shrink-0" data-testid="files-new">
           <button
             type="button"
-            className="k2-drawer-button w-full flex items-center gap-2 text-left px-4"
+            className="k2-drawer-button k2-edge w-full flex items-center gap-2 text-left px-4"
             data-testid="files-new-toggle"
             onClick={() => mkdirTarget && setNewFile({ scope, startDir: mkdirTarget })}
           >
@@ -654,6 +654,7 @@ function FileRowMenu({
           minWidth: 168,
           transform: below ? undefined : "translateY(-100%)",
           background: menuFill,
+          ["--k2-fill" as string]: menuFill,
         }}
       >
         <div className="px-4 pt-2 pb-1 text-[11px] text-[var(--color-text-muted)] flex items-center gap-1.5">

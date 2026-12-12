@@ -79,6 +79,9 @@ const cornerList = cornersArg ? list(cornersArg) : [null];
 const SHARED_DIR = process.env.K2C_SHARED_DIR || "/Users/Shared/k2-companion";
 const outDir = arg("out", path.join(SHARED_DIR, "theme-shots"));
 const concurrency = Number(arg("jobs", "4")) || 4;
+// --freeze: one fixed time and no CSS motion, so two runs (or two
+// checkouts) can be compared pixel for pixel.
+const freeze = process.argv.includes("--freeze");
 // How long a screen may take to settle (ms): a cold dev server on a busy
 // machine needs more than the default.
 const readyTimeout = Number(arg("timeout", "20000")) || 20000;
@@ -179,6 +182,7 @@ async function shoot(browser, engine, job, dir) {
     colorScheme: SCHEME[job.palette] ?? "dark",
   });
   const page = await context.newPage();
+  if (freeze) await page.clock.setFixedTime(new Date("2026-12-12T16:41:00Z"));
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -191,6 +195,10 @@ async function shoot(browser, engine, job, dir) {
     await page.goto(urlFor(job), { waitUntil: "load" });
     await page.waitForFunction(() => window.__previewReady === true, null, { timeout: readyTimeout });
     const net = await page.evaluate(() => (window.__previewNet || []).length);
+    if (freeze) {
+      await page.addStyleTag({ content: "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }" });
+      await page.waitForTimeout(300);
+    }
     const file = path.join(dir, fileFor(job));
     await page.screenshot({ path: file });
     return { file, errors, net };

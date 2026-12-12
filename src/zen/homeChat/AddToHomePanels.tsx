@@ -455,6 +455,7 @@ export function NewChannelForm({
                   padding: "6px 12px",
                   color: s.id === server?.id ? "var(--color-on-accent)" : "var(--color-text-primary)",
                   background: s.id === server?.id ? "var(--color-accent-fill)" : undefined,
+                  ["--k2-fill" as string]: s.id === server?.id ? "var(--color-accent-fill)" : undefined,
                 }}
                 aria-pressed={s.id === server?.id}
                 data-testid={`new-channel-server-${s.id}`}

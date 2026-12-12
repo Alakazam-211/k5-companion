@@ -153,12 +153,13 @@ export function GitAccessSetupSheet({
         setKind(k);
         setError(null);
       }}
-      className="flex-1 k2-tile text-left"
+      className={`flex-1 k2-tile text-left${kind === k ? " k2-edge-2" : ""}`}
       style={{
         padding: "10px 12px",
         borderRadius: "var(--radius-button)",
         color: "var(--color-text-primary)",
         boxShadow: kind === k ? "inset 0 0 0 2px var(--color-accent-fill)" : undefined,
+        ["--k2-edge" as string]: kind === k ? "var(--color-accent-fill)" : undefined,
       }}
       data-testid={`git-access-kind-${k}`}
     >

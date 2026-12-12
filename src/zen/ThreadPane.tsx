@@ -386,8 +386,8 @@ function StashOfferCard({
       <button
         type="button"
         disabled={state !== "idle"}
-        className="mt-2 flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-[15px] leading-none border disabled:opacity-80"
-        style={{ borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)" }}
+        className="k2-edge mt-2 flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-[15px] leading-none border disabled:opacity-80"
+        style={{ ["--k2-edge" as string]: "var(--color-control-edge)", borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)" }}
         onClick={() => {
           if (!onSave || state !== "idle") return;
           setState("saving");
@@ -540,11 +540,12 @@ const Bubble = memo(function Bubble({
                     disabled={!tappable}
                     aria-pressed={picked}
                     onClick={() => onAnswer(m.id, o)}
-                    className="rounded-pill px-3 py-1.5 text-[15px] leading-none border"
+                    className="k2-edge rounded-pill px-3 py-1.5 text-[15px] leading-none border"
                     style={{
                       // 44pt hit area (Apple HIG).
                       minHeight: CARD_HIT_MIN,
                       minWidth: CARD_HIT_MIN,
+                      ["--k2-edge" as string]: picked ? "var(--color-text-primary)" : "var(--color-control-edge)",
                       borderColor: picked ? "var(--color-text-primary)" : "var(--color-control-edge)",
                       background: picked ? "var(--color-text-primary)" : "transparent",
                       color: picked ? "var(--color-bg-surface)" : "var(--color-text-primary)",

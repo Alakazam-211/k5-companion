@@ -97,6 +97,37 @@ describe("radius roles", () => {
   });
 });
 
+describe("the mask path (iPhone WebKit today)", () => {
+  const rules = () =>
+    css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .split("}")
+      .filter((r: string) => r.includes('data-corner-engine="mask"'));
+
+  it("guard: what can't be masked cleanly stays round, at its Round size", () => {
+    // The default for every role; masks opt in after it.
+    expect(rules()[0]).toContain("border-radius: var(--k2-round-r) !important");
+    const own = rules().find((r: string) => r.includes("border-radius: 0 !important"))!;
+    for (const out of ["input, textarea, select", ":focus-visible", '[style*="box-shadow"]', ".k2-tile, .zen-glass", ".k2-bubble"]) expect(own).toContain(out);
+  });
+
+  it("guard: a tile or glass host is never masked itself (its shadow, blur and badges survive)", () => {
+    for (const r of rules().filter((x: string) => /-webkit-mask-box-image/.test(x))) {
+      const [sel] = r.split("{");
+      if (/:where\(\.k2-tile, \.zen-glass/.test(sel)) expect(sel).toMatch(/::(before|after)/);
+    }
+  });
+
+  it("guard: nothing draws with a filter (a drop-shadow above frost stops its blur)", () => {
+    expect(rules().join("")).not.toMatch(/filter:/);
+  });
+
+  it("a role's containers fall back to their Round px: the Squircle size over the comp", () => {
+    expect(css).toContain("--k2-round-r: calc(var(--radius-card) / var(--corner-comp));");
+    expect(css).toContain("--k2-round-r: var(--radius-button);");
+  });
+});
+
 describe("Corner shape (per device)", () => {
   it("defaults to Round; junk reads as Round", () => {
     expect(readCornerShape()).toBe("round");

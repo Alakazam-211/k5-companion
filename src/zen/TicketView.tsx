@@ -435,8 +435,9 @@ function AnswerPills({
             title={o.detail}
             disabled={!tappable}
             onClick={() => onPick(o.answer)}
-            className="rounded-pill px-3.5 py-2 text-[15px] leading-tight border text-left"
+            className="k2-edge rounded-pill px-3.5 py-2 text-[15px] leading-tight border text-left"
             style={{
+              ["--k2-edge" as string]: picked ? "var(--color-text-primary)" : "var(--color-border-strong)",
               borderColor: picked ? "var(--color-text-primary)" : "var(--color-border-strong)",
               background: picked ? "var(--color-text-primary)" : "transparent",
               color: picked ? "var(--color-bg-surface)" : "var(--color-text-primary)",

@@ -49,8 +49,8 @@ export function ApprovalCard({
           type="button"
           disabled={opening || !server || !url}
           onClick={() => void open()}
-          className="self-start rounded-pill px-3 py-1.5 text-[15px] leading-none border"
-          style={{ borderColor: "var(--color-text-primary)", background: "var(--color-text-primary)", color: "var(--color-bg-surface)", opacity: opening ? 0.55 : 1 }}
+          className="k2-edge self-start rounded-pill px-3 py-1.5 text-[15px] leading-none border"
+          style={{ ["--k2-edge" as string]: "var(--color-text-primary)", borderColor: "var(--color-text-primary)", background: "var(--color-text-primary)", color: "var(--color-bg-surface)", opacity: opening ? 0.55 : 1 }}
           data-testid="approval-review"
         >
           {opening ? "Opening…" : "Review"}

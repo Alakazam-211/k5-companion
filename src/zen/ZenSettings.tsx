@@ -609,7 +609,7 @@ export function Switch({
     >
       <span
         className={`relative block transition-colors duration-200 motion-reduce:transition-none ${
-          on ? "" : "zen-glass"
+          on ? "k2-edge" : "zen-glass"
         }`}
         style={{
           width: 51,
@@ -617,6 +617,7 @@ export function Switch({
           borderRadius: "var(--radius-pill)",
           background: on ? SWITCH_ON : undefined,
           border: on ? "0.5px solid transparent" : undefined,
+          ["--k2-edge" as string]: on ? "transparent" : undefined,
         }}
         data-testid="push-switch-track"
       >

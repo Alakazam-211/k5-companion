@@ -131,6 +131,7 @@ export function AttachMenu({
         padding: "6px 0",
         color: "var(--color-text-primary)",
         background: fill,
+        ["--k2-fill" as string]: fill,
       }}
     >
       {(files ? ATTACH_MENU_ITEMS : []).map(({ choice, label, Icon }) => (

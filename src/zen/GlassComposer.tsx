@@ -754,7 +754,12 @@ export function GlassComposer({
                   height: 30,
                   borderRadius: "var(--radius-pill)",
                   ...(sendReady
-                    ? { background: "var(--color-accent-fill)", borderColor: "var(--color-accent-fill)" }
+                    ? {
+                        background: "var(--color-accent-fill)",
+                        borderColor: "var(--color-accent-fill)",
+                        ["--k2-fill" as string]: "var(--color-accent-fill)",
+                        ["--k2-edge" as string]: "var(--color-accent-fill)",
+                      }
                     : {}),
                   // Pressed: a little brighter (owner 2026-10-18). preventDefault
                   // above keeps the keyboard up but also skips :active on iOS.

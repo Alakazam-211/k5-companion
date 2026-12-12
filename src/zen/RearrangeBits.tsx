@@ -81,6 +81,8 @@ export function RearrangeDone({ onDone }: { onDone: () => void }) {
         color: "var(--color-on-accent)",
         background: "var(--color-accent-fill)",
         borderColor: "var(--color-accent-fill)",
+        ["--k2-fill" as string]: "var(--color-accent-fill)",
+        ["--k2-edge" as string]: "var(--color-accent-fill)",
       }}
       data-no-pin="1"
       data-testid="rearrange-done"

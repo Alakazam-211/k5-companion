@@ -402,6 +402,7 @@ export function ConsentSheet() {
         borderRadius: "var(--radius-box)",
         zIndex: 5,
         background: "var(--color-bg-surface)",
+        ["--k2-fill" as string]: "var(--color-bg-surface)",
       }}
       role="dialog"
       aria-labelledby="voice-consent-title"

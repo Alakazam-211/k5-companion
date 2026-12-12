@@ -133,7 +133,7 @@ export const LinkPreviewCard = memo(function LinkPreviewCard({
   return (
     <button
       type="button"
-      className="thread-link-card"
+      className="thread-link-card k2-edge"
       data-testid="link-preview-card"
       data-href={target}
       aria-label={`Open ${host}${preview.title ? `: ${preview.title}` : ""}`}
@@ -168,7 +168,7 @@ export function ComposerLinkPreview({ card, onDrop }: { card: ComposerPreview; o
   const image = card.status === "ready" ? imageDataUrl(card.preview.image) : null;
   return (
     <div className="relative mb-1.5" data-testid="composer-link-preview" data-status={card.status}>
-      <div className="thread-link-card thread-link-card-composer" aria-busy={card.status === "loading" || undefined}>
+      <div className="thread-link-card k2-edge thread-link-card-composer" aria-busy={card.status === "loading" || undefined}>
         {card.status === "loading" ? (
           <span className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
             <span className="thread-link-card-title">Loading preview…</span>

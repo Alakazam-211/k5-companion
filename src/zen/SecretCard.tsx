@@ -200,11 +200,12 @@ function Button({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-pill px-3.5 py-1.5 text-[15px] leading-none border"
+      className="k2-edge rounded-pill px-3.5 py-1.5 text-[15px] leading-none border"
       style={{
         // 44pt hit area (Apple HIG).
         minHeight: CARD_HIT_MIN,
         minWidth: CARD_HIT_MIN,
+        ["--k2-edge" as string]: primary ? "var(--color-accent-fill)" : "var(--color-control-edge)",
         borderColor: primary ? "var(--color-accent-fill)" : "var(--color-control-edge)",
         background: primary ? "var(--color-accent-fill)" : "transparent",
         color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",

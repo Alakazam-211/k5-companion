@@ -197,14 +197,14 @@ function ImageTile({
     <button
       ref={ref}
       type="button"
-      className="relative block overflow-hidden shrink-0"
+      className="k2-edge relative block overflow-hidden shrink-0"
       style={{
         width: box.w,
         height: box.h,
         maxWidth: "100%",
         borderRadius: "var(--radius-box)",
         background: "var(--color-bg-elevated)",
-        border: "1px solid var(--color-wash-2)",
+        border: "1px solid var(--color-wash-2)", ["--k2-edge" as string]: "var(--color-wash-2)",
       }}
       onClick={() => onOpen(a)}
       aria-label={`Open image ${a.name}${changed ? `, ${CHANGED_TEXT}` : ""}`}

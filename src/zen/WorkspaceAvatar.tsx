@@ -3,6 +3,8 @@ import { useShownIcon } from "./agentPictureStore";
 
 /** At or below this size the glass sheen is softened (28px headers). */
 export const AVATAR_SMALL_PX = 32;
+/** Above this size the rim is the large one (corners.ts AVATAR_RINGS). */
+export const AVATAR_LARGE_PX = 56;
 
 type Props = {
   initial: string;
@@ -27,7 +29,7 @@ export function WorkspaceAvatar({
   return (
     <span
       data-testid="workspace-avatar"
-      className={`k2-avatar${small ? " k2-avatar-sm" : ""} flex items-center justify-center shrink-0 font-bold overflow-hidden`}
+      className={`k2-avatar${small ? " k2-avatar-sm" : size > AVATAR_LARGE_PX ? " k2-avatar-lg" : ""} flex items-center justify-center shrink-0 font-bold overflow-hidden`}
       style={{
         width: size,
         height: size,

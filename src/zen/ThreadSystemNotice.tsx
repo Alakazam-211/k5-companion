@@ -135,10 +135,11 @@ function NoticeButton({
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={onClick}
-      className="rounded-pill px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70"
+      className="k2-edge rounded-pill px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70"
       style={{
         minHeight: HIT_PX,
         minWidth: HIT_PX,
+        ["--k2-edge" as string]: primary ? "transparent" : "var(--color-control-edge)",
         borderColor: primary ? "transparent" : "var(--color-control-edge)",
         background: primary ? "var(--color-accent-fill)" : "transparent",
         color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",

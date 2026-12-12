@@ -146,16 +146,23 @@ function ringRadius(role: RadiusRole): number {
   return rolePx(role, "squircle") ?? RADIUS_BASE_PX;
 }
 
+/** An avatar's rim by size (workspace avatars are 28 to ~74px across): the
+ *  stroke scales with the avatar, so each size band has its own. */
+export const AVATAR_RINGS: Readonly<Record<string, number>> = { "avatar-sm": 14, "avatar-lg": 36 };
+
 /** The custom properties the mask path reads, stamped on <html> under
- *  Squircle: the mask, and each role's 1px edge ring (`--k2-sq-ring-<role>`,
- *  made for the role's radius; sliced at 48 like the mask). */
+ *  Squircle: the mask, and each role's 1px and 2px edge rings
+ *  (`--k2-sq-ring-<role>`, `--k2-sq-ring2-<role>`), made for the role's
+ *  radius and sliced at 48 like the mask. */
 export function maskVars(): Record<string, string> {
   const out: Record<string, string> = { "--k2-sq-mask": svgUrl(squircleMaskSvg()) };
   for (const role of RADIUS_ROLES) {
     if (role.staysRound) continue;
     const r = ringRadius(role);
     out[`--k2-sq-ring-${role.name}`] = svgUrl(squircleRingSvg(r));
+    out[`--k2-sq-ring2-${role.name}`] = svgUrl(squircleRingSvg(r, 2));
   }
+  for (const [name, r] of Object.entries(AVATAR_RINGS)) out[`--k2-sq-ring-${name}`] = svgUrl(squircleRingSvg(r));
   return out;
 }
 

@@ -89,7 +89,7 @@ function Chip({
     <>
       <button
         type="button"
-        className="k2-hc-chip"
+        className={`k2-hc-chip k2-edge${r.me ? " k2-edge-2" : ""}`}
         data-testid="home-chat-reaction"
         data-emoji={r.emoji}
         data-mine={r.me ? "" : undefined}
