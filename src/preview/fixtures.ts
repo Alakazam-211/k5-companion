@@ -211,6 +211,7 @@ export function deliveryFixture(name: string): ThreadMessage[] {
       me(5, "And check Veil's glass on a light photo.", "in_inbox", "The agent was closed for a day."),
       asks,
       me(12, "Gold, please.", "failed", "The agent's AI tool isn't signed in."),
+      me(13, "Are you there?", "failed", "The agent's workspace is on a computer that has been off since Tuesday, so there was nobody to give the message to. Turn it on and send the message again, or ask another agent."),
     ];
   }
   if (name === "three") {

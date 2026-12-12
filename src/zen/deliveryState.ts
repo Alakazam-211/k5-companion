@@ -9,7 +9,7 @@
 //                          "failed"     final
 //
 // "in_inbox" and "failed" may say why: "reason", a short plain sentence,
-// drawn after the words.
+// drawn on a line under the words.
 //
 // The field is there only while there is something to say: once the message
 // was typed in it is gone, and no "delivered" is ever sent. `state` is an

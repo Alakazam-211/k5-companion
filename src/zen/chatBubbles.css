@@ -151,7 +151,6 @@
 }
 .zen-delivery {
   min-width: 0;
-  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 .zen-delivery-in {
@@ -170,6 +169,18 @@
     opacity: 1;
     transform: none;
   }
+}
+.zen-delivery-reason {
+  display: block;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+.zen-delivery-reason-short {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 /* "Not delivered · Retry" reads like "Not sent · Retry"; its 44px hit area
    reaches up over its own (failed) bubble, barely into the next row. */

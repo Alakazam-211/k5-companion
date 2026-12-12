@@ -143,12 +143,23 @@ function DeliveryWords({
       ) : (
         DELIVERY_WORDS[line]
       )}
-      {reason ? (
-        <span className="text-[var(--color-text-muted)]" data-testid="thread-delivery-reason">
-          {" · "}
-          {reason}
-        </span>
-      ) : null}
+      {reason ? <DeliveryReason text={reason} /> : null}
+    </span>
+  );
+}
+
+/** Why, on its own line under the words, so Retry stays where it is. Plain
+ *  text, two lines of it; a tap shows the rest (VoiceOver reads all of it
+ *  either way). */
+function DeliveryReason({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span
+      className={`zen-delivery-reason${open ? "" : " zen-delivery-reason-short"}`}
+      data-testid="thread-delivery-reason"
+      onClick={() => setOpen((v) => !v)}
+    >
+      {text}
     </span>
   );
 }

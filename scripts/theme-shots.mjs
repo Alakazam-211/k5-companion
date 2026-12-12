@@ -63,7 +63,7 @@ const SCREENS = [
 // Asked for by name only (`--screens delivery-held,…`): a Thread message on
 // its way to the agent. `delivery-wrap` is the narrowest phone with large
 // text in the widest font.
-//   delivery-held|inbox|failed|mid|three|afterread|unknown|wrap
+//   delivery-held|turn|reason|inbox|failed|mid|three|afterread|unknown|wrap
 const PALETTES = ["obsidian", "veil", "yellow"];
 const SCHEME = { obsidian: "dark", veil: "light", yellow: "dark" };
 
