@@ -3,6 +3,8 @@
 // do); the stubbed network never answers, so nothing replaces it.
 // Names are made up: never a real fleet.
 
+import permissionPending from "../test/fixtures/permission-cards-0463/approver-click__pending__cards2.json";
+import { DELIVERY_NOTICES } from "../zen/systemNotice.fixtures";
 import { serverHostKey, useServersStore, type ServerEntry } from "../stores/servers";
 import { HOMES_LAST_SELECTED_KEY, HOMES_STORAGE_KEY, LIST_TAB_KEY, homeAddress, useHomesStore } from "../zen/homes";
 import { noteBootStatus } from "../api/scope";
@@ -13,7 +15,8 @@ import { useUnreadStore } from "../zen/unreadStore";
 import { unreadKey, type UnreadEntry } from "../zen/unread";
 import { lastAtKey } from "../zen/lastAtFetch";
 import { composerDraftKey, useComposerDrafts } from "../zen/composerDrafts";
-import type { ThreadMessage } from "../zen/threadModel";
+import { normaliseThreadItem, type ThreadMessage } from "../zen/threadModel";
+import type { ThreadItem } from "../api/client";
 import type { StubAgent } from "../zen/stubData";
 import type { ServerProject } from "../zen/serverPins";
 import type { RowLast } from "../zen/rowPreview";
@@ -67,6 +70,7 @@ const LAUNCH: Agent = {
 
 /** `many=1`: 40 rows on Home and 100 messages in the Thread, for timing. */
 const MANY = typeof location !== "undefined" && new URLSearchParams(location.search).get("many") === "1";
+const CARDS = typeof location !== "undefined" && new URLSearchParams(location.search).get("cards") === "1";
 const EXTRA: Agent[] = MANY ? Array.from({ length: 34 }, (_, i) => agent(`extra${i}`, `Agent ${i + 1}`, ["#5e5ce6", "#30b0c7", "#ff9f0a", "#34c759"][i % 4])) : [];
 
 const AGENTS: Agent[] = [ASPEN, BUILDER, SCRIBE, LEDGER, ATLAS, QUILL, HARBOR, RELAY, LAUNCH, ...EXTRA];
@@ -169,6 +173,22 @@ export function threadFixture(): ThreadMessage[] {
     msg(6, "", {
       choice: { prompt: "Which accent should Dusk default to?", options: ["Gold", "Blue", "Pink"], answer: null },
     }),
+  ];
+}
+
+/** `cards=1`: the buttons a chat repeats: a permission card waiting for you,
+ *  and K2's notice with Send again (the app's own golden samples). */
+export function cardsFixture(): ThreadMessage[] {
+  const now = Math.floor(Date.now() / 1000);
+  const ask = structuredClone(permissionPending) as { choice: { expiresAt: number; action: { view: { expiresAt: number } } } };
+  ask.choice.expiresAt = ask.choice.action.view.expiresAt = now + 86_400;
+  const items = [{ collection: "thread", seq: 2, doc: { ...ask, seq: 2, created_at: now - 300 } }, DELIVERY_NOTICES.neverReadIn] as unknown as ThreadItem[];
+  const [card, notice] = items.map((i) => normaliseThreadItem(i, "sam")!);
+  return [
+    msg(1, "The tests pass here. They take 40 minutes, so I'd like to run them on another machine."),
+    card,
+    msg(3, "Got tokens back.", { mine: true, from: "sam" }),
+    { ...notice, seq: 4, at: now - 120 },
   ];
 }
 
@@ -513,7 +533,7 @@ export function seedStores(screen: PreviewScreen): void {
     threadAddr: thread ? "aspen" : null,
     threadGroupId: null,
     threadConversationId: thread ? "conv-aspen" : null,
-    thread: thread ? (deliveryPreview ? deliveryFixture(deliveryPreview) : MANY ? repeated(threadFixture()) : threadFixture()) : [],
+    thread: thread ? (CARDS ? (MANY ? repeated(cardsFixture()) : cardsFixture()) : deliveryPreview ? deliveryFixture(deliveryPreview) : MANY ? repeated(threadFixture()) : threadFixture()) : [],
     threadSource: thread ? "live" : "stub",
     threadError: null,
     outbox: [],

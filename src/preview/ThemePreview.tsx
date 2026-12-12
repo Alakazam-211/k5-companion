@@ -11,6 +11,7 @@
 // over the composer (focused, as after a real Reply); `draft=<text>` is the
 // composer's text (empty: none), `delivery=<name>` the Thread with messages
 // still on their way to the agent (fixtures.ts `DeliveryPreview`),
+// `cards=1` a permission card and a notice with Send again,
 // `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the
 // working drawer out and `focus=1` focuses the composer; `many=1` has 40
 // rows and 100 messages (for timing); `chrome=0` hides the fake status bar and
