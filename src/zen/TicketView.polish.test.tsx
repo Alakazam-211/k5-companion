@@ -199,7 +199,7 @@ describe("Ticket composer — the Thread's GlassComposer", () => {
     const sendBtn = screen.getByTestId("ticket-composer-send");
     expect(sendBtn.style.width).toBe("38px");
     expect(sendBtn.style.height).toBe("30px");
-    expect(sendBtn.style.borderRadius).toBe("15px");
+    expect(sendBtn.style.borderRadius).toBe("var(--radius-pill)");
     expect((sendBtn as HTMLButtonElement).disabled).toBe(true);
     type("Let's talk");
     expect((sendBtn as HTMLButtonElement).disabled).toBe(false);

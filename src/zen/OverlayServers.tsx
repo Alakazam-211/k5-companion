@@ -96,7 +96,7 @@ function ServerBell({ serverId, label }: { serverId: string; label: string }) {
       style={{
         width: 34,
         height: 34,
-        borderRadius: 17,
+        borderRadius: "var(--radius-avatar)",
         color: enabled ? "var(--color-text-primary)" : "var(--color-text-muted)",
         pointerEvents: "auto",
       }}
@@ -121,7 +121,7 @@ function ServerUsageButton({ label, onOpen }: { label: string; onOpen: () => voi
     <button
       type="button"
       className="shrink-0 flex items-center justify-center k2-tile"
-      style={{ width: 34, height: 34, borderRadius: 17, color: "var(--color-text-primary)", pointerEvents: "auto" }}
+      style={{ width: 34, height: 34, borderRadius: "var(--radius-avatar)", color: "var(--color-text-primary)", pointerEvents: "auto" }}
       aria-label={`Usage on ${label}`}
       data-testid="server-usage"
       onClick={(e) => {
@@ -152,7 +152,7 @@ function ServerSettingsButton({
     <button
       type="button"
       className="relative shrink-0 flex items-center justify-center k2-tile"
-      style={{ width: 34, height: 34, borderRadius: 17, color: "var(--color-text-primary)", pointerEvents: "auto" }}
+      style={{ width: 34, height: 34, borderRadius: "var(--radius-avatar)", color: "var(--color-text-primary)", pointerEvents: "auto" }}
       aria-label={updateAvailable ? `Settings for ${label}, update available` : `Settings for ${label}`}
       data-testid="server-settings"
       onClick={(e) => {
@@ -171,7 +171,7 @@ function ServerSettingsButton({
             right: 1,
             width: 9,
             height: 9,
-            borderRadius: "50%",
+            borderRadius: "var(--radius-circle)",
             background: "var(--color-accent)",
             boxShadow: "0 0 0 1.5px var(--color-bg)",
           }}
@@ -407,7 +407,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
             style={{
               gap: 10,
               padding: "10px 10px 10px 14px",
-              borderRadius: 14,
+              borderRadius: "var(--radius-group)",
               pointerEvents: "auto",
             }}
             data-just-connected={justConnected ? "true" : undefined}
@@ -425,7 +425,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
                 style={{
                   width: 8,
                   height: 8,
-                  borderRadius: "50%",
+                  borderRadius: "var(--radius-circle)",
                   background: RECOVERY_DOT[pinnedState],
                   color: RECOVERY_DOT[pinnedState],
                 }}
@@ -468,7 +468,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
                 style={{
                   minHeight: 34,
                   padding: "0 12px",
-                  borderRadius: 17,
+                  borderRadius: "var(--radius-pill)",
                   color: "var(--color-text-muted)",
                 }}
                 aria-label={`Edit ${labelOf(pinned)}`}
@@ -561,7 +561,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
                     style={{
                       width: 8,
                       height: 8,
-                      borderRadius: "50%",
+                      borderRadius: "var(--radius-circle)",
                       background: dot,
                       color: dot,
                     }}
@@ -595,7 +595,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
                     style={{
                       minHeight: 34,
                       padding: "0 12px",
-                      borderRadius: 17,
+                      borderRadius: "var(--radius-pill)",
                       color: "var(--color-text-muted)",
                     }}
                     aria-label={`Edit ${label}`}

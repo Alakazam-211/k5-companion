@@ -81,7 +81,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
         aria-controls={kids}
         aria-label={groupAriaLabel(words, open, unread)}
         onClick={() => onToggle(groupId)}
-        className="zen-notice-group flex flex-col items-center text-center w-full min-w-0 rounded-2xl"
+        className="zen-notice-group flex flex-col items-center text-center w-full min-w-0 rounded-box"
         style={{
           minHeight: HIT_PX,
           gap: 6,
@@ -96,7 +96,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
         >
           <span className="min-w-3 h-px" style={{ background: tone.rule }} />
           <span
-            className="shrink-0 rounded-full px-2 text-[11px] font-medium leading-4 whitespace-nowrap select-none"
+            className="shrink-0 rounded-pill px-2 text-[11px] font-medium leading-4 whitespace-nowrap select-none"
             style={{ color: tone.ink, border: `1px solid ${tone.edge}`, background: tone.fill, letterSpacing: "0.01em" }}
             data-notice-label=""
           >
@@ -126,7 +126,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
           {unread ? (
             <span
               data-testid="thread-notice-group-unread"
-              className="inline-block rounded-full align-middle"
+              className="inline-block rounded-avatar align-middle"
               style={{ width: 6, height: 6, margin: "0 6px 2px 0", background: "var(--color-accent)" }}
             />
           ) : null}

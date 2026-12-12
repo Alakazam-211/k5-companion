@@ -542,7 +542,7 @@ export function NewChannelForm({
                     style={{
                       width: 22,
                       height: 22,
-                      borderRadius: "50%",
+                      borderRadius: "var(--radius-circle)",
                       background: on ? "var(--color-accent-fill)" : undefined,
                       color: "var(--color-on-accent)",
                       boxShadow: on ? undefined : "inset 0 0 0 1.5px var(--color-control-edge)",
@@ -573,7 +573,7 @@ export function NewChannelForm({
           style={{
             minHeight: 44,
             padding: "0 18px",
-            borderRadius: 22,
+            borderRadius: "var(--radius-pill)",
             border: 0,
             background: "var(--color-accent-fill)",
             color: "var(--color-on-accent)",
@@ -614,7 +614,7 @@ export function Seg<V extends string>({
       role="group"
       aria-label={ariaLabel}
       className="zen-seg flex items-center shrink-0 zen-glass zen-glass-pill"
-      style={{ position: "relative", height, padding: 2, borderRadius: height / 2, overflow: "hidden" }}
+      style={{ position: "relative", height, padding: 2, borderRadius: "var(--radius-pill)", overflow: "hidden" }}
       data-testid={testIdPrefix}
     >
       <span
@@ -626,7 +626,7 @@ export function Seg<V extends string>({
           bottom: 2,
           left: 2,
           width: `calc(${100 / n}% - ${4 / n}px)`,
-          borderRadius: height / 2 - 2,
+          borderRadius: "var(--radius-pill)",
           transform: `translateX(${at * 100}%)`,
         }}
       />

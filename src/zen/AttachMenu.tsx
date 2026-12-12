@@ -32,7 +32,6 @@ export type AttachMenuExtra = {
  *  microphone, so the camera takes photos only. */
 export const CAMERA_PHOTO_ONLY_LABEL = "Take Photo";
 
-export const ATTACH_MENU_RADIUS_PX = 22;
 export const ATTACH_MENU_ROW_PX = 44;
 
 /** A glass menu's fill (attach, More). On a dark palette: darker than the
@@ -128,7 +127,7 @@ export function AttachMenu({
         bottom: "calc(100% + 8px)",
         zIndex: 40,
         width: "min(250px, calc(100vw - 32px))",
-        borderRadius: ATTACH_MENU_RADIUS_PX,
+        borderRadius: "var(--radius-menu)",
         padding: "6px 0",
         color: "var(--color-text-primary)",
         background: fill,

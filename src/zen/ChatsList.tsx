@@ -1338,7 +1338,7 @@ export function ChatsList() {
               <span
                 aria-hidden
                 data-testid="pin-activity-dot"
-                className={`absolute rounded-full ${busy.display === "working" ? "k2-pulse" : ""}`}
+                className={`absolute rounded-circle ${busy.display === "working" ? "k2-pulse" : ""}`}
                 style={{
                   right: 1,
                   bottom: 1,
@@ -1398,7 +1398,7 @@ export function ChatsList() {
         style={{
           width: 8,
           height: 8,
-          borderRadius: "50%",
+          borderRadius: "var(--radius-avatar)",
           background: multi.on ? pillDot : activeServer ? RECOVERY_DOT[recoveryState] : "var(--color-neutral)",
         }}
       />
@@ -1550,7 +1550,7 @@ export function ChatsList() {
                   aria-hidden
                   className="shrink-0"
                   data-testid="chats-title-dot"
-                  style={{ width: 8, height: 8, borderRadius: "50%", background: group.color }}
+                  style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: group.color }}
                 />
               ) : null}
               <span className="min-w-0 truncate">{title}</span>
@@ -1652,7 +1652,7 @@ export function ChatsList() {
               width: "min(260px, calc(100vw - 32px))",
               maxHeight: "50vh",
               overflowY: "auto",
-              borderRadius: 16,
+              borderRadius: "var(--radius-box)",
               padding: 6,
               color: "var(--color-text-primary)",
             }}
@@ -1666,7 +1666,7 @@ export function ChatsList() {
                   role="menuitemradio"
                   aria-checked={on}
                   className="w-full flex items-center text-left bg-transparent border-0"
-                  style={{ gap: 10, padding: "10px 12px", minHeight: 44, borderRadius: 10, color: "var(--color-text-primary)" }}
+                  style={{ gap: 10, padding: "10px 12px", minHeight: 44, borderRadius: "var(--radius-control)", color: "var(--color-text-primary)" }}
                   onClick={() => {
                     pickFocusGroup(g.id);
                     setGroupMenu(false);
@@ -1679,7 +1679,7 @@ export function ChatsList() {
                     style={{
                       width: 10,
                       height: 10,
-                      borderRadius: "50%",
+                      borderRadius: "var(--radius-avatar)",
                       background: g.color || "transparent",
                       boxShadow: g.color ? undefined : "inset 0 0 0 1.5px var(--color-control-edge)",
                     }}
@@ -1719,7 +1719,7 @@ export function ChatsList() {
                     display: "inline-block",
                     width: 14,
                     height: 14,
-                    borderRadius: "50%",
+                    borderRadius: "var(--radius-circle)",
                     border: "2px solid var(--color-border-strong)",
                     borderTopColor: "var(--color-text-primary)",
                     transform: `rotate(${Math.round(ptr.pull * 270)}deg)`,
@@ -1865,7 +1865,7 @@ export function ChatsList() {
           gap: `${ZEN_PIN_ROW_GAP}px ${ZEN_PIN_COL_GAP}px`,
           minHeight: 96,
           margin: `10px ${ZEN_LIST_EDGE_INSET}px 0`,
-          borderRadius: 16,
+          borderRadius: "var(--radius-box)",
           // Lit while a pin is lifted, and all through Agents Rearrange.
           background: hot || agentsRearranging ? "rgba(10,132,255,.12)" : "transparent",
           outline:
@@ -1928,7 +1928,7 @@ export function ChatsList() {
                     <span
                       aria-hidden
                       data-testid="pin-activity-dot"
-                      className={`absolute rounded-full ${pinBusy.display === "working" ? "k2-pulse" : ""}`}
+                      className={`absolute rounded-circle ${pinBusy.display === "working" ? "k2-pulse" : ""}`}
                       style={{
                         // On the circle's edge at 4:30, sized up for 74px.
                         right: 1,
@@ -2026,7 +2026,7 @@ export function ChatsList() {
                   .join(", ") || undefined,
               zIndex: shift.dragging ? 3 : undefined,
               boxShadow: shift.dragging ? "0 10px 28px var(--color-shadow)" : undefined,
-              borderRadius: shift.dragging ? 14 : undefined,
+              borderRadius: shift.dragging ? "var(--radius-group)" : undefined,
             }}
           >
           {grip ? (

@@ -131,7 +131,7 @@ export function CandidateRow({
       <span className="shrink-0 flex items-center justify-center"
         style={{ width: 24, height: 24, color: "var(--color-accent-text)" }}>
         {added ? <Check /> : (
-          <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", boxShadow: "inset 0 0 0 1.5px var(--color-control-edge)" }} />
+          <span aria-hidden style={{ width: 20, height: 20, borderRadius: "var(--radius-circle)", boxShadow: "inset 0 0 0 1.5px var(--color-control-edge)" }} />
         )}
       </span>
     </button>
@@ -273,8 +273,8 @@ export function AddAgentSheet({
         data-tab={tab}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "12px 0 max(12px, var(--safe-bottom))",
           height: "85%",
           color: "var(--color-text-primary)",
@@ -344,7 +344,7 @@ export function AddAgentSheet({
             role="group"
             aria-label="Which servers"
             className="zen-seg flex items-center shrink-0 zen-glass zen-glass-pill"
-            style={{ position: "relative", height: 34, padding: 2, borderRadius: 17, overflow: "hidden", margin: "0 16px 10px" }}
+            style={{ position: "relative", height: 34, padding: 2, borderRadius: "var(--radius-pill)", overflow: "hidden", margin: "0 16px 10px" }}
           >
             <span
               className="zen-seg-thumb"
@@ -355,7 +355,7 @@ export function AddAgentSheet({
                 bottom: 2,
                 left: 2,
                 width: "calc(50% - 2px)",
-                borderRadius: 15,
+                borderRadius: "var(--radius-pill)",
                 transform: segment === "this" ? "translateX(0%)" : "translateX(100%)",
               }}
             />
@@ -402,7 +402,7 @@ export function AddAgentSheet({
                     <h3 className="flex items-center text-[13px] font-semibold uppercase"
                       style={{ color: "var(--color-text-muted)", padding: "10px 16px 4px", gap: 6, letterSpacing: "0.3px" }}>
                       {sec.dot ? (
-                        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "50%", background: sec.dot }} />
+                        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: sec.dot }} />
                       ) : null}
                       <span className="truncate">{sec.title}</span>
                     </h3>

@@ -137,7 +137,7 @@ function FileLine({ a, compact }: { a: ThreadAttachment; compact?: boolean }) {
               <>
                 {size ? <span aria-hidden>·</span> : null}
                 <span
-                  className="inline-block rounded-full shrink-0"
+                  className="inline-block rounded-avatar shrink-0"
                   style={{ width: 6, height: 6, background: "var(--color-status-warn)" }}
                   data-testid="thread-file-changed-dot"
                   aria-hidden
@@ -156,7 +156,7 @@ const CHIP_STYLE = {
   background: "var(--color-bg-elevated)",
   border: "1px solid var(--color-wash-2)",
   boxShadow: "var(--tile-sheen)",
-  borderRadius: 14,
+  borderRadius: "var(--radius-group)",
 } as const;
 
 function Chip({ a, onOpen }: { a: ThreadAttachment; onOpen: (a: ThreadAttachment) => void }) {

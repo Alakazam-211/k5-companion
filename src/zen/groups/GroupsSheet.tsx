@@ -91,8 +91,8 @@ export function GroupsSheet({ at }: { at: GroupsSheetView }) {
         aria-label={page ? `Group ${page.name}` : "Groups"}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "12px 0 max(12px, var(--safe-bottom))",
           height: "85%",
           color: "var(--color-text-primary)",
@@ -197,7 +197,7 @@ function GroupList({
                 zIndex: shift.dragging ? 3 : undefined,
                 background: shift.dragging ? "var(--color-bg-elevated)" : undefined,
                 boxShadow: shift.dragging ? "0 10px 28px var(--color-shadow)" : undefined,
-                borderRadius: shift.dragging ? 14 : undefined,
+                borderRadius: shift.dragging ? "var(--radius-group)" : undefined,
               }}
             >
               {homes.length > 1 ? <GripHandle name={h.name} inset={LIST_INSET} handlers={rearrange.handleProps(h.id)} /> : null}
@@ -326,7 +326,7 @@ function GroupPage({
       style={{
         width: 44,
         height: 44,
-        borderRadius: 12,
+        borderRadius: "var(--radius-button)",
         color: selected ? "var(--color-accent-text)" : "var(--color-text-primary)",
         boxShadow: selected ? "inset 0 0 0 2px var(--color-accent)" : undefined,
         background: selected ? "var(--color-wash-1)" : undefined,
@@ -478,7 +478,7 @@ function GroupPage({
                 type="button"
                 autoFocus
                 className="flex-1 k2-tile k2-tile-raised border-0 text-[16px]"
-                style={{ height: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+                style={{ height: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
                 onClick={() => setConfirming(false)}
                 data-testid="group-delete-keep"
               >
@@ -487,7 +487,7 @@ function GroupPage({
               <button
                 type="button"
                 className="flex-1 border-0 text-[16px] font-semibold"
-                style={{ height: 44, borderRadius: 12, background: "var(--color-danger)", color: "var(--color-on-danger)" }}
+                style={{ height: 44, borderRadius: "var(--radius-button)", background: "var(--color-danger)", color: "var(--color-on-danger)" }}
                 onClick={() => {
                   setConfirming(false);
                   onDelete();

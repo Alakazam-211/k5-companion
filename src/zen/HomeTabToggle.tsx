@@ -53,7 +53,7 @@ export function HomeTabToggle({
         position: "relative",
         height: segH,
         padding: TAB_SEG_PAD,
-        borderRadius: segH / 2,
+        borderRadius: "var(--radius-pill)",
         overflow: "hidden",
       }}
     >
@@ -67,7 +67,7 @@ export function HomeTabToggle({
           bottom: TAB_SEG_PAD,
           left: TAB_SEG_PAD,
           width: showGardens ? btnW : `calc(50% - ${TAB_SEG_PAD}px)`,
-          borderRadius: segH / 2 - TAB_SEG_PAD,
+          borderRadius: "var(--radius-pill)",
           transform: home ? "translateX(0%)" : gardens ? "translateX(200%)" : "translateX(100%)",
         }}
       />
@@ -95,7 +95,7 @@ export function HomeTabToggle({
               bottom: 5,
               width: 13,
               height: 13,
-              borderRadius: "50%",
+              borderRadius: "var(--radius-avatar)",
               fontSize: 8,
               lineHeight: 1,
               color: "var(--color-text-primary)",

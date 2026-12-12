@@ -246,7 +246,7 @@ function Group({
       >
         {label}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
       {footnote ? (
@@ -475,7 +475,7 @@ function FontRow() {
               aria-checked={on}
               data-testid={`font-${f.value}`}
               onClick={() => setFont(f.value)}
-              className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-full transition-colors duration-150 motion-reduce:transition-none"
+              className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill transition-colors duration-150 motion-reduce:transition-none"
               style={{
                 height: 28,
                 padding: "0 8px",
@@ -614,7 +614,7 @@ export function Switch({
         style={{
           width: 51,
           height: 31,
-          borderRadius: 999,
+          borderRadius: "var(--radius-pill)",
           background: on ? SWITCH_ON : undefined,
           border: on ? "0.5px solid transparent" : undefined,
         }}
@@ -627,7 +627,7 @@ export function Switch({
             left: 1.5,
             width: 27,
             height: 27,
-            borderRadius: "50%",
+            borderRadius: "var(--radius-circle)",
             background: "#fff",
             boxShadow: "0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16)",
             transform: on ? "translateX(20px)" : "translateX(0)",

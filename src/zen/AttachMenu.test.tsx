@@ -5,7 +5,6 @@ import { useState } from "react";
 import { GlassComposer } from "./GlassComposer";
 import {
   ATTACH_MENU_ITEMS,
-  ATTACH_MENU_RADIUS_PX,
   ATTACH_MENU_ROW_PX,
   CAMERA_PHOTO_ONLY_LABEL,
   type AttachMenuExtra,
@@ -120,7 +119,7 @@ describe("AttachMenu: opening", () => {
     expect(m.getAttribute("role")).toBe("menu");
     expect(m.className).toMatch(/zen-glass/);
     expect(m.className).toMatch(/k2-attach-menu/);
-    expect(m.style.borderRadius).toBe(`${ATTACH_MENU_RADIUS_PX}px`);
+    expect(m.style.borderRadius).toBe("var(--radius-menu)");
     expect(m.style.bottom).toBe("calc(100% + 8px)");
     expect(plus().getAttribute("aria-expanded")).toBe("true");
     const items = screen.getAllByRole("menuitem");

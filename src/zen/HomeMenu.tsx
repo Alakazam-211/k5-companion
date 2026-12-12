@@ -10,7 +10,7 @@ const ITEM = {
   gap: 10,
   padding: "10px 12px",
   minHeight: 44,
-  borderRadius: 10,
+  borderRadius: "var(--radius-control)",
   color: "var(--color-text-primary)",
 } as const;
 
@@ -102,7 +102,7 @@ export function HomeMenu({
           width: "min(260px, calc(100vw - 32px))",
           maxHeight: "60vh",
           overflowY: "auto",
-          borderRadius: 16,
+          borderRadius: "var(--radius-box)",
           padding: 6,
           color: "var(--color-text-primary)",
         }}
@@ -127,14 +127,14 @@ export function HomeMenu({
               aria-label="Group name"
               maxLength={HOME_NAME_MAX}
               className="k2-tile k2-tile-raised outline-none text-[16px]"
-              style={{ height: 40, borderRadius: 10, padding: "0 12px", color: "var(--color-text-primary)" }}
+              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 12px", color: "var(--color-text-primary)" }}
               data-testid="home-name-input"
             />
             <span className="flex" style={{ gap: 8 }}>
               <button
                 type="button"
                 className="flex-1 bg-transparent border-0 text-[16px]"
-                style={{ height: 40, borderRadius: 10, color: "var(--color-text-muted)" }}
+                style={{ height: 40, borderRadius: "var(--radius-control)", color: "var(--color-text-muted)" }}
                 onClick={() => setMode({ kind: "list" })}
                 data-testid="home-name-cancel"
               >
@@ -143,7 +143,7 @@ export function HomeMenu({
               <button
                 type="submit"
                 className="flex-1 border-0 text-[16px] font-semibold disabled:opacity-40"
-                style={{ height: 40, borderRadius: 10, background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
+                style={{ height: 40, borderRadius: "var(--radius-control)", background: "var(--color-accent-fill)", color: "var(--color-on-accent)" }}
                 disabled={!name.trim()}
                 data-testid="home-name-save"
               >
@@ -261,7 +261,7 @@ export function HomeMenu({
                 <span
                   role="radiogroup"
                   aria-label="Top grid size"
-                  className="shrink-0 flex rounded-full"
+                  className="shrink-0 flex rounded-pill"
                   style={{ background: "var(--color-wash-2)", padding: 2 }}
                 >
                   {HOME_GRID_CHOICES.map((n) => {
@@ -272,7 +272,7 @@ export function HomeMenu({
                         type="button"
                         role="radio"
                         aria-checked={on}
-                        className="border-0 rounded-full text-[14px]"
+                        className="border-0 rounded-pill text-[14px]"
                         style={{
                           minWidth: 34,
                           height: 28,

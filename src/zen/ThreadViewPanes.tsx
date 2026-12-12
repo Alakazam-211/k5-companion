@@ -148,7 +148,7 @@ function ChatterRow({ item }: { item: ChatterItem }) {
     <button
       type="button"
       className="k2-tile text-left"
-      style={{ borderRadius: 14, padding: "9px 12px", color: "var(--color-text-primary)" }}
+      style={{ borderRadius: "var(--radius-group)", padding: "9px 12px", color: "var(--color-text-primary)" }}
       onClick={() => more && setOpen((v) => !v)}
       aria-expanded={more ? open : undefined}
       data-testid="chatter-row"
@@ -205,7 +205,7 @@ function HeartbeatRowView({ row }: { row: HeartbeatRow }) {
     <div
       className="k2-tile relative"
       // isolate: the tint (z -1) paints over the row's own fill, under its words.
-      style={{ borderRadius: 14, padding: "9px 12px", color: "var(--color-text-primary)", background: "transparent", isolation: "isolate" }}
+      style={{ borderRadius: "var(--radius-group)", padding: "9px 12px", color: "var(--color-text-primary)", background: "transparent", isolation: "isolate" }}
       data-testid="heartbeat-row"
     >
       {/* The heartbeat tint: the status red at 8% (no color-mix on iOS 15). */}
@@ -224,7 +224,7 @@ function HeartbeatRowView({ row }: { row: HeartbeatRow }) {
         </span>
       </div>
       <div className="flex items-center" style={{ gap: 6, marginTop: 3, fontSize: zenTextPx(15) }}>
-        <span aria-hidden style={{ width: 8, height: 8, borderRadius: 4, background: TONE_COLOR[row.tone], flex: "none" }} />
+        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: TONE_COLOR[row.tone], flex: "none" }} />
         <span>{row.status}</span>
       </div>
       {row.detail ? (

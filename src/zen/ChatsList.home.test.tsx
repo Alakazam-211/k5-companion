@@ -796,7 +796,7 @@ describe("the Gardens tab (Riley 2026-11-03)", () => {
     // A round selection: as wide as it is tall, fully rounded.
     const thumb = screen.getByTestId("list-tab-thumb");
     expect(thumb.style.width).toBe("34px");
-    expect(thumb.style.borderRadius).toBe("17px");
+    expect(thumb.style.borderRadius).toBe("var(--radius-pill)");
   });
 
   it("remembers the tab; on a server without Gardens it falls to Agents", () => {

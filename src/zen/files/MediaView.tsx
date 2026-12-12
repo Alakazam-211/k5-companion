@@ -50,7 +50,7 @@ export function MediaView({ path, kind }: { path: string | null; kind: "audio" |
           playsInline
           src={url}
           preload="metadata"
-          className="w-full max-h-full bg-black rounded-[12px]"
+          className="w-full max-h-full bg-black rounded-card"
           onError={() => setUnplayable(true)}
         />
       )}

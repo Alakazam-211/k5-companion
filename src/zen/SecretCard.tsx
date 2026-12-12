@@ -200,7 +200,7 @@ function Button({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-full px-3.5 py-1.5 text-[15px] leading-none border"
+      className="rounded-pill px-3.5 py-1.5 text-[15px] leading-none border"
       style={{
         // 44pt hit area (Apple HIG).
         minHeight: CARD_HIT_MIN,
@@ -223,7 +223,7 @@ export function CardFallback({ agent, product: given }: { agent: string; product
   const product = given ?? zenProduct;
   return (
     <div
-      className="mt-1 rounded-xl px-3 py-2 text-[14px] leading-snug"
+      className="mt-1 rounded-card px-3 py-2 text-[14px] leading-snug"
       style={{ border: "1px solid var(--color-control-edge)", color: "var(--color-text-primary)" }}
       data-testid="card-fallback"
       role="note"
@@ -484,7 +484,7 @@ export function SecretCard({
                   e.currentTarget.blur();
                 }
               }}
-              className="flex-1 min-w-0 rounded-lg px-2.5 py-1.5 outline-none"
+              className="flex-1 min-w-0 rounded-chip px-2.5 py-1.5 outline-none"
               // 16px: iOS zooms into a smaller field.
               style={{
                 fontSize: 16,

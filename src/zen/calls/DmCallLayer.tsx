@@ -46,7 +46,7 @@ function Avatar({ name }: { name: string }) {
       style={{
         width: CIRCLE,
         height: CIRCLE,
-        borderRadius: CIRCLE / 2,
+        borderRadius: "var(--radius-avatar)",
         background: "var(--color-bg-elevated)",
         color: "var(--color-text-primary)",
       }}
@@ -82,7 +82,7 @@ function RoundButton({
       style={{
         width: CIRCLE,
         height: CIRCLE,
-        borderRadius: CIRCLE / 2,
+        borderRadius: "var(--radius-avatar)",
         background: fill,
         color: ink,
         opacity: disabled ? 0.5 : 1,

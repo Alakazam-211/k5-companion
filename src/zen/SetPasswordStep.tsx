@@ -247,7 +247,7 @@ export function SetPasswordStep({
     width: "100%",
     minHeight: 40,
     padding: "0 14px",
-    borderRadius: 10,
+    borderRadius: "var(--radius-control)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -294,7 +294,7 @@ export function SetPasswordStep({
           />
         </label>
       ) : (
-        <div className="k2-tile flex flex-col" style={{ borderRadius: 12, padding: "4px 14px" }}>
+        <div className="k2-tile flex flex-col" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
           <div className="flex items-center justify-between" style={{ minHeight: 44, gap: 12 }}>
             <span style={{ color: "var(--color-text-muted)" }}>Server</span>
             <span className="font-semibold truncate">{serverLabel}</span>
@@ -427,7 +427,7 @@ export function SetPasswordStep({
         className="w-full font-semibold"
         style={{
           minHeight: 44,
-          borderRadius: 12,
+          borderRadius: "var(--radius-button)",
           background: "var(--color-accent-fill)",
           color: "var(--color-on-accent)",
           opacity: !isValid || busy || locked ? 0.4 : 1,
@@ -465,7 +465,7 @@ function RuleLine({ id, met, text }: { id: string; met: boolean; text: string })
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       ) : (
-        <span style={{ width: 12, height: 12, margin: 2, flexShrink: 0, borderRadius: 6, border: "1.5px solid var(--color-border)" }} aria-hidden />
+        <span style={{ width: 12, height: 12, margin: 2, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "1.5px solid var(--color-border)" }} aria-hidden />
       )}
       <span>
         {text}

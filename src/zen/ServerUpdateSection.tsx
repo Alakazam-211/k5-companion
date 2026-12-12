@@ -153,7 +153,7 @@ function RowButton({
       style={{
         minHeight: 36,
         padding: "0 14px",
-        borderRadius: 10,
+        borderRadius: "var(--radius-control)",
         color: primary ? "var(--color-on-accent)" : "var(--color-text-primary)",
         background: primary ? "var(--color-accent-fill)" : undefined,
         opacity: disabled ? 0.5 : 1,
@@ -393,8 +393,8 @@ function ConfirmSheet({
         aria-label={copy.title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           color: "var(--color-text-primary)",
@@ -413,7 +413,7 @@ function ConfirmSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
             data-testid="server-update-confirm-cancel"
             onClick={onCancel}
           >
@@ -422,7 +422,7 @@ function ConfirmSheet({
           <button
             type="button"
             className="flex-1 text-[17px] font-semibold"
-            style={{ minHeight: 44, borderRadius: 12, color: "var(--color-on-danger)", background: "var(--color-danger)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-on-danger)", background: "var(--color-danger)" }}
             data-testid="server-update-confirm-go"
             onClick={onConfirm}
           >

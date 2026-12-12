@@ -169,7 +169,7 @@ export function OverlayAddServer({
     width: "100%",
     minHeight: 40,
     padding: "0 14px",
-    borderRadius: 10,
+    borderRadius: "var(--radius-control)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -194,7 +194,7 @@ export function OverlayAddServer({
             style={{
               minHeight: 34,
               padding: "0 14px",
-              borderRadius: 17,
+              borderRadius: "var(--radius-pill)",
               opacity: canCancel ? 1 : 0.35,
               visibility: pairPhase === "done" ? "hidden" : undefined,
             }}
@@ -221,7 +221,7 @@ export function OverlayAddServer({
         <div
           className="k2-tile flex"
           role="tablist"
-          style={{ borderRadius: 10, padding: 2 }}
+          style={{ borderRadius: "var(--radius-control)", padding: 2 }}
           data-testid="add-server-mode"
         >
           {(["pair", "password"] as const).map((m) => (
@@ -233,7 +233,7 @@ export function OverlayAddServer({
               className="flex-1 text-[14px] font-semibold"
               style={{
                 minHeight: 32,
-                borderRadius: 8,
+                borderRadius: "var(--radius-chip)",
                 color: "var(--color-text-primary)",
                 background: mode === m ? "var(--color-wash-3)" : "transparent",
               }}
@@ -383,7 +383,7 @@ export function OverlayAddServer({
           className="w-full font-semibold"
           style={{
             minHeight: 44,
-            borderRadius: 12,
+            borderRadius: "var(--radius-button)",
             background: "var(--color-accent-fill)",
             color: "var(--color-on-accent)",
             opacity: !isValid || busy ? 0.4 : 1,
@@ -400,7 +400,7 @@ export function OverlayAddServer({
               <button
                 type="button"
                 className="w-full text-[17px] font-semibold"
-                style={{ minHeight: 44, color: "var(--color-on-danger)", background: "var(--color-danger)", borderRadius: 12 }}
+                style={{ minHeight: 44, color: "var(--color-on-danger)", background: "var(--color-danger)", borderRadius: "var(--radius-button)" }}
                 onClick={() => {
                   useServersStore.getState().removeServer(editing.id);
                   onCancel?.();

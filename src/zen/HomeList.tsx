@@ -612,7 +612,7 @@ export function HomeList({
           zIndex: shift.dragging ? 3 : undefined,
           background: shift.dragging ? "var(--color-bg-elevated)" : undefined,
           boxShadow: shift.dragging ? "0 10px 28px var(--color-shadow)" : undefined,
-          borderRadius: shift.dragging ? 14 : undefined,
+          borderRadius: shift.dragging ? "var(--radius-group)" : undefined,
         }}
       >
         {rearranging ? <GripHandle name={look.name} inset={inset} handlers={rearrange.handleProps(address)} /> : null}
@@ -734,7 +734,7 @@ export function HomeList({
                 <span
                   aria-hidden
                   data-testid="pin-activity-dot"
-                  className={`absolute rounded-full ${shownBusy.display === "working" ? "k2-pulse" : ""}`}
+                  className={`absolute rounded-circle ${shownBusy.display === "working" ? "k2-pulse" : ""}`}
                   style={{
                     right: chip ? -2 : 1,
                     bottom: chip ? 12 : 1,
@@ -827,7 +827,7 @@ export function HomeList({
               zIndex: shift.dragging ? 3 : undefined,
               background: shift.dragging ? "var(--color-bg-elevated)" : undefined,
               boxShadow: shift.dragging ? "0 10px 28px var(--color-shadow)" : undefined,
-              borderRadius: shift.dragging ? 14 : undefined,
+              borderRadius: shift.dragging ? "var(--radius-group)" : undefined,
             }}
           >
             {rearranging ? (

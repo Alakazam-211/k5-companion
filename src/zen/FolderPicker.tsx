@@ -49,7 +49,7 @@ export function FolderPicker({
   return (
     <div
       className="k2-tile overflow-y-auto"
-      style={{ borderRadius: 12, maxHeight, minHeight: 88 }}
+      style={{ borderRadius: "var(--radius-card)", maxHeight, minHeight: 88 }}
       data-testid="folder-picker"
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}

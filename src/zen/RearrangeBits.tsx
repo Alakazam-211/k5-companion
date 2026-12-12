@@ -77,7 +77,7 @@ export function RearrangeDone({ onDone }: { onDone: () => void }) {
         bottom: `calc(${SEARCH_BAR_REST_BOTTOM} + ${SEARCH_BAR_HEIGHT + 12}px)`,
         height: 40,
         padding: "0 22px",
-        borderRadius: 20,
+        borderRadius: "var(--radius-pill)",
         color: "var(--color-on-accent)",
         background: "var(--color-accent-fill)",
         borderColor: "var(--color-accent-fill)",

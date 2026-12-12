@@ -72,8 +72,8 @@ export function AgentDrawerSheet({
         aria-label={`${name}: workspace and agent`}
         className="w-full k2-tile k2-tile-sheet flex flex-col zen-font"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           height: "88%",
           color: "var(--color-text-primary)",
         }}
@@ -90,7 +90,7 @@ export function AgentDrawerSheet({
                 style={{
                   minHeight: 34,
                   padding: "0 16px",
-                  borderRadius: 17,
+                  borderRadius: "var(--radius-pill)",
                   background: tab === t.id ? "var(--color-accent-fill)" : "transparent",
                   color: tab === t.id ? "var(--color-on-accent)" : MUTED,
                 }}
@@ -116,7 +116,7 @@ export function AgentDrawerSheet({
                   <button
                     type="button"
                     className="flex bg-transparent border-0 p-0"
-                    style={{ borderRadius: "50%" }}
+                    style={{ borderRadius: "var(--radius-avatar)" }}
                     aria-label={`Change icon for ${name}`}
                     onClick={onChangeIcon}
                     data-testid="agent-drawer-picture"
@@ -138,7 +138,7 @@ export function AgentDrawerSheet({
                 ) : null}
                 {color ? (
                   <div className="flex items-center text-[13px]" style={{ gap: 6, color: MUTED }} data-testid="agent-drawer-color">
-                    <span aria-hidden style={{ width: 12, height: 12, borderRadius: "50%", background: color }} />
+                    <span aria-hidden style={{ width: 12, height: 12, borderRadius: "var(--radius-avatar)", background: color }} />
                     <span>Colour {color}</span>
                   </div>
                 ) : null}

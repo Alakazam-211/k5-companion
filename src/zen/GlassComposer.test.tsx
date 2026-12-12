@@ -49,7 +49,7 @@ describe("GlassComposer drawer slot", () => {
     renderComposer(<div />);
     const slot = screen.getByTestId("composer-drawer");
     const field = screen.getByTestId("composer-field");
-    expect(field.style.borderRadius).toBe(`${COMPOSER_RADIUS_PX}px`);
+    expect(field.style.borderRadius).toBe("var(--radius-composer)");
     expect(COMPOSER_DRAWER_INSET_PX).toBe(COMPOSER_RADIUS_PX * 0.5);
     expect(slot.style.left).toBe(`${COMPOSER_RADIUS_PX * 0.5}px`);
     expect(slot.style.right).toBe(`${COMPOSER_RADIUS_PX * 0.5}px`);

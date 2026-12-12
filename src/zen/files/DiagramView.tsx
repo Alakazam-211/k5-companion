@@ -31,7 +31,7 @@ export function DiagramView({
         : "Graphviz DOT source";
   return (
     <div data-testid="file-diagram-source">
-      <div className="mx-4 mb-2 k2-tile rounded-[14px] px-3 py-2.5">
+      <div className="mx-4 mb-2 k2-tile rounded-group px-3 py-2.5">
         <div className="text-[13px] text-[var(--text)]">{label}</div>
         <div className="mt-0.5 text-[12px] leading-4 text-[var(--text-muted)]">
           No renderer for this diagram type on the phone. The source is below.
@@ -93,7 +93,7 @@ function MermaidView({ content }: { content: string }) {
       {state === "loading" ? <ViewerNote title="Rendering diagram…" /> : null}
       {state === "empty" ? <ViewerNote title="Empty Mermaid file" /> : null}
       {error ? (
-        <div className="mx-4 k2-tile rounded-[14px] px-3 py-2.5">
+        <div className="mx-4 k2-tile rounded-group px-3 py-2.5">
           <div className="text-[13px] text-[var(--warning)]">Mermaid could not render this</div>
           <div className="mt-1 font-mono text-[11px] text-[var(--text-muted)] whitespace-pre-wrap break-words">
             {error}
