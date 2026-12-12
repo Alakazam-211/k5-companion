@@ -221,7 +221,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
       data-fly-target={flying ? "true" : undefined}
       {...{ [MESSAGE_HOLD_ATTR]: holdable ? m.id : undefined }}
       aria-haspopup={holdable ? "menu" : undefined}
-      style={{ visibility: flying ? "hidden" : undefined, ...NO_SELECT, borderRadius: 16, opacity: pending ? SENDING_OPACITY : 1 }}
+      style={{ visibility: flying ? "hidden" : undefined, ...NO_SELECT, borderRadius: "var(--radius-box)", opacity: pending ? SENDING_OPACITY : 1 }}
     >
       {filesBlock}
     </div>
@@ -409,8 +409,8 @@ export function HomeChatSeenSheet({
         aria-label={line.text}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           maxHeight: "70%",
@@ -438,7 +438,7 @@ export function HomeChatSeenSheet({
         <button
           type="button"
           className="text-[17px] font-semibold k2-tile"
-          style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+          style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
           data-testid="home-chat-seen-sheet-done"
           onClick={onClose}
         >

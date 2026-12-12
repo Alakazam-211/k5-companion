@@ -31,7 +31,7 @@ export function WorkspaceAvatar({
       style={{
         width: size,
         height: size,
-        borderRadius: "50%",
+        borderRadius: "var(--radius-avatar)",
         background: color || fallback,
         fontSize,
         color: color ? "#fff" : "var(--color-text-primary)",

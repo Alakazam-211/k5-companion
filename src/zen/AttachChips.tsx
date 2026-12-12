@@ -22,7 +22,7 @@ export function AttachChips({
           key={`${f.name}-${i}`}
           type="button"
           data-testid="attach-chip"
-          className="text-[12px] px-2 py-1 rounded-full bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
+          className="text-[12px] px-2 py-1 rounded-pill bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
           onClick={() => onRemove(i)}
           aria-label={`Remove ${uploadFilename(f)}`}
         >

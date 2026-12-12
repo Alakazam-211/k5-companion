@@ -25,8 +25,6 @@ import { useBackHandler } from "../lib/androidBack";
 // a failed load shows `brief.text` (pre-wrap) or the `body`. A ticket with
 // no brief shows its `body` as "Summary"; with no body either, no card.
 
-const CARD_RADIUS = 16;
-
 /** The palette's colours as stamped on <html> (Settings → Themes), for the
  *  sandboxed frame, which can't read the page's CSS variables. */
 export function pageBriefColors(): BriefColors {
@@ -149,7 +147,7 @@ export function BriefLinks({ links, maxHeight }: { links: BriefLink[]; maxHeight
 /** Plain-text card: the summary (no brief) or the brief's text fallback. */
 function TextCard({ label, text, testId }: { label: string; text: string; testId: string }) {
   return (
-    <section className="k2-tile overflow-hidden" style={{ borderRadius: CARD_RADIUS }} data-testid={testId}>
+    <section className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-box)" }} data-testid={testId}>
       <CardLabel>{label}</CardLabel>
       <div
         className="leading-snug whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
@@ -183,7 +181,7 @@ export function BriefCard({
   }
   if (!entry || entry.state === "loading") {
     return (
-      <section className="k2-tile overflow-hidden" style={{ borderRadius: CARD_RADIUS }} data-testid="brief-loading">
+      <section className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-box)" }} data-testid="brief-loading">
         <CardLabel>Brief</CardLabel>
         <p className="text-[14px]" style={{ padding: "0 14px 14px", color: "var(--color-text-muted)" }}>
           Loading brief…
@@ -200,7 +198,7 @@ export function BriefCard({
     <div>
       <section
         className="k2-tile overflow-hidden"
-        style={{ borderRadius: CARD_RADIUS }}
+        style={{ borderRadius: "var(--radius-box)" }}
         data-testid="brief-card"
       >
         <CardLabel right={brief ? `HTML · ${formatBytes(brief.bytes)}` : null}>Brief</CardLabel>
@@ -282,7 +280,7 @@ export function BriefReader({
         </button>
         <span className="flex-1 min-w-0 truncate text-[15px] font-semibold">{title}</span>
       </div>
-      <div className="flex-1 min-h-0 mx-3 k2-tile overflow-hidden" style={{ borderRadius: CARD_RADIUS }}>
+      <div className="flex-1 min-h-0 mx-3 k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-box)" }}>
         <BriefFrame doc={doc} title={title} fill testId="brief-reader-frame" />
       </div>
       <div className="shrink-0 px-3">

@@ -257,7 +257,7 @@ function Button({ label, onClick, primary, disabled, testId }: { label: string; 
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-full px-3.5 py-1.5 text-[15px] leading-none border"
+      className="rounded-pill px-3.5 py-1.5 text-[15px] leading-none border"
       style={{
         // 44pt hit area (Apple HIG).
         minHeight: CARD_HIT_MIN,
@@ -284,7 +284,7 @@ function Details({ item, compact }: { item: PermissionItem; compact?: boolean })
         </span>
         {item.direction ? (
           <span
-            className="text-[11px] rounded-full px-1.5"
+            className="text-[11px] rounded-pill px-1.5"
             style={{ color: item.direction === "loosen" ? AMBER : GREEN, border: `1px solid ${item.direction === "loosen" ? AMBER : GREEN}` }}
             data-testid="permission-direction"
           >
@@ -379,7 +379,7 @@ function Single({
               value={reason}
               onChange={(e) => setReason(e.target.value.slice(0, DENY_REASON_MAX))}
               placeholder="Reason (optional)"
-              className="rounded-lg px-2.5 py-1.5 text-[15px]"
+              className="rounded-chip px-2.5 py-1.5 text-[15px]"
               style={{ background: "var(--color-bg-elevated)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-strong)" }}
               data-testid="permission-deny-reason"
             />
@@ -445,7 +445,7 @@ function NoteBox({ max, mine, enabled, onNote }: { max: number; mine: string | n
         }}
         rows={2}
         placeholder="Add a note for the approver"
-        className="rounded-lg px-2.5 py-1.5 text-[15px] resize-none"
+        className="rounded-chip px-2.5 py-1.5 text-[15px] resize-none"
         style={{ background: "var(--color-bg-elevated)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-strong)" }}
         data-testid="permission-note-input"
       />

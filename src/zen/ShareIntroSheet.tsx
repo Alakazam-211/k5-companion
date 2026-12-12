@@ -50,8 +50,8 @@ export function ShareIntroSheet({ onClose }: { onClose: () => void }) {
         aria-labelledby="share-intro-title"
         className="w-full k2-tile k2-tile-sheet flex flex-col items-center"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "20px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           color: "var(--color-text-primary)",
@@ -85,7 +85,7 @@ export function ShareIntroSheet({ onClose }: { onClose: () => void }) {
             className="w-full text-[17px] font-semibold"
             style={{
               minHeight: 48,
-              borderRadius: 12,
+              borderRadius: "var(--radius-button)",
               border: 0,
               background: "var(--color-accent-fill)",
               color: "var(--color-on-accent)",

@@ -384,7 +384,7 @@ export function ThreadWorkingStrip({
   const dot = (
     <span
       aria-hidden
-      className={`relative inline-block flex-none w-2 h-2 rounded-full box-border ${pulsing ? "k2-pulse" : ""}`}
+      className={`relative inline-block flex-none w-2 h-2 rounded-circle box-border ${pulsing ? "k2-pulse" : ""}`}
       style={
         display.tone === "monitoring" || display.tone === "stopped" || display.tone === "unverifiable"
           ? { border: `2px solid ${color}` }

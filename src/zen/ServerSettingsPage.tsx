@@ -180,7 +180,7 @@ export function ServerSettingsPage({
               <span className="inline-flex items-center" style={{ gap: 8, color: dot }}>
                 <span
                   className="shrink-0"
-                  style={{ width: 8, height: 8, borderRadius: "50%", background: dot }}
+                  style={{ width: 8, height: 8, borderRadius: "var(--radius-avatar)", background: dot }}
                   aria-hidden
                 />
                 {stateText}
@@ -234,7 +234,7 @@ export function ServerSettingsPage({
                 <button
                   type="button"
                   className="flex-1 text-[17px] k2-tile"
-                  style={{ minHeight: 40, borderRadius: 12, color: "var(--color-text-primary)" }}
+                  style={{ minHeight: 40, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
                   data-testid="server-settings-remove-cancel"
                   onClick={() => setConfirmingRemove(false)}
                 >
@@ -243,7 +243,7 @@ export function ServerSettingsPage({
                 <button
                   type="button"
                   className="flex-1 text-[17px] font-semibold"
-                  style={{ minHeight: 40, borderRadius: 12, color: "var(--color-on-danger)", background: "var(--color-danger)" }}
+                  style={{ minHeight: 40, borderRadius: "var(--radius-button)", color: "var(--color-on-danger)", background: "var(--color-danger)" }}
                   data-testid="server-settings-remove-confirm-button"
                   onClick={() => {
                     useServersStore.getState().removeServer(serverId);
@@ -639,7 +639,7 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
             spellCheck={false}
             disabled={busy}
             className="k2-tile w-full"
-            style={{ minHeight: 40, padding: "0 14px", borderRadius: 10, color: "var(--color-text-primary)", fontSize: 16, marginTop: 10 }}
+            style={{ minHeight: 40, padding: "0 14px", borderRadius: "var(--radius-control)", color: "var(--color-text-primary)", fontSize: 16, marginTop: 10 }}
             data-testid="server-settings-pair-password"
           />
           {busy && stepText ? (
@@ -656,7 +656,7 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
             <button
               type="button"
               className="flex-1 text-[17px] k2-tile"
-              style={{ minHeight: 40, borderRadius: 12, color: "var(--color-text-primary)" }}
+              style={{ minHeight: 40, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
               disabled={busy}
               onClick={() => {
                 setOpen(false);
@@ -669,7 +669,7 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
             <button
               type="button"
               className="flex-1 text-[17px] font-semibold"
-              style={{ minHeight: 40, borderRadius: 12, color: "var(--color-on-accent)", background: "var(--color-accent-fill)", opacity: !password || busy ? 0.4 : 1 }}
+              style={{ minHeight: 40, borderRadius: "var(--radius-button)", color: "var(--color-on-accent)", background: "var(--color-accent-fill)", opacity: !password || busy ? 0.4 : 1 }}
               disabled={!password || busy}
               onClick={() => void onSwitch()}
               data-testid="server-settings-pair-confirm"
@@ -702,7 +702,7 @@ function Group({ label, testId, children }: { label: string; testId: string; chi
       >
         {label}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
     </section>

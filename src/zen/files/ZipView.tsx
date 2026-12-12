@@ -44,7 +44,7 @@ export function ZipView({ path }: { path: string | null }) {
         {entries.length} entr{entries.length === 1 ? "y" : "ies"}
         {truncated ? " (first ones only)" : ""}
       </div>
-      <ul className="k2-tile rounded-[14px] overflow-hidden">
+      <ul className="k2-tile rounded-group overflow-hidden">
         {entries.map((e, i) => (
           <li
             key={`${e.name}-${i}`}

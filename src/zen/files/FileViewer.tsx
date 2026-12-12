@@ -147,7 +147,7 @@ export function FileViewer() {
         {menu && others ? (
           <div
             role="menu"
-            className="absolute left-3 right-3 top-full z-10 k2-tile k2-tile-raised rounded-[14px] overflow-hidden"
+            className="absolute left-3 right-3 top-full z-10 k2-tile k2-tile-raised rounded-group overflow-hidden"
             data-testid="file-viewer-menu"
           >
             {[...openFileIds].reverse().map((id) => {

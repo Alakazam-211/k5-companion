@@ -72,7 +72,7 @@ function renderNodes(nodes: InlineNode[]): ReactNode[] {
               fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
               fontSize: "0.86em",
               padding: "1px 4px",
-              borderRadius: 4,
+              borderRadius: "var(--radius-mark)",
               background: "rgba(255,255,255,0.08)",
             }}
           >

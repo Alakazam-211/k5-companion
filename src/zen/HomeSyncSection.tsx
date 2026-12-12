@@ -104,7 +104,7 @@ export function HomeSyncSection({ serverId, label }: { serverId: string; label: 
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         Home sync
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
         {myNotice ? (
           <div
             className="flex items-start justify-between"
@@ -255,7 +255,7 @@ function Confirm({
         <button
           type="button"
           className="flex-1 text-[16px] k2-tile"
-          style={{ minHeight: 38, borderRadius: 12, color: "var(--color-text-primary)" }}
+          style={{ minHeight: 38, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
           onClick={onNo}
           data-testid={`${testId}-cancel`}
         >
@@ -264,7 +264,7 @@ function Confirm({
         <button
           type="button"
           className="flex-1 text-[16px] font-semibold"
-          style={{ minHeight: 38, borderRadius: 12, color: danger ? "var(--color-on-danger)" : "var(--color-on-accent)", background: danger ? "var(--color-danger)" : "var(--color-accent-fill)" }}
+          style={{ minHeight: 38, borderRadius: "var(--radius-button)", color: danger ? "var(--color-on-danger)" : "var(--color-on-accent)", background: danger ? "var(--color-danger)" : "var(--color-accent-fill)" }}
           onClick={onYes}
           data-testid={`${testId}-yes`}
         >

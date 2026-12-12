@@ -789,7 +789,7 @@ export function Zen() {
                   type="button"
                   data-testid="chat-header-avatar"
                   className="flex bg-transparent border-0 p-0"
-                  style={{ borderRadius: "50%", pointerEvents: "auto", filter: AVATAR_LIFT }}
+                  style={{ borderRadius: "var(--radius-avatar)", pointerEvents: "auto", filter: AVATAR_LIFT }}
                   aria-label={`Open ${headerTitle}'s workspace and agent`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -957,7 +957,7 @@ export function Zen() {
                 {terminalWaking ? (
                   <span
                     data-testid="terminal-waking"
-                    className="block w-4 h-4 rounded-full border-2 border-current border-t-transparent opacity-70 animate-spin motion-reduce:animate-none"
+                    className="block w-4 h-4 rounded-circle border-2 border-current border-t-transparent opacity-70 animate-spin motion-reduce:animate-none"
                     aria-hidden
                   />
                 ) : (
@@ -1134,8 +1134,8 @@ export function Zen() {
               <form
                 className="w-full px-4 pt-4 k2-tile k2-tile-sheet"
                 style={{
-                  borderTopLeftRadius: 14,
-                  borderTopRightRadius: 14,
+                  borderTopLeftRadius: "var(--radius-sheet)",
+                  borderTopRightRadius: "var(--radius-sheet)",
                   paddingBottom: "calc(16px + var(--safe-bottom))",
                 }}
                 onClick={(e) => e.stopPropagation()}
@@ -1168,7 +1168,7 @@ export function Zen() {
                   data-testid="chat-rename-input"
                   value={renameValue}
                   onChange={(e) => setRenameValue(e.target.value)}
-                  className="w-full px-3 py-2 text-[16px] rounded-lg k2-tile k2-tile-raised"
+                  className="w-full px-3 py-2 text-[16px] rounded-chip k2-tile k2-tile-raised"
                   style={{ color: "var(--color-text-primary)" }}
                   autoFocus
                 />

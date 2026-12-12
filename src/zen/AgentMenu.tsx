@@ -266,7 +266,7 @@ export function AgentMenu({
             top: lifted.rect.top - placed.shift,
             width: lifted.rect.width,
             ...(liftSurface
-              ? { background: fill, borderRadius: 14, boxShadow: "0 10px 28px var(--color-shadow)", overflow: "hidden" }
+              ? { background: fill, borderRadius: "var(--radius-group)", boxShadow: "0 10px 28px var(--color-shadow)", overflow: "hidden" }
               : null),
           }}
         />
@@ -303,7 +303,7 @@ export function AgentMenu({
           ...place,
           width: MENU_W,
           overflowY: "auto",
-          borderRadius: 16,
+          borderRadius: "var(--radius-box)",
           padding: 6,
           color: "var(--color-text-primary)",
           ...material,
@@ -330,7 +330,7 @@ export function AgentMenu({
                 gap: 10,
                 padding: "10px 12px",
                 minHeight: ITEM_H,
-                borderRadius: 10,
+                borderRadius: "var(--radius-control)",
                 color: e.danger ? REMOVE_RED : "var(--color-text-primary)",
                 opacity: e.disabled ? 0.45 : 1,
               }}

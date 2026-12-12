@@ -89,7 +89,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
     }
   }
 
-  const field: CSSProperties = { width: "100%", minHeight: 44, padding: "0 14px", borderRadius: 10, color: "var(--color-text-primary)", fontSize: 16 };
+  const field: CSSProperties = { width: "100%", minHeight: 44, padding: "0 14px", borderRadius: "var(--radius-control)", color: "var(--color-text-primary)", fontSize: 16 };
   const busy = phase.kind === "busy";
   const label =
     phase.kind === "ready" || phase.kind === "busy"
@@ -116,8 +116,8 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
         aria-label="Confirm to allow"
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           color: "var(--color-text-primary)",
@@ -169,7 +169,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
             disabled={busy}
             onClick={onCancel}
             data-testid="permission-confirm-cancel"
@@ -180,7 +180,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
             <button
               type="submit"
               className="flex-1 text-[17px] font-semibold"
-              style={{ minHeight: 44, borderRadius: 12, color: "var(--color-on-accent)", background: "var(--color-accent-fill)", opacity: password && !busy ? 1 : 0.5 }}
+              style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-on-accent)", background: "var(--color-accent-fill)", opacity: password && !busy ? 1 : 0.5 }}
               disabled={!password || busy}
               data-testid="permission-confirm-allow"
             >

@@ -28,7 +28,7 @@ describe("WorkspaceAvatar glass edge", () => {
     expect(root.textContent).toBe("Q");
     expect(glass.parentElement).toBe(root);
     expect(glass.style.pointerEvents).toBe("none");
-    expect(root.style.borderRadius).toBe("50%");
+    expect(root.style.borderRadius).toBe("var(--radius-avatar)");
   });
 
   it("softens the sheen at small sizes only", () => {

@@ -221,7 +221,7 @@ export const TicketsOverlay = memo(function TicketsOverlay({
                 data-testid={`scope-${s.value}`}
                 aria-label={n > 0 ? `${s.label}, ${n} waiting` : s.label}
                 onClick={() => setPicked(s.value)}
-                className="flex-auto min-w-0 inline-flex items-center justify-center gap-[5px] whitespace-nowrap text-[14px] font-medium border-0 rounded-full"
+                className="flex-auto min-w-0 inline-flex items-center justify-center gap-[5px] whitespace-nowrap text-[14px] font-medium border-0 rounded-pill"
                 style={{
                   height: 30,
                   padding: "0 8px",
@@ -239,7 +239,7 @@ export const TicketsOverlay = memo(function TicketsOverlay({
                       minWidth: 18,
                       height: 18,
                       padding: "0 5px",
-                      borderRadius: 9,
+                      borderRadius: "var(--radius-pill)",
                       background: "var(--color-status-needs-you)",
                       color: "var(--color-on-warn)",
                       fontSize: 11,
@@ -368,7 +368,7 @@ const TicketCard = memo(function TicketCard({
     <button
       type="button"
       className="w-full min-w-0 text-left k2-tile flex flex-col gap-1"
-      style={{ padding: "12px 14px", borderRadius: 14 }}
+      style={{ padding: "12px 14px", borderRadius: "var(--radius-group)" }}
       onClick={() => onOpen(row)}
       data-testid="ticket-card"
     >
@@ -404,7 +404,7 @@ const TicketCard = memo(function TicketCard({
                 style={{
                   width: 20,
                   height: 20,
-                  borderRadius: 10,
+                  borderRadius: "var(--radius-avatar)",
                   background: "var(--color-bg-elevated)",
                   color: "var(--color-text-primary)",
                 }}

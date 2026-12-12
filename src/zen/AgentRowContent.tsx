@@ -67,7 +67,7 @@ export function RowTag({ kind, label, color }: { kind: keyof typeof TAG_LOOK; la
   const own = color && /^#[0-9a-f]{6}$/i.test(color) ? { background: `${color}40`, color: "var(--color-text-primary)" } : null;
   return (
     <span
-      className="shrink-0 truncate rounded-full inline-flex items-center"
+      className="shrink-0 truncate rounded-pill inline-flex items-center"
       style={{ maxWidth: 110, padding: "1px 8px", gap: 3, fontSize: zenTextPx(12), fontWeight: 400, ...TAG_LOOK[kind], ...own }}
       data-testid={`row-${kind}-tag`}
     >
@@ -167,7 +167,7 @@ function AgentRowContentInner({
           <span
             aria-hidden
             data-testid="row-activity-dot"
-            className={`absolute rounded-full ${busy.display === "working" ? "k2-pulse" : ""}`}
+            className={`absolute rounded-circle ${busy.display === "working" ? "k2-pulse" : ""}`}
             style={{
               right: -1,
               bottom: -1,

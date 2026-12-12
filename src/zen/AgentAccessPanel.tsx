@@ -81,7 +81,7 @@ export function InfoGroup({ label, rows, testId }: { label: string; rows: AgentI
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         {label}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
         {rows.map((r, i) => (
           <div
             key={r.label}
@@ -121,8 +121,8 @@ function ConfirmOff({ title, busy, onYes, onNo }: { title: string; busy: boolean
         aria-label={title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "18px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           color: "var(--color-text-primary)",
@@ -134,7 +134,7 @@ function ConfirmOff({ title, busy, onYes, onNo }: { title: string; busy: boolean
         <button
           type="button"
           className="w-full text-[17px] k2-tile font-semibold"
-          style={{ minHeight: 48, borderRadius: 12, color: "var(--color-status-error)", opacity: busy ? 0.5 : 1 }}
+          style={{ minHeight: 48, borderRadius: "var(--radius-button)", color: "var(--color-status-error)", opacity: busy ? 0.5 : 1 }}
           disabled={busy}
           onClick={onYes}
           data-testid="agent-access-confirm-off"
@@ -325,7 +325,7 @@ export function AgentAccessPanel({
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         Permissions
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }} data-testid="agent-access-switches">
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
         {switches.map((sw, i) => {
           // 5d: one heading over its per-core sub-switches.
           const coresStart = sw.group === "app_cores" && switches[i - 1]?.group !== "app_cores";

@@ -134,7 +134,7 @@ export function GitAccessSetupSheet({
     width: "100%",
     minHeight: 44,
     padding: "10px 14px",
-    borderRadius: 10,
+    borderRadius: "var(--radius-control)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -156,7 +156,7 @@ export function GitAccessSetupSheet({
       className="flex-1 k2-tile text-left"
       style={{
         padding: "10px 12px",
-        borderRadius: 12,
+        borderRadius: "var(--radius-button)",
         color: "var(--color-text-primary)",
         boxShadow: kind === k ? "inset 0 0 0 2px var(--color-accent-fill)" : undefined,
       }}
@@ -184,8 +184,8 @@ export function GitAccessSetupSheet({
         aria-label="Set up GitHub access"
         className="w-full k2-tile k2-tile-sheet flex flex-col overflow-y-auto"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           maxHeight: "92%",
           gap: 12,
@@ -237,7 +237,7 @@ export function GitAccessSetupSheet({
                 disabled={busy}
                 onClick={chooseFile}
                 className="k2-tile text-[15px] shrink-0"
-                style={{ minHeight: 36, padding: "0 14px", borderRadius: 10, color: "var(--color-text-primary)" }}
+                style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-control)", color: "var(--color-text-primary)" }}
                 data-testid="git-access-key-choose"
               >
                 Choose .pem file
@@ -295,7 +295,7 @@ export function GitAccessSetupSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
             disabled={busy}
             onClick={cancel}
             data-testid="git-access-cancel"
@@ -307,7 +307,7 @@ export function GitAccessSetupSheet({
             className="flex-1 text-[17px] font-semibold"
             style={{
               minHeight: 44,
-              borderRadius: 12,
+              borderRadius: "var(--radius-button)",
               color: "var(--color-on-accent)",
               background: "var(--color-accent-fill)",
               opacity: busy ? 0.5 : 1,

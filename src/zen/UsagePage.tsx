@@ -273,7 +273,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
       >
         <div
           className="k2-tile flex"
-          style={{ borderRadius: 14, padding: "12px 14px", gap: 10 }}
+          style={{ borderRadius: "var(--radius-group)", padding: "12px 14px", gap: 10 }}
           role="note"
           data-testid="usage-note"
         >
@@ -390,8 +390,8 @@ function MakeDefaultSheet({
         aria-label={title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           gap: 12,
           color: "var(--color-text-primary)",
@@ -411,7 +411,7 @@ function MakeDefaultSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
             data-testid="usage-switch-confirm-cancel"
             onClick={onCancel}
           >
@@ -420,7 +420,7 @@ function MakeDefaultSheet({
           <button
             type="button"
             className="flex-1 text-[17px] font-semibold"
-            style={{ minHeight: 44, borderRadius: 12, color: "var(--color-on-accent)", background: "var(--color-accent-fill)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-on-accent)", background: "var(--color-accent-fill)" }}
             data-testid="usage-switch-confirm-go"
             onClick={onConfirm}
           >
@@ -479,7 +479,7 @@ function ToolSection({
         <LlmIcon harness={tool.tool} size={14} />
         {tool.display}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
         {!active ? (
           <p className="text-[13px]" style={{ color: MUTED, padding: "10px 14px", borderBottom: HAIRLINE }}>
             No server default for {tool.display}.
@@ -527,7 +527,7 @@ function AntigravitySection({ usage, now }: { usage: TokenUsage; now: number }) 
         <LlmIcon harness={ANTIGRAVITY_TOOL} size={14} />
         {ANTIGRAVITY_DISPLAY}
       </h2>
-      <div className="k2-tile overflow-hidden" style={{ borderRadius: 14 }}>
+      <div className="k2-tile overflow-hidden" style={{ borderRadius: "var(--radius-group)" }}>
         <div style={{ padding: "12px 14px" }} data-testid={`usage-token-${ANTIGRAVITY_TOOL}`}>
           <span className="text-[15px] font-semibold truncate block" data-testid={`usage-token-name-${ANTIGRAVITY_TOOL}`}>
             {usage.plan ? `${ANTIGRAVITY_DISPLAY} · ${usage.plan}` : ANTIGRAVITY_DISPLAY}
@@ -597,7 +597,7 @@ function TokenRow({
               style={{
                 width: 7,
                 height: 7,
-                borderRadius: "50%",
+                borderRadius: "var(--radius-avatar)",
                 background: STATE_COLORS[token.state] ?? STATE_COLORS.unknown,
               }}
             />
@@ -615,7 +615,7 @@ function TokenRow({
           <button
             type="button"
             className="shrink-0 text-[15px] k2-tile disabled:opacity-40"
-            style={{ minHeight: 34, padding: "0 14px", borderRadius: 17, color: "var(--color-text-primary)" }}
+            style={{ minHeight: 34, padding: "0 14px", borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             disabled={busy || !!switchDenied}
             title={switchDenied ?? `Make \u201c${token.label}\u201d the ${tool.display} server default`}
             aria-busy={switching || undefined}
@@ -708,11 +708,11 @@ function UsageWindows({
                 </span>
               ) : null}
             </div>
-            <div style={{ height: 4, borderRadius: 2, background: "var(--color-wash-2)", marginTop: 3 }}>
+            <div style={{ height: 4, borderRadius: "var(--radius-pill)", background: "var(--color-wash-2)", marginTop: 3 }}>
               <div
                 style={{
                   height: 4,
-                  borderRadius: 2,
+                  borderRadius: "var(--radius-pill)",
                   width: `${pct}%`,
                   background: pct >= 90 ? "var(--color-status-error)" : "var(--color-accent)",
                 }}

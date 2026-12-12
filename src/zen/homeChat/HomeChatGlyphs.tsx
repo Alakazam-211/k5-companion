@@ -55,7 +55,7 @@ export function PersonAvatar({
       style={{
         width: size,
         height: size,
-        borderRadius: "50%",
+        borderRadius: "var(--radius-avatar)",
         background: color,
         color: personInk(color),
         fontSize: fontSize ?? Math.round(size * (size >= 20 ? 0.4 : 0.5)),
@@ -129,7 +129,7 @@ export function ChannelAvatar({
       style={{
         width: size,
         height: size,
-        borderRadius: "50%",
+        borderRadius: "var(--radius-avatar)",
         background: "var(--color-bg-elevated)",
         color: glass ? "var(--color-text-secondary)" : "var(--color-text-primary)",
         boxShadow: glass ? "inset 0 0 0 1px var(--color-control-edge)" : undefined,

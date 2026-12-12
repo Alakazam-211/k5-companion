@@ -11,7 +11,6 @@ export const PROJECTS_BLUE = "var(--color-accent-fill)";
 /** Tickets keep amber, whichever count they show. */
 export const TICKETS_AMBER = "var(--color-status-needs-you)";
 
-export const MORE_MENU_RADIUS_PX = 22;
 export const MORE_MENU_ROW_PX = 44;
 
 /** A count pill on a menu row (and, summed, on the More button). */
@@ -137,7 +136,7 @@ export function HeaderMoreButton({
             right: 0,
             width: 10,
             height: 10,
-            borderRadius: "50%",
+            borderRadius: "var(--radius-circle)",
             background: IN_CALL_GREEN,
             // A page-coloured rim so the dot reads over the glass.
             boxShadow: "0 0 0 1.5px var(--color-bg)",
@@ -152,7 +151,7 @@ const BADGE = {
   minWidth: 15,
   height: 15,
   padding: "0 4px",
-  borderRadius: 8,
+  borderRadius: "var(--radius-pill)",
   fontSize: 9,
   fontWeight: 700,
   lineHeight: "15px",
@@ -213,7 +212,7 @@ export function HeaderMoreMenu({
           width: "min(240px, calc(100vw - 24px))",
           maxHeight: "calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 72px)",
           overflowY: "auto",
-          borderRadius: MORE_MENU_RADIUS_PX,
+          borderRadius: "var(--radius-menu)",
           padding: "6px 0",
           color: "var(--color-text-primary)",
           // The attach menu's fill (dark glass; Veil's frost on light).
@@ -253,7 +252,7 @@ export function HeaderMoreMenu({
                   minWidth: 20,
                   height: 20,
                   padding: "0 6px",
-                  borderRadius: 10,
+                  borderRadius: "var(--radius-pill)",
                   background: item.badge.background,
                   color: item.badge.color,
                   fontSize: 12,

@@ -221,13 +221,13 @@ export function PairForm({
     width: "100%",
     minHeight: 40,
     padding: "0 14px",
-    borderRadius: 10,
+    borderRadius: "var(--radius-control)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
   const primary: CSSProperties = {
     minHeight: 44,
-    borderRadius: 12,
+    borderRadius: "var(--radius-button)",
     background: "var(--color-accent-fill)",
     color: "var(--color-on-accent)",
   };
@@ -294,7 +294,7 @@ export function PairForm({
       <div className="flex flex-col items-center gap-4 text-center" style={{ paddingTop: 32 }} data-testid="pair-success">
         <div
           className="flex items-center justify-center"
-          style={{ width: 72, height: 72, borderRadius: 36, background: "rgba(48,209,88,0.16)" }}
+          style={{ width: 72, height: 72, borderRadius: "var(--radius-avatar)", background: "rgba(48,209,88,0.16)" }}
           aria-hidden
         >
           <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--color-status-ok)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
@@ -328,7 +328,7 @@ export function PairForm({
           <h2 className="text-[20px] font-semibold text-center" style={{ marginTop: 8 }}>
             Pairing this {phoneName()}…
           </h2>
-          <div className="k2-tile flex flex-col" style={{ borderRadius: 12, padding: "4px 14px" }}>
+          <div className="k2-tile flex flex-col" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
             {steps.map((s, i) => {
               const state = i < at ? "done" : i === at ? "now" : "next";
               return (
@@ -359,7 +359,7 @@ export function PairForm({
           Pair this {phoneName()}?
         </h2>
         {noticeLine}
-        <div className="k2-tile flex flex-col" style={{ borderRadius: 12, padding: "4px 14px" }}>
+        <div className="k2-tile flex flex-col" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
           <div className="flex items-center justify-between" style={{ minHeight: 44, gap: 12 }}>
             <span style={{ color: "var(--color-text-muted)" }}>Server</span>
             <span className="font-semibold truncate" data-testid="pair-confirm-host">
@@ -446,7 +446,7 @@ export function PairForm({
         <button
           type="button"
           className="w-full font-semibold k2-tile"
-          style={{ minHeight: 44, borderRadius: 12, color: "var(--color-text-primary)" }}
+          style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
           disabled={busy}
           onClick={() => void onScan()}
           data-testid="pair-scan"
@@ -517,10 +517,10 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
     return (
       <span
         className="animate-spin"
-        style={{ width: 18, height: 18, margin: 1, flexShrink: 0, borderRadius: 9, border: "2px solid var(--color-wash-3)", borderTopColor: "var(--color-text-primary)" }}
+        style={{ width: 18, height: 18, margin: 1, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "2px solid var(--color-wash-3)", borderTopColor: "var(--color-text-primary)" }}
         aria-hidden
       />
     );
   }
-  return <span style={{ width: 18, height: 18, margin: 1, flexShrink: 0, borderRadius: 9, border: "2px solid var(--color-border)" }} aria-hidden />;
+  return <span style={{ width: 18, height: 18, margin: 1, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "2px solid var(--color-border)" }} aria-hidden />;
 }

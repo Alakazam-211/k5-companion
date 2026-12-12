@@ -136,7 +136,7 @@ export function NewWorkspaceSheet({
     width: "100%",
     height: 40,
     padding: "0 12px",
-    borderRadius: 10,
+    borderRadius: "var(--radius-control)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -158,8 +158,8 @@ export function NewWorkspaceSheet({
         aria-label="New workspace"
         className="w-full k2-tile k2-tile-sheet flex flex-col overflow-y-auto"
         style={{
-          borderTopLeftRadius: 14,
-          borderTopRightRadius: 14,
+          borderTopLeftRadius: "var(--radius-sheet)",
+          borderTopRightRadius: "var(--radius-sheet)",
           padding: "16px 16px max(12px, var(--safe-bottom))",
           maxHeight: "90%",
           gap: 14,
@@ -237,7 +237,7 @@ export function NewWorkspaceSheet({
                 style={{
                   width: 30,
                   height: 30,
-                  borderRadius: "50%",
+                  borderRadius: "var(--radius-circle)",
                   background: c,
                   boxShadow: color === c ? "0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-text-primary)" : undefined,
                 }}
@@ -296,7 +296,7 @@ export function NewWorkspaceSheet({
           className="w-full font-semibold text-[17px] shrink-0"
           style={{
             minHeight: 44,
-            borderRadius: 12,
+            borderRadius: "var(--radius-button)",
             background: "var(--color-accent-fill)",
             color: "var(--color-on-accent)",
             opacity: busy || problem ? 0.4 : 1,

@@ -135,7 +135,7 @@ function NoticeButton({
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={onClick}
-      className="rounded-full px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70"
+      className="rounded-pill px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70"
       style={{
         minHeight: HIT_PX,
         minWidth: HIT_PX,
@@ -287,7 +287,7 @@ export const ThreadSystemNoticeRow = memo(function ThreadSystemNoticeRow({
       data-notice-code={notice.code || undefined}
       role="note"
       aria-label={`${label}: ${notice.text}`}
-      className="flex flex-col items-center text-center w-full min-w-0 rounded-2xl"
+      className="flex flex-col items-center text-center w-full min-w-0 rounded-box"
       style={{
         gap: 6,
         padding: "4px 8px",
@@ -298,7 +298,7 @@ export const ThreadSystemNoticeRow = memo(function ThreadSystemNoticeRow({
       <div className="flex items-center w-full min-w-0" style={{ gap: 10 }} aria-hidden="true">
         <span className="flex-1 min-w-3 h-px" style={{ background: tone.rule }} />
         <span
-          className="shrink-0 rounded-full px-2 text-[11px] font-medium leading-4 whitespace-nowrap select-none"
+          className="shrink-0 rounded-pill px-2 text-[11px] font-medium leading-4 whitespace-nowrap select-none"
           style={{ color: tone.ink, border: `1px solid ${tone.edge}`, background: tone.fill, letterSpacing: "0.01em" }}
           data-notice-label=""
         >

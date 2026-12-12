@@ -71,7 +71,7 @@ export function CardDismiss({ id }: { id: string }) {
         }}
         placeholder="Why? (optional)"
         aria-label="Why you are dismissing this card (optional)"
-        className="w-full rounded-lg px-2.5 py-1.5 outline-none"
+        className="w-full rounded-chip px-2.5 py-1.5 outline-none"
         // 16px: iOS zooms into a smaller field.
         style={{ fontSize: 16, color: "var(--color-text-primary)", background: "var(--color-bg-elevated)", border: "1px solid var(--color-border-strong)" }}
       />
@@ -81,7 +81,7 @@ export function CardDismiss({ id }: { id: string }) {
           data-testid="thread-card-dismiss-confirm"
           disabled={busy}
           onClick={() => void send()}
-          className="rounded-full px-3 py-1.5 text-[15px] leading-none border"
+          className="rounded-pill px-3 py-1.5 text-[15px] leading-none border"
           style={{ borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)", opacity: busy ? 0.6 : 1 }}
         >
           {busy ? "Dismissing…" : "Dismiss card"}
@@ -91,7 +91,7 @@ export function CardDismiss({ id }: { id: string }) {
           data-testid="thread-card-dismiss-keep"
           disabled={busy}
           onClick={keep}
-          className="rounded-full px-3 py-1.5 text-[15px] leading-none border"
+          className="rounded-pill px-3 py-1.5 text-[15px] leading-none border"
           style={{ borderColor: "var(--color-control-edge)", color: "var(--color-text-primary)", opacity: busy ? 0.6 : 1 }}
         >
           Keep
