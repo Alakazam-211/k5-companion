@@ -6,6 +6,7 @@ import { isDismissTap, useTapToDismiss } from "./useTapToDismiss";
 import { useKeyboardForwardPlay } from "./useKeyboardForwardPlay";
 import { keyboardColumnHeight, useKeyboardFlip } from "./useKeyboardFlip";
 import type { ViewportMotion } from "../../lib/useViewportHeight";
+import { rememberReturnFix } from "../../lib/returnFix";
 
 afterEach(() => {
   cleanup();
@@ -207,6 +208,60 @@ describe("useKeyboardFlip enabling mid-motion", () => {
     const bar = screen.getByTestId("home-bar");
     expect(bar.style.transform).toBe("");
     expect(bar.style.transition).toBe("transform 250ms ease-out");
+  });
+});
+
+describe("useKeyboardFlip, return fix", () => {
+  afterEach(() => rememberReturnFix(true));
+
+  function Dragged({ interactive, h }: { interactive: boolean; h: number }) {
+    const list = useRef<HTMLDivElement>(null);
+    const bar = useRef<HTMLDivElement>(null);
+    useKeyboardFlip({ viewportHeight: h, motion: null, interactive, scroller: () => list.current, docks: () => [bar.current] });
+    return (
+      <div>
+        <div ref={list} />
+        <div ref={bar} data-testid="dragged-bar" />
+      </div>
+    );
+  }
+
+  it("A5: a drag released with no height change and no motion leaves no box moved", () => {
+    const { rerender } = render(<Dragged interactive h={508} />);
+    const bar = screen.getByTestId("dragged-bar");
+    // The release put the real box where its copy was drawn…
+    bar.style.transform = "translate3d(0, 3px, 0)";
+    // …and the keyboard sprang back to exactly where it was: no motion.
+    rerender(<Dragged interactive={false} h={508} />);
+    expect(bar.style.transform).toBe("");
+  });
+
+  it("A5 with the switch off: left moved, as before", () => {
+    rememberReturnFix(false);
+    const { rerender } = render(<Dragged interactive h={508} />);
+    const bar = screen.getByTestId("dragged-bar");
+    bar.style.transform = "translate3d(0, 3px, 0)";
+    rerender(<Dragged interactive={false} h={508} />);
+    expect(bar.style.transform).toBe("translate3d(0, 3px, 0)");
+  });
+
+  it("A7: hidden while the keyboard rose (a chat opened over Home): the bar does not stay up", () => {
+    const show = motion(844, 508);
+    const { rerender } = render(<Home m={null} h={844} enabled />);
+    rerender(<Home m={show} h={508} enabled />);
+    const bar = screen.getByTestId("home-bar");
+    expect(bar.style.transform).toBe("translate3d(0, -336px, 0)");
+    rerender(<Home m={show} h={508} enabled={false} />);
+    expect(bar.style.transform).toBe("");
+  });
+
+  it("A7 with the switch off: it stays up while hidden, as before", () => {
+    rememberReturnFix(false);
+    const show = motion(844, 508);
+    const { rerender } = render(<Home m={null} h={844} enabled />);
+    rerender(<Home m={show} h={508} enabled />);
+    rerender(<Home m={show} h={508} enabled={false} />);
+    expect(screen.getByTestId("home-bar").style.transform).toBe("translate3d(0, -336px, 0)");
   });
 });
 

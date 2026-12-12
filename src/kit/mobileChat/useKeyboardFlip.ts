@@ -16,6 +16,7 @@
 // moved or re-stuck, only the docks play (the drag hand-off placed them).
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { returnFixOn } from "../../lib/returnFix";
 import {
   keyboardFlipTransition,
   viewportAtRest,
@@ -109,6 +110,13 @@ export function useKeyboardFlip(o: KeyboardFlipOptions): void {
   useLayoutEffect(() => {
     if (!enabled) {
       skipHide.current = motion && motion.to > motion.from ? motion : null;
+      // Hidden mid-motion (a chat opened while Home's search keyboard
+      // rose): its layout is final, so no dock stays moved to peek out
+      // under a swipe back (return fix).
+      if (returnFixOn()) {
+        const ds = opts.current.docks().filter((d): d is HTMLElement => !!d);
+        if (ds.some((d) => d.style.transform !== "")) setT(ds, 0, "none");
+      }
       return;
     }
     if (!motion) skipHide.current = null;
@@ -177,6 +185,11 @@ export function useKeyboardFlip(o: KeyboardFlipOptions): void {
   // A drag that ended without a height change (spring back): done too.
   useLayoutEffect(() => {
     if (!interactive) afterDrag.current = false;
+    // …and with no motion either: the release put the real box where its
+    // copy was drawn (a transform) and nothing plays it home (return fix).
+    if (interactive || motion || !enabled || !returnFixOn()) return;
+    const ds = opts.current.docks().filter((d): d is HTMLElement => !!d);
+    if (ds.some((d) => d.style.transform !== "")) setT(ds, 0, "none");
   }, [interactive]);
 
   // The return fix's check (useViewportHeight `checkDrawn`): at rest, no

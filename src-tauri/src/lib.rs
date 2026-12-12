@@ -1231,6 +1231,24 @@ mod ios_keyboard {
         if let Some(wk) = live_webview() {
             ping_page(wk, "leaving");
         }
+        // Left again within a second of coming back: the release from that
+        // return must not run in the middle of the next one (it would give
+        // the hold back 0.2 s into it). The next DidBecomeActive schedules
+        // it again (return fix).
+        if RETURN_FIX_ON.load(Ordering::Acquire) {
+            let observer = OBSERVER.load(Ordering::Acquire);
+            if !observer.is_null() {
+                unsafe {
+                    let none = std::ptr::null::<AnyObject>();
+                    let _: () = msg_send![
+                        class!(NSObject),
+                        cancelPreviousPerformRequestsWithTarget: observer,
+                        selector: sel!(k2ReleaseFocusHold:),
+                        object: none
+                    ];
+                }
+            }
+        }
         if !KEYBOARD_UP.load(Ordering::Acquire) {
             return;
         }

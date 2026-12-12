@@ -210,4 +210,55 @@ describe("useComposerFocusGap: return fix", () => {
     });
     expect(document.activeElement).not.toBe(f);
   });
+
+  it("A8: left within moments of tapping the box: back with no keyboard, it is blurred", () => {
+    render(<Screen />);
+    const f = screen.getByTestId("field") as HTMLTextAreaElement;
+    act(() => f.focus());
+    kb.top = 500;
+    will({ show: true, active: true });
+    act(() => {
+      vi.advanceTimersByTime(100); // well inside FRESH_FOCUS_MS
+    });
+    kb.top = null;
+    ping("leaving", false);
+    will({ show: false, active: false });
+    ping("active", true);
+    act(() => {
+      vi.advanceTimersByTime(RETURN_BLUR_MS);
+    });
+    expect(document.activeElement).not.toBe(f);
+  });
+
+  it("A8 with the switch off: still focused with no keyboard, as before", () => {
+    rememberReturnFix(false);
+    try {
+      render(<Screen />);
+      const f = screen.getByTestId("field") as HTMLTextAreaElement;
+      act(() => f.focus());
+      kb.top = 500;
+      will({ show: true, active: true });
+      kb.top = null;
+      will({ show: false, active: false });
+      act(() => {
+        window.dispatchEvent(new Event("k2-viewport-resync"));
+        vi.advanceTimersByTime(RETURN_BLUR_MS * 3);
+      });
+      expect(document.activeElement).toBe(f);
+    } finally {
+      rememberReturnFix(true);
+    }
+  });
+
+  it("A8: a fresh tap's own stale hide in the foreground still changes nothing", () => {
+    render(<Screen />);
+    const f = screen.getByTestId("field") as HTMLTextAreaElement;
+    act(() => f.focus());
+    will({ show: false, active: true });
+    act(() => {
+      window.dispatchEvent(new Event("k2-viewport-resync"));
+      vi.advanceTimersByTime(RETURN_BLUR_MS * 3);
+    });
+    expect(document.activeElement).toBe(f);
+  });
 });

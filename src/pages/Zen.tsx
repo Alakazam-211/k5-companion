@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { checkDrawnSoon, fullViewportHeight, useViewport, useViewportTrackRef } from "../lib/useViewportHeight";
 import { noteScreen } from "../lib/drawnLine";
+import { returnFixOn } from "../lib/returnFix";
 import { WorkspaceAvatar } from "../zen/WorkspaceAvatar";
 import { GroupChatAvatar } from "../zen/GroupChatAvatar";
 import { useWorkspacesStore } from "../stores/workspaces";
@@ -454,6 +455,31 @@ export function Zen() {
     }
     void hydrateAgents();
   }, [hydrateAgents, threadParam, addrParam, projectParam, deadServerLink, setParams]);
+
+  // A chat closed some other way than Back (its row hidden or gone, its
+  // server removed, a ticket link) while a link still names it: the link
+  // goes too, or the chat's empty screen stays up over the list (return
+  // fix; Back already does this itself).
+  const lastScreen = useRef(screen);
+  useEffect(() => {
+    const was = lastScreen.current;
+    lastScreen.current = screen;
+    if (was !== "thread" || screen !== "list" || ignoreThreadQuery || !returnFixOn()) return;
+    if (!(threadParam || "").trim() && !addrParam) return;
+    setIgnoreThreadQuery(true);
+    skipHydrateOnClear.current = true;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("thread");
+        next.delete(ZEN_ADDR_PARAM);
+        next.delete(ZEN_SEQ_PARAM);
+        next.delete(ZEN_SERVER_PARAM);
+        return next;
+      },
+      { replace: true }
+    );
+  }, [screen, ignoreThreadQuery, threadParam, addrParam, setParams]);
 
   const backToChats = () => {
     // A Thread a notification tap opened goes back to the page under the

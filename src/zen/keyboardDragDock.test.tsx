@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rememberReturnFix } from "../lib/returnFix";
 import { act, cleanup, render } from "@testing-library/react";
 import { useRef, useEffect } from "react";
 import {
@@ -470,5 +471,58 @@ describe("orphaned stand-in (TestFlight 1446 hardening)", () => {
     expect(standIn()).toBeNull();
     expect(el("dock").style.opacity).toBe("");
     expect(el("dock").style.pointerEvents).toBe("");
+  });
+
+  it("a chat opened over this one and closed again gives its drag back (A4)", () => {
+    mount();
+    // A Home chat over the Thread installs its own; closing it used to
+    // leave the Thread with none.
+    const other = document.createElement("div");
+    const stop = installKeyboardDragDock({ scroller: () => other, dock: () => other, layer: () => other });
+    act(() => stop());
+    touch("touchstart", 300);
+    touch("touchmove", TOP - DOCK_H - 1);
+    touch("touchmove", TOP - DOCK_H + 2);
+    expect(standIn()).not.toBeNull();
+    will({ height: 0, duration: 250, curve: 7, show: false, scrollY: null });
+    expect(standIn()).toBeNull();
+    expect(el("dock").style.opacity).toBe("");
+  });
+
+  it("A4 with the return fix off: the stand-in stays on screen, as before", () => {
+    rememberReturnFix(false);
+    try {
+      mount();
+      const other = document.createElement("div");
+      const stop = installKeyboardDragDock({ scroller: () => other, dock: () => other, layer: () => other });
+      act(() => stop());
+      touch("touchstart", 300);
+      touch("touchmove", TOP - DOCK_H - 1);
+      touch("touchmove", TOP - DOCK_H + 2);
+      will({ height: 0, duration: 250, curve: 7, show: false, scrollY: null });
+      expect(standIn()).not.toBeNull();
+      expect(el("dock").style.opacity).toBe("0");
+    } finally {
+      rememberReturnFix(true);
+    }
+  });
+
+  it("the app left mid-drag, no touchend ever (A6): back, the drag is over and the box is real again", () => {
+    mount();
+    touch("touchstart", 300);
+    touch("touchmove", TOP - DOCK_H - 1);
+    touch("touchmove", TOP - DOCK_H + 2);
+    expect(standIn()).not.toBeNull();
+    act(() => {
+      (window as unknown as { __k2ViewportPing: (p: unknown) => void }).__k2ViewportPing({
+        why: "active",
+        active: true,
+        overlap: KEYBOARD,
+        held: false,
+      });
+    });
+    expect(standIn()).toBeNull();
+    expect(el("dock").style.opacity).toBe("");
+    expect(el("col").style.height).toBe(`${TOP}px`);
   });
 });

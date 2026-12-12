@@ -48,6 +48,7 @@ import {
   type KeyboardDragHandler,
   type KeyboardSample,
 } from "../../lib/useViewportHeight";
+import { returnFixOn } from "../../lib/returnFix";
 
 function prefersReducedMotion(): boolean {
   try {
@@ -241,6 +242,11 @@ export function composerBottomNow(): number | null {
 /** The installed handler (the last screen to install wins; a screen
  *  unmounting only clears its own). */
 let currentHandler: KeyboardDragHandler | null = null;
+/** Every installed one, oldest first: a chat opened over another (a Home
+ *  chat over a Thread) gives the one under it back when it closes (return
+ *  fix; before, the one under was left with none, and its next drag left
+ *  its stand-in on screen). */
+const installed: { handler: KeyboardDragHandler; probe: () => number | null }[] = [];
 
 /** Wire the switch for one chat screen; returns the teardown. */
 export function installKeyboardDragDock(parts: DockParts): () => void {
@@ -392,6 +398,7 @@ export function installKeyboardDragDock(parts: DockParts): () => void {
     return dock ? dock.getBoundingClientRect().bottom : null;
   };
   probe = ownProbe;
+  installed.push({ handler, probe: ownProbe });
 
   const yOf = (e: TouchEvent): number | null => {
     const t = e.touches[0] ?? e.changedTouches[0];
@@ -463,10 +470,13 @@ export function installKeyboardDragDock(parts: DockParts): () => void {
     window.removeEventListener("k2-viewport-check", onCheck);
     if (standIn) endKeyboardDrag();
     detach();
+    const at = installed.findIndex((x) => x.handler === handler);
+    if (at >= 0) installed.splice(at, 1);
+    const under = returnFixOn() ? installed[installed.length - 1] : undefined;
     if (currentHandler === handler) {
-      setKeyboardDragHandler(null);
-      currentHandler = null;
+      setKeyboardDragHandler(under?.handler ?? null);
+      currentHandler = under?.handler ?? null;
     }
-    if (probe === ownProbe) probe = null;
+    if (probe === ownProbe) probe = under?.probe ?? null;
   };
 }

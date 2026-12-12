@@ -154,7 +154,16 @@ export function useComposerFocusGap(opts: {
         return;
       }
       // Just tapped: the keyboard is coming back; this hide predates it.
-      if (performance.now() - focusedAt < FRESH_FOCUS_MS) return;
+      // Unless the app is leaving: then nothing would blur on the return
+      // (the field focused, its gap, no keyboard). Held back like any
+      // other hide while away (return fix).
+      if (performance.now() - focusedAt < FRESH_FOCUS_MS) {
+        if (d.active === false && returnFixOn()) {
+          keyboardUp = false;
+          pendingBlur = true;
+        }
+        return;
+      }
       const wasUp = keyboardUp;
       keyboardUp = false;
       if (!wasUp) return; // a hide for a keyboard that is not up: stale
