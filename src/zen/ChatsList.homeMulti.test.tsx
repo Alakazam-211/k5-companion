@@ -350,7 +350,10 @@ describe("Home list across servers (HM3, flag on)", () => {
     mount();
     goHome();
     const row = homeRow("docs::bravo.k2.dev");
-    await waitFor(() => expect(within(row).getByTestId("pin-activity").textContent).toMatch(/^Working/));
+    await waitFor(() => expect(within(row).getByTestId("pin-activity-dot").getAttribute("data-shape")).toBe("dot"));
+    // The state is on the mark and in the label, not in words under the name.
+    expect(within(row).queryByTestId("pin-activity")).toBeNull();
+    expect(within(row).getByRole("button", { name: /, Working/ })).not.toBeNull();
     expect(within(row).getByTestId("row-server-chip").textContent).toBe("Bravo");
     // In the grid the chip overlaps the picture.
     expect(within(row).getByTestId("pin-avatar").contains(within(row).getByTestId("row-server-chip"))).toBe(true);

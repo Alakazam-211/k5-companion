@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { connectServer } from "../lib/revive";
 import { useServersStore } from "../stores/servers";
-import { activityColor, activityForRow, activityPinText } from "./agentActivity";
+import { activityForRow, activityRowText } from "./agentActivity";
 import { ActivityMark, MARK_RING_PX, PIN_MARK_PX } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "./RowDivider";
@@ -692,7 +692,6 @@ export function HomeList({
     if (v.kind === "chat") return chatTile(v);
     const { address, handle, here, look, failure, action, there, busy, name, unread, opacity, elsewhere, dim, avatarColor, avatarIcon } = modelOf(v);
     const shownBusy = failure ? null : busy;
-    const color = shownBusy ? activityColor(shownBusy) : "";
     const chip = v.kind === "remote" ? v.serverLabel : hereChip;
     return (
       <div key={address} className="relative" data-home-row={address} data-home-kind={v.kind} data-server-id={v.kind === "remote" ? v.server?.id : undefined} data-greyed={look && dim ? "1" : undefined}>
@@ -714,7 +713,9 @@ export function HomeList({
           aria-expanded={menu?.id === address}
           aria-label={
             (v.kind === "remote" ? `${name}, on ${v.serverLabel}` + (failure ? `, ${failure.copy}` : "") : name) +
-            (elsewhere ? `, on ${elsewhere}` : "")
+            (elsewhere ? `, on ${elsewhere}` : "") +
+            // The mark on the picture shows the state; say it here too.
+            (shownBusy ? `, ${activityRowText(shownBusy)}` : "")
           }
           {...hold.bind(address, true)}
           onClick={() => {
@@ -771,10 +772,6 @@ export function HomeList({
           {failure ? (
             <div className="text-[11px] truncate mx-auto" style={{ color: "var(--color-text-muted)", maxWidth: 110, lineHeight: 1.3 }} data-testid="row-failure" data-state={failure.state}>
               <FailureText failure={failure} nextAt={look?.nextAt ?? null} />
-            </div>
-          ) : shownBusy ? (
-            <div className="text-[11px] truncate mx-auto" style={{ color, maxWidth: 110, lineHeight: 1.3 }} data-testid="pin-activity">
-              {activityPinText(shownBusy)}
             </div>
           ) : null}
         </button>

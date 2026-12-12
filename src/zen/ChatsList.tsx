@@ -12,7 +12,7 @@ import { hostLabel, serverHostKey, useServersStore, type RecoveryState } from ".
 import { isOverlayExtraAddr, visibleOverlayAgents } from "./overlayExtras";
 import { rowPreviewFor, rowPreviewText } from "./rowPreview";
 import { RowSnippet } from "./RowSnippet";
-import { activityColor, activityForRow, activityPinText, activityRowText } from "./agentActivity";
+import { activityForRow, activityRowText } from "./agentActivity";
 import { ActivityMark, MARK_RING_PX, PIN_MARK_PX } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "./RowDivider";
@@ -1873,7 +1873,6 @@ export function ChatsList() {
           // Pins are main chats: their workspace activity.
           const pinBusy =
             source === "live" ? activityForRow(a, activity, false, chatSessions) : null;
-          const pinColor = pinBusy ? activityColor(pinBusy) : "";
           // A lifted pin: the others slide between the cells to make room,
           // and the lifted one's cell is the gap it will drop into.
           const shift = pinDrag.offsetOf(a.id);
@@ -1937,15 +1936,6 @@ export function ChatsList() {
               >
                 {a.name}
               </div>
-              {pinBusy ? (
-                <div
-                  className="text-[11px] truncate mx-auto"
-                  style={{ color: pinColor, maxWidth: 110, lineHeight: 1.3 }}
-                  data-testid="pin-activity"
-                >
-                  {activityPinText(pinBusy)}
-                </div>
-              ) : null}
             </button>
           );
         })}

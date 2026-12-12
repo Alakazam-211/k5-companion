@@ -1763,7 +1763,7 @@ describe("ChatsList", () => {
       expect(screen.getByLabelText(`Pinned ${LA.name}`)).not.toBeNull();
     });
 
-    it("a working pin shows a pulsing badge and a short status; an idle one neither", () => {
+    it("a working pin shows a pulsing badge and no status words; an idle one no badge", () => {
       onTestFinished(() => useZenStore.setState({ activity: { byPath: {}, bySession: {} } }));
       setup([LA.id, LB.id], {
         refreshActivity: vi.fn(async () => {}),
@@ -1781,9 +1781,8 @@ describe("ChatsList", () => {
       expect(dot.getAttribute("data-shape")).toBe("dot");
       expect(dot.style.width).toBe("20px");
       expect(dot.style.border).toMatch(/2.5px solid/);
-      const line = busy.querySelector("[data-testid='pin-activity']") as HTMLElement;
-      expect(line.textContent).toBe("Working · 14");
-      expect(line.className).toMatch(/truncate/);
+      // The mark is enough: no "Working · 14" under the name.
+      expect(busy.querySelector("[data-testid='pin-activity']")).toBeNull();
       const quiet = screen.getByLabelText(`Pinned ${LB.name}`);
       expect(quiet.querySelector("[data-testid='pin-activity-dot']")).toBeNull();
       expect(quiet.querySelector("[data-testid='pin-activity']")).toBeNull();
@@ -1805,7 +1804,7 @@ describe("ChatsList", () => {
       expect(dot.style.color).toBe("var(--warning)");
       expect(dot.style.width).toBe("20px");
       expect(dot.querySelector("[data-part='ring']")).not.toBeNull();
-      expect(pin.querySelector("[data-testid='pin-activity']")?.textContent).toBe("Needs you");
+      expect(pin.querySelector("[data-testid='pin-activity']")).toBeNull();
     });
 
     it("the grid spreads near the edges with 10px of air under the header", () => {
