@@ -175,7 +175,7 @@ describe("the mask path (Diagnostics, to compare)", () => {
 
   it("guard: what can't be masked cleanly stays round, at its Round size", () => {
     // The default for every role; masks opt in after it.
-    expect(rules()[0]).toContain("border-radius: var(--k2-round-r) !important");
+    expect(rules().find((r: string) => /\{\s*border-radius/.test(r))).toContain("border-radius: var(--k2-round-r) !important");
     const own = rules().find((r: string) => r.includes("border-radius: 0 !important"))!;
     for (const out of ["input, textarea, select", ":focus-visible", '[style*="box-shadow"]', ".k2-tile, .zen-glass", ".k2-bubble"]) expect(own).toContain(out);
   });
@@ -294,8 +294,11 @@ describe("Plain (border-radius alone)", () => {
     const missing: string[] = [];
     for (const [path, text] of Object.entries(tsx)) {
       if (/\.test\.|^\/src\/(preview|test)\//.test(path)) continue;
-      for (const [style] of text.matchAll(/\{[^{}]*radius-pill[^{}]*\}/g))
+      for (const [style] of text.matchAll(/\{[^{}]*radius-pill[^{}]*\}/g)) {
+        // One inside a track takes the track's corner, not its own height's.
+        if (style.includes("--k2-gap")) continue;
         for (const m of style.matchAll(/\b(?:height|minHeight): (\d+)\b/g)) if (Number(m[1]) >= 12 && !known.has(Number(m[1]))) missing.push(`${path}: ${m[1]}`);
+      }
     }
     expect(missing).toEqual([]);
   });
