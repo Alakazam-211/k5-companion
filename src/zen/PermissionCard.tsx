@@ -443,8 +443,8 @@ function NoteBox({ max, mine, enabled, onNote }: { max: number; mine: string | n
         }}
         rows={2}
         placeholder="Add a note for the approver"
-        className="rounded-chip px-2.5 py-1.5 text-[15px] resize-none"
-        style={{ background: "var(--color-bg-elevated)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-strong)" }}
+        className="px-2.5 py-1.5 text-[15px] resize-none"
+        style={{ borderRadius: "var(--radius-field-multiline)", background: "var(--color-bg-elevated)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-strong)" }}
         data-testid="permission-note-input"
       />
       <div className="flex items-center justify-between" style={{ gap: 8 }}>

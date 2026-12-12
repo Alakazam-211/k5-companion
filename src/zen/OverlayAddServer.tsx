@@ -221,7 +221,7 @@ export function OverlayAddServer({
         <div
           className="k2-tile flex"
           role="tablist"
-          style={{ borderRadius: "var(--radius-control)", padding: 2 }}
+          style={{ borderRadius: "var(--radius-pill)", padding: 2, ["--k2-pill-h" as string]: "38px" }}
           data-testid="add-server-mode"
         >
           {(["pair", "password"] as const).map((m) => (
@@ -230,11 +230,10 @@ export function OverlayAddServer({
               type="button"
               role="tab"
               aria-selected={mode === m}
-              className="flex-1 text-[14px] font-semibold"
+              className="flex-1 text-[14px] font-semibold rounded-pill k2-pill-in"
               style={{
                 minHeight: 32,
-                borderRadius: "calc(var(--radius-control) - 2px)",
-                ["--k2-in" as string]: "2px",
+                ["--k2-gap" as string]: "3px",
                 color: "var(--color-text-primary)",
                 background: mode === m ? "var(--color-wash-3)" : "transparent",
               }}

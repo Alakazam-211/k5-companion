@@ -31,7 +31,7 @@
   --radius-group: calc(var(--radius-base) * 0.875 * var(--corner-comp) * var(--corner-fit));
   --radius-sheet: calc(var(--radius-base) * 0.875 * var(--corner-comp) * var(--corner-fit));
   --radius-card: calc(var(--radius-base) * 0.75 * var(--corner-comp) * var(--corner-fit));
-  --radius-field-multiline: calc(var(--radius-base) * 0.75 * var(--corner-comp) * var(--corner-fit));
+  --radius-field-multiline: calc(var(--radius-base) * 0.875 * var(--corner-comp) * var(--corner-fit));
   /* Controls (keep their size under Squircle). */
   --radius-menu: calc(var(--radius-base) * 1.375 * var(--corner-fit));
   --radius-composer: calc(var(--radius-base) * 1.25 * var(--corner-fit));
@@ -134,6 +134,9 @@ html[data-corners="squircle"] {
 [style*="var(--radius-card)"],
 .rounded-card {
   --k2-r: var(--radius-card);
+}
+[style*="var(--radius-field-multiline)"] {
+  --k2-r: var(--radius-field-multiline);
 }
 [style*="var(--radius-menu)"] {
   --k2-r: var(--radius-menu);

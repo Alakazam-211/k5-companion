@@ -8,7 +8,7 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 
 - There is one knob, `--radius-base` (16px).
 - Each role is `calc(var(--radius-base) * factor)`. At 16px every role is exactly the px the phone drew before it had roles.
-- Containers (`box`, `group`, `sheet`, `card`, `field-multiline`) also multiply by `--corner-comp`. It is 1 under Round and 1.5 under Squircle, so a squircle cuts in about as far as today's round corner (box 16 → 24, card 12 → 18, text boxes 12 → 18). Controls and menus keep their size.
+- Containers (`box`, `group`, `sheet`, `card`, `field-multiline`) also multiply by `--corner-comp`. It is 1 under Round and 1.5 under Squircle, so a squircle cuts in about as far as today's round corner (box 16 → 24, card 12 → 18, text boxes 14 → 21). Controls and menus keep their size.
 - Shapes are constants: `pill` (999px, a capsule), `avatar` (50%: avatars, round buttons, count badges) and `circle` (50%, a real circle that stays one under Squircle: dots and any mark with no text, spinners, rings).
 - `avatar` is a percentage, so it is for squares only: on anything else it draws an oval. A test checks it.
 
@@ -16,20 +16,22 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 |---|---|---|
 | `box` | 16 | tiles, drawers, big cards |
 | `group`, `sheet` | 14 | Settings groups; bottom sheets (top corners only) |
-| `card`, `field-multiline` | 12 | small cards; text boxes of several lines |
+| `field-multiline` | 14 | every text box of several lines (12 on the desktop) |
+| `card` | 12 | small cards |
 | `menu` | 22 | menus |
 | `composer`, `drawer` | 20, 15 | the message box; the drawer behind it (top only) |
 | `row` | 10 | rows in a menu or drawer: the box less 6px |
 | `bubble`, `bubble-tail` | 18, 14 | chat bubbles; the corner under a tail |
-| `control` | 10 | segments, rows in a list, code blocks; never a button you press |
+| `control` | 10 | rows in a list, code blocks, tips; never a button you press |
 | `chip`, `tag`, `mark` | 8, 6, 4 | chips and thumbnails; tags; tiny marks |
 
 ### Buttons and fields
 
 - **A button you press is a pill**, at every size, in Round and Squircle: main, quiet and destructive alike, so a pair always matches.
 - **A field of one line is a pill**, its words 16px in from both ends. An icon or button inside it sits 16px from the edge or centered in the round end, and keeps its 44px tap area.
-- **A text box of several lines** keeps a softer corner, also one that starts as one line and grows.
-- What only looks like a button keeps its own: rows, menu items, icon tiles, swatches, the parts of a set. They are listed by name in `src/theme/pillButtons.test.ts`, which fails on any other button or field that isn't a pill.
+- **A text box of several lines** has one softer corner everywhere (`field-multiline`), also one that starts as one line and grows.
+- What only looks like a button keeps its own: rows, menu items, icon tiles, swatches, two-line choices. They are listed by name in `src/theme/pillButtons.test.ts`, which fails on any other button or field that isn't a pill.
+- **A switch between a few choices** is a pill with pills inside it (`k2-pill-in`, below).
 
 ## Writing a corner
 

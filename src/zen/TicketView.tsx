@@ -298,7 +298,7 @@ function AgreedSheet({
           data-testid="agreed-input"
           placeholder="The outcome, in a line"
           className="w-full resize-none text-[17px] outline-none k2-tile k2-tile-raised"
-          style={{ borderRadius: "calc(var(--radius-base) * 0.875 * var(--corner-own))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.875 * var(--corner-own))", padding: "10px 12px", color: "var(--color-text-primary)" }}
+          style={{ borderRadius: "var(--radius-field-multiline)", padding: "10px 12px", color: "var(--color-text-primary)" }}
         />
         <p className="text-[12px] mt-1" style={{ color: "var(--color-text-muted)" }}>
           Recorded on the ticket. The agent isn't told — pick an option to tell it.

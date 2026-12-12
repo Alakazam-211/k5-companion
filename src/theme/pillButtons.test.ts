@@ -19,9 +19,7 @@ const NOT_BUTTONS: readonly [string, RegExp][] = [
   ["ThreadNoticeGroup.tsx", /thread-notice-group/],
   ["ThreadWorkingStrip.tsx", /thread-strip-toggle/],
   ["UnreadMarks.tsx", /menu-(?:un)?mute/],
-  // One of a set: segments, two-line choices, chips, a grid of icons or emoji.
-  ["OverlayAddServer.tsx", /add-server-mode-/],
-  ["HomeChatNotifySetting.tsx", /home-chat-notify-/],
+  // One of a set: two-line choices, chips, a grid of icons or emoji.
   ["GitAccessSetupSheet.tsx", /git-access-kind-/],
   ["NewWorkspaceSheet.tsx", /new-workspace-group-/],
   ["GroupsSheet.tsx", /aria-pressed=\{selected\}/],
@@ -93,8 +91,10 @@ describe("pills (guard)", () => {
     expect(own.filter((t) => !/padding: "(?:0|10px) 16px"|\bpx-4\b/.test(t.text)).map((t) => `${t.file}:${t.line}`)).toEqual([]);
   });
 
-  it("a text box of several lines isn't a pill", () => {
-    expect(tags("textarea").filter((t) => corner(t) && ROUND.test(corner(t)!)).map((t) => `${t.file}:${t.line}`)).toEqual([]);
+  it("every text box of several lines has the same corner, never a pill", () => {
+    const boxes = tags("textarea").filter((t) => corner(t));
+    expect(boxes.length).toBeGreaterThan(2);
+    expect(boxes.filter((t) => !/var\(--radius-field-multiline\)/.test(corner(t)!)).map((t) => `${t.file}:${t.line} ${corner(t)}`)).toEqual([]);
   });
 
   it("the old button and one-line field roles stay gone", () => {

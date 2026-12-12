@@ -229,7 +229,7 @@ export function GitAccessSetupSheet({
               {...QUIET}
               disabled={busy}
               className="k2-tile k2-tile-raised outline-none resize-none"
-              style={{ ...field, padding: "10px 14px", borderRadius: "var(--radius-control)", fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace" }}
+              style={{ ...field, padding: "10px 14px", borderRadius: "var(--radius-field-multiline)", fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace" }}
               data-testid="git-access-key"
             />
             <div className="flex items-center" style={{ gap: 10 }}>
