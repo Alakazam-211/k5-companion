@@ -454,6 +454,6 @@ export function seedStores(screen: PreviewScreen): void {
 }
 
 /** The composer's text in the open Thread (a saved draft, as on the phone). */
-export function seedDraft(): void {
-  useComposerDrafts.getState().setDraft(composerDraftKey(SERVER_ID, null, "aspen"), "Gold for Dusk, and check Veil's glass");
+export function seedDraft(text = "Gold for Dusk, and check Veil's glass"): void {
+  useComposerDrafts.getState().setDraft(composerDraftKey(SERVER_ID, null, "aspen"), text);
 }

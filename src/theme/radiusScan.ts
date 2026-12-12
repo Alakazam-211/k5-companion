@@ -87,5 +87,13 @@ export function radiusHits(src: string, path: string): RadiusHit[] {
 export function radiusScanned(path: string): boolean {
   if (!/\.(tsx?|css)$/.test(path)) return false;
   if (/\.test\.tsx?$/.test(path) || /\.wktest\.tsx?$/.test(path) || path.startsWith("src/test/")) return false;
-  return !["src/styles/corners.css", "src/theme/corners.ts", "src/theme/radiusScan.ts", "src/lib/squircleSvg.ts"].includes(path);
+  return ![
+    "src/styles/corners.css",
+    "src/styles/curve.css",
+    "src/styles/curveStrong.css",
+    "src/theme/corners.ts",
+    "src/theme/curveSheet.ts",
+    "src/theme/radiusScan.ts",
+    "src/lib/squircleSvg.ts",
+  ].includes(path);
 }

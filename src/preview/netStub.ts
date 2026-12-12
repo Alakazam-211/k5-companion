@@ -38,7 +38,16 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   });
 };
 
-/** A socket that stays CONNECTING: no open, no close, no frames. */
+/** `turn=1`: the open Thread's agent is working, so the drawer is out. */
+const WORKING = new URLSearchParams(location.search).get("turn") === "1";
+function workingFrame(): string {
+  const now = Date.now();
+  const activity = { turnId: "preview", state: "working", phase: "thinking", startedAt: now - 42_000, phaseSince: now - 9_000, serverNow: now, rev: 1, tally: { read: 3, cmd: 2 } };
+  return JSON.stringify({ collection: "activity", activity });
+}
+
+/** A socket that stays CONNECTING: no open, no close, no frames (but the
+ *  Thread's one frame of `turn=1`). */
 class SilentSocket extends EventTarget {
   static readonly CONNECTING = 0;
   static readonly OPEN = 1;
@@ -60,6 +69,9 @@ class SilentSocket extends EventTarget {
   constructor(readonly url: string) {
     super();
     notePreviewRequest("socket", String(url));
+    if (WORKING && String(url).includes("/cli/overlay/events")) {
+      window.setTimeout(() => this.onmessage?.(new MessageEvent("message", { data: workingFrame() })), 600);
+    }
   }
   send(): void {}
   close(): void {}

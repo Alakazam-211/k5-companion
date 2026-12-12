@@ -95,8 +95,12 @@ export const DEFAULT_CORNER_SHAPE: CornerShape = "round";
  *  `k2.choice.<style>.<choice>`), so one vocabulary covers both apps. */
 export const CORNER_SHAPE_KEY = "k2.choice.glass.corner-shape";
 export const CORNERS_ATTR = "data-corners";
-/** How Squircle is drawn here: `native`, `plain` or `mask`. */
+/** How Squircle is drawn here: `native`, `plain` or `mask`. The true curve
+ *  is stamped as `plain` plus CORNER_CURVE_ATTR: what it doesn't draw yet,
+ *  and everything without clip-path: shape(), is Plain's. */
 export const CORNER_ENGINE_ATTR = "data-corner-engine";
+/** Set beside `plain` when the true curve is drawn over it: its strength. */
+export const CORNER_CURVE_ATTR = "data-corner-curve";
 
 export function parseCornerShape(raw: string | null | undefined): CornerShape {
   return raw === "squircle" || raw === "round" ? raw : DEFAULT_CORNER_SHAPE;
@@ -122,9 +126,11 @@ export function writeCornerShape(shape: CornerShape): boolean {
   }
 }
 
-/** How Squircle is drawn: `native` (corner-shape), `plain` (border-radius
- *  at CORNER_PLAIN of the squircle's radius) or `mask` (a squircle mask). */
-export type SquircleEngine = "native" | "plain" | "mask";
+/** How Squircle is drawn: `native` (corner-shape), `curve` (Plain, with the
+ *  true curve cut by clip-path: shape() where styles/curve.css draws it),
+ *  `plain` (border-radius at CORNER_PLAIN of the squircle's radius) or `mask`
+ *  (a squircle mask). */
+export type SquircleEngine = "native" | "curve" | "plain" | "mask";
 
 /** Plain's radius, as a share of the squircle's: the round corner closest
  *  to superellipse(1.6), within 0.0104 r of it (0.25px at r 24). */
@@ -195,11 +201,46 @@ export function writeMaskOn(on: boolean): void {
   }
 }
 
-/** Native corner-shape wherever the engine has it (desktop's gate: the
- *  function the tokens use); else Plain, or the mask while comparing. */
-export function squircleEngine(maskOn = readMaskOn(), appleOn = readAppleNativeOn()): SquircleEngine {
+/** Temporary (Server settings → Diagnostics → Squircle corners): what an
+ *  iPhone without corner-shape draws. `simple` is Plain, `curve` the true
+ *  curve; `between` and `stronger` (a full squircle) are there only to see
+ *  how strong the owner wants it. */
+export type CurveChoice = "simple" | "curve" | "between" | "stronger";
+export const CORNER_CURVE_KEY = "k2.debug.corner-curve";
+/** The strengths styles/curve.css and curveStrong.css are made for. */
+export const CURVE_STRENGTH: Readonly<Record<Exclude<CurveChoice, "simple">, number>> = { curve: CORNER_K, between: 1.8, stronger: 2 };
+
+export function readCurveChoice(): CurveChoice {
+  try {
+    const raw = localStorage.getItem(CORNER_CURVE_KEY);
+    return raw === "simple" || raw === "between" || raw === "stronger" ? raw : "curve";
+  } catch {
+    return "curve";
+  }
+}
+
+export function writeCurveChoice(choice: CurveChoice): void {
+  try {
+    if (choice === "curve") localStorage.removeItem(CORNER_CURVE_KEY);
+    else localStorage.setItem(CORNER_CURVE_KEY, choice);
+  } catch {
+    /* this session only */
+  }
+}
+
+/** clip-path: shape() (iOS 18.4). styles/curve.css asks the same. */
+export function curveAvailable(): boolean {
+  return supports("clip-path", "shape(from 0px 0px, line to 1px 1px)");
+}
+
+/** In order: native corner-shape wherever the engine has it (desktop's gate:
+ *  the function the tokens use) and isn't held back; the true curve where it
+ *  has clip-path: shape(); Plain. Older iPhones stay on the last two for
+ *  good. (Diagnostics can put the mask, or Plain, in the curve's place.) */
+export function squircleEngine(maskOn = readMaskOn(), appleOn = readAppleNativeOn(), choice = readCurveChoice()): SquircleEngine {
   if (nativeCorners(appleOn)) return "native";
-  return maskOn && supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch") ? "mask" : "plain";
+  if (maskOn && supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch")) return "mask";
+  return choice !== "simple" && curveAvailable() ? "curve" : "plain";
 }
 
 // ─── The squircle drawing (mask path) ────────────────────────────────────
@@ -237,16 +278,23 @@ export function maskVars(): Record<string, string> {
 const MASK_VAR_NAMES = Object.keys(maskVars());
 
 /** Stamp a corner shape on <html> (or `root`): `data-corners`, and under
- *  Squircle `data-corner-engine` plus, on the mask path, its images. Never
- *  throws. */
-export function applyCorners(shape: CornerShape, root?: HTMLElement, engine: SquircleEngine = squircleEngine()): void {
+ *  Squircle `data-corner-engine` plus the curve's strength or, on the mask
+ *  path, its images. Never throws. */
+export function applyCorners(
+  shape: CornerShape,
+  root?: HTMLElement,
+  engine: SquircleEngine = squircleEngine(),
+  choice: CurveChoice = readCurveChoice()
+): void {
   const el = root ?? (typeof document !== "undefined" ? document.documentElement : null);
   if (!el) return;
   try {
     for (const name of MASK_VAR_NAMES) el.style.removeProperty(name);
     el.setAttribute(CORNERS_ATTR, shape);
-    if (shape === "squircle") el.setAttribute(CORNER_ENGINE_ATTR, engine);
+    if (shape === "squircle") el.setAttribute(CORNER_ENGINE_ATTR, engine === "curve" ? "plain" : engine);
     else el.removeAttribute(CORNER_ENGINE_ATTR);
+    if (shape === "squircle" && engine === "curve") el.setAttribute(CORNER_CURVE_ATTR, String(CURVE_STRENGTH[choice === "simple" ? "curve" : choice]));
+    else el.removeAttribute(CORNER_CURVE_ATTR);
     if (shape === "squircle" && engine === "mask") for (const [name, value] of Object.entries(maskVars())) el.style.setProperty(name, value);
   } catch {
     /* a stamp that fails leaves today's round corners */
