@@ -1,5 +1,6 @@
 import type { ThreadMessage } from "./threadModel";
 import type { LinkPreviewIntent } from "../api/linkPreviewPure";
+import type { ThreadAttachment } from "../api/threadAttachmentPure";
 import { dedentReplyWords, parseThreadReply, threadReplyWords } from "./threadReply";
 
 /** A Thread send the user tapped but the server has not confirmed yet
@@ -56,6 +57,11 @@ export type OutgoingMessage = {
    *  first URL, or that URL to fetch on Send (capped). Once resolved it is
    *  the card (or gone), so a retry never fetches again. */
   linkPreview?: LinkPreviewIntent;
+  /** Retry on a "Not delivered" message: that message's id (deliveryState).
+   *  The failed one stays; this is a new message. */
+  resendOf?: string;
+  /** Its files, already in the agent's workspace: posted by their paths. */
+  sentFiles?: ThreadAttachment[];
 };
 
 /** The room an outgoing message belongs to: server + project group or addr. */
@@ -200,5 +206,6 @@ export function outgoingBubble(o: OutgoingMessage): ThreadMessage {
     pending: o.status === "sending" || o.status === "queued",
     failed: o.status === "failed",
     ...(o.linkPreview?.kind === "card" ? { linkPreview: o.linkPreview.preview } : null),
+    ...(o.sentFiles?.length ? { files: o.sentFiles } : null),
   };
 }

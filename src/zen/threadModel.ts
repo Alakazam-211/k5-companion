@@ -5,6 +5,7 @@ import { parseLinkPreview, type LinkPreview } from "../api/linkPreviewPure";
 import { parsePermissionCard, type PermissionCardModel } from "./permissionCardModel";
 import { approvalCardOf, type ApprovalCardModel } from "./approvals";
 import { parseSystemNotice, type SystemNotice } from "./systemNotice";
+import { parseThreadDelivery, type ThreadDelivery } from "./deliveryState";
 import {
   CARD_STUB_KIND,
   parseCardStub,
@@ -156,6 +157,10 @@ export type ThreadMessage = {
   /** `cards=3`: the read-only stub a non-admin gets for an admin card
    *  (`doc.kind === "card_stub"`). */
   cardStub?: CardStub;
+  /** `thread-delivery-state-v1`: not with the agent yet (`doc.delivery`).
+   *  Absent once it was typed in. Drawn only on a server that lists the
+   *  feature (deliveryState). */
+  delivery?: ThreadDelivery;
 };
 
 /** `doc.replyTo`: the target's seq in this Thread, and its id when the
@@ -558,6 +563,8 @@ export function normaliseThreadItem(
   if (replyTo) m.replyTo = replyTo;
   const linkPreview = parseLinkPreview(doc.linkPreview);
   if (linkPreview) m.linkPreview = linkPreview;
+  const delivery = parseThreadDelivery((doc as { delivery?: unknown }).delivery);
+  if (delivery) m.delivery = delivery;
   return m;
 }
 

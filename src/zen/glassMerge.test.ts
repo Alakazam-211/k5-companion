@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { MERGE_K, mergedDistance, sdBox, shapeFromRect, smin, type GlassShape } from "./glassMerge";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { trueDistance, MERGE_K, mergedDistance, renderGlassMasks, sdBox, sdShape, sdSquircle, shapeFromRect, smin, type GlassShape } from "./glassMerge";
+import { cubicPoint, corner, offCurve } from "../lib/squircleShape";
 
 const circle = (cx: number, cy: number, r: number): GlassShape => ({ cx, cy, hx: r, hy: r, r });
 
@@ -39,5 +40,174 @@ describe("merged header glass (SDF)", () => {
     const base = { left: 10, top: 20 } as DOMRect;
     const r = { left: 20, top: 30, width: 36, height: 36 } as DOMRect;
     expect(shapeFromRect(r, base)).toEqual({ cx: 28, cy: 28, hx: 18, hy: 18, r: 18 });
+  });
+
+  it("a shape takes a squircle's strength only when it's given one", () => {
+    const r = { left: 0, top: 0, width: 36, height: 36 } as DOMRect;
+    expect(shapeFromRect(r, r)).not.toHaveProperty("strength");
+    expect(shapeFromRect(r, r, 1.6)).toEqual({ cx: 18, cy: 18, hx: 18, hy: 18, r: 18, strength: 1.6 });
+  });
+});
+
+describe("squircle pieces", () => {
+  const K = 1.6;
+  const n = 2 ** K;
+  const button: GlassShape = { cx: 0, cy: 0, hx: 18, hy: 18, r: 18, strength: K };
+  const pill: GlassShape = { cx: 0, cy: 0, hx: 80, hy: 25, r: 25, strength: K };
+  /** Points on the true curve, in the bottom right corner of `s`. */
+  const onCurve = (s: GlassShape, steps: number) =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const t = (i / steps) * (Math.PI / 2);
+      const f = (Math.cos(t) ** n + Math.sin(t) ** n) ** (1 / n);
+      return [s.cx + s.hx - s.r + (s.r * Math.cos(t)) / f, s.cy + s.hy - s.r + (s.r * Math.sin(t)) / f] as const;
+    });
+
+  it("is zero exactly on the curve, in all four corners", () => {
+    for (const s of [button, pill]) {
+      for (const [x, y] of onCurve(s, 60)) {
+        for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) expect(sdSquircle(x * sx, y * sy, s, K)).toBeCloseTo(0, 9);
+      }
+    }
+  });
+
+  it("is the curve the message box and Send are cut to, within their own fit", () => {
+    const c = corner(K);
+    for (let i = 0; i <= 20; i++) {
+      const [x, y] = cubicPoint(c, i / 20);
+      const d = sdSquircle(-18 + x * 18, -18 + y * 18, button, K);
+      expect(d).toBeCloseTo(offCurve([x, y], K) * 18, 6);
+      expect(Math.abs(d)).toBeLessThan(0.1);
+    }
+  });
+
+  it("stays close to the true distance: exact enough for the edge, and for the merge", () => {
+    for (const s of [{ ...button, hx: 16, hy: 16, r: 16 }, button, pill]) {
+      const curve = onCurve(s, 2000);
+      const x0 = s.hx - s.r;
+      for (let x = x0 + 0.5; x < s.hx + 16; x += 1.5) {
+        for (let y = s.hy - s.r + 0.5; y < s.hy + 16; y += 1.5) {
+          const d = sdSquircle(x, y, s, K);
+          const near = Math.min(...curve.map(([px, py]) => Math.hypot(px - x, py - y)));
+          if (near <= 2) expect(Math.abs(Math.abs(d) - near)).toBeLessThan(0.01);
+          else if (d > 0 && near <= MERGE_K) expect(Math.abs(d - near)).toBeLessThan(0.22);
+          else if (d < 0) expect(d).toBeLessThan(-1.9);
+        }
+      }
+    }
+  });
+
+  it("has straight sides like the round piece's, and a fuller corner", () => {
+    expect(sdSquircle(0, 25, pill, K)).toBeCloseTo(0);
+    expect(sdSquircle(90, 0, pill, K)).toBeCloseTo(10);
+    // Where the round corner crosses 45°, the squircle is still inside.
+    const at = 18 * Math.SQRT1_2;
+    expect(sdBox(at, at, button)).toBeCloseTo(0);
+    expect(sdSquircle(at, at, button, K)).toBeLessThan(-2);
+    // superellipse(1) is the circle's arc.
+    expect(sdSquircle(14, 9, button, 1)).toBeCloseTo(sdBox(14, 9, button), 9);
+  });
+
+  it("still merges: a neck into a button it nears, none between buttons, and a smooth one", () => {
+    const b = { ...button, cx: 44 };
+    expect(mergedDistance(22, 0, [button, b], null)).toBeCloseTo(4);
+    const near = { ...pill, hx: 120, cy: 18 + 6 + 25 };
+    expect(mergedDistance(0, 21, [button], near)).toBeLessThan(0);
+    const far = { ...pill, hx: 120, cy: 18 + 30 + 25 };
+    expect(mergedDistance(0, 33, [button], far)).toBeGreaterThan(0);
+    // Across the neck the distance has no step or kink: its slope never
+    // jumps by more than a little between neighbouring samples.
+    let last = NaN;
+    for (let x = 10; x < 40; x += 0.05) {
+      const slope = (mergedDistance(x + 0.05, 21, [button], near) - mergedDistance(x, 21, [button], near)) / 0.05;
+      if (!Number.isNaN(last)) expect(Math.abs(slope - last)).toBeLessThan(0.03);
+      last = slope;
+    }
+  });
+});
+
+describe("the masks", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  type Pixels = Uint8ClampedArray;
+  /** A canvas whose data URL is its pixels' hash (the alpha channel). */
+  function fakeCanvas() {
+    vi.stubGlobal("document", {
+      createElement: () => {
+        let data: Pixels = new Uint8ClampedArray(0);
+        return {
+          getContext: () => ({
+            createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+            putImageData: (i: { data: Pixels }) => (data = i.data),
+          }),
+          toDataURL: () => {
+            let h = 0x811c9dc5;
+            for (let i = 3; i < data.length; i += 4) h = Math.imul(h ^ data[i], 0x01000193);
+            return (h >>> 0).toString(16);
+          },
+        };
+      },
+    });
+  }
+  const at = (x: number, y: number, w: number, h: number, strength?: number) =>
+    shapeFromRect({ left: x, top: y, width: w, height: h } as DOMRect, { left: 0, top: 0 } as DOMRect, strength);
+  const header = (strength?: number, style: "dark" | "light" = "dark") =>
+    renderGlassMasks(306, 109, 2, [at(12, 11, 52, 36, strength), at(104, 11, 62, 32, strength), at(258, 11, 36, 36, strength)], at(90, 47, 150, 50, strength), undefined, style);
+
+  it("guard: Round draws the pixels it drew before there were squircles", () => {
+    fakeCanvas();
+    // Hashes from the module as it was before sdSquircle.
+    expect(header()).toEqual({ fill: "ddb4f67a", rim: "3952a154" });
+    expect(header(undefined, "light")).toEqual({ fill: "ddb4f67a", rim: "9ed2d35c" });
+    expect(sdShape(14, 9, at(0, 0, 36, 36))).toBe(sdBox(14, 9, at(0, 0, 36, 36)));
+  });
+
+  it("squircle pieces draw another outline; superellipse(1) draws the round one", () => {
+    fakeCanvas();
+    expect(header(1.6)!.fill).not.toBe("ddb4f67a");
+    expect(header(1.6)!.rim).not.toBe("3952a154");
+    expect(header(1)).toEqual({ fill: "ddb4f67a", rim: "3952a154" });
+  });
+});
+
+describe("trueDistance: an edge line of one width", () => {
+  const K = 1.6;
+  const base = { left: 0, top: 0, width: 393, height: 88 } as DOMRect;
+  const at = (left: number, top: number, width: number, height: number) =>
+    shapeFromRect({ left, top, width, height } as DOMRect, base, K);
+  const button = at(257.5, 8, 36, 36);
+  // A name close to the button, nearly touching it, and just joined to it.
+  const names = [117, 121, 128].map((w) => at(196.5 - w / 2, 39, w, 41));
+
+  /** Where the outline is on the way from inside a piece, at (x, y), along
+   *  (ux, uy), and how far in from it the line's inner edge (0.5) lies. */
+  function lineWidth(dist: typeof trueDistance, name: ReturnType<typeof at>, x: number, y: number, ux: number, uy: number): number {
+    let edge = -1;
+    for (let t = 0; t < 30; t += 0.01) if (dist(x + ux * t, y + uy * t, [button], name) >= 0) { edge = t; break; }
+    let inner = edge;
+    while (inner > 0 && dist(x + ux * inner, y + uy * inner, [button], name) > -0.5) inner -= 0.01;
+    return edge - inner;
+  }
+
+  it("guard: the button's corner facing a close name is no thicker than its far corner", () => {
+    const d = Math.SQRT1_2;
+    for (const name of names.slice(0, 2)) {
+      const near = lineWidth(trueDistance, name, 275.5, 26, -d, d);
+      const far = lineWidth(trueDistance, name, 275.5, 26, d, -d);
+      expect(Math.abs(near - far)).toBeLessThan(0.12);
+      // What it is there for: without it the facing corner is clearly thicker.
+      expect(lineWidth(mergedDistance, name, 275.5, 26, -d, d) - far).toBeGreaterThan(0.15);
+    }
+  });
+
+  it("the outline stays where it was, and nothing changes out of reach", () => {
+    for (const name of names)
+      for (let x = 180; x < 300; x += 1.7)
+        for (let y = 2; y < 86; y += 1.3) {
+          const a = mergedDistance(x, y, [button], name);
+          const b = trueDistance(x, y, [button], name);
+          expect(Math.sign(a)).toBe(Math.sign(b));
+          expect(Math.abs(b)).toBeGreaterThanOrEqual(Math.abs(a) - 1e-9);
+        }
+    const far = at(60, 39, 78, 41);
+    for (let x = 250; x < 300; x += 1.1) expect(trueDistance(x, 20, [button], far)).toBe(mergedDistance(x, 20, [button], far));
   });
 });
