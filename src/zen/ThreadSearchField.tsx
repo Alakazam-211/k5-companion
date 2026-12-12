@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import { currentMatchIndex, stepMatchIndex, threadSearchStatus } from "./threadSearch";
 import { useThreadSearch } from "./threadSearchStore";
 
-const BTN = { width: 30, height: 30, color: "var(--color-text-primary)" } as const;
+/** 44px to tap in a 36px field: 4px past its top, its bottom and, for the
+ *  last, its end, where the X is centered in the round. */
+const BTN = { width: 44, height: 44, color: "var(--color-text-primary)" } as const;
 
 function Chevron({ up }: { up: boolean }) {
   return (
@@ -22,7 +24,7 @@ function Chevron({ up }: { up: boolean }) {
   );
 }
 
-/** The Thread's search field, over the header's title while open: the
+/** The Thread's search field, in place of the header while open: the
  *  query, "2 of 12", older (up) and newer (down), and close. Return goes
  *  older, as on desktop. */
 export function ThreadSearchField({ onClose }: { onClose: () => void }) {
@@ -43,7 +45,7 @@ export function ThreadSearchField({ onClose }: { onClose: () => void }) {
   return (
     <div
       className="flex items-center min-w-0 zen-glass zen-glass-pill"
-      style={{ height: 36, padding: "0 3px 0 16px", gap: 2, pointerEvents: "auto" }}
+      style={{ height: 36, padding: "0 0 0 16px", pointerEvents: "auto" }}
       data-testid="thread-search"
     >
       <input
@@ -101,7 +103,7 @@ export function ThreadSearchField({ onClose }: { onClose: () => void }) {
       <button
         type="button"
         className="flex items-center justify-center shrink-0 bg-transparent border-0"
-        style={BTN}
+        style={{ ...BTN, marginRight: -5 }}
         aria-label="Close search"
         onClick={onClose}
         data-testid="thread-search-close"

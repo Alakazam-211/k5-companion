@@ -34,6 +34,7 @@ import { getAgentList, getAllSessions, getCliProjectsList, setSessionLabel, setT
 import { backHandlerCount, pushBackHandler } from "../lib/androidBack";
 import { useServersStore } from "../stores/servers";
 import { STUB_AGENTS, STUB_FILES } from "../zen/stubData";
+import { handleAndroidBack } from "../lib/androidBack";
 import { useThreadSearch } from "../zen/threadSearchStore";
 import { useZenStore } from "../zen/zenStore";
 import { Zen } from "./Zen";
@@ -201,7 +202,7 @@ describe("Zen keeps the chats list mounted", () => {
     expect(screen.getByTestId("file-pane")).not.toBeNull();
   });
 
-  it("hides the picture, name, usage and right-hand buttons while searching, and brings them back (Riley 2026-11-10)", async () => {
+  it("hides the whole header while searching, Back and its count too, and brings it back (Riley 2026-11-10, owner 2026-12-12)", async () => {
     setSessionToken("");
     useZenStore.setState({ agentSource: "stub", agents: STUB_AGENTS, screen: "list", filesOpen: false, agentError: null });
     render(
@@ -215,9 +216,18 @@ describe("Zen keeps the chats list mounted", () => {
     });
     const centre = () => screen.getByTestId("chat-header-name-pill").parentElement as HTMLElement;
     const right = () => screen.getByTestId("chat-header-right");
-    expect(right().style.visibility).toBe("");
+    const left = () => screen.getByTestId("chat-back").parentElement as HTMLElement;
+    expect(left().contains(screen.getByTestId("chat-search"))).toBe(true);
+    for (const part of [left(), right()]) expect(part.style.visibility).toBe("");
     fireEvent.click(screen.getByTestId("chat-search"));
-    for (const part of [centre(), right()]) {
+    // The whole row: Back, its count and the search button step aside too.
+    const field = screen.getByTestId("thread-search").parentElement as HTMLElement;
+    expect([field.style.left, field.style.right]).toEqual(["12px", "12px"]);
+    for (const id of ["older", "newer", "close"]) {
+      const b = screen.getByTestId(`thread-search-${id}`);
+      expect([b.style.width, b.style.height], id).toEqual(["44px", "44px"]);
+    }
+    for (const part of [left(), centre(), right()]) {
       expect(part.style.visibility).toBe("hidden");
       expect(part.getAttribute("aria-hidden")).toBe("true");
       expect(part.hasAttribute("data-glass-hidden")).toBe(true);
@@ -225,11 +235,21 @@ describe("Zen keeps the chats list mounted", () => {
     expect(screen.getByTestId("chat-back")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close search" }));
     expect(useThreadSearch.getState().open).toBe(false);
-    for (const part of [centre(), right()]) {
+    expect(screen.queryByTestId("thread-search")).toBeNull();
+    for (const part of [left(), centre(), right()]) {
       expect(part.style.visibility).toBe("");
+      expect(part.style.pointerEvents).toBe("");
       expect(part.hasAttribute("aria-hidden")).toBe(false);
       expect(part.hasAttribute("data-glass-hidden")).toBe(false);
     }
+    // Android Back closes the search first, and only then leaves the chat.
+    fireEvent.click(screen.getByTestId("chat-search"));
+    expect(screen.queryByTestId("thread-search")).not.toBeNull();
+    act(() => void handleAndroidBack());
+    expect(screen.queryByTestId("thread-search")).toBeNull();
+    expect(useZenStore.getState().screen).toBe("thread");
+    act(() => void handleAndroidBack());
+    expect(useZenStore.getState().screen).toBe("list");
   });
 
   it("?thread= opens that overlay chat after hydrate", async () => {

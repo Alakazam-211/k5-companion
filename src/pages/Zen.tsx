@@ -210,10 +210,11 @@ export function Zen() {
   // The highest usage percent of the LLM account this chat's session uses
   // (K2 0.46.4), shown beside the LLM icon like the desktop's top-bar chip.
   const searchOpen = useThreadSearch((s) => s.open);
-  /** Searching (owner 2026-11-10): the picture, name, usage and the
-   *  right-hand buttons step aside while the field is open, and come back
-   *  when it closes. Hidden, not removed, so the header keeps its height;
-   *  the merged glass leaves them out (GLASS_HIDDEN_ATTR). */
+  /** Searching (owner 2026-11-10): everything in the header steps aside
+   *  while the field is open, Back and its count too (2026-12-12: the field
+   *  lay over both), and comes back when it closes. Hidden, not removed, so
+   *  the header keeps its height and nothing under the field shows through
+   *  or takes a tap; the merged glass leaves them out (GLASS_HIDDEN_ATTR). */
   const searchHides = searchOpen
     ? {
         style: { visibility: "hidden", pointerEvents: "none" } as const,
@@ -471,6 +472,10 @@ export function Zen() {
   // The edge swipe asks the same stack: it arms only while the chat is
   // the topmost layer (rename, icon sheet, sign-in, drawers all register).
   const threadOnTop = useBackHandler(wantThread, drawerPicked ? returnToDrawerOrigin : backToChats);
+  // The search field has the header's row, Back's place too: Android Back
+  // closes it first. The edge swipe still leaves the chat.
+  const closeSearch = () => useThreadSearch.getState().setOpen(false);
+  const searchOnTop = useBackHandler(wantThread && searchOpen, closeSearch);
   // Chatter (owner 2026-11-14): a page right of the Thread, swiped in
   // from the right (chatterSwipe.ts) instead of a header switch. While it
   // is open its Back handler is on top: Back and a rightward swipe close
@@ -569,7 +574,7 @@ export function Zen() {
         // bottom sits directly above the keyboard.
         <ThreadHome
           onSwipeBack={drawerPicked ? returnToDrawerOrigin : backToChats}
-          swipeEnabled={() => !filesPaneOpen && !sessionsOpen && threadOnTop()}
+          swipeEnabled={() => !filesPaneOpen && !sessionsOpen && (threadOnTop() || searchOnTop())}
           onSwipeDrag={drawerPicked ? undefined : peekChats}
           swipeUnderlay={drawerPicked ? undefined : chatsUnderlay}
           top={viewportTop}
@@ -640,8 +645,8 @@ export function Zen() {
             >
             <HeaderGlass />
             {/* Left: Back, then Search (owner 2026-11-10: "top left, right
-                of the back button"). The open field slides over the title. */}
-            <div className="flex items-start justify-self-start" style={{ gap: 8, gridColumn: 1 }}>
+                of the back button"). The open field takes the whole row. */}
+            <div className="flex items-start justify-self-start" style={{ gap: 8, gridColumn: 1, ...searchHides.style }} {...searchHides.attrs}>
             {drawerPicked ? (
             <button
               type="button"
@@ -711,10 +716,10 @@ export function Zen() {
             {searchOpen ? (
               <div
                 className="absolute"
-                style={{ left: 12 + 36 + 8, right: 12, top: 6 + HEADER_BTN_TOP, zIndex: 4 }}
+                style={{ left: 12, right: 12, top: 6 + HEADER_BTN_TOP, zIndex: 4 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                <ThreadSearchField onClose={() => useThreadSearch.getState().setOpen(false)} />
+                <ThreadSearchField onClose={closeSearch} />
               </div>
             ) : null}
             <div
