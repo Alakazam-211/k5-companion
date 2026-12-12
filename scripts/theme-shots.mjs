@@ -8,6 +8,11 @@
 //   node scripts/theme-shots.mjs --screens thread,home --palettes veil --accents default,#ff375f --engines webkit
 //   node scripts/theme-shots.mjs --corners round,squircle   # Settings → Themes → Corner shape
 //
+// Pictures taken any other way: never from a zoomed page (WKWebView's
+// pageZoom, or CSS zoom). WebKit draws shape() wrongly there, with a star
+// across round buttons, and a phone never does. For 3x from a Mac, set
+// WKSnapshotConfiguration.snapshotWidth, or use the iOS simulator.
+//
 // Writes <out>/<screen>__<palette>__<accent>.png (Chromium) and
 // <out>/webkit/<screen>__<palette>__<accent>.png (WebKit); <accent> is
 // `default` or the hex without `#`; with --corners, `__<round|squircle>` is
