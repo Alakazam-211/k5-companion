@@ -742,7 +742,7 @@ export function GlassComposer({
                 onMouseDown={(e) => e.preventDefault()}
                 className={`shrink-0 flex items-center justify-center k2-tile ${
                   sendReady
-                    ? "text-[var(--color-on-accent)]"
+                    ? "k2-accent-tile"
                     : "k2-tile-raised text-[var(--color-text-muted)] opacity-60"
                 }`}
                 style={{
@@ -750,14 +750,6 @@ export function GlassComposer({
                   width: 38,
                   height: 30,
                   borderRadius: "var(--radius-pill)",
-                  ...(sendReady
-                    ? {
-                        background: "var(--color-accent-fill)",
-                        borderColor: "var(--color-accent-fill)",
-                        ["--k2-fill" as string]: "var(--color-accent-fill)",
-                        ["--k2-edge" as string]: "var(--color-accent-fill)",
-                      }
-                    : {}),
                   // Pressed: a little brighter (owner 2026-10-18). preventDefault
                   // above keeps the keyboard up but also skips :active on iOS.
                   filter: sendPressed && sendReady ? "brightness(1.5)" : undefined,

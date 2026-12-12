@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
 import { CORNER_K, CURVE_SAMPLES, curveAvailable } from "./corners";
-import { CURVE_SHEETS, curveSheet, DRAWN, HOOKED, LEFT_OUT, MIN_RADIUS_PX, VEIL_SHADOW } from "./curveSheet";
+import { ACCENT_LIGHT_PX, CURVE_SHEETS, curveSheet, DRAWN, HOOKED, LEFT_OUT, MIN_RADIUS_PX, VEIL_SHADOW } from "./curveSheet";
 
 const files: Record<string, string> = {};
 let index = "";
@@ -106,6 +106,18 @@ describe("the generated curve sheet", () => {
     const own = index.match(/:root\[data-scheme="light"\] \.k2-tile \{[^}]*box-shadow: ([^;]+);/)?.[1] ?? "";
     expect(own).toMatch(/px/);
     expect(VEIL_SHADOW.replace(/(\d+px \d+px) 1px rgba/g, "$1 rgba")).toBe(own);
+  });
+
+  it("guard: an accent tile's light: the same width in both drawings, on every accent tile, and no light of its own beside it", () => {
+    expect(index).toContain(`--accent-light-width: ${ACCENT_LIGHT_PX}px;`);
+    expect(css).toContain("background: var(--accent-light), var(--k2-fill);");
+    expect(index).toContain("html:not([data-corner-curve]) .k2-accent-tile::before {");
+    // The old inset light goes with --tile-sheen.
+    expect(index.match(/:root:not\(\[data-scheme="light"\]\) \.k2-tile\.k2-accent-tile \{([^}]*)\}/)?.[1].trim()).toBe("box-shadow: var(--tile-shadow);");
+    // A tile in the accent has the class, never the colour by hand.
+    const bad = screens.flatMap(([path, text]) => (text.match(/className=(?:"[^"]*k2-tile[^"]*"|\{`[^`]*k2-tile[^`]*`\})\s+style=\{\{[^}]*background: [^,}]*accent-fill/g) ?? []).map((t) => `${path}: ${t.slice(0, 60)}`));
+    expect(bad).toEqual([]);
+    expect(screens.filter(([, text]) => text.includes("k2-accent-tile")).map(([path]) => path.split("/").pop()).sort()).toEqual(["AccessoryBar.tsx", "GlassComposer.tsx", "NewWorkspaceSheet.tsx", "RearrangeBits.tsx"]);
   });
 
   it("a material can be held back: its rules then match nothing", () => {

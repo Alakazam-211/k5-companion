@@ -262,14 +262,12 @@ export function NewWorkspaceSheet({
                     aria-checked={groupId === g.id}
                     disabled={busy}
                     onClick={() => setGroupId(g.id)}
-                    className="text-[14px] k2-tile k2-tile-raised"
+                    className={`text-[14px] k2-tile ${groupId === g.id ? "k2-accent-tile" : "k2-tile-raised"}`}
                     style={{
                       minHeight: 32,
                       padding: "0 12px",
                       borderRadius: "calc(var(--radius-base) * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * var(--corner-fit))",
-                      color: groupId === g.id ? "var(--color-on-accent)" : "var(--color-text-primary)",
-                      background: groupId === g.id ? "var(--color-accent-fill)" : undefined,
-                      ["--k2-fill" as string]: groupId === g.id ? "var(--color-accent-fill)" : undefined,
+                      color: groupId === g.id ? undefined : "var(--color-text-primary)",
                     }}
                     data-testid={`new-workspace-group-${g.id ?? "none"}`}
                   >

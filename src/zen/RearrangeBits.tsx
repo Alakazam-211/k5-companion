@@ -70,7 +70,7 @@ export function RearrangeDone({ onDone }: { onDone: () => void }) {
   return (
     <button
       type="button"
-      className="absolute flex items-center justify-center text-[16px] font-semibold k2-tile"
+      className="absolute flex items-center justify-center text-[16px] font-semibold k2-tile k2-accent-tile"
       style={{
         zIndex: 6,
         right: 16,
@@ -78,11 +78,6 @@ export function RearrangeDone({ onDone }: { onDone: () => void }) {
         height: 40,
         padding: "0 22px",
         borderRadius: "var(--radius-pill)",
-        color: "var(--color-on-accent)",
-        background: "var(--color-accent-fill)",
-        borderColor: "var(--color-accent-fill)",
-        ["--k2-fill" as string]: "var(--color-accent-fill)",
-        ["--k2-edge" as string]: "var(--color-accent-fill)",
       }}
       data-no-pin="1"
       data-testid="rearrange-done"

@@ -223,18 +223,10 @@ export function AccessoryBar({
       onPointerDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
       onClick={() => onCtrlArmedChange(!ctrlArmed)}
-      className={keyClass}
-      style={
-        ctrlArmed
-          ? {
-              ...keyStyle,
-              // The pressed modifier: the accent fill (Send's), on-accent ink.
-              background: "var(--color-accent-fill)",
-              borderColor: "var(--color-accent-fill)",
-              color: "var(--color-on-accent)",
-            }
-          : keyStyle
-      }
+      // The pressed modifier: an accent tile, as Send. Its border is half a
+      // pixel wider than the glass keys', so its padding is that much less.
+      className={ctrlArmed ? "k2-tile k2-accent-tile rounded-pill text-[13px] shrink-0 active:opacity-60" : keyClass}
+      style={ctrlArmed && zen ? { ...keyStyle, padding: "0 11.5px" } : keyStyle}
     >
       Ctrl
     </button>

@@ -65,6 +65,9 @@ const UNSAID = '[style*="background"]:not([style*="--k2-fill"])';
  *  same), with 1px of spread for the 1px its box sits in. */
 export const VEIL_SHADOW = "0 2px 5px 1px rgba(0, 0, 0, 0.08), 0 1px 1px 1px rgba(0, 0, 0, 0.06)";
 
+/** index.css --accent-light-width (a test keeps the two the same). */
+export const ACCENT_LIGHT_PX = 1.5;
+
 const R = "var(--k2-cr)";
 /** The smallest radius drawn. A rim needs one no smaller than its own width:
  *  under that its inner corner turns inside out. (A square corner is the
@@ -256,6 +259,16 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
     inset: calc(1px - var(--k2-ew));
     border-radius: calc(${R} * ${matchedRatio(k)} - 1px);
     box-shadow: var(--k2-cast-veil, ${VEIL_SHADOW});
+  }
+
+  /* A tile in the accent (index.css .k2-accent-tile): its light is on the rim,
+     which is as wide as the light, so nothing else is drawn for it. */
+  ${each(root, [tile], "::after", ".k2-accent-tile")} {
+    background: var(--accent-light), var(--k2-fill);
+    clip-path: ${shape({ kind: "rim", width: ACCENT_LIGHT_PX })};
+  }
+  ${each(dark, [tile], "::before", ".k2-accent-tile")} {
+    content: none;
   }
 
   /* Square at the bottom. */

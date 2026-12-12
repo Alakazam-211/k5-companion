@@ -46,7 +46,7 @@ describe("sticky Ctrl key", () => {
     expect(fireEvent.mouseDown(ctrl())).toBe(false);
     fireEvent.click(ctrl());
     expect(ctrl().getAttribute("aria-pressed")).toBe("true");
-    expect(ctrl().style.background).toContain("--color-accent-fill");
+    expect(ctrl().classList.contains("k2-accent-tile")).toBe(true);
     expect(document.activeElement).toBe(capture);
   });
 

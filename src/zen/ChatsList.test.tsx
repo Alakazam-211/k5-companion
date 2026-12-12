@@ -1999,7 +1999,7 @@ describe("ChatsList", () => {
       const done = screen.getByTestId("rearrange-done");
       expect(done.textContent).toBe("Done");
       expect(done.className).toContain("k2-tile");
-      expect(done.style.background).toBe("var(--color-accent-fill)");
+      expect(done.classList.contains("k2-accent-tile")).toBe(true);
       expect(done.style.right).toBe("16px");
       expect(done.style.bottom).toContain(SEARCH_BAR_REST_BOTTOM);
       // A tap does not open the chat; a hold opens no menu.
