@@ -51,9 +51,6 @@ const GOLDEN: Record<number, readonly Point[]> = {
   ],
 };
 
-/** The provisional `a` (spec §4.1): at r 42 it is ~0.016 px off. */
-const PROVISIONAL_A = 0.725;
-
 function cubicAt(p: readonly Point[], t: number): Point {
   const u = 1 - t;
   const f = (i: 0 | 1) => u * u * u * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t * t * t * p[3][i];
@@ -105,10 +102,7 @@ describe("squircleSvg: the shared curve spec", () => {
   });
 
   for (const r of [16, 24, 42]) {
-    // With the provisional a, r 42 is ~0.016 px off (spec §4.1): skipped
-    // until the final a lands, then it runs by itself.
-    const run = r === 42 && CUBIC_A === PROVISIONAL_A ? it.skip : it;
-    run(`guard §7.2: every golden point is within 0.01 px of the drawn corner at r ${r}`, () => {
+    it(`guard §7.2: every golden point is within 0.01 px of the drawn corner at r ${r}`, () => {
       const line = cornerPolyline(r);
       for (const g of GOLDEN[r]) expect(distanceToPolyline(g, line), `${g}`).toBeLessThanOrEqual(0.01);
     });
@@ -124,10 +118,10 @@ describe("squircleSvg: the shared curve spec", () => {
     expect(MASK_SLICE).toBe(48);
   });
 
-  it("guard: the fill mask at the provisional a, exactly (the desktop app copies this file)", () => {
-    if (CUBIC_A !== PROVISIONAL_A) return;
+  it("guard: the fill mask, exactly (the desktop app copies this file)", () => {
+    expect(CUBIC_A).toBe(0.72113);
     expect(squircleMaskSvg()).toBe(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><path fill="#000" d="M 0 48 C 0 34.8 0 19.622 9.811 9.811 C 19.622 0 34.8 0 48 0 L 52 0 C 65.2 0 80.378 0 90.189 9.811 C 100 19.622 100 34.8 100 48 L 100 52 C 100 65.2 100 80.378 90.189 90.189 C 80.378 100 65.2 100 52 100 L 48 100 C 34.8 100 19.622 100 9.811 90.189 C 0 80.378 0 65.2 0 52 Z"/></svg>'
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><path fill="#000" d="M 0 48 C 0 34.614 0 19.622 9.811 9.811 C 19.622 0 34.614 0 48 0 L 52 0 C 65.386 0 80.378 0 90.189 9.811 C 100 19.622 100 34.614 100 48 L 100 52 C 100 65.386 100 80.378 90.189 90.189 C 80.378 100 65.386 100 52 100 L 48 100 C 34.614 100 19.622 100 9.811 90.189 C 0 80.378 0 65.386 0 52 Z"/></svg>'
     );
   });
 
@@ -135,7 +129,7 @@ describe("squircleSvg: the shared curve spec", () => {
     // The box at 24: w 2, h 1, and the spec's first segment.
     const box = squircleRingSvg(24);
     expect(box).toContain('fill="none" stroke="#000" stroke-width="2"');
-    if (CUBIC_A === PROVISIONAL_A) expect(box).toContain('d="M 1 48 C 1 35.075 1 20.213 10.607 10.607 C 20.213 1 35.075 1 48 1 L 52 1');
+    expect(box).toContain('d="M 1 48 C 1 34.893 1 20.213 10.607 10.607 C 20.213 1 34.893 1 48 1 L 52 1');
     // The spec's table: (r, w, h) at 1px, inset 0.
     for (const [r, w, h] of [
       [18, 2.667, 1.333],

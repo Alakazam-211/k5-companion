@@ -17,9 +17,9 @@ export type Point = readonly [number, number];
 
 /** superellipse(k): 1 is a circle's arc, 2 a full squircle. */
 export const SUPERELLIPSE_K = 1.6;
-/** The cubics' edge handle (spec §4.1). Provisional: the final value comes
- *  from a double-precision minimax fit, and replaces this one. */
-export const CUBIC_A = 0.725;
+/** The cubics' edge handle (spec §4.1): the minimax fit, 0.0083 px at
+ *  r 42 (the earlier 0.725 was 0.0167 px). */
+export const CUBIC_A = 0.72113;
 
 /** n = 2^k. */
 export function exponent(k = SUPERELLIPSE_K): number {
