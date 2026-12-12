@@ -13,6 +13,7 @@
 // still on their way to the agent (fixtures.ts `DeliveryPreview`),
 // `stash=1` the stash sheet over the Thread, `cards=1` a permission card and
 // a notice with Send again, `logo=1` agents with a see-through logo,
+// `search=<words>` the Thread's search open, `unread=<n>` Back's count,
 // `sheet=<name>` one sheet or page over it, its fields filled (sheets.tsx),
 // `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the
 // working drawer out and `focus=1` focuses the composer; `many=1` has 40
@@ -217,6 +218,17 @@ function Settle({ children }: { children: ReactNode }) {
         if (screen === "thread" && params.get("turn") === "1") {
           // The drawer slides out (netStub.ts sends the turn).
           await new Promise((r) => window.setTimeout(r, 700));
+        }
+        const words = params.get("search");
+        if (screen === "thread" && words !== null) {
+          document.querySelector<HTMLElement>("[data-testid=chat-search]")?.click();
+          await new Promise((r) => window.setTimeout(r, 200));
+          const field = document.querySelector<HTMLInputElement>("[data-testid=thread-search-input]");
+          if (field) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, words);
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            field.blur();
+          }
         }
         if (params.get("focus") === "1") document.querySelector<HTMLElement>("[data-testid=composer-input]")?.focus();
         if (screen === "home-chat-members") {

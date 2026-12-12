@@ -71,6 +71,8 @@ const LAUNCH: Agent = {
 
 /** `many=1`: 40 rows on Home and 100 messages in the Thread, for timing. */
 const MANY = typeof location !== "undefined" && new URLSearchParams(location.search).get("many") === "1";
+/** `unread=<n>`: Builder's, so Back's count in the open Thread. */
+const UNREAD = (typeof location !== "undefined" && Number(new URLSearchParams(location.search).get("unread"))) || 3;
 const CARDS = typeof location !== "undefined" && new URLSearchParams(location.search).get("cards") === "1";
 const EXTRA: Agent[] = MANY ? Array.from({ length: 34 }, (_, i) => agent(`extra${i}`, `Agent ${i + 1}`, ["#5e5ce6", "#30b0c7", "#ff9f0a", "#34c759"][i % 4])) : [];
 
@@ -498,7 +500,7 @@ export function seedStores(screen: PreviewScreen): void {
   if (rows) seedHomeChatServers(now);
 
   const byKey: Record<string, UnreadEntry> = {
-    [unreadKey("thread", "conv-builder")]: entry("conv-builder", { unread: 3, lastReadSeq: 7 }),
+    [unreadKey("thread", "conv-builder")]: entry("conv-builder", { unread: UNREAD, lastReadSeq: 7 }),
     [unreadKey("thread", "conv-ledger")]: entry("conv-ledger", { waiting: 1, unread: 1, lastReadSeq: 9 }),
     [unreadKey("thread", "conv-quill")]: entry("conv-quill", { muted: true }),
   };
