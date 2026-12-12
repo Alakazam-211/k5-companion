@@ -13,15 +13,13 @@ type CornerState = {
   setShape: (shape: CornerShape) => void;
 };
 
-const engine = squircleEngine();
-
-export const useCornerStore = create<CornerState>((set) => ({
+export const useCornerStore = create<CornerState>((set, get) => ({
   shape: readCornerShape(),
-  engine,
+  engine: squircleEngine(),
   saveFailed: false,
   setShape: (shape) => {
     const saved = writeCornerShape(shape);
-    applyCorners(shape, undefined, engine);
+    applyCorners(shape, undefined, get().engine);
     set({ shape, saveFailed: !saved });
   },
 }));

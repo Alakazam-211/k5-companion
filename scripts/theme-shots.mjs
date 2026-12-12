@@ -6,10 +6,12 @@
 //
 //   node scripts/theme-shots.mjs
 //   node scripts/theme-shots.mjs --screens thread,home --palettes veil --accents default,#ff375f --engines webkit
+//   node scripts/theme-shots.mjs --corners round,squircle   # Settings → Themes → Corner shape
 //
 // Writes <out>/<screen>__<palette>__<accent>.png (Chromium) and
 // <out>/webkit/<screen>__<palette>__<accent>.png (WebKit); <accent> is
-// `default` or the hex without `#`. Default out: $K2C_SHARED_DIR/theme-shots
+// `default` or the hex without `#`; with --corners, `__<round|squircle>` is
+// added before `.png`. Default out: $K2C_SHARED_DIR/theme-shots
 // (K2C_SHARED_DIR defaults to /Users/Shared/k2-companion).
 //
 // Starts the preview dev server (vite --config preview/vite.config.ts, port
@@ -28,7 +30,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// K2C_ROOT: shoot another checkout (a base commit) with this script.
+const ROOT = process.env.K2C_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 1430;
 const BASE = `http://127.0.0.1:${PORT}/preview/theme.html`;
 
@@ -43,6 +46,7 @@ const SCREENS = [
   "home",
   "settings",
   "themes",
+  "themes-end",
   "home-chat",
   "home-chat-channel",
   "home-chat-menu",
@@ -70,6 +74,8 @@ const screens = list(arg("screens", SCREENS.join(",")));
 const palettes = list(arg("palettes", PALETTES.join(",")));
 const accents = list(arg("accents", "default,#ff375f"));
 const engines = list(arg("engines", "chromium,webkit"));
+const cornersArg = arg("corners", null);
+const cornerList = cornersArg ? list(cornersArg) : [null];
 const SHARED_DIR = process.env.K2C_SHARED_DIR || "/Users/Shared/k2-companion";
 const outDir = arg("out", path.join(SHARED_DIR, "theme-shots"));
 const concurrency = Number(arg("jobs", "4")) || 4;
@@ -144,19 +150,22 @@ function jobsFor() {
   const out = [];
   for (const screen of screens)
     for (const palette of palettes)
-      for (const accent of accents) out.push({ screen, palette, accent });
+      for (const accent of accents) for (const corners of cornerList) out.push({ screen, palette, accent, corners });
   return out;
 }
 
-function urlFor({ screen, palette, accent }) {
-  const q = new URLSearchParams({ palette, screen: screen === "thread-jump" ? "thread" : screen });
+function urlFor({ screen, palette, accent, corners }) {
+  const base = screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
+  const q = new URLSearchParams({ palette, screen: base });
   if (screen === "thread-jump") q.set("jump", "1");
+  if (screen === "themes-end") q.set("scroll", "end");
+  if (corners) q.set("corners", corners);
   if (accent !== "default") q.set("accent", accent);
   return `${BASE}?${q}`;
 }
 
-const fileFor = ({ screen, palette, accent }) =>
-  `${screen}__${palette}__${accent === "default" ? "default" : accent.replace(/^#/, "").toLowerCase()}.png`;
+const fileFor = ({ screen, palette, accent, corners }) =>
+  `${screen}__${palette}__${accent === "default" ? "default" : accent.replace(/^#/, "").toLowerCase()}${corners ? `__${corners}` : ""}.png`;
 
 async function shoot(browser, engine, job, dir) {
   const context = await browser.newContext({

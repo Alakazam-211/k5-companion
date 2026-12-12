@@ -5,7 +5,8 @@
 //   /preview/theme.html?palette=obsidian|veil|yellow&accent=<hex|yellow>&screen=thread|home|settings|themes|home-chat|home-chat-channel|home-chat-menu|home-chat-members
 //
 // Extras: `corners=squircle` shows Settings → Themes → Corner shape's
-// Squircle (default round); `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
+// Squircle (default round); `scroll=end` scrolls Themes to its bottom;
+// `jump=1` scrolls the Thread up so the jump pill shows; `reply=1`
 // picks Reply on the Thread's newest agent message so the reply bar shows
 // over the composer (focused, as after a real Reply); `chrome=0`
 // hides the fake status bar and home indicator. Open it at 393×852 (device
@@ -195,6 +196,11 @@ function Settle({ children }: { children: ReactNode }) {
         }
         if (screen === "home-chat-members") {
           document.querySelector<HTMLElement>("[data-testid=home-chat-title-button]")?.click();
+        }
+        // Themes: `scroll=end` shows the bottom groups (Corner shape).
+        if (params.get("scroll") === "end") {
+          const list = document.querySelector<HTMLElement>("[data-testid=themes-scroll]");
+          if (list) list.scrollTop = list.scrollHeight;
         }
         if (jump) {
           const list = document.querySelector<HTMLElement>("[data-testid=thread-scroller]");
