@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { CornerMaskRow } from "./CornerMaskDiagnostics";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { AppleNativeCornersRow, CornerMaskRow } from "./CornerMaskDiagnostics";
 import { ThemesPage } from "./ThemesPage";
 import { useCornerStore } from "../theme/cornerStore";
 import { CORNER_SHAPE_KEY } from "../theme/corners";
@@ -9,7 +9,7 @@ import { CORNER_SHAPE_KEY } from "../theme/corners";
 beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
-  useCornerStore.setState({ shape: "round", maskOn: false, saveFailed: false });
+  useCornerStore.setState({ shape: "round", maskOn: false, appleNativeOn: false, engine: "plain", saveFailed: false });
 });
 afterEach(() => {
   cleanup();
@@ -28,6 +28,21 @@ describe("Diagnostics → Squircle by mask (temporary)", () => {
     cleanup();
     render(<ThemesPage onBack={() => {}} />);
     expect(screen.queryByTestId("server-settings-corner-mask")).toBeNull();
+  });
+
+  it("Apple's own squircles: only on an iPhone that has them; the switch draws with them and back", () => {
+    const { rerender } = render(<AppleNativeCornersRow />);
+    expect(screen.queryByTestId("server-settings-corner-apple-native")).toBeNull();
+    vi.stubGlobal("CSS", { supports: () => true });
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X)", maxTouchPoints: 5 });
+    act(() => useCornerStore.getState().setShape("squircle"));
+    expect(useCornerStore.getState().engine).not.toBe("native");
+    rerender(<AppleNativeCornersRow />);
+    act(() => useCornerStore.getState().setAppleNativeOn(true));
+    expect(screen.getByTestId("server-settings-corner-apple-native")).toBeTruthy();
+    expect(document.documentElement.getAttribute("data-corner-engine")).toBe("native");
+    act(() => useCornerStore.getState().setAppleNativeOn(false));
+    expect(document.documentElement.getAttribute("data-corner-engine")).toBe("plain");
   });
 
   it("hidden where the engine draws squircles itself", () => {

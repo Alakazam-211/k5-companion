@@ -9,6 +9,10 @@ import {
   CORNER_PLAIN,
   CORNER_SHAPE_KEY,
   CORNERS_ATTR,
+  HOLD_APPLE_NATIVE,
+  APPLE_NATIVE_KEY,
+  appleNativeAvailable,
+  writeAppleNativeOn,
   maskVars,
   parseCornerShape,
   RADIUS_BASE_PX,
@@ -276,6 +280,38 @@ describe("the root attribute", () => {
     expect(localStorage.getItem(CORNER_MASK_KEY)).toBeNull();
     vi.stubGlobal("CSS", { supports: () => { throw new Error("old engine"); } });
     expect(squircleEngine(true)).toBe("plain");
+  });
+});
+
+describe("Apple's own corner-shape (iOS 27.3)", () => {
+  const ua = (userAgent: string) => vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 5 });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("guard: an iPhone keeps Plain while it is held, even when its engine has corner-shape", () => {
+    vi.stubGlobal("CSS", { supports: () => true });
+    ua("Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148");
+    expect(HOLD_APPLE_NATIVE).toBe(true);
+    expect(squircleEngine(false)).toBe("plain");
+  });
+
+  it("the Diagnostics switch lifts the hold on this phone, and only where the engine can", () => {
+    ua("Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148");
+    vi.stubGlobal("CSS", { supports: () => true });
+    expect(appleNativeAvailable()).toBe(true);
+    writeAppleNativeOn(true);
+    expect(squircleEngine(false)).toBe("native");
+    writeAppleNativeOn(false);
+    expect(localStorage.getItem(APPLE_NATIVE_KEY)).toBeNull();
+    expect(squircleEngine(false)).toBe("plain");
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(appleNativeAvailable()).toBe(false);
+    expect(squircleEngine(false, true)).toBe("plain");
+  });
+
+  it("Android's Chromium still draws its own", () => {
+    vi.stubGlobal("CSS", { supports: () => true });
+    ua("Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36");
+    expect(squircleEngine(false)).toBe("native");
   });
 });
 

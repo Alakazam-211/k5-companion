@@ -6,6 +6,7 @@
 // little bigger. The CSS lives in src/styles/corners.css; this module is
 // its table (for tests and docs) and the per-device choice.
 
+import { isIosWebView } from "../lib/nativePicker";
 import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib/squircleSvg";
 //
 // Round is today's look and the default (owner 2026-12-12). Squircle draws
@@ -137,7 +138,39 @@ function supports(prop: string, value: string): boolean {
   }
 }
 
-export function nativeCorners(): boolean {
+/** Apple's own corner-shape (iOS 27.3) stays off: nobody has seen this app
+ *  drawn with it, and an installed app would switch by itself on the day iOS
+ *  updates. Remove once Squircle has been checked on a 27.3 iPhone. */
+export const HOLD_APPLE_NATIVE = true;
+
+/** Temporary (Server settings → Diagnostics → Apple's own squircles): lift
+ *  the hold on this phone, to do that check. Goes with HOLD_APPLE_NATIVE. */
+export const APPLE_NATIVE_KEY = "k2.debug.corner-apple-native";
+
+export function readAppleNativeOn(): boolean {
+  try {
+    return localStorage.getItem(APPLE_NATIVE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeAppleNativeOn(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(APPLE_NATIVE_KEY, "1");
+    else localStorage.removeItem(APPLE_NATIVE_KEY);
+  } catch {
+    /* this session only */
+  }
+}
+
+/** An iPhone whose engine has corner-shape, held back or not. */
+export function appleNativeAvailable(): boolean {
+  return HOLD_APPLE_NATIVE && isIosWebView() && supports("corner-shape", "superellipse(2)");
+}
+
+export function nativeCorners(appleOn = readAppleNativeOn()): boolean {
+  if (HOLD_APPLE_NATIVE && !appleOn && isIosWebView()) return false;
   return supports("corner-shape", "superellipse(2)");
 }
 
@@ -164,8 +197,8 @@ export function writeMaskOn(on: boolean): void {
 
 /** Native corner-shape wherever the engine has it (desktop's gate: the
  *  function the tokens use); else Plain, or the mask while comparing. */
-export function squircleEngine(maskOn = readMaskOn()): SquircleEngine {
-  if (nativeCorners()) return "native";
+export function squircleEngine(maskOn = readMaskOn(), appleOn = readAppleNativeOn()): SquircleEngine {
+  if (nativeCorners(appleOn)) return "native";
   return maskOn && supports("-webkit-mask-box-image", "url(x.svg) 1 fill / 1px stretch") ? "mask" : "plain";
 }
 

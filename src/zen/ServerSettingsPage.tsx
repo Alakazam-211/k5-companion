@@ -14,7 +14,7 @@ import { ChatTimingRow } from "./ChatTimingDiagnostics";
 import { NetRow } from "./NetDiagnostics";
 import { KeyboardDragRow } from "./KeyboardDragDiagnostics";
 import { KeyboardEventsRow } from "./KeyboardEventsDiagnostics";
-import { CornerMaskRow } from "./CornerMaskDiagnostics";
+import { AppleNativeCornersRow, CornerMaskRow } from "./CornerMaskDiagnostics";
 import { LightBlurRow } from "./LightBlurDiagnostics";
 import { HomeSyncSection } from "./HomeSyncSection";
 import { RECOVERY_DOT, stateLabelOf } from "./serverList";
@@ -207,6 +207,7 @@ export function ServerSettingsPage({
           <KeyboardEventsRow />
           <LightBlurRow />
           <CornerMaskRow />
+          <AppleNativeCornersRow />
         </Group>
 
         <Group label="Danger zone" testId="server-settings-danger">
