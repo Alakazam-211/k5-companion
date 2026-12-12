@@ -48,12 +48,20 @@ export function AppleNativeCornersRow() {
 const CURVES: readonly { id: CurveChoice; label: string }[] = [
   { id: "simple", label: "Simple" },
   { id: "curve", label: "True curve" },
+  { id: "between", label: "In between" },
   { id: "stronger", label: "Stronger" },
 ];
+/** Which one is on, in words. */
+const CURVE_NOW: Readonly<Record<CurveChoice, string>> = {
+  simple: "On now: Simple. Ordinary round corners, sized to look like a squircle.",
+  curve: "On now: True curve (1.6). The exact squircle.",
+  between: "On now: In between (1.8). A little stronger, only here to compare.",
+  stronger: "On now: Stronger (2). A full squircle, only here to compare.",
+};
 
 /** Diagnostics → Squircle corners (temporary): flip the message box and its
- *  Send button between Plain's matched corner, the true curve and a stronger
- *  one, live, and say which is on. Hidden where the engine draws squircles
+ *  Send button between Plain's matched corner, the true curve and two
+ *  stronger ones, live, and say which is on. Hidden where the engine draws squircles
  *  itself. */
 export function CornerCurveRow() {
   const squircle = useCornerStore((s) => s.shape === "squircle");
@@ -69,11 +77,7 @@ export function CornerCurveRow() {
       ? "On now: Simple. The other two need iOS 18.4."
       : engine === "mask"
         ? "On now: Squircle by mask. Turn it off to compare these."
-        : curve === "simple"
-          ? "On now: Simple. Ordinary round corners, sized to look like a squircle."
-          : curve === "stronger"
-            ? "On now: Stronger. A full squircle, only here to compare."
-            : "On now: True curve. The exact squircle.";
+        : CURVE_NOW[curve];
   return (
     <div style={{ padding: "6px 16px 10px" }} data-testid="server-settings-corner-curve">
       <div className="text-[15px]" style={{ minHeight: 34, lineHeight: "34px", color: MUTED }}>

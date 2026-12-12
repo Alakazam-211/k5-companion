@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { curveShape, DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
 import { CURVE_STRENGTH } from "./corners";
-import { CURVE_SHEETS, CURVED_TILES, curveSheet, STRONGER, VEIL_SHADOW } from "./curveSheet";
+import { CURVE_SHEETS, CURVED_TILES, COMPARED_STRENGTHS, curveSheet, VEIL_SHADOW } from "./curveSheet";
 
 const files: Record<string, string> = {};
 let index = "";
@@ -30,11 +30,11 @@ describe("the generated curve sheets", () => {
 
   it("guard: their strengths are the ones corners.ts stamps, and the shared curve's", () => {
     expect(DEFAULT_STRENGTH).toBe(SUPERELLIPSE_K);
-    expect(CURVE_STRENGTH).toEqual({ curve: SUPERELLIPSE_K, stronger: STRONGER });
+    expect(CURVE_STRENGTH).toEqual({ curve: SUPERELLIPSE_K, between: COMPARED_STRENGTHS[0], stronger: COMPARED_STRENGTHS[1] });
   });
 
   it("guard: every rule needs Squircle, drawn Plain, with the curve on: never Round, native or the mask", () => {
-    for (const k of [DEFAULT_STRENGTH, STRONGER]) {
+    for (const k of [DEFAULT_STRENGTH, ...COMPARED_STRENGTHS]) {
       const all = rules(curveSheet(k));
       expect(all.length).toBeGreaterThan(8);
       for (const [selector] of all) {
@@ -84,7 +84,7 @@ describe("the generated curve sheets", () => {
     const css = curveSheet();
     expect(css).toContain("--k2-cr: calc(var(--k2-r) / var(--corner-fit));");
     for (const d of css.matchAll(/(?:border-radius|--k2-cr): ([^;]+);/g)) expect(d[1]).toMatch(/var\(--k2-(?:r|cr)\)|^0$/);
-    expect(css).not.toContain(`"${STRONGER}"`);
+    for (const k of COMPARED_STRENGTHS) expect(css).not.toContain(`"${k}"`);
   });
 
   it("guard: Veil's shadow is the tile's own, with 1px of spread for its box 1px in", () => {

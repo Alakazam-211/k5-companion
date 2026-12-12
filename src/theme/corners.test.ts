@@ -329,6 +329,8 @@ describe("the true curve (clip-path: shape())", () => {
     applyCorners("squircle", undefined, "curve", "curve");
     expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("plain");
     expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("1.6");
+    applyCorners("squircle", undefined, "curve", "between");
+    expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("1.8");
     applyCorners("squircle", undefined, "curve", "stronger");
     expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("2");
   });

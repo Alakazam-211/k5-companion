@@ -203,17 +203,17 @@ export function writeMaskOn(on: boolean): void {
 
 /** Temporary (Server settings → Diagnostics → Squircle corners): what an
  *  iPhone without corner-shape draws. `simple` is Plain, `curve` the true
- *  curve, `stronger` a full squircle's curve (superellipse(2)), there only to
- *  see whether the owner wants more of it. */
-export type CurveChoice = "simple" | "curve" | "stronger";
+ *  curve; `between` and `stronger` (a full squircle) are there only to see
+ *  how strong the owner wants it. */
+export type CurveChoice = "simple" | "curve" | "between" | "stronger";
 export const CORNER_CURVE_KEY = "k2.debug.corner-curve";
 /** The strengths styles/curve.css and curveStrong.css are made for. */
-export const CURVE_STRENGTH: Readonly<Record<Exclude<CurveChoice, "simple">, number>> = { curve: CORNER_K, stronger: 2 };
+export const CURVE_STRENGTH: Readonly<Record<Exclude<CurveChoice, "simple">, number>> = { curve: CORNER_K, between: 1.8, stronger: 2 };
 
 export function readCurveChoice(): CurveChoice {
   try {
     const raw = localStorage.getItem(CORNER_CURVE_KEY);
-    return raw === "simple" || raw === "stronger" ? raw : "curve";
+    return raw === "simple" || raw === "between" || raw === "stronger" ? raw : "curve";
   } catch {
     return "curve";
   }
@@ -293,7 +293,7 @@ export function applyCorners(
     el.setAttribute(CORNERS_ATTR, shape);
     if (shape === "squircle") el.setAttribute(CORNER_ENGINE_ATTR, engine === "curve" ? "plain" : engine);
     else el.removeAttribute(CORNER_ENGINE_ATTR);
-    if (shape === "squircle" && engine === "curve") el.setAttribute(CORNER_CURVE_ATTR, String(CURVE_STRENGTH[choice === "stronger" ? choice : "curve"]));
+    if (shape === "squircle" && engine === "curve") el.setAttribute(CORNER_CURVE_ATTR, String(CURVE_STRENGTH[choice === "simple" ? "curve" : choice]));
     else el.removeAttribute(CORNER_CURVE_ATTR);
     if (shape === "squircle" && engine === "mask") for (const [name, value] of Object.entries(maskVars())) el.style.setProperty(name, value);
   } catch {

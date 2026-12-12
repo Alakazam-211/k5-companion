@@ -52,7 +52,7 @@ function error(line: P[], W: number, H: number, r: number, inset: number, k: num
   return worst;
 }
 
-const STRENGTHS = [SUPERELLIPSE_K, 2];
+const STRENGTHS = [SUPERELLIPSE_K, 1.8, 2];
 const SIZES: readonly [number, number, number][] = [
   [38, 30, 15],
   [369, 40, 20],
@@ -72,7 +72,7 @@ describe("the curve, from its strength", () => {
     for (const k of STRENGTHS) {
       const c = corner(k);
       const best = worstError(c, k);
-      expect(best, `k ${k}`).toBeLessThan(k === 2 ? 0.00085 : 0.00021);
+      expect(best, `k ${k}`).toBeLessThan(k === SUPERELLIPSE_K ? 0.00021 : 0.00085);
       for (const d of [-0.004, 0.004]) {
         const a = c[1][1] + d;
         expect(worstError([c[0], [0, a], c[2], c[3], c[4], [a, 0], c[6]], k)).toBeGreaterThan(best);
@@ -93,11 +93,11 @@ describe("the curve, from its strength", () => {
 });
 
 describe("curveShape", () => {
-  it("body and rim follow the true superellipse within 0.02px at r 15, 20 and 24, at both strengths", () => {
+  it("body and rim follow the true superellipse within 0.02px at r 15, 20 and 24, at every strength", () => {
     for (const k of STRENGTHS) {
       for (const [W, H, r] of SIZES) {
         const [body] = outlines(curveShape({ radius: "var(--r)", layer: { kind: "body" }, strength: k }), W, H, r);
-        expect(error(body, W, H, r, 0, k), `k ${k} r ${r}`).toBeLessThan(k === 2 ? 0.02 : 0.005);
+        expect(error(body, W, H, r, 0, k), `k ${k} r ${r}`).toBeLessThan(k === SUPERELLIPSE_K ? 0.005 : 0.02);
         const rim = outlines(curveShape({ radius: "var(--r)", layer: { kind: "rim", width: 1 }, strength: k }), W, H, r);
         expect(rim).toHaveLength(2);
         expect(error(rim[0], W, H, r, 0, k)).toBeLessThan(0.02);

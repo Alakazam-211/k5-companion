@@ -57,14 +57,17 @@ describe("Diagnostics → Squircle corners (temporary)", () => {
   const now = () => screen.getByTestId("corner-curve-now").textContent ?? "";
   const shapes = () => vi.stubGlobal("CSS", { supports: (p: string) => p === "clip-path" });
 
-  it("Simple, True curve, Stronger: changes it live and says which is on", () => {
+  it("Simple, True curve, In between, Stronger: changes it live and says which is on", () => {
     shapes();
     act(() => useCornerStore.getState().setShape("squircle"));
     render(<CornerCurveRow />);
-    expect(now()).toContain("On now: True curve.");
+    expect(now()).toContain("On now: True curve (1.6).");
     expect(root.getAttribute("data-corner-curve")).toBe("1.6");
+    fireEvent.click(screen.getByTestId("corner-curve-between"));
+    expect(now()).toContain("On now: In between (1.8).");
+    expect(root.getAttribute("data-corner-curve")).toBe("1.8");
     fireEvent.click(screen.getByTestId("corner-curve-stronger"));
-    expect(now()).toContain("On now: Stronger.");
+    expect(now()).toContain("On now: Stronger (2).");
     expect(root.getAttribute("data-corner-curve")).toBe("2");
     expect(now()).toContain("Big pictures stay at True curve.");
     fireEvent.click(screen.getByTestId("corner-curve-simple"));
