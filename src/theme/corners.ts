@@ -6,6 +6,7 @@
 // little bigger. The CSS lives in src/styles/corners.css; this module is
 // its table (for tests and docs) and the per-device choice.
 
+import { isIosWebView } from "../lib/nativePicker";
 import { squircleMaskSvg, squircleRingSvg, SUPERELLIPSE_K, svgUrl } from "../lib/squircleSvg";
 //
 // Round is today's look and the default (owner 2026-12-12). Squircle draws
@@ -137,7 +138,13 @@ function supports(prop: string, value: string): boolean {
   }
 }
 
+/** Apple's own corner-shape (iOS 27.3) stays off: nobody has seen this app
+ *  drawn with it, and an installed app would switch by itself on the day iOS
+ *  updates. Remove once Squircle has been checked on a 27.3 iPhone. */
+export const HOLD_APPLE_NATIVE = true;
+
 export function nativeCorners(): boolean {
+  if (HOLD_APPLE_NATIVE && isIosWebView()) return false;
   return supports("corner-shape", "superellipse(2)");
 }
 
