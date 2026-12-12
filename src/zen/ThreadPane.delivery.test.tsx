@@ -116,6 +116,34 @@ describe("the line", () => {
     expect(box?.getAttribute("data-receipt")).toBe("delivered");
   });
 
+  it("held for a turn: nothing for two seconds, not even Delivered, then its words", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    open([wire(1, "one")]);
+    frame(wire(1, "one", "bob", { delivery: { state: "held_in_turn", since: Date.now() } }));
+    expect(lineOf("one")).toBeNull();
+    expect(boxOf("one")?.getAttribute("data-receipt")).toBeNull();
+    act(() => void vi.advanceTimersByTime(1900));
+    expect(lineOf("one")).toBeNull();
+    expect(said()).not.toContain("working");
+    act(() => void vi.advanceTimersByTime(200));
+    expect(lineOf("one")?.textContent).toBe("Waiting: the agent is still working");
+    expect(said()).toBe("Waiting: the agent is still working");
+    frame(wire(1, "one"));
+    expect(lineOf("one")).toBeNull();
+    expect(boxOf("one")?.getAttribute("data-receipt")).toBe("delivered");
+  });
+
+  it("held for a quick turn: never a word; for an old one as the chat opens: at once", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    open([wire(1, "old", "bob", { delivery: { state: "held_in_turn", since: Date.now() - 5000 } }), wire(2, "quick")]);
+    expect(lineOf("old")?.textContent).toBe("Waiting: the agent is still working");
+    frame(wire(2, "quick", "bob", { delivery: { state: "held_in_turn", since: Date.now() } }));
+    act(() => void vi.advanceTimersByTime(1000));
+    frame(wire(2, "quick"));
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(lineOf("quick")).toBeNull();
+  });
+
   it("under someone else's message too, and gone with the field", () => {
     open([wire(1, "hers", "ana")]);
     expect(rowOf("hers").querySelector(".zen-receipt")).toBeNull();

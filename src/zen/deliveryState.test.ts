@@ -15,6 +15,8 @@ import {
   parseThreadDelivery,
   resendPlan,
   resendTaken,
+  TURN_WAIT_MS,
+  turnWaits,
 } from "./deliveryState";
 import { rowLastFromMessage } from "./lastAtFetch";
 import { outgoingBubble, sentAs, type OutgoingMessage } from "./outbox";
@@ -189,6 +191,31 @@ describe("which rows have a line", () => {
   });
   it("an unknown state shows nothing", () => {
     expect(deliveryLines([row("somewhere_new"), row("")])).toEqual([null, null]);
+  });
+});
+
+describe("held_in_turn's two seconds", () => {
+  const turn = (seq: number, since: number | null) => read(seq, { state: "held_in_turn", since });
+  const NOW = SINCE + 60_000;
+  const due = (thread: ThreadMessage[], prev = new Map<string, number>()) => Array.from(turnWaits(prev, thread, NOW).values()).map((t) => t - NOW);
+
+  it("from when the app has it, or at once when since is that old", () => {
+    expect(due([turn(1, NOW)])).toEqual([TURN_WAIT_MS]);
+    expect(due([turn(1, NOW - 500)])).toEqual([1500]);
+    expect(due([turn(1, NOW - 9000)])[0]).toBeLessThanOrEqual(0);
+  });
+  it("a server's clock ahead, or no time at all, hides it no longer than that", () => {
+    expect(due([turn(1, NOW + 3_600_000)])).toEqual([TURN_WAIT_MS]);
+    expect(due([turn(1, null)])).toEqual([TURN_WAIT_MS]);
+  });
+  it("the same state again doesn't start it over, and other states have no wait", () => {
+    const id = turn(1, null).id;
+    expect(due([turn(1, null)], new Map([[id, NOW + 300]]))).toEqual([300]);
+    expect(due([read(1, HELD), read(2, { state: "in_inbox", since: NOW }), read(3)])).toEqual([]);
+  });
+  it("isn't kept on trust either", () => {
+    const out = mergeServerPage([turn(1, SINCE), read(9)], [read(9), read(10)], { hasMore: true });
+    expect(out.map((m) => m.delivery?.state)).toEqual([undefined, undefined, undefined]);
   });
 });
 

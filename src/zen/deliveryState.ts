@@ -3,6 +3,8 @@
 // permission prompt open, a message sent to it waits; the doc then says so:
 //
 //   "delivery": {"state": "held_at_prompt", "since": <unix ms>}
+//                          "held_in_turn"  the agent is mid-turn (K2
+//                                          0.47.7); its line comes after 2s
 //                          "in_inbox"   after 24 hours; final
 //                          "failed"     final
 //
@@ -16,7 +18,7 @@
 // Agent Threads only (not project chats, Home chat or tickets), and only on
 // a server that lists the feature: without it the field draws nothing.
 
-import { useEffect } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
 import { create } from "zustand";
 import type { ThreadAttachment } from "../api/threadAttachmentPure";
 import type { LinkPreviewIntent } from "../api/linkPreviewPure";
@@ -31,10 +33,11 @@ export const FEATURE_THREAD_DELIVERY_STATE = "thread-delivery-state-v1" as const
 export type ThreadDelivery = { state: string; since: number | null };
 
 /** The states with a line. */
-export type DeliveryLine = "held_at_prompt" | "in_inbox" | "failed";
+export type DeliveryLine = "held_at_prompt" | "held_in_turn" | "in_inbox" | "failed";
 
 export const DELIVERY_WORDS: Readonly<Record<DeliveryLine, string>> = {
   held_at_prompt: "Waiting: the agent has a question open",
+  held_in_turn: "Waiting: the agent is still working",
   in_inbox: "In the agent's inbox",
   failed: "Not delivered",
 };
@@ -60,7 +63,7 @@ export function sameDelivery(a: ThreadDelivery | undefined, b: ThreadDelivery | 
 /** The line a message's state has, or null (none, or one not known here). */
 export function deliveryLineOf(d: ThreadDelivery | null | undefined): DeliveryLine | null {
   const s = d?.state;
-  return s === "held_at_prompt" || s === "in_inbox" || s === "failed" ? s : null;
+  return s === "held_at_prompt" || s === "held_in_turn" || s === "in_inbox" || s === "failed" ? s : null;
 }
 
 // ── Merging ──────────────────────────────────────────────────────────────
@@ -102,10 +105,64 @@ export function keepLiveDelivery(
  *  moves on. "Waiting" is only for now, so it isn't kept on trust; the
  *  final states stay. */
 export function dropUnconfirmedWait(m: ThreadMessage): ThreadMessage {
-  if (m.delivery?.state !== "held_at_prompt") return m;
+  if (m.delivery?.state !== "held_at_prompt" && m.delivery?.state !== "held_in_turn") return m;
   const next = { ...m };
   delete next.delivery;
   return next;
+}
+
+// ── held_in_turn: no line for a quick turn ───────────────────────────────
+
+/** How long a message has waited for a turn before it says so. */
+export const TURN_WAIT_MS = 2000;
+
+/** When each held_in_turn message may have its line (id → ms, this
+ *  device's clock): once this app has had the state for TURN_WAIT_MS, or
+ *  `since` is that old already (a chat just opened, a phone that woke up).
+ *  A server whose clock is off can't hide it longer than that. */
+export function turnWaits(
+  prev: ReadonlyMap<string, number>,
+  thread: readonly ThreadMessage[],
+  now: number
+): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  for (const m of thread) {
+    if (!m.id || m.delivery?.state !== "held_in_turn") continue;
+    const had = prev.get(m.id) ?? now + TURN_WAIT_MS;
+    const since = m.delivery.since;
+    out.set(m.id, since === null ? had : Math.min(had, since + TURN_WAIT_MS));
+  }
+  return out;
+}
+
+const NO_WAITS: ReadonlyMap<string, number> = new Map();
+
+/** `thread` as its lines are drawn and said: a message held for a turn
+ *  under TURN_WAIT_MS has a state without words. It still has one, so
+ *  neither "Delivered" nor "Read" shows meanwhile. Same array when no
+ *  message is in that wait. */
+export function useDeliveryThread(chat: string, on: boolean, thread: ThreadMessage[]): ThreadMessage[] {
+  const last = useRef<{ chat: string; waits: ReadonlyMap<string, number> }>({ chat, waits: NO_WAITS });
+  const [tick, again] = useReducer((n: number) => n + 1, 0);
+  const waits = useMemo(
+    () => (on ? turnWaits(last.current.chat === chat ? last.current.waits : NO_WAITS, thread, Date.now()) : NO_WAITS),
+    [chat, on, thread]
+  );
+  useEffect(() => {
+    last.current = { chat, waits };
+  }, [chat, waits]);
+  useEffect(() => {
+    const now = Date.now();
+    const next = Math.min(...Array.from(waits.values()).filter((t) => t > now));
+    if (!Number.isFinite(next)) return;
+    const t = setTimeout(again, next - now);
+    return () => clearTimeout(t);
+  }, [waits, tick]);
+  return useMemo(() => {
+    const now = Date.now();
+    const quiet = (m: ThreadMessage) => (waits.get(m.id) ?? 0) > now;
+    return thread.some(quiet) ? thread.map((m) => (quiet(m) ? { ...m, delivery: { state: "", since: null } } : m)) : thread;
+  }, [thread, waits, tick]);
 }
 
 // ── Which rows have a line ───────────────────────────────────────────────

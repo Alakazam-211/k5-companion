@@ -176,7 +176,7 @@ export function threadFixture(): ThreadMessage[] {
  *  (`thread-delivery-state-v1`): each state on the newest message, all of
  *  them mid-chat, three waiting in a row, one after a read message, a state
  *  this app doesn't know, and words long enough to wrap. */
-export type DeliveryPreview = "held" | "inbox" | "failed" | "mid" | "three" | "afterread" | "unknown" | "wrap";
+export type DeliveryPreview = "held" | "turn" | "inbox" | "failed" | "mid" | "three" | "afterread" | "unknown" | "wrap";
 
 export function deliveryFixture(name: string): ThreadMessage[] {
   const me = (seq: number, text: string, state?: string): ThreadMessage =>
@@ -213,7 +213,7 @@ export function deliveryFixture(name: string): ThreadMessage[] {
       me(12, "Ship it once that's in.", "held_at_prompt"),
     ];
   }
-  const state = name === "inbox" ? "in_inbox" : name === "failed" ? "failed" : name === "unknown" ? "on_the_moon" : "held_at_prompt";
+  const state = name === "inbox" ? "in_inbox" : name === "failed" ? "failed" : name === "turn" ? "held_in_turn" : name === "unknown" ? "on_the_moon" : "held_at_prompt";
   // `afterread`: "Read" stays on the message the agent did pick up.
   if (name === "afterread") return [...lead.slice(0, 3), me(5, "And check Veil's glass on a light photo."), asks, me(12, "Gold, please.", state)];
   return [...lead, me(12, name === "wrap" ? "Gold." : "Gold, please. Ship it once that's in.", state)];
