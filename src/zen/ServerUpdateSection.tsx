@@ -153,7 +153,7 @@ function RowButton({
       style={{
         minHeight: 36,
         padding: "0 14px",
-        borderRadius: "var(--radius-control)",
+        borderRadius: "var(--radius-pill)",
         color: primary ? undefined : "var(--color-text-primary)",
         opacity: disabled ? 0.5 : 1,
       }}
@@ -412,7 +412,7 @@ function ConfirmSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             data-testid="server-update-confirm-cancel"
             onClick={onCancel}
           >
@@ -421,7 +421,7 @@ function ConfirmSheet({
           <button
             type="button"
             className="flex-1 text-[17px] font-semibold"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-on-danger)", background: "var(--color-danger)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-on-danger)", background: "var(--color-danger)" }}
             data-testid="server-update-confirm-go"
             onClick={onConfirm}
           >

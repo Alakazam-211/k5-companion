@@ -42,7 +42,7 @@ import { CURVE_SHAPE_CONDITION, curveShape, DEFAULT_STRENGTH, hostRatio, matched
 /** Everything that reads a role; corners.css's native rule has the same two
  *  lists (a test compares them). */
 export const HOOKED =
-  '[style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash';
+  '[style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash';
 export const LEFT_OUT = '[style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape]';
 
 /** Only the top corners: a sheet, the drawer behind the message box. */
@@ -97,7 +97,7 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   // and fifty of them made opening a long chat twice as slow. So each material
   // starts with its own, and a list of them is written out in full.
   const on = (m: Material, keys: readonly string[], rest: string): Selector => (drawn.includes(m) ? { keys, rest } : { keys: [".k2-not-drawn"], rest: "" });
-  const inRole = ":where([style*=\"var(--radius-\"], [class*=\"rounded-\"], .zen-glass-pill, .zen-glass-round, .zen-glass-field, .k2-drawer, .k2-drawer-button, .k2-hc-chip, .thread-link-card, .fv-fence)";
+  const inRole = ":where([style*=\"var(--radius-\"], [class*=\"rounded-\"], .zen-glass-pill, .zen-glass-round, .k2-drawer, .k2-hc-chip, .thread-link-card, .fv-fence)";
   const hooked = `${inRole}:where(:not(${LEFT_OUT}))`;
   const notField = `:where(:not(${FORM}, ${SCROLLS}))`;
 

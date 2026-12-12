@@ -193,12 +193,12 @@ export function HomeChatMembersSheet({
                   maxLength={HOME_CHAT_NAME_MAX}
                   onChange={(e) => setRenaming(e.target.value)}
                   className="flex-1 min-w-0 text-[16px] outline-none"
-                  style={{ height: 36, padding: "0 12px", borderRadius: "var(--radius-control)", border: 0, background: "var(--color-bg-elevated)", color: "var(--color-text-primary)" }}
+                  style={{ height: 36, padding: "0 16px", borderRadius: "var(--radius-pill)", border: 0, background: "var(--color-bg-elevated)", color: "var(--color-text-primary)" }}
                 />
                 <button
                   type="submit"
                   className="shrink-0 text-[15px] font-semibold k2-accent-button"
-                  style={{ minHeight: 36, padding: "0 12px", borderRadius: "var(--radius-control)" }}
+                  style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)" }}
                   disabled={busy || !renaming.trim()}
                   data-testid="home-chat-rename-save"
                 >
@@ -349,7 +349,7 @@ export function HomeChatMembersSheet({
                     <button
                       type="button"
                       className="flex-1 text-[16px] font-semibold k2-accent-button"
-                      style={{ minHeight: 42, borderRadius: "var(--radius-button)", opacity: busy || picked.size === 0 ? 0.5 : 1 }}
+                      style={{ minHeight: 42, borderRadius: "var(--radius-pill)", opacity: busy || picked.size === 0 ? 0.5 : 1 }}
                       disabled={busy || picked.size === 0}
                       data-testid="home-chat-invite-confirm"
                       onClick={invite}
@@ -359,7 +359,7 @@ export function HomeChatMembersSheet({
                     <button
                       type="button"
                       className="flex-1 text-[16px] k2-tile"
-                      style={{ minHeight: 42, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+                      style={{ minHeight: 42, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                       onClick={() => {
                         setInviting(false);
                         setPicked(new Set());

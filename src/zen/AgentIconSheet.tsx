@@ -188,7 +188,7 @@ export function AgentIconSheet({
           <button
             type="button"
             className="w-full flex items-center justify-between text-[15px] k2-tile k2-tile-raised shrink-0"
-            style={{ minHeight: 44, padding: "0 12px 0 14px", borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, padding: "0 12px 0 14px", borderRadius: "calc(var(--radius-base) * 0.75 * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.75 * var(--corner-fit))", color: "var(--color-text-primary)" }}
             onClick={() => setDetails(true)}
             data-testid="agent-icon-settings"
           >
@@ -202,7 +202,7 @@ export function AgentIconSheet({
           className="w-full font-semibold text-[17px] shrink-0 k2-accent-button"
           style={{
             minHeight: 44,
-            borderRadius: "var(--radius-button)",
+            borderRadius: "var(--radius-pill)",
             opacity: busy || !dirty ? 0.4 : 1,
           }}
           disabled={busy || !dirty}

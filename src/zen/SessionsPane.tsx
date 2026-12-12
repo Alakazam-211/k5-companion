@@ -920,9 +920,10 @@ export function SessionsPane({
           ) : null}
           <button
             type="button"
-            className="k2-drawer-button k2-edge w-full flex items-center gap-2 text-left px-4"
+            className="k2-drawer-button k2-edge rounded-pill w-full flex items-center gap-2 text-left px-4"
             aria-expanded={addOpen}
             aria-haspopup="menu"
+            style={{ minHeight: 44 }}
             data-testid="sessions-new-toggle"
             disabled={!!pendingId}
             onClick={() => {

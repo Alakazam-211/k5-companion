@@ -438,7 +438,7 @@ export function HomeChatSeenSheet({
         <button
           type="button"
           className="text-[17px] font-semibold k2-tile"
-          style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+          style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
           data-testid="home-chat-seen-sheet-done"
           onClick={onClose}
         >

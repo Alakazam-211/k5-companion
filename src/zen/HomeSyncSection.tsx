@@ -255,7 +255,7 @@ function Confirm({
         <button
           type="button"
           className="flex-1 text-[16px] k2-tile"
-          style={{ minHeight: 38, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+          style={{ minHeight: 38, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
           onClick={onNo}
           data-testid={`${testId}-cancel`}
         >
@@ -264,7 +264,7 @@ function Confirm({
         <button
           type="button"
           className={`flex-1 text-[16px] font-semibold${danger ? "" : " k2-accent-button"}`}
-          style={{ minHeight: 38, borderRadius: "var(--radius-button)", ...(danger ? { color: "var(--color-on-danger)", background: "var(--color-danger)" } : null) }}
+          style={{ minHeight: 38, borderRadius: "var(--radius-pill)", ...(danger ? { color: "var(--color-on-danger)", background: "var(--color-danger)" } : null) }}
           onClick={onYes}
           data-testid={`${testId}-yes`}
         >

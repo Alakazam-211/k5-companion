@@ -327,7 +327,7 @@ function GroupPage({
       style={{
         width: 44,
         height: 44,
-        borderRadius: "var(--radius-button)",
+        borderRadius: "calc(var(--radius-base) * 0.75 * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.75 * var(--corner-fit))",
         color: selected ? "var(--color-accent-text)" : "var(--color-text-primary)",
         boxShadow: selected ? "inset 0 0 0 2px var(--color-accent)" : undefined,
         background: selected ? "var(--color-wash-1)" : undefined,
@@ -366,10 +366,10 @@ function GroupPage({
           spellCheck={false}
           aria-invalid={nameFailed || undefined}
           aria-describedby={nameFailed ? `${uid}-name-error` : undefined}
-          className="zen-glass zen-glass-field w-full outline-none text-[16px]"
+          className="zen-glass zen-glass-pill w-full outline-none text-[16px]"
           style={{
             height: 44,
-            padding: "0 14px",
+            padding: "0 16px",
             color: "var(--color-text-primary)",
             boxShadow: nameFailed ? "inset 0 0 0 1.5px var(--color-status-error)" : undefined,
           }}
@@ -414,7 +414,7 @@ function GroupPage({
         </div>
 
         {heading("Icon")}
-        <label className="zen-glass zen-glass-field flex items-center" style={{ padding: "8px 14px", marginBottom: 8 }}>
+        <label className="zen-glass zen-glass-pill flex items-center" style={{ padding: "8px 16px", marginBottom: 8, ["--k2-pill-h" as string]: "41px" }}>
           <span className="sr-only">Search icons</span>
           <input
             type="search"
@@ -479,7 +479,7 @@ function GroupPage({
                 type="button"
                 autoFocus
                 className="flex-1 k2-tile k2-tile-raised border-0 text-[16px]"
-                style={{ height: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+                style={{ height: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                 onClick={() => setConfirming(false)}
                 data-testid="group-delete-keep"
               >
@@ -488,7 +488,7 @@ function GroupPage({
               <button
                 type="button"
                 className="flex-1 border-0 text-[16px] font-semibold"
-                style={{ height: 44, borderRadius: "var(--radius-button)", background: "var(--color-danger)", color: "var(--color-on-danger)" }}
+                style={{ height: 44, borderRadius: "var(--radius-pill)", background: "var(--color-danger)", color: "var(--color-on-danger)" }}
                 onClick={() => {
                   setConfirming(false);
                   onDelete();

@@ -107,10 +107,11 @@ export function GlassSearchBar({
     >
       {leading}
       <label
-        className="flex-1 min-w-0 flex items-center zen-glass zen-glass-field"
+        className="flex-1 min-w-0 flex items-center zen-glass zen-glass-pill"
         style={{
           gap: 8,
-          padding: "9px 14px",
+          padding: "9px 16px",
+          ["--k2-pill-h" as string]: `${SEARCH_BAR_HEIGHT}px`,
         }}
       >
         <span className="sr-only">{searchLabel}</span>
@@ -132,8 +133,9 @@ export function GlassSearchBar({
         {query ? (
           <button
             type="button"
-            className="flex items-center justify-center shrink-0 zen-glass zen-glass-pill"
-            style={{ width: 24, height: 24, margin: "-2px -6px -2px 0", color: "var(--color-text-primary)" }}
+            className="flex items-center justify-center shrink-0 bg-transparent border-0 p-0"
+            // 44px to tap, the disc centered in the field's round end.
+            style={{ width: 44, height: 44, margin: "-12px -16px -12px -10px", color: "var(--color-text-primary)" }}
             // Keep focus in the field so the iOS keyboard stays up.
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
@@ -141,10 +143,12 @@ export function GlassSearchBar({
             aria-label="Clear search"
             data-testid={inputTestId ? `${inputTestId}-clear` : "search-clear"}
           >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
+            <span className="flex items-center justify-center zen-glass zen-glass-pill" style={{ width: 24, height: 24 }}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </span>
           </button>
         ) : null}
       </label>

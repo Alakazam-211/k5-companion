@@ -89,7 +89,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
     }
   }
 
-  const field: CSSProperties = { width: "100%", minHeight: 44, padding: "0 14px", borderRadius: "var(--radius-control)", color: "var(--color-text-primary)", fontSize: 16 };
+  const field: CSSProperties = { width: "100%", minHeight: 44, padding: "0 16px", borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)", fontSize: 16 };
   const busy = phase.kind === "busy";
   const label =
     phase.kind === "ready" || phase.kind === "busy"
@@ -169,7 +169,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             disabled={busy}
             onClick={onCancel}
             data-testid="permission-confirm-cancel"
@@ -180,7 +180,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
             <button
               type="submit"
               className="flex-1 text-[17px] font-semibold k2-accent-button"
-              style={{ minHeight: 44, borderRadius: "var(--radius-button)", opacity: password && !busy ? 1 : 0.5 }}
+              style={{ minHeight: 44, borderRadius: "var(--radius-pill)", opacity: password && !busy ? 1 : 0.5 }}
               disabled={!password || busy}
               data-testid="permission-confirm-allow"
             >

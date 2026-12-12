@@ -71,9 +71,9 @@ export function CardDismiss({ id }: { id: string }) {
         }}
         placeholder="Why? (optional)"
         aria-label="Why you are dismissing this card (optional)"
-        className="w-full rounded-chip px-2.5 py-1.5 outline-none"
+        className="k2-pill-line w-full rounded-pill px-4 py-1.5 outline-none"
         // 16px: iOS zooms into a smaller field.
-        style={{ fontSize: 16, color: "var(--color-text-primary)", background: "var(--color-bg-elevated)", border: "1px solid var(--color-border-strong)" }}
+        style={{ fontSize: 16, color: "var(--color-text-primary)", background: "var(--color-bg-elevated)", border: "1px solid var(--color-border-strong)", ["--k2-pill-pad" as string]: "14px" }}
       />
       <div className="flex items-center gap-1.5">
         <button

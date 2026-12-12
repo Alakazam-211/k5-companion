@@ -377,8 +377,8 @@ function Single({
               value={reason}
               onChange={(e) => setReason(e.target.value.slice(0, DENY_REASON_MAX))}
               placeholder="Reason (optional)"
-              className="rounded-chip px-2.5 py-1.5 text-[15px]"
-              style={{ background: "var(--color-bg-elevated)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-strong)" }}
+              className="k2-pill-line rounded-pill px-4 py-1.5 text-[15px]"
+              style={{ background: "var(--color-bg-elevated)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-strong)", ["--k2-pill-pad" as string]: "14px" }}
               data-testid="permission-deny-reason"
             />
             <div className="flex flex-wrap" style={{ gap: 6 }}>

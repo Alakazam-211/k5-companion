@@ -246,8 +246,8 @@ export function SetPasswordStep({
   const field: CSSProperties = {
     width: "100%",
     minHeight: 40,
-    padding: "0 14px",
-    borderRadius: "var(--radius-control)",
+    padding: "0 16px",
+    borderRadius: "var(--radius-pill)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -364,7 +364,7 @@ export function SetPasswordStep({
           />
           <button
             type="button"
-            className="absolute right-0 top-0 flex h-full w-11 items-center justify-center"
+            className="absolute -right-0.5 -top-0.5 flex h-11 w-11 items-center justify-center"
             style={{ color: "var(--color-text-muted)" }}
             onClick={() => setShow((v) => !v)}
             aria-label={show ? "Hide passwords" : "Show passwords"}
@@ -427,7 +427,7 @@ export function SetPasswordStep({
         className="w-full font-semibold k2-accent-button"
         style={{
           minHeight: 44,
-          borderRadius: "var(--radius-button)",
+          borderRadius: "var(--radius-pill)",
           opacity: !isValid || busy || locked ? 0.4 : 1,
         }}
         data-testid="set-password-submit"

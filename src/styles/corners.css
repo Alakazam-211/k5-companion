@@ -34,13 +34,11 @@
   --radius-field-multiline: calc(var(--radius-base) * 0.75 * var(--corner-comp) * var(--corner-fit));
   /* Controls (keep their size under Squircle). */
   --radius-menu: calc(var(--radius-base) * 1.375 * var(--corner-fit));
-  --radius-field: calc(var(--radius-base) * 1.375 * var(--corner-fit));
   --radius-composer: calc(var(--radius-base) * 1.25 * var(--corner-fit));
   /* The drawer behind the message box (0.75 of its corner, top only). */
   --radius-drawer: calc(var(--radius-base) * 0.9375 * var(--corner-fit));
   --radius-bubble: calc(var(--radius-base) * 1.125 * var(--corner-fit));
   --radius-bubble-tail: calc(var(--radius-base) * 0.875 * var(--corner-fit));
-  --radius-button: calc(var(--radius-base) * 0.75 * var(--corner-fit));
   --radius-control: calc(var(--radius-base) * 0.625 * var(--corner-fit));
   --radius-chip: calc(var(--radius-base) * 0.5 * var(--corner-fit));
   --radius-tag: calc(var(--radius-base) * 0.375 * var(--corner-fit));
@@ -78,9 +76,6 @@ html[data-corners="squircle"] {
 @utility rounded-menu {
   border-radius: var(--radius-menu);
 }
-@utility rounded-field {
-  border-radius: var(--radius-field);
-}
 @utility rounded-composer {
   border-radius: var(--radius-composer);
 }
@@ -95,9 +90,6 @@ html[data-corners="squircle"] {
 }
 @utility rounded-bubble-tail {
   border-radius: var(--radius-bubble-tail);
-}
-@utility rounded-button {
-  border-radius: var(--radius-button);
 }
 @utility rounded-control {
   border-radius: var(--radius-control);
@@ -159,9 +151,6 @@ html[data-corners="squircle"] {
 [style*="var(--radius-bubble)"] {
   --k2-r: var(--radius-bubble);
 }
-[style*="var(--radius-button)"] {
-  --k2-r: var(--radius-button);
-}
 [style*="var(--radius-control)"],
 .rounded-control {
   --k2-r: var(--radius-control);
@@ -189,7 +178,7 @@ html[data-corners="squircle"] {
 /* Classes that read a role in their own rule (index.css and the other
    style sheets): the same hook, at no weight, so an inline role wins. A new
    one goes here, in the native rule below and in src/theme/curveSheet.ts. */
-:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash) {
+:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash) {
   --k2-in: 0px;
 }
 .k2-pill-in {
@@ -200,9 +189,6 @@ html[data-corners="squircle"] {
 }
 :where(.zen-glass-round, .k2-tile.k2-drawer) {
   --k2-r: var(--radius-box);
-}
-:where(.zen-glass-field, .k2-drawer-button) {
-  --k2-r: var(--radius-field);
 }
 :where(.k2-drawer-row) {
   --k2-r: var(--radius-box);
@@ -234,7 +220,7 @@ html[data-corners="squircle"] {
 
 /* Native (an engine with corner-shape): the element's own corners. */
 html[data-corner-engine="native"]
-  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .zen-glass-field, .k2-drawer-button, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
 html[data-corner-engine="native"] .k2-avatar-glass {
   corner-shape: superellipse(var(--corner-k));
 }

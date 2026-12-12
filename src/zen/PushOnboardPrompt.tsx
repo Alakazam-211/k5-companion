@@ -141,7 +141,7 @@ function PushOnboardSheet({ denied, onYes, onNo }: { denied: boolean; onYes: () 
             className="w-full text-[17px] font-semibold k2-accent-button"
             style={{
               minHeight: 48,
-              borderRadius: "var(--radius-button)",
+              borderRadius: "var(--radius-pill)",
               border: 0,
             }}
             data-testid="push-onboard-yes"

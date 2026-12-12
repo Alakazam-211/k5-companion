@@ -135,8 +135,8 @@ export function NewWorkspaceSheet({
   const field: CSSProperties = {
     width: "100%",
     height: 40,
-    padding: "0 12px",
-    borderRadius: "var(--radius-control)",
+    padding: "0 16px",
+    borderRadius: "var(--radius-pill)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -295,7 +295,7 @@ export function NewWorkspaceSheet({
           className="w-full font-semibold text-[17px] shrink-0 k2-accent-button"
           style={{
             minHeight: 44,
-            borderRadius: "var(--radius-button)",
+            borderRadius: "var(--radius-pill)",
             opacity: busy || problem ? 0.4 : 1,
           }}
           disabled={busy}

@@ -83,7 +83,7 @@ export function HomeChatNotifySetting({ scope, conv }: { scope: ServerScope; con
         aria-labelledby={`home-chat-notify-${conv}`}
         aria-readonly={view.readOnly || undefined}
         className="flex k2-tile"
-        style={{ borderRadius: "var(--radius-button)", padding: 3, gap: 3 }}
+        style={{ borderRadius: "var(--radius-control)", padding: 3, gap: 3 }}
       >
         {view.choices.map((c) => (
           <button
@@ -96,7 +96,7 @@ export function HomeChatNotifySetting({ scope, conv }: { scope: ServerScope; con
             className="flex-1 text-[15px] border-0"
             style={{
               minHeight: 38,
-              borderRadius: "calc(var(--radius-button) - 3px)",
+              borderRadius: "calc(var(--radius-control) - 3px)",
               ["--k2-in" as string]: "3px",
               background: c.checked ? "var(--color-accent-fill)" : "transparent",
               color: c.checked ? "var(--color-on-accent)" : "var(--color-text-primary)",

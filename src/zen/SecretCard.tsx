@@ -482,7 +482,7 @@ export function SecretCard({
                   e.currentTarget.blur();
                 }
               }}
-              className="flex-1 min-w-0 rounded-chip px-2.5 py-1.5 outline-none"
+              className="k2-pill-line flex-1 min-w-0 rounded-pill px-4 py-1.5 outline-none"
               // 16px: iOS zooms into a smaller field.
               style={{
                 fontSize: 16,
@@ -490,6 +490,7 @@ export function SecretCard({
                 color: "var(--color-text-primary)",
                 background: "var(--color-bg-elevated)",
                 border: `1px solid ${warning ? DANGER : "var(--color-border-strong)"}`,
+                ["--k2-pill-pad" as string]: "14px",
               }}
               data-testid="secret-field"
             />

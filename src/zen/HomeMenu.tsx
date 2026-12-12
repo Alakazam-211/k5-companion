@@ -127,14 +127,14 @@ export function HomeMenu({
               aria-label="Group name"
               maxLength={HOME_NAME_MAX}
               className="k2-tile k2-tile-raised outline-none text-[16px]"
-              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 12px", color: "var(--color-text-primary)" }}
+              style={{ height: 40, borderRadius: "var(--radius-pill)", padding: "0 16px", color: "var(--color-text-primary)" }}
               data-testid="home-name-input"
             />
             <span className="flex" style={{ gap: 8 }}>
               <button
                 type="button"
                 className="flex-1 bg-transparent border-0 text-[16px]"
-                style={{ height: 40, borderRadius: "var(--radius-control)", color: "var(--color-text-muted)" }}
+                style={{ height: 40, borderRadius: "var(--radius-pill)", color: "var(--color-text-muted)" }}
                 onClick={() => setMode({ kind: "list" })}
                 data-testid="home-name-cancel"
               >
@@ -143,7 +143,7 @@ export function HomeMenu({
               <button
                 type="submit"
                 className="flex-1 border-0 text-[16px] font-semibold disabled:opacity-40 k2-accent-button"
-                style={{ height: 40, borderRadius: "var(--radius-control)" }}
+                style={{ height: 40, borderRadius: "var(--radius-pill)" }}
                 disabled={!name.trim()}
                 data-testid="home-name-save"
               >

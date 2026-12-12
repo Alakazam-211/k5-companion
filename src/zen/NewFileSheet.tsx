@@ -117,10 +117,10 @@ export function NewFileSheet({
         <input ref={fileRef} type="file" multiple className="hidden" data-testid="files-new-file-input" onChange={onInput} />
         <input ref={photoRef} type="file" multiple accept="image/*,video/*" className="hidden" data-testid="files-new-photo-input" onChange={onInput} />
         <div className="flex gap-2 mt-3">
-          <button type="button" className={pickClass} style={{ minHeight: 44, borderRadius: "var(--radius-button)" }} disabled={busy} data-testid="files-new-photos" onClick={() => pick("media")}>
+          <button type="button" className={pickClass} style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }} disabled={busy} data-testid="files-new-photos" onClick={() => pick("media")}>
             Photo Library
           </button>
-          <button type="button" className={pickClass} style={{ minHeight: 44, borderRadius: "var(--radius-button)" }} disabled={busy} data-testid="files-new-files" onClick={() => pick("documents")}>
+          <button type="button" className={pickClass} style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }} disabled={busy} data-testid="files-new-files" onClick={() => pick("documents")}>
             Choose File
           </button>
         </div>

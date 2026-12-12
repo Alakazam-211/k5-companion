@@ -16,14 +16,20 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 |---|---|---|
 | `box` | 16 | tiles, drawers, big cards |
 | `group`, `sheet` | 14 | Settings groups; bottom sheets (top corners only) |
-| `card`, `field-multiline` | 12 | small cards; text boxes |
-| `menu`, `field` | 22 | menus; one-line fields |
+| `card`, `field-multiline` | 12 | small cards; text boxes of several lines |
+| `menu` | 22 | menus |
 | `composer`, `drawer` | 20, 15 | the message box; the drawer behind it (top only) |
 | `row` | 10 | rows in a menu or drawer: the box less 6px |
 | `bubble`, `bubble-tail` | 18, 14 | chat bubbles; the corner under a tail |
-| `button` | 12 | sheet and form buttons |
-| `control` | 10 | small buttons, segments, drawer rows |
+| `control` | 10 | segments, rows in a list, code blocks; never a button you press |
 | `chip`, `tag`, `mark` | 8, 6, 4 | chips and thumbnails; tags; tiny marks |
+
+### Buttons and fields
+
+- **A button you press is a pill**, at every size, in Round and Squircle: main, quiet and destructive alike, so a pair always matches.
+- **A field of one line is a pill**, its words 16px in from both ends. An icon or button inside it sits 16px from the edge or centered in the round end, and keeps its 44px tap area.
+- **A text box of several lines** keeps a softer corner, also one that starts as one line and grows.
+- What only looks like a button keeps its own: rows, menu items, icon tiles, swatches, the parts of a set. They are listed by name in `src/theme/pillButtons.test.ts`, which fails on any other button or field that isn't a pill.
 
 ## Writing a corner
 

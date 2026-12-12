@@ -1169,8 +1169,8 @@ export function Zen() {
                   data-testid="chat-rename-input"
                   value={renameValue}
                   onChange={(e) => setRenameValue(e.target.value)}
-                  className="w-full px-3 py-2 text-[16px] rounded-chip k2-tile k2-tile-raised"
-                  style={{ color: "var(--color-text-primary)" }}
+                  className="k2-pill-line w-full px-4 py-2 text-[16px] rounded-pill k2-tile k2-tile-raised"
+                  style={{ color: "var(--color-text-primary)", ["--k2-pill-pad" as string]: "18px" }}
                   autoFocus
                 />
                 {renameError ? (

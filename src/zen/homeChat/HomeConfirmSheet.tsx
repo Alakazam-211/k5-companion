@@ -117,7 +117,7 @@ function Sheet({ ask }: { ask: HomeAsk }) {
               className={`w-full text-[17px] ${c.primary ? "font-semibold k2-accent-button" : "k2-tile"}`}
               style={{
                 minHeight: 48,
-                borderRadius: "var(--radius-button)",
+                borderRadius: "var(--radius-pill)",
                 border: 0,
                 color: c.primary ? undefined : c.danger ? "var(--color-status-error-text)" : "var(--color-text-primary)",
               }}

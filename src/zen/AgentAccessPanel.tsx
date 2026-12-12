@@ -134,7 +134,7 @@ function ConfirmOff({ title, busy, onYes, onNo }: { title: string; busy: boolean
         <button
           type="button"
           className="w-full text-[17px] k2-tile font-semibold"
-          style={{ minHeight: 48, borderRadius: "var(--radius-button)", color: "var(--color-status-error)", opacity: busy ? 0.5 : 1 }}
+          style={{ minHeight: 48, borderRadius: "var(--radius-pill)", color: "var(--color-status-error)", opacity: busy ? 0.5 : 1 }}
           disabled={busy}
           onClick={onYes}
           data-testid="agent-access-confirm-off"

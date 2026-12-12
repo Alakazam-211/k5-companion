@@ -42,8 +42,8 @@ export function ThreadSearchField({ onClose }: { onClose: () => void }) {
   };
   return (
     <div
-      className="flex items-center min-w-0 zen-glass zen-glass-field"
-      style={{ height: 36, padding: "0 4px 0 12px", gap: 2, pointerEvents: "auto" }}
+      className="flex items-center min-w-0 zen-glass zen-glass-pill"
+      style={{ height: 36, padding: "0 3px 0 16px", gap: 2, pointerEvents: "auto" }}
       data-testid="thread-search"
     >
       <input

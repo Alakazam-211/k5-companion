@@ -262,8 +262,8 @@ export function EmojiSheet({ onPick, onClose }: { onPick: (emoji: string) => voi
             className="flex-1 min-w-0 text-[16px] outline-none"
             style={{
               height: 36,
-              padding: "0 12px",
-              borderRadius: "var(--radius-control)",
+              padding: "0 16px",
+              borderRadius: "var(--radius-pill)",
               border: 0,
               background: "var(--color-bg-elevated)",
               color: "var(--color-text-primary)",

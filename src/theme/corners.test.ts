@@ -112,7 +112,6 @@ describe("radius roles", () => {
     expect(rolePx(roleByName("sheet")!, "squircle")).toBe(21);
     expect(rolePx(roleByName("field-multiline")!, "squircle")).toBe(18);
     expect(rolePx(roleByName("menu")!, "squircle")).toBe(22);
-    expect(rolePx(roleByName("button")!, "squircle")).toBe(12);
     expect(rolePx(roleByName("pill")!, "squircle")).toBeNull();
   });
 

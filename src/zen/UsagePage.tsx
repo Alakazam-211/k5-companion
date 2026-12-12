@@ -411,7 +411,7 @@ function MakeDefaultSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             data-testid="usage-switch-confirm-cancel"
             onClick={onCancel}
           >
@@ -420,7 +420,7 @@ function MakeDefaultSheet({
           <button
             type="button"
             className="flex-1 text-[17px] font-semibold k2-accent-button"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }}
             data-testid="usage-switch-confirm-go"
             onClick={onConfirm}
           >

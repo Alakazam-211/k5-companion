@@ -131,13 +131,13 @@ export function FocusGroupPicker({
               aria-label="New group name"
               maxLength={60}
               className="flex-1 min-w-0 text-[16px] k2-tile k2-tile-raised outline-none"
-              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 12px", color: "var(--color-text-primary)" }}
+              style={{ height: 40, borderRadius: "var(--radius-pill)", padding: "0 16px", color: "var(--color-text-primary)" }}
               data-testid="group-new-name"
             />
             <button
               type="submit"
               className="shrink-0 font-semibold text-[16px] disabled:opacity-40 k2-accent-button"
-              style={{ height: 40, borderRadius: "var(--radius-control)", padding: "0 14px" }}
+              style={{ height: 40, borderRadius: "var(--radius-pill)", padding: "0 16px" }}
               disabled={busy || !name.trim()}
               data-testid="group-new-add"
             >

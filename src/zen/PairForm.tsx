@@ -220,14 +220,14 @@ export function PairForm({
   const field: CSSProperties = {
     width: "100%",
     minHeight: 40,
-    padding: "0 14px",
-    borderRadius: "var(--radius-control)",
+    padding: "0 16px",
+    borderRadius: "var(--radius-pill)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
   const primary: CSSProperties = {
     minHeight: 44,
-    borderRadius: "var(--radius-button)",
+    borderRadius: "var(--radius-pill)",
   };
   const label = (text: string) => (
     <span className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-text-muted)" }}>
@@ -444,7 +444,7 @@ export function PairForm({
         <button
           type="button"
           className="w-full font-semibold k2-tile"
-          style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+          style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
           disabled={busy}
           onClick={() => void onScan()}
           data-testid="pair-scan"

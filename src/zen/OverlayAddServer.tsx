@@ -168,8 +168,8 @@ export function OverlayAddServer({
   const field: CSSProperties = {
     width: "100%",
     minHeight: 40,
-    padding: "0 14px",
-    borderRadius: "var(--radius-control)",
+    padding: "0 16px",
+    borderRadius: "var(--radius-pill)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -351,7 +351,7 @@ export function OverlayAddServer({
             />
             <button
               type="button"
-              className="absolute right-0 top-0 flex h-full w-11 items-center justify-center"
+              className="absolute -right-0.5 -top-0.5 flex h-11 w-11 items-center justify-center"
               style={{ color: "var(--color-text-muted)" }}
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Hide password" : "Show password"}
@@ -384,7 +384,7 @@ export function OverlayAddServer({
           className="w-full font-semibold k2-accent-button"
           style={{
             minHeight: 44,
-            borderRadius: "var(--radius-button)",
+            borderRadius: "var(--radius-pill)",
             opacity: !isValid || busy ? 0.4 : 1,
           }}
         >
@@ -399,7 +399,7 @@ export function OverlayAddServer({
               <button
                 type="button"
                 className="w-full text-[17px] font-semibold"
-                style={{ minHeight: 44, color: "var(--color-on-danger)", background: "var(--color-danger)", borderRadius: "var(--radius-button)" }}
+                style={{ minHeight: 44, color: "var(--color-on-danger)", background: "var(--color-danger)", borderRadius: "var(--radius-pill)" }}
                 onClick={() => {
                   useServersStore.getState().removeServer(editing.id);
                   onCancel?.();

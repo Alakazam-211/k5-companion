@@ -473,7 +473,7 @@ export function NewChannelForm({
       ) : null}
       <label className="block">
         {label("Name")}
-        <span className="zen-glass zen-glass-field flex items-center" style={{ padding: "9px 14px" }}>
+        <span className="zen-glass zen-glass-pill flex items-center" style={{ padding: "9px 16px", ["--k2-pill-h" as string]: "43px" }}>
           <input
             type="text"
             value={name}

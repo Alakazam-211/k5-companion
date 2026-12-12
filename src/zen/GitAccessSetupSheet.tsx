@@ -133,8 +133,8 @@ export function GitAccessSetupSheet({
   const field: CSSProperties = {
     width: "100%",
     minHeight: 44,
-    padding: "10px 14px",
-    borderRadius: "var(--radius-control)",
+    padding: "10px 16px",
+    borderRadius: "var(--radius-pill)",
     color: "var(--color-text-primary)",
     fontSize: 16,
   };
@@ -156,7 +156,7 @@ export function GitAccessSetupSheet({
       className={`flex-1 k2-tile text-left${kind === k ? " k2-edge-2" : ""}`}
       style={{
         padding: "10px 12px",
-        borderRadius: "var(--radius-button)",
+        borderRadius: "calc(var(--radius-base) * 0.75 * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.75 * var(--corner-fit))",
         color: "var(--color-text-primary)",
         boxShadow: kind === k ? "inset 0 0 0 2px var(--color-accent-fill)" : undefined,
         ["--k2-edge" as string]: kind === k ? "var(--color-accent-fill)" : undefined,
@@ -229,7 +229,7 @@ export function GitAccessSetupSheet({
               {...QUIET}
               disabled={busy}
               className="k2-tile k2-tile-raised outline-none resize-none"
-              style={{ ...field, fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace" }}
+              style={{ ...field, padding: "10px 14px", borderRadius: "var(--radius-control)", fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace" }}
               data-testid="git-access-key"
             />
             <div className="flex items-center" style={{ gap: 10 }}>
@@ -238,7 +238,7 @@ export function GitAccessSetupSheet({
                 disabled={busy}
                 onClick={chooseFile}
                 className="k2-tile text-[15px] shrink-0"
-                style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-control)", color: "var(--color-text-primary)" }}
+                style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                 data-testid="git-access-key-choose"
               >
                 Choose .pem file
@@ -296,7 +296,7 @@ export function GitAccessSetupSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             disabled={busy}
             onClick={cancel}
             data-testid="git-access-cancel"
@@ -308,7 +308,7 @@ export function GitAccessSetupSheet({
             className="flex-1 text-[17px] font-semibold k2-accent-button"
             style={{
               minHeight: 44,
-              borderRadius: "var(--radius-button)",
+              borderRadius: "var(--radius-pill)",
               opacity: busy ? 0.5 : 1,
             }}
             disabled={busy}

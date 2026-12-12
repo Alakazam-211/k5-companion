@@ -364,8 +364,8 @@ export function AddAgentSheet({
           </div>
         ) : null}
         {tab === "channels" && channelMode === "new" ? null : (
-        <label className="zen-glass zen-glass-field flex items-center shrink-0"
-          style={{ margin: "0 16px 6px", padding: "8px 14px" }}>
+        <label className="zen-glass zen-glass-pill flex items-center shrink-0"
+          style={{ margin: "0 16px 6px", padding: "8px 16px", ["--k2-pill-h" as string]: "41px" }}>
           <span className="sr-only">{searchLabel}</span>
           <input
             type="search"

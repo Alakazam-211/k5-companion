@@ -65,7 +65,7 @@ export function HomeChatConfirmSheet({
             ref={safeRef}
             type="button"
             className="flex-1 text-[17px] font-semibold k2-tile"
-            style={{ minHeight: 44, borderRadius: "var(--radius-button)", color: "var(--color-text-primary)" }}
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             data-testid={`${testId}-cancel`}
             disabled={busy}
             onClick={onCancel}
@@ -77,7 +77,7 @@ export function HomeChatConfirmSheet({
             className={`flex-1 text-[17px]${destructive ? "" : " k2-accent-button"}`}
             style={{
               minHeight: 44,
-              borderRadius: "var(--radius-button)",
+              borderRadius: "var(--radius-pill)",
               ...(destructive ? { color: "var(--color-on-danger)", background: "var(--color-danger)" } : null),
               opacity: busy ? 0.6 : 1,
             }}

@@ -195,13 +195,14 @@ export function PostalCodeBox({
           autoComplete="off"
           maxLength={CODE_LENGTH + 2}
           placeholder="000000"
-          className="rounded-chip px-2.5 py-1.5 text-[20px]"
+          className="k2-pill-line rounded-pill px-4 py-1.5 text-[20px]"
           style={{
             background: "var(--color-bg-elevated)",
             color: "var(--color-text-primary)",
             border: "1px solid var(--color-border-strong)",
             letterSpacing: "0.12em",
             fontVariantNumeric: "tabular-nums",
+            ["--k2-pill-pad" as string]: "14px",
           }}
           disabled={busy}
           data-testid="postal-their-code"

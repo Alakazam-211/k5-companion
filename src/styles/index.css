@@ -472,10 +472,6 @@ html, body, #root {
   color: var(--color-text-secondary);
   color: color-mix(in srgb, var(--color-text-primary) 82%, transparent);
 }
-.zen-glass-field {
-  border-radius: var(--radius-field);
-}
-
 /* The chat header's merged glass (HeaderGlass.tsx, glassMerge.ts): one
    frosted layer plus a rim, masked to the union of the header's pieces, so
    the name pill melts into a button it nears. The same look as .zen-glass:
@@ -1075,8 +1071,6 @@ html[data-corner-engine="native"] :is(.k2-accent-tile, .k2-accent-button)::befor
 }
 /* The footer's button (New session, New File): solid, not frost. */
 .k2-drawer-button {
-  min-height: 44px;
-  border-radius: var(--radius-field);
   background: var(--drawer-button-fill);
   border: 1px solid var(--drawer-button-edge);
   color: var(--color-text-primary);

@@ -470,7 +470,8 @@ function FilePaneOpen({ active }: { active: boolean }) {
         <div className="k2-drawer-foot p-2 shrink-0" data-testid="files-new">
           <button
             type="button"
-            className="k2-drawer-button k2-edge w-full flex items-center gap-2 text-left px-4"
+            className="k2-drawer-button k2-edge rounded-pill w-full flex items-center gap-2 text-left px-4"
+            style={{ minHeight: 44 }}
             data-testid="files-new-toggle"
             onClick={() => mkdirTarget && setNewFile({ scope, startDir: mkdirTarget })}
           >
@@ -825,7 +826,8 @@ function NameSheetView({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          className="w-full px-3 py-2 text-[16px] rounded-chip k2-tile k2-tile-raised text-[var(--color-text-primary)]"
+          className="k2-pill-line w-full px-4 py-2 text-[16px] rounded-pill k2-tile k2-tile-raised text-[var(--color-text-primary)]"
+          style={{ ["--k2-pill-pad" as string]: "18px" }}
         />
         {shownError ? (
           <p className="mt-2 text-[12px]" style={{ color: "var(--color-status-error-text)" }} data-testid="files-name-error">
