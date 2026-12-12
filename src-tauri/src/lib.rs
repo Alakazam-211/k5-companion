@@ -2,6 +2,10 @@
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod appearance;
 
+/// What the shell tells the page about the keyboard (tested on the host).
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod kb_ping;
+
 /// The interactive-dismiss sampler's decisions, platform-free (tested on
 /// the host). Fed one reading per display frame while a pan that began
 /// with the keyboard up is in progress: it says when to post a sample and
@@ -225,7 +229,8 @@ mod ios_keyboard {
     // the input: the scroll view's contentOffset moves even with
     // scrolling disabled, and no focusin fires (focus never left), so the
     // fixed column slid under the status bar. UIKit notifications tell
-    // the page to re-measure (`window.__k2ViewportPing`, injected below);
+    // the page how things stand (`window.__k2ViewportPing`, installed by
+    // the page: src/lib/useViewportHeight.ts, so a reloaded page has it);
     // when no keyboard can be up (hidden / app just became active) the
     // pan is reset here too. With the keyboard up the web hook
     // (useViewportHeight) decides, since a screen without it may rely on
@@ -309,16 +314,24 @@ mod ios_keyboard {
         }
     }
 
-    /// Ask the page to re-measure (k2-viewport-resize + k2-viewport-resync).
-    fn ping_page(wk: *mut AnyObject) {
-        unsafe {
-            let js = c"window.__k2ViewportPing && window.__k2ViewportPing();";
-            let s: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: js.as_ptr()];
-            if s.is_null() {
-                return;
-            }
-            let _: () = msg_send![wk, evaluateJavaScript: s, completionHandler: std::ptr::null::<AnyObject>()];
-        }
+    /// Tell the page how things stand (`why`: see kb_ping::ping_js): is the
+    /// app active, how much the keyboard covers now, is the focus hold on.
+    fn ping_page(wk: *mut AnyObject, why: &str) {
+        // The guide only once a drag has set it up (reading it is what
+        // makes UIKit lay it out); the host view always.
+        let guide = if TRACK.with(|t| t.borrow().guide_configured) {
+            guide_overlap(wk, false)
+        } else {
+            None
+        };
+        let host = find_keyboard_host(wk).and_then(|(h, w)| host_overlap_of(wk, h, w));
+        let overlap = crate::kb_ping::overlap_now(KEYBOARD_UP.load(Ordering::Acquire), guide, host);
+        // WillResignActive comes while the app still counts as active.
+        let active = why != "leaving" && app_active();
+        eval_js(
+            wk,
+            &crate::kb_ping::ping_js(why, active, overlap, FOCUS_HELD.load(Ordering::Acquire)),
+        );
     }
 
     /// Run a JS snippet in the page (fire and forget).
@@ -1075,7 +1088,7 @@ mod ios_keyboard {
             diag(format!("keyboard did show · {}", keyboard_frame_str(wk)));
             KEYBOARD_UP.store(true, Ordering::Release);
             set_interactive_dismiss(wk);
-            ping_page(wk);
+            ping_page(wk, "shown");
         }
     }
 
@@ -1104,7 +1117,7 @@ mod ios_keyboard {
                 }
             }
             reset_content_offset(wk);
-            ping_page(wk);
+            ping_page(wk, "hidden");
         }
     }
 
@@ -1116,11 +1129,13 @@ mod ios_keyboard {
                 retaining_str(wk)
             ));
             reset_content_offset(wk);
-            ping_page(wk);
+            ping_page(wk, "active");
         }
         // Back in the foreground: WebKit sees the app as focused again by
         // itself; hand its focus state back once the keyboard has settled.
-        if FOCUS_HELD.load(Ordering::Acquire) {
+        // With the return fix the same moment also tells the page how it
+        // ended up, so it comes after every return.
+        if FOCUS_HELD.load(Ordering::Acquire) || RETURN_FIX_ON.load(Ordering::Acquire) {
             let observer = OBSERVER.load(Ordering::Acquire);
             if !observer.is_null() {
                 unsafe {
@@ -1213,6 +1228,27 @@ mod ios_keyboard {
             KEYBOARD_UP.load(Ordering::Acquire),
             live_webview().map(retaining_str).unwrap_or("?")
         ));
+        if let Some(wk) = live_webview() {
+            ping_page(wk, "leaving");
+        }
+        // Left again within a second of coming back: the release from that
+        // return must not run in the middle of the next one (it would give
+        // the hold back 0.2 s into it). The next DidBecomeActive schedules
+        // it again (return fix).
+        if RETURN_FIX_ON.load(Ordering::Acquire) {
+            let observer = OBSERVER.load(Ordering::Acquire);
+            if !observer.is_null() {
+                unsafe {
+                    let none = std::ptr::null::<AnyObject>();
+                    let _: () = msg_send![
+                        class!(NSObject),
+                        cancelPreviousPerformRequestsWithTarget: observer,
+                        selector: sel!(k2ReleaseFocusHold:),
+                        object: none
+                    ];
+                }
+            }
+        }
         if !KEYBOARD_UP.load(Ordering::Acquire) {
             return;
         }
@@ -1302,9 +1338,14 @@ mod ios_keyboard {
     // Plus the switch for the return hold above (on by default).
 
     static RETURN_HOLD_ON: AtomicBool = AtomicBool::new(true);
+    /// The return fix's switch (src/lib/returnFix.ts), on by default.
+    static RETURN_FIX_ON: AtomicBool = AtomicBool::new(true);
     static DIAG: std::sync::Mutex<std::collections::VecDeque<String>> =
         std::sync::Mutex::new(std::collections::VecDeque::new());
-    const DIAG_MAX: usize = 80;
+    /// Full: the oldest line goes.
+    const DIAG_MAX: usize = 120;
+    /// A page mark's length: room for the page's state (src/lib/drawnLine.ts).
+    const DIAG_MARK_MAX: usize = 480;
 
     fn diag(line: String) {
         static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -1354,10 +1395,15 @@ mod ios_keyboard {
         diag(format!("return hold {}", if on { "on" } else { "off" }));
     }
 
+    pub fn set_return_fix(on: bool) {
+        RETURN_FIX_ON.store(on, Ordering::Release);
+        diag(format!("return fix {}", if on { "on" } else { "off" }));
+    }
+
     /// A page mark (e.g. "swipe start") with the state at that moment.
     pub fn diag_mark(webview_ptr: *mut std::ffi::c_void, label: &str) {
         let wk: *mut AnyObject = webview_ptr.cast();
-        let label: String = label.chars().filter(|c| !c.is_control()).take(80).collect();
+        let label: String = label.chars().filter(|c| !c.is_control()).take(DIAG_MARK_MAX).collect();
         diag(format!(
             "page: {} · retaining={} · held={} · {}",
             label,
@@ -1399,6 +1445,11 @@ mod ios_keyboard {
         // keep holding; the next DidBecomeActive schedules this again.
         if app_active() {
             release_focus_hold();
+            if RETURN_FIX_ON.load(Ordering::Acquire) {
+                if let Some(wk) = live_webview() {
+                    ping_page(wk, "settled");
+                }
+            }
         }
     }
 
@@ -1493,92 +1544,6 @@ mod ios_keyboard {
             // Re-pin the page on keyboard show/hide and app resume.
             install_observers(webview_ptr);
             install_input_delegate(webview_ptr.cast());
-
-            // Inject JS that listens for keyboard height changes via visualViewport
-            // This is more reliable than native notifications since we disabled the scroll view
-            let js = r#"
-                (function() {
-                    if (window.__k2KeyboardSetup) return;
-                    window.__k2KeyboardSetup = true;
-
-                    var lastHeight = window.innerHeight;
-
-                    function checkHeight() {
-                        var vv = window.visualViewport;
-                        var h = vv ? vv.height : window.innerHeight;
-                        if (h !== lastHeight) {
-                            lastHeight = h;
-                            window.dispatchEvent(new CustomEvent('k2-viewport-resize', { detail: { height: h } }));
-                        }
-                    }
-
-                    // Native ping (keyboard did show/hide, app did become
-                    // active): always re-send the height, then ask the page
-                    // to re-measure + reset any pan (useViewportHeight).
-                    // Keyboard samples during an interactive dismiss drag
-                    // ({top, scrollY, t}; useViewportHeight).
-                    if (typeof window.__k2KeyboardSample !== 'function') {
-                        window.__k2KeyboardSample = function(s) {
-                            window.dispatchEvent(new CustomEvent('k2-keyboard-sample', { detail: s }));
-                        };
-                    }
-                    if (typeof window.__k2KeyboardRec !== 'function') {
-                        window.__k2KeyboardRec = function(s) {
-                            window.dispatchEvent(new CustomEvent('k2-keyboard-rec', { detail: s }));
-                        };
-                    }
-                    if (typeof window.__k2KeyboardTrack !== 'function') {
-                        window.__k2KeyboardTrack = function(h) {
-                            window.dispatchEvent(new CustomEvent('k2-keyboard-track', { detail: { height: h } }));
-                        };
-                    }
-
-                    window.__k2ViewportPing = function() {
-                        var vv = window.visualViewport;
-                        lastHeight = vv ? vv.height : window.innerHeight;
-                        window.dispatchEvent(new CustomEvent('k2-viewport-resize', { detail: { height: lastHeight } }));
-                        window.dispatchEvent(new Event('k2-viewport-resync'));
-                    };
-
-                    // Native UIKeyboardWill*: where the keyboard is heading
-                    // and its timing (useViewportHeight eases with it).
-                    if (typeof window.__k2KeyboardWill !== 'function') {
-                        window.__k2KeyboardWill = function(d) {
-                            window.dispatchEvent(new CustomEvent('k2-keyboard-will', { detail: d }));
-                        };
-                    }
-
-                    if (window.visualViewport) {
-                        window.visualViewport.addEventListener('resize', checkHeight);
-                    }
-                    window.addEventListener('resize', checkHeight);
-
-                    // Also poll briefly after focus events since keyboard animation takes time
-                    document.addEventListener('focusin', function() {
-                        setTimeout(checkHeight, 100);
-                        setTimeout(checkHeight, 300);
-                        setTimeout(checkHeight, 500);
-                        // Re-strip the keyboard accessory bar: WebKit recreates the
-                        // WKContentView after a content-process respawn, dropping our
-                        // runtime subclass. Cheap no-op when already stripped.
-                        try {
-                            if (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) {
-                                window.__TAURI_INTERNALS__.invoke('ios_strip_accessory_bar').catch(function() {});
-                            }
-                        } catch (e) {}
-                    });
-                    document.addEventListener('focusout', function() {
-                        setTimeout(checkHeight, 100);
-                        setTimeout(checkHeight, 300);
-                    });
-                })();
-            "#;
-
-            let ns_string_class = class!(NSString);
-            let js_nsstring: *mut AnyObject = msg_send![ns_string_class, alloc];
-            let js_nsstring: *mut AnyObject = msg_send![js_nsstring, initWithUTF8String: js.as_ptr()];
-
-            let _: () = msg_send![wk, evaluateJavaScript: js_nsstring completionHandler: std::ptr::null::<AnyObject>()];
         }
     }
 }
@@ -1588,8 +1553,9 @@ mod ios_keyboard {
 /// Tauri commands don't run on the main thread, but `with_webview` dispatches
 /// its closure through the runtime's event loop, which IS the main thread on
 /// iOS — so no raw-pointer stash is needed; we re-fetch the platform webview
-/// each call. No-op on non-iOS targets (and the calling JS is only injected
-/// on iOS anyway).
+/// each call. No-op on non-iOS targets. The page calls it as it loads
+/// (src/lib/useViewportHeight.ts): a page reloaded after WebKit's content
+/// process ended has a new content view, with the bar back.
 #[tauri::command]
 fn open_external_url(url: String, webview: tauri::WebviewWindow) -> Result<(), String> {
     let trimmed = url.trim().to_string();
@@ -1721,7 +1687,8 @@ async fn ios_keyboard_allow_focus(webview: tauri::WebviewWindow) -> bool {
 
 /// Diagnostics: keyboard events (src/lib/kbDiag.ts). `action`:
 /// "report" → the log; "mark" → add `label`; "hold" → the return hold
-/// on / off (`on`); "clear". Empty string off iOS.
+/// on / off (`on`); "fix" → the return fix on / off (`on`); "clear".
+/// Empty string off iOS.
 #[tauri::command]
 async fn ios_keyboard_diag(
     action: String,
@@ -1742,6 +1709,10 @@ async fn ios_keyboard_diag(
                 }
                 "hold" => {
                     ios_keyboard::set_return_hold(on.unwrap_or(true));
+                    String::new()
+                }
+                "fix" => {
+                    ios_keyboard::set_return_fix(on.unwrap_or(true));
                     String::new()
                 }
                 "clear" => {

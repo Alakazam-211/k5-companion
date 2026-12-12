@@ -23,7 +23,14 @@
 // tap that is bringing the keyboard back.
 
 import { useEffect, useRef } from "react";
-import { keyboardHeldNow, keyboardMotionMs, keyboardTopNow } from "../../lib/useViewportHeight";
+import { appInactive, nativeKeyboard, readPing } from "../../lib/keyboardTruth";
+import { returnFixOn } from "../../lib/returnFix";
+import {
+  keyboardHeldNow,
+  keyboardMotionMs,
+  keyboardTopNow,
+  type DrawnCheck,
+} from "../../lib/useViewportHeight";
 
 /** The keyboard's curve as the CSS has it (useViewportHeight keeps
  *  --k2-kb-ease in step with the native notifications). */
@@ -147,7 +154,16 @@ export function useComposerFocusGap(opts: {
         return;
       }
       // Just tapped: the keyboard is coming back; this hide predates it.
-      if (performance.now() - focusedAt < FRESH_FOCUS_MS) return;
+      // Unless the app is leaving: then nothing would blur on the return
+      // (the field focused, its gap, no keyboard). Held back like any
+      // other hide while away (return fix).
+      if (performance.now() - focusedAt < FRESH_FOCUS_MS) {
+        if (d.active === false && returnFixOn()) {
+          keyboardUp = false;
+          pendingBlur = true;
+        }
+        return;
+      }
       const wasUp = keyboardUp;
       keyboardUp = false;
       if (!wasUp) return; // a hide for a keyboard that is not up: stale
@@ -176,20 +192,40 @@ export function useComposerFocusGap(opts: {
       clearTimeout(deferredBlur);
       deferredBlur = setTimeout(() => {
         if (!pendingBlur || (keyboardTopNow() != null && !keyboardHeldNow())) return;
+        // Covered again already: no focus change now, the next return
+        // starts over. Or the keyboard came back without a Will*Show.
+        if (appInactive() || nativeKeyboard() === "up") return;
         pendingBlur = false;
         blurBar();
         apply(inBar(document.activeElement));
       }, RETURN_BLUR_MS);
+    };
+    // Back from something that covered the app without hiding the page
+    // (Control Center, a call): only the shell's ping says so.
+    // The return fix's check: the gap says what has the focus. Never a
+    // focus change (a hardware keyboard keeps its field).
+    const onCheck = (e: Event) => {
+      const on = inBar(document.activeElement);
+      if (root.hasAttribute(COMPOSER_FOCUSED_ATTR) === on || pendingBlur) return;
+      (e as CustomEvent<DrawnCheck>).detail?.fixed.push("typing gap");
+      apply(on);
+    };
+    const onPing = (e: Event) => {
+      if (returnFixOn() && readPing((e as CustomEvent).detail)?.why === "active") onReturn();
     };
     root.addEventListener("focusin", onIn);
     root.addEventListener("focusout", onOut);
     window.addEventListener("k2-keyboard-will", onKeyboardWill);
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("k2-viewport-resync", onReturn);
+    window.addEventListener("k2-viewport-ping", onPing);
+    window.addEventListener("k2-viewport-check", onCheck);
     return () => {
       clearTimeout(deferredBlur);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("k2-viewport-resync", onReturn);
+      window.removeEventListener("k2-viewport-ping", onPing);
+      window.removeEventListener("k2-viewport-check", onCheck);
       root.removeEventListener("focusin", onIn);
       root.removeEventListener("focusout", onOut);
       window.removeEventListener("k2-keyboard-will", onKeyboardWill);

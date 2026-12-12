@@ -37,6 +37,7 @@ import { STUB_AGENTS, STUB_FILES } from "../zen/stubData";
 import { handleAndroidBack } from "../lib/androidBack";
 import { useThreadSearch } from "../zen/threadSearchStore";
 import { useZenStore } from "../zen/zenStore";
+import { rememberReturnFix } from "../lib/returnFix";
 import { Zen } from "./Zen";
 
 /** MA21: the session token lives in the servers store (Zen reads it from
@@ -315,6 +316,40 @@ describe("Zen keeps the chats list mounted", () => {
       "true"
     );
     expect(screen.getByTestId("chats-home")).not.toBeNull();
+  });
+
+  it("a ?thread= chat closed some other way than Back (B3): the list, not an empty chat", async () => {
+    setSessionToken("");
+    useZenStore.setState({ agentSource: "stub", agents: STUB_AGENTS, screen: "list", agentError: null });
+    render(
+      <MemoryRouter initialEntries={[`/zen?thread=${STUB_AGENTS[0].id}`]}>
+        <Zen />
+      </MemoryRouter>
+    );
+    await waitFor(() => expect(useZenStore.getState().screen).toBe("thread"));
+    // Its row hidden, its server removed…: closeChat without Back.
+    act(() => useZenStore.getState().closeChat());
+    await waitFor(() => expect(screen.queryByTestId("thread-column")).toBeNull());
+    expect(screen.getByTestId("chats-layer").getAttribute("aria-hidden")).not.toBe("true");
+  });
+
+  it("…with the return fix off: the empty chat stays, as before", async () => {
+    rememberReturnFix(false);
+    try {
+      setSessionToken("");
+      useZenStore.setState({ agentSource: "stub", agents: STUB_AGENTS, screen: "list", agentError: null });
+      render(
+        <MemoryRouter initialEntries={[`/zen?thread=${STUB_AGENTS[0].id}`]}>
+          <Zen />
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(useZenStore.getState().screen).toBe("thread"));
+      act(() => useZenStore.getState().closeChat());
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.queryByTestId("thread-column")).not.toBeNull();
+    } finally {
+      rememberReturnFix(true);
+    }
   });
 
   it("Back from a list-opened thread still shows the chats list", async () => {

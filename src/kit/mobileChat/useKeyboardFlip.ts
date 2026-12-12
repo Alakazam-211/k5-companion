@@ -15,8 +15,14 @@
 // After an interactive drag the finger owns the scroll: the list is never
 // moved or re-stuck, only the docks play (the drag hand-off placed them).
 
-import { useLayoutEffect, useRef } from "react";
-import { keyboardFlipTransition, type ViewportMotion } from "../../lib/useViewportHeight";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { returnFixOn } from "../../lib/returnFix";
+import {
+  keyboardFlipTransition,
+  viewportAtRest,
+  type DrawnCheck,
+  type ViewportMotion,
+} from "../../lib/useViewportHeight";
 
 /** How a list that sticks to its newest item takes part. */
 export type FlipList = {
@@ -104,6 +110,13 @@ export function useKeyboardFlip(o: KeyboardFlipOptions): void {
   useLayoutEffect(() => {
     if (!enabled) {
       skipHide.current = motion && motion.to > motion.from ? motion : null;
+      // Hidden mid-motion (a chat opened while Home's search keyboard
+      // rose): its layout is final, so no dock stays moved to peek out
+      // under a swipe back (return fix).
+      if (returnFixOn()) {
+        const ds = opts.current.docks().filter((d): d is HTMLElement => !!d);
+        if (ds.some((d) => d.style.transform !== "")) setT(ds, 0, "none");
+      }
       return;
     }
     if (!motion) skipHide.current = null;
@@ -172,7 +185,34 @@ export function useKeyboardFlip(o: KeyboardFlipOptions): void {
   // A drag that ended without a height change (spring back): done too.
   useLayoutEffect(() => {
     if (!interactive) afterDrag.current = false;
+    // …and with no motion either: the release put the real box where its
+    // copy was drawn (a transform) and nothing plays it home (return fix).
+    if (interactive || motion || !enabled || !returnFixOn()) return;
+    const ds = opts.current.docks().filter((d): d is HTMLElement => !!d);
+    if (ds.some((d) => d.style.transform !== "")) setT(ds, 0, "none");
   }, [interactive]);
+
+  // The return fix's check (useViewportHeight `checkDrawn`): at rest, no
+  // dock (and no list) is left moved. Not while hidden (disabled).
+  const rest = useRef({ motion, interactive, enabled });
+  rest.current = { motion, interactive, enabled };
+  useEffect(() => {
+    const onCheck = (e: Event) => {
+      const r = rest.current;
+      if (!r.enabled || r.motion || r.interactive || !viewportAtRest()) return;
+      const el = opts.current.scroller();
+      const ds = opts.current.docks().filter((d): d is HTMLElement => !!d);
+      const moved = (x: HTMLElement) => x.style.transform !== "";
+      const list = flipList.current !== 0 && el ? (Array.from(el.children) as HTMLElement[]) : [];
+      if (!ds.some(moved) && !list.some(moved)) return;
+      (e as CustomEvent<DrawnCheck>).detail?.fixed.push("moved box");
+      setT(ds, 0, "none");
+      setT(list, 0, "none");
+      flipList.current = 0;
+    };
+    window.addEventListener("k2-viewport-check", onCheck);
+    return () => window.removeEventListener("k2-viewport-check", onCheck);
+  }, []);
 }
 
 /** The column height a FLIP screen renders: full during an interactive

@@ -6,7 +6,15 @@
 // sides. Also the switch for the native "keep the keyboard on return"
 // hold (on by default, remembered on this device).
 //
+// The log's first line names the return fix this build carries and its own
+// switch (returnFix.ts); the next says what the page draws now
+// (drawnLine.ts), which is also marked at every return.
+//
 // Everything is best effort: off iOS (or in tests) the calls do nothing.
+
+import { drawnLine } from "./drawnLine";
+import { readPing } from "./keyboardTruth";
+import { rememberReturnFix, returnFixHeader, returnFixOn } from "./returnFix";
 
 const HOLD_KEY = "k2.kb.returnHold";
 
@@ -29,9 +37,12 @@ export function kbMark(label: string): void {
   void call({ action: "mark", label });
 }
 
-/** The log with the current state on top ("" off iOS). */
-export function kbReport(): Promise<string> {
-  return call({ action: "report" });
+/** The log with the current state on top: the return fix, what the page
+ *  draws, then the shell's own (off iOS: without that). */
+export async function kbReport(): Promise<string> {
+  const drawn = drawnLine();
+  const native = await call({ action: "report" });
+  return [returnFixHeader(), drawn, native || "No log (iOS only)."].join("\n");
 }
 
 export function kbClear(): Promise<string> {
@@ -56,6 +67,12 @@ export function setReturnHoldOn(on: boolean): void {
   void call({ action: "hold", on });
 }
 
+/** The return fix's switch, remembered on this device. */
+export function setReturnFixOn(on: boolean): void {
+  rememberReturnFix(on);
+  void call({ action: "fix", on });
+}
+
 function describe(t: EventTarget | null): string {
   if (!(t instanceof Element)) return "none";
   const id = t.getAttribute("data-testid");
@@ -63,14 +80,29 @@ function describe(t: EventTarget | null): string {
 }
 
 let installed = false;
+/** After the shell's second: once the return fix's check has run. */
+const SETTLED_MARK_MS = 50;
 
-/** Once at startup: push the remembered switch to native and mark DOM
+/** Once at startup: push the remembered switches to native and mark DOM
  *  focus changes and page visibility in the log. */
 export function initKbDiag(): void {
   if (installed || !inShell() || typeof document === "undefined") return;
   installed = true;
   if (!returnHoldOn()) void call({ action: "hold", on: false });
+  if (!returnFixOn()) void call({ action: "fix", on: false });
   document.addEventListener("focusin", (e) => kbMark(`focusin ${describe(e.target)}`), true);
   document.addEventListener("focusout", (e) => kbMark(`focusout ${describe(e.target)}`), true);
   document.addEventListener("visibilitychange", () => kbMark(`visibility ${document.visibilityState}`));
+  // What the page draws at each return, and a second later (the same
+  // moment the shell's word on the keyboard is final).
+  window.addEventListener("k2-viewport-ping", (e) => {
+    const why = readPing((e as CustomEvent).detail)?.why;
+    if (why === "active") kbMark(`back · ${drawnLine()}`);
+    else if (why === "settled") setTimeout(() => kbMark(`back 1s · ${drawnLine()}`), SETTLED_MARK_MS);
+  });
+  // What the return fix's check set right (only when it did).
+  window.addEventListener("k2-viewport-checked", (e) => {
+    const fixed = (e as CustomEvent<{ fixed?: string[] }>).detail?.fixed ?? [];
+    if (fixed.length) kbMark(`tidied ${fixed.join(", ")} · ${drawnLine()}`);
+  });
 }

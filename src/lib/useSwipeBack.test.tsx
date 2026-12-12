@@ -4,6 +4,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-l
 import { useRef } from "react";
 import { useSwipeBack } from "./useSwipeBack";
 import { releaseAnimation } from "./swipeBack";
+import { rememberReturnFix } from "./returnFix";
 
 // jsdom innerWidth: 1024 → distance threshold ≈ 358px.
 const W = 1024;
@@ -284,5 +285,78 @@ describe("useSwipeBack opt-out", () => {
       vi.advanceTimersByTime(1000);
     });
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useSwipeBack interrupted (return fix, edge B2)", () => {
+  afterEach(() => rememberReturnFix(true));
+
+  /** Mid-drag, with the field's keyboard dropped; no touchend ever comes. */
+  function midDrag() {
+    const s = setup();
+    const input = screen.getByTestId("input") as HTMLInputElement;
+    input.focus();
+    touch("touchStart", s.el, 5, 0);
+    touch("touchMove", s.el, 40, 100);
+    touch("touchMove", s.el, 200, 200);
+    expect(s.el.style.transform).toBe("translateX(195px)");
+    expect(s.onDragChange.mock.calls).toEqual([[true]]);
+    return { ...s, input };
+  }
+  const ping = (why: string, active: boolean) =>
+    act(() => {
+      window.dispatchEvent(new CustomEvent("k2-viewport-ping", { detail: { why, active, overlap: 0, held: false } }));
+    });
+
+  it("the app is covered mid-drag (no hidden page): home at once, the list put away, nothing refocused", () => {
+    const { el, under, onBack, onDragChange, input } = midDrag();
+    ping("leaving", false);
+    expect(el.style.transform).toBe("");
+    expect(el.style.transition).toBe("");
+    expect(under.style.transform).toBe("");
+    expect(onDragChange.mock.calls).toEqual([[true], [false]]);
+    expect(document.activeElement).not.toBe(input);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("the page is hidden mid-drag: the same", () => {
+    const { el, onDragChange } = midDrag();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    try {
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    } finally {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    }
+    expect(el.style.transform).toBe("");
+    expect(onDragChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("back with the drag never ended: the next touch starts from home", () => {
+    const { el, onDragChange } = midDrag();
+    touch("touchStart", el, 300, 5000); // a tap mid-screen, nowhere near the edge
+    expect(el.style.transform).toBe("");
+    expect(onDragChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("with the switch off: left where it was, as before", () => {
+    rememberReturnFix(false);
+    const { el, onDragChange } = midDrag();
+    ping("leaving", false);
+    touch("touchStart", el, 300, 5000);
+    expect(el.style.transform).toBe("translateX(195px)");
+    expect(onDragChange.mock.calls).toEqual([[true]]);
+  });
+
+  it("a return between drags changes nothing", () => {
+    const { el, onDragChange } = setup();
+    ping("leaving", false);
+    ping("active", true);
+    expect(el.style.transform).toBe("");
+    expect(onDragChange).not.toHaveBeenCalled();
   });
 });

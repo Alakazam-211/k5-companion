@@ -96,7 +96,7 @@ Fix, at two layers:
   - `visibilitychange` back to visible (plus re-measures at 100, 300 and
     600 ms while the keyboard animates in);
   - `focusin` / `focusout`;
-  - the native `k2-viewport-resize` / `k2-viewport-resync` events.
+  - the `k2-viewport-resize` / `k2-viewport-resync` events.
 
   Each measure runs `scrollTo(0,0)`, zeroes `document.scrollingElement`,
   and re-reads the keyboard-closed height
@@ -109,9 +109,13 @@ Fix, at two layers:
   `UIApplicationDidBecomeActive`.
   - On hide and on become-active, it forces `scrollView.contentOffset`
     back to zero and re-asserts `contentInsetAdjustmentBehavior = .never`.
-  - On all three, it calls the injected `window.__k2ViewportPing()`,
-    which re-sends `k2-viewport-resize` with the current height and fires
-    `k2-viewport-resync`.
+  - On all three, when the app is left, and a second after it is active
+    again, it calls `window.__k2ViewportPing({why, active, overlap, held})`:
+    is the app active, how much the keyboard covers now, is the focus hold
+    on. The page installs that function itself (`useViewportHeight.ts`), so
+    a reloaded page has it. (Until 5.0.0 a page script injected from Rust
+    was meant to: its string had no terminating NUL, Foundation answered
+    nil, and it never ran.)
   - With the keyboard **up**, native only pings. The web hook resets the
     pan, because screens without the hook may rely on WebKit's reveal
     scroll.

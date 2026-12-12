@@ -213,6 +213,7 @@ import { markGroupSeenAt, type GroupPreview } from "./projectChats";
 import { activityForRow } from "./agentActivity";
 import { noteAgentSend } from "./groups/homeRowStamp";
 import { noteShareSend } from "../lib/shareTargets";
+import { returnFixOn } from "../lib/returnFix";
 
 /** `openSidecar` options. `launch` picks the harness (default Claude);
  *  `existingAddrs` adds server addrs the agents list may not hold (hidden
@@ -1187,6 +1188,10 @@ async function hydrateSharedAgents(
       return;
     }
     const msg = shared.error;
+    if (resumeRow?.addr && looksUnreachable(msg) && ctx.moved()) {
+      set({ agentSource: "error", agentError: msg });
+      return;
+    }
     if (resumeRow?.addr && looksUnreachable(msg)) {
       set({
         agentSource: "error",
@@ -1237,10 +1242,25 @@ async function hydrateSharedAgents(
       : { threadSource: "live" as DataSource, threadError: null, thread: [], threadCached: false }),
     ...(ctx.moved() ? {} : { screen: resumeId ? "thread" : "list", agentId: resumeId || "" }),
   });
-  if (resumeId) {
+  if (resumeId && !ctx.moved()) {
     const hit = agents.find((a) => a.id === resumeId) || agents.find((a) => a.addr === resumeId);
     get().setAgent(hit?.id || resumeId);
   }
+}
+
+/** Counts chats closed (Back, swipe back). A chat that opens by a read
+ *  (a resume, a return) is not opened once one was closed while it read:
+ *  Back must win over an answer that comes later (return fix). */
+let closedChats = 0;
+
+/** Now's count, to compare with `chatClosedSince` after an await. */
+export function chatCloseMark(): number {
+  return closedChats;
+}
+
+/** A chat was closed since `mark` (always false with the return fix off). */
+export function chatClosedSince(mark: number): boolean {
+  return returnFixOn() && closedChats !== mark;
 }
 
 export const useZenStore = create<ZenState>((set, get) => ({
@@ -1822,8 +1842,11 @@ export const useZenStore = create<ZenState>((set, get) => ({
       });
     }
     // Opened a chat from the saved list meanwhile: the answer below must
-    // not take the screen back to the list.
-    const moved = () => !resumeId && (get().screen !== "list" || get().agentId !== "");
+    // not take the screen back to the list. Resuming a chat that was
+    // closed meanwhile (Back while it read): not back to the chat either.
+    const mark = chatCloseMark();
+    const moved = () =>
+      resumeId ? chatClosedSince(mark) : get().screen !== "list" || get().agentId !== "";
     // A Voice & Chat only login (K2 0.46.10): only what the owner shared
     // with it, from `/cli/shared`; the four list reads are refused it.
     if (isVoiceChatScope(scope)) {
@@ -1864,6 +1887,11 @@ export const useZenStore = create<ZenState>((set, get) => ({
       });
       if (!built.ok) {
         const msg = built.error;
+        if (resumeRow?.addr && looksUnreachable(msg) && moved()) {
+          // …but it was closed meanwhile: the list keeps its rows.
+          set({ agentSource: "error", agentError: msg });
+          return;
+        }
         if (resumeRow?.addr && looksUnreachable(msg)) {
           // The server did not answer while a chat on it opens: keep the
           // chat (its row, its cached Thread) so it can reconnect and its
@@ -1921,7 +1949,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
         ...(moved() ? {} : { screen: resumeId ? "thread" : "list", agentId: resumeId || "" }),
       });
       void get().refreshFocus();
-      if (resumeId) {
+      if (resumeId && !moved()) {
         const hit =
           agents.find((a) => a.id === resumeId) ||
           agents.find((a) => a.addr === resumeId);
@@ -3405,6 +3433,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (origin && origin !== get().agentId) get().setAgent(origin);
   },
   closeChat: () => {
+    closedChats += 1;
     writeDrawerOrigin(null);
     set({
       drawerOrigin: null,
