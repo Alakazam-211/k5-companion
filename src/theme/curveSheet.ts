@@ -271,21 +271,21 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   ${each(dark, [tile], "::before", ":where(.k2-accent-tile, .k2-accent-flat)")} {
     content: none;
   }
-  /* A button in the accent that isn't a tile: the light is its own background,
+  /* A filled button that isn't a tile: the light is its own background,
      under a layer of its fill that leaves the band showing. */
-  ${root} .k2-accent-button {
-    background: var(--accent-light) border-box, var(--color-accent-fill);
+  ${root} .k2-filled-button {
+    background: var(--accent-light) border-box, var(--k2-button);
   }
-  ${root} .k2-accent-button::before {
+  ${root} .k2-filled-button::before {
     content: "";
     position: absolute;
     inset: calc(var(--accent-light-width) - var(--k2-bw));
     z-index: -1;
     pointer-events: none;
-    background: var(--color-accent-fill);
+    background: var(--k2-button);
     clip-path: ${curveShape({ radius: `calc(${R} - ${ACCENT_LIGHT_PX}px)`, layer: { kind: "body" }, strength: k })};
   }
-  ${root} .k2-accent-button::after {
+  ${root} .k2-filled-button::after {
     content: none;
   }
 

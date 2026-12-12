@@ -245,8 +245,8 @@ export function ServerSettingsPage({
                 </button>
                 <button
                   type="button"
-                  className="flex-1 text-[17px] font-semibold"
-                  style={{ minHeight: 40, borderRadius: "var(--radius-pill)", color: "var(--color-on-danger)", background: "var(--color-danger)" }}
+                  className="flex-1 text-[17px] font-semibold k2-filled-button k2-danger"
+                  style={{ minHeight: 40, borderRadius: "var(--radius-pill)" }}
                   data-testid="server-settings-remove-confirm-button"
                   onClick={() => {
                     useServersStore.getState().removeServer(serverId);
@@ -671,7 +671,7 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
             </button>
             <button
               type="button"
-              className="flex-1 text-[17px] font-semibold k2-accent-button"
+              className="flex-1 text-[17px] font-semibold k2-filled-button"
               style={{ minHeight: 40, borderRadius: "var(--radius-pill)", opacity: !password || busy ? 0.4 : 1 }}
               disabled={!password || busy}
               onClick={() => void onSwitch()}

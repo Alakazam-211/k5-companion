@@ -192,21 +192,21 @@
   html[data-corner-engine="plain"][data-corner-curve="1.6"]:not([data-scheme="light"]) .k2-tile:where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-glass-round, .k2-drawer, .k2-hc-chip, .thread-link-card, .fv-fence):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])):where(:not(input, textarea, select, [class*="overflow-y-auto"], [style*="overflow-y: auto"], [style*="overflow: auto"])):where(:not([style*="background"]:not([style*="--k2-fill"]))):where(:not(.overflow-hidden, .k2-drawer, [style*="overflow: hidden"]), [data-composer-field]):where(.k2-accent-tile, .k2-accent-flat)::before {
     content: none;
   }
-  /* A button in the accent that isn't a tile: the light is its own background,
+  /* A filled button that isn't a tile: the light is its own background,
      under a layer of its fill that leaves the band showing. */
-  html[data-corner-engine="plain"][data-corner-curve="1.6"] .k2-accent-button {
-    background: var(--accent-light) border-box, var(--color-accent-fill);
+  html[data-corner-engine="plain"][data-corner-curve="1.6"] .k2-filled-button {
+    background: var(--accent-light) border-box, var(--k2-button);
   }
-  html[data-corner-engine="plain"][data-corner-curve="1.6"] .k2-accent-button::before {
+  html[data-corner-engine="plain"][data-corner-curve="1.6"] .k2-filled-button::before {
     content: "";
     position: absolute;
     inset: calc(var(--accent-light-width) - var(--k2-bw));
     z-index: -1;
     pointer-events: none;
-    background: var(--color-accent-fill);
+    background: var(--k2-button);
     clip-path: shape(from 0px calc(var(--k2-cr) - 1.5px), curve to calc(calc(var(--k2-cr) - 1.5px) * 0.2044) calc(calc(var(--k2-cr) - 1.5px) * 0.2044) with 0px calc(calc(var(--k2-cr) - 1.5px) * 0.7211) / 0px calc(calc(var(--k2-cr) - 1.5px) * 0.4088), curve to calc(var(--k2-cr) - 1.5px) 0px with calc(calc(var(--k2-cr) - 1.5px) * 0.4088) 0px / calc(calc(var(--k2-cr) - 1.5px) * 0.7211) 0px, line to calc(100% - calc(var(--k2-cr) - 1.5px)) 0px, curve to calc(100% - calc(var(--k2-cr) - 1.5px) * 0.2044) calc(calc(var(--k2-cr) - 1.5px) * 0.2044) with calc(100% - calc(var(--k2-cr) - 1.5px) * 0.7211) 0px / calc(100% - calc(var(--k2-cr) - 1.5px) * 0.4088) 0px, curve to 100% calc(var(--k2-cr) - 1.5px) with 100% calc(calc(var(--k2-cr) - 1.5px) * 0.4088) / 100% calc(calc(var(--k2-cr) - 1.5px) * 0.7211), line to 100% calc(100% - calc(var(--k2-cr) - 1.5px)), curve to calc(100% - calc(var(--k2-cr) - 1.5px) * 0.2044) calc(100% - calc(var(--k2-cr) - 1.5px) * 0.2044) with 100% calc(100% - calc(var(--k2-cr) - 1.5px) * 0.7211) / 100% calc(100% - calc(var(--k2-cr) - 1.5px) * 0.4088), curve to calc(100% - calc(var(--k2-cr) - 1.5px)) 100% with calc(100% - calc(var(--k2-cr) - 1.5px) * 0.4088) 100% / calc(100% - calc(var(--k2-cr) - 1.5px) * 0.7211) 100%, line to calc(var(--k2-cr) - 1.5px) 100%, curve to calc(calc(var(--k2-cr) - 1.5px) * 0.2044) calc(100% - calc(var(--k2-cr) - 1.5px) * 0.2044) with calc(calc(var(--k2-cr) - 1.5px) * 0.7211) 100% / calc(calc(var(--k2-cr) - 1.5px) * 0.4088) 100%, curve to 0px calc(100% - calc(var(--k2-cr) - 1.5px)) with 0px calc(100% - calc(var(--k2-cr) - 1.5px) * 0.4088) / 0px calc(100% - calc(var(--k2-cr) - 1.5px) * 0.7211), close);
   }
-  html[data-corner-engine="plain"][data-corner-curve="1.6"] .k2-accent-button::after {
+  html[data-corner-engine="plain"][data-corner-curve="1.6"] .k2-filled-button::after {
     content: none;
   }
 

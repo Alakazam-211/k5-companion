@@ -158,8 +158,7 @@ html[data-corners="squircle"] {
 .rounded-control {
   --k2-r: var(--radius-control);
 }
-[style*="var(--radius-chip)"],
-.rounded-chip {
+[style*="var(--radius-chip)"] {
   --k2-r: var(--radius-chip);
 }
 [style*="var(--radius-tag)"] {

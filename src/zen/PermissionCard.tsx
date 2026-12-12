@@ -257,7 +257,7 @@ function Button({ label, onClick, primary, disabled, testId }: { label: string; 
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`k2-edge rounded-pill px-3.5 py-1.5 text-[15px] leading-none border${primary ? " k2-accent-button" : ""}`}
+      className={`k2-edge rounded-pill px-3.5 py-1.5 text-[15px] leading-none border${primary ? " k2-filled-button" : ""}`}
       style={{
         // 44pt hit area (Apple HIG).
         minHeight: CARD_HIT_MIN,

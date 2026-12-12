@@ -149,7 +149,7 @@ function RowButton({
   return (
     <button
       type="button"
-      className={`text-[15px] ${primary ? "font-semibold k2-accent-button" : "k2-tile"}`}
+      className={`text-[15px] ${primary ? "font-semibold k2-filled-button" : "k2-tile"}`}
       style={{
         minHeight: 36,
         padding: "0 14px",
@@ -420,8 +420,8 @@ function ConfirmSheet({
           </button>
           <button
             type="button"
-            className="flex-1 text-[17px] font-semibold"
-            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-on-danger)", background: "var(--color-danger)" }}
+            className="flex-1 text-[17px] font-semibold k2-filled-button k2-danger"
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }}
             data-testid="server-update-confirm-go"
             onClick={onConfirm}
           >

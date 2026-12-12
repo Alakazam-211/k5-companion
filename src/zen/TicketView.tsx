@@ -252,7 +252,7 @@ function ReassignSheet({
           data-testid="reassign-save"
           disabled={saving}
           onClick={() => void save()}
-          className="w-full text-[17px] font-semibold border-0 disabled:opacity-50 k2-accent-button"
+          className="w-full text-[17px] font-semibold border-0 disabled:opacity-50 k2-filled-button"
           style={{ height: 44, borderRadius: "var(--radius-pill)" }}
         >
           {saving ? "Saving…" : "Save"}
@@ -313,7 +313,7 @@ function AgreedSheet({
           data-testid="agreed-save"
           disabled={saving || !text.trim()}
           onClick={() => void save()}
-          className="w-full mt-3 text-[17px] font-semibold border-0 disabled:opacity-50 k2-accent-button"
+          className="w-full mt-3 text-[17px] font-semibold border-0 disabled:opacity-50 k2-filled-button"
           style={{ height: 44, borderRadius: "var(--radius-pill)" }}
         >
           {saving ? "Saving…" : "Mark answered"}

@@ -142,7 +142,7 @@ export function HomeMenu({
               </button>
               <button
                 type="submit"
-                className="flex-1 border-0 text-[16px] font-semibold disabled:opacity-40 k2-accent-button"
+                className="flex-1 border-0 text-[16px] font-semibold disabled:opacity-40 k2-filled-button"
                 style={{ height: 40, borderRadius: "var(--radius-pill)" }}
                 disabled={!name.trim()}
                 data-testid="home-name-save"

@@ -136,7 +136,7 @@ export function FocusGroupPicker({
             />
             <button
               type="submit"
-              className="shrink-0 font-semibold text-[16px] disabled:opacity-40 k2-accent-button"
+              className="shrink-0 font-semibold text-[16px] disabled:opacity-40 k2-filled-button"
               style={{ height: 40, borderRadius: "var(--radius-pill)", padding: "0 16px" }}
               disabled={busy || !name.trim()}
               data-testid="group-new-add"

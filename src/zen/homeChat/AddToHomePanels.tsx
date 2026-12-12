@@ -571,7 +571,7 @@ export function NewChannelForm({
         </p>
         <button
           type="button"
-          className="shrink-0 text-[16px] font-semibold k2-accent-button"
+          className="shrink-0 text-[16px] font-semibold k2-filled-button"
           style={{
             minHeight: 44,
             padding: "0 18px",

@@ -487,8 +487,8 @@ function GroupPage({
               </button>
               <button
                 type="button"
-                className="flex-1 border-0 text-[16px] font-semibold"
-                style={{ height: 44, borderRadius: "var(--radius-pill)", background: "var(--color-danger)", color: "var(--color-on-danger)" }}
+                className="flex-1 border-0 text-[16px] font-semibold k2-filled-button k2-danger"
+                style={{ height: 44, borderRadius: "var(--radius-pill)" }}
                 onClick={() => {
                   setConfirming(false);
                   onDelete();

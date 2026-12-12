@@ -304,7 +304,7 @@ export function PairForm({
           This {phoneName()} is signed in to {to}
           {pairedAs ? ` as ${pairedAs}` : ""}. It stays signed in without a password.
         </p>
-        <button type="button" className="w-full font-semibold k2-accent-button" style={{ ...primary, marginTop: 8 }} onClick={onDone} data-testid="pair-done">
+        <button type="button" className="w-full font-semibold k2-filled-button" style={{ ...primary, marginTop: 8 }} onClick={onDone} data-testid="pair-done">
           Done
         </button>
       </div>
@@ -403,7 +403,7 @@ export function PairForm({
         ) : null}
         <button
           type="button"
-          className="w-full font-semibold k2-accent-button"
+          className="w-full font-semibold k2-filled-button"
           style={{ ...primary, opacity: busy ? 0.4 : 1 }}
           disabled={busy}
           onClick={() => void onPair()}
@@ -491,7 +491,7 @@ export function PairForm({
       <button
         type="submit"
         disabled={!isValid || busy}
-        className="w-full font-semibold k2-accent-button"
+        className="w-full font-semibold k2-filled-button"
         style={{ ...primary, opacity: !isValid || busy ? 0.4 : 1 }}
         data-testid="pair-continue"
       >

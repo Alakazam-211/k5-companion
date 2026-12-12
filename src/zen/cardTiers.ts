@@ -165,7 +165,7 @@ export function cannotAnswerText(why: CannotAnswerWhy | null): string {
 export const CARD_HIT_MIN = 44;
 
 /** A card or notice button that isn't the main one: outlined. (The main one is
- *  `k2-accent-button`, index.css.) */
+ *  `k2-filled-button`, index.css.) */
 export const CARD_BUTTON_QUIET = {
   ["--k2-edge" as string]: "var(--color-control-edge)",
   borderColor: "var(--color-control-edge)",

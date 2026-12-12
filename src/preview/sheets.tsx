@@ -60,6 +60,7 @@ const STEPS: Record<string, readonly Step[]> = {
   "focus-groups": [{ tap: "[data-testid=group-pick-new]" }, { type: LONG_NAME, in: "[data-testid=group-new-name]" }],
   "server-settings": [{ tap: "[data-testid=server-settings-pair-open]" }, { type: "correct-horse", in: "[data-testid=server-settings-pair-password]" }],
   "server-remove": [{ tap: "[data-testid=server-settings-remove]" }],
+  "edit-server": [{ tap: "[data-testid=add-server-remove]" }],
   confirm: [{ type: "correct-horse", in: "[data-testid=permission-confirm-password]" }],
   git: [{ type: "1234567", in: "[data-testid=git-access-app-id]" }],
   "ticket-agreed": [{ tap: "[data-testid=ticket-status]" }, { tap: "[data-testid=status-answered]" }],
@@ -83,6 +84,7 @@ const SHEETS: Record<string, () => ReactNode> = {
     />
   ),
   "server-settings": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "edit-server": () => <OverlayAddServer editingId={SERVER_ID} onCancel={noop} />,
   "server-remove": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
   confirm: () => (
     <PermissionConfirmSheet

@@ -136,7 +136,7 @@ function NoticeButton({
       disabled={busy}
       aria-busy={busy || undefined}
       onClick={onClick}
-      className={`k2-edge rounded-pill px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70${primary ? " k2-accent-button" : ""}`}
+      className={`k2-edge rounded-pill px-4 text-[14px] font-medium leading-none whitespace-nowrap border disabled:opacity-70${primary ? " k2-filled-button" : ""}`}
       style={{
         minHeight: HIT_PX,
         minWidth: HIT_PX,

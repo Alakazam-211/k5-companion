@@ -74,11 +74,10 @@ export function HomeChatConfirmSheet({
           </button>
           <button
             type="button"
-            className={`flex-1 text-[17px]${destructive ? "" : " k2-accent-button"}`}
+            className={`flex-1 text-[17px] k2-filled-button${destructive ? " k2-danger" : ""}`}
             style={{
               minHeight: 44,
               borderRadius: "var(--radius-pill)",
-              ...(destructive ? { color: "var(--color-on-danger)", background: "var(--color-danger)" } : null),
               opacity: busy ? 0.6 : 1,
             }}
             data-testid={`${testId}-go`}

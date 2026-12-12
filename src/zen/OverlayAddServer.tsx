@@ -380,7 +380,7 @@ export function OverlayAddServer({
         <button
           type="submit"
           disabled={!isValid || busy}
-          className="w-full font-semibold k2-accent-button"
+          className="w-full font-semibold k2-filled-button"
           style={{
             minHeight: 44,
             borderRadius: "var(--radius-pill)",
@@ -397,8 +397,8 @@ export function OverlayAddServer({
               </p>
               <button
                 type="button"
-                className="w-full text-[17px] font-semibold"
-                style={{ minHeight: 44, color: "var(--color-on-danger)", background: "var(--color-danger)", borderRadius: "var(--radius-pill)" }}
+                className="w-full text-[17px] font-semibold k2-filled-button k2-danger"
+                style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }}
                 onClick={() => {
                   useServersStore.getState().removeServer(editing.id);
                   onCancel?.();

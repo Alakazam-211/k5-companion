@@ -114,7 +114,7 @@ function Sheet({ ask }: { ask: HomeAsk }) {
             <button
               key={c.id}
               type="button"
-              className={`w-full text-[17px] ${c.primary ? "font-semibold k2-accent-button" : "k2-tile"}`}
+              className={`w-full text-[17px] ${c.primary ? "font-semibold k2-filled-button" : "k2-tile"}`}
               style={{
                 minHeight: 48,
                 borderRadius: "var(--radius-pill)",

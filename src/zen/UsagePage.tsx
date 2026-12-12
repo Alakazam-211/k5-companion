@@ -419,7 +419,7 @@ function MakeDefaultSheet({
           </button>
           <button
             type="button"
-            className="flex-1 text-[17px] font-semibold k2-accent-button"
+            className="flex-1 text-[17px] font-semibold k2-filled-button"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }}
             data-testid="usage-switch-confirm-go"
             onClick={onConfirm}

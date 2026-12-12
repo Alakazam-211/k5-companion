@@ -292,7 +292,7 @@ export function NewWorkspaceSheet({
 
         <button
           type="submit"
-          className="w-full font-semibold text-[17px] shrink-0 k2-accent-button"
+          className="w-full font-semibold text-[17px] shrink-0 k2-filled-button"
           style={{
             minHeight: 44,
             borderRadius: "var(--radius-pill)",

@@ -352,8 +352,8 @@ function Joining({ room }: { room: CallRoom }) {
       </div>
       <button
         type="button"
-        className="text-[14px]"
-        style={{ minHeight: 34, padding: "0 14px", color: "#fff", background: "#ff453a", borderRadius: "var(--radius-pill)", border: 0 }}
+        className="text-[14px] k2-filled-button"
+        style={{ minHeight: 34, padding: "0 14px", ["--k2-button" as string]: "#ff453a", ["--k2-button-ink" as string]: "#fff", borderRadius: "var(--radius-pill)", border: 0 }}
         onClick={() => void leave()}
         data-testid="voice-kit-cancel"
       >

@@ -305,7 +305,7 @@ export function GitAccessSetupSheet({
           </button>
           <button
             type="submit"
-            className="flex-1 text-[17px] font-semibold k2-accent-button"
+            className="flex-1 text-[17px] font-semibold k2-filled-button"
             style={{
               minHeight: 44,
               borderRadius: "var(--radius-pill)",

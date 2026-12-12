@@ -285,7 +285,7 @@ function AttachmentPage({
               </button>
               <button
                 type="button"
-                className="rounded-pill px-4 text-[14px] font-medium k2-accent-button"
+                className="rounded-pill px-4 text-[14px] font-medium k2-filled-button"
                 style={{ height: 36 }}
                 onClick={() => void download(phase.then)}
                 data-testid="attachment-confirm-download"
@@ -343,7 +343,7 @@ function AttachmentPage({
             </div>
             <button
               type="button"
-              className="rounded-pill px-5 text-[14px] font-medium k2-accent-button"
+              className="rounded-pill px-5 text-[14px] font-medium k2-filled-button"
               style={{ height: 38 }}
               onClick={() => (phase.bytes ? void onShare() : fetchWhole("save", phase.size ?? sizeNow))}
               data-testid="attachment-download"
