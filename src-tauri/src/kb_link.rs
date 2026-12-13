@@ -67,15 +67,9 @@ pub fn over_cap(
     elapsed_ms > SOFT_CAP_MS && !tail && !fresh_up
 }
 
-/// A recorder tail still pending when the keyboard has gone: end it by
-/// `now_ms + TAIL_CAP_AFTER_HIDE_MS` at the latest.
-pub const TAIL_CAP_AFTER_HIDE_MS: f64 = 200.0;
-
-/// The tail's deadline (ms from the same origin as `now_ms`) capped for a
-/// keyboard that has gone.
-pub fn capped_tail(until_ms: f64, now_ms: f64) -> f64 {
-    until_ms.min(now_ms + TAIL_CAP_AFTER_HIDE_MS)
-}
+/// A recorder tail still pending when the keyboard has gone (DidHide)
+/// ends this many ms later at the latest.
+pub const TAIL_CAP_AFTER_HIDE_MS: u64 = 200;
 
 /// The order of the keyboard's Will* notifications: did a hide (a Will*
 /// that leaves no keyboard) come after the latest show?
@@ -134,7 +128,8 @@ impl RateGate {
     }
 }
 
-fn skipped_suffix(skipped: u32) -> String {
+/// " (+N skipped)" after a gated line, empty when none were.
+pub fn skipped_suffix(skipped: u32) -> String {
     if skipped > 0 {
         format!(" (+{} skipped)", skipped)
     } else {
@@ -215,12 +210,6 @@ mod tests {
         assert!(!over_cap(5_000.0, true, Some(0.0), false, false));
         assert!(!over_cap(5_000.0, false, Some(f64::NAN), true, true));
         assert!(over_cap(5_000.0, false, Some(f64::NAN), false, false));
-    }
-
-    #[test]
-    fn a_tail_after_the_keyboard_went_ends_soon() {
-        assert_eq!(capped_tail(1_000.0, 500.0), 700.0);
-        assert_eq!(capped_tail(600.0, 500.0), 600.0);
     }
 
     #[test]

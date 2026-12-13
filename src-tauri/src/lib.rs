@@ -460,7 +460,7 @@ mod ios_keyboard {
             })
         });
         if !rec_tail(duration_ms) {
-            stop_sampling();
+            stop_sampling(StopWhy::Will);
         }
         // The scroll views get interactive dismiss on DidShow (one walk
         // per show), not on every Will* (WillShow + WillChangeFrame).
@@ -541,7 +541,11 @@ mod ios_keyboard {
     use std::cell::RefCell;
     use std::sync::atomic::{AtomicU64, AtomicUsize};
 
-    use crate::kb_link::{RateGate, WalkMode};
+    use crate::kb_link::{RateGate, StopWhy, WalkMode};
+
+    /// Display frames the dismiss sampler's link has run (this run, or the
+    /// last one once stopped).
+    static LINK_TICKS: AtomicU64 = AtomicU64::new(0);
 
     /// Scroll views the last dismiss walk left interactive (diagnostics).
     static INTERACTIVE_N: AtomicUsize = AtomicUsize::new(0);
@@ -1040,9 +1044,29 @@ mod ios_keyboard {
 
     extern "C-unwind" fn on_keyboard_tick(_this: &AnyObject, _cmd: Sel, _link: *mut AnyObject) {
         let Some(wk) = live_webview() else {
-            stop_sampling();
+            stop_sampling(StopWhy::NoWebView);
             return;
         };
+        LINK_TICKS.fetch_add(1, Ordering::AcqRel);
+        // A pan whose scroll view left its window (the page removed it
+        // mid-drag) never reports ended or cancelled: it is over.
+        if PAN_ACTIVE.load(Ordering::Acquire) {
+            let gone = TRACK.with(|t| {
+                t.borrow().pan_view.as_ref().map_or(false, |v| unsafe {
+                    let w: *mut AnyObject = msg_send![&**v, window];
+                    w.is_null()
+                })
+            });
+            if gone {
+                PAN_ACTIVE.store(false, Ordering::Release);
+                if let Some(skipped) = LOG_GATES.with(|g| g.borrow_mut().pan.allow(mono_ms())) {
+                    diag(format!(
+                        "kb pan view gone{}",
+                        crate::kb_link::skipped_suffix(skipped)
+                    ));
+                }
+            }
+        }
         let configure = TRACK.with(|t| {
             let mut t = t.borrow_mut();
             let c = !t.guide_configured;
@@ -1053,7 +1077,7 @@ mod ios_keyboard {
         let host = host_overlap(wk);
         let pan_active = PAN_ACTIVE.load(Ordering::Acquire);
         let recording = RECORDING.load(Ordering::Acquire);
-        let (out, overlap, scroll_y, rec_scroll) = TRACK.with(|t| {
+        let (out, overlap, scroll_y, rec_scroll, from_tail) = TRACK.with(|t| {
             let mut t = t.borrow_mut();
             let now_ms = t
                 .started
@@ -1096,13 +1120,30 @@ mod ios_keyboard {
                 // Recorder tail: no samples (the Will* owns the keyboard).
                 let stop = std::time::Instant::now() >= until;
                 let out = kb_sampler_frame_stop(stop);
-                return (out, cur, None, offset(&t));
+                return (out, cur, None, offset(&t), true);
             }
             let out = t.sampler.frame(cur, now_ms, pan_active);
             let scroll_y = if out.sample { offset(&t) } else { None };
             let rec_scroll = if recording { offset(&t) } else { None };
-            (out, cur, scroll_y, rec_scroll)
+            (out, cur, scroll_y, rec_scroll, false)
         });
+        // Hard limits, whatever the flags say (a stale KEYBOARD_UP or
+        // PAN_ACTIVE must not keep a link running behind a hidden keyboard).
+        let (elapsed_ms, tail_set) = TRACK.with(|t| {
+            let mut t = t.borrow_mut();
+            let started = *t.started.get_or_insert_with(std::time::Instant::now);
+            (started.elapsed().as_secs_f64() * 1000.0, t.tail_until.is_some())
+        });
+        if crate::kb_link::over_cap(
+            elapsed_ms,
+            tail_set,
+            overlap,
+            pan_active,
+            KEYBOARD_UP.load(Ordering::Acquire),
+        ) {
+            stop_sampling(StopWhy::Cap);
+            return;
+        }
         if recording {
             if let Some(overlap) = overlap {
                 send_rec(wk, overlap, rec_scroll);
@@ -1114,7 +1155,7 @@ mod ios_keyboard {
             }
         }
         if out.stop {
-            stop_sampling();
+            stop_sampling(if from_tail { StopWhy::Tail } else { StopWhy::Idle });
         }
     }
 
@@ -1138,6 +1179,7 @@ mod ios_keyboard {
             t.started = Some(std::time::Instant::now());
             t.host = None;
         });
+        LINK_TICKS.store(0, Ordering::Release);
         unsafe {
             let link: *mut AnyObject = msg_send![link_class, displayLinkWithTarget: observer, selector: sel!(k2KeyboardTick:)];
             if link.is_null() {
@@ -1151,13 +1193,23 @@ mod ios_keyboard {
             let _: () = msg_send![link, addToRunLoop: run_loop, forMode: NSRunLoopCommonModes];
             LINK.store(link, Ordering::Release);
         }
+        if let Some(skipped) = LOG_GATES.with(|g| g.borrow_mut().pan.allow(mono_ms())) {
+            diag(crate::kb_link::start_line(
+                KEYBOARD_UP.load(Ordering::Acquire),
+                PAN_ACTIVE.load(Ordering::Acquire),
+                RECORDING.load(Ordering::Acquire),
+                skipped,
+            ));
+        }
     }
 
     fn kb_sampler_frame_stop(stop: bool) -> crate::kb_sampler::Frame {
         crate::kb_sampler::Frame { sample: false, stop }
     }
 
-    fn stop_sampling() {
+    /// Stop the dismiss sampler (idempotent); `why` goes in the log when a
+    /// running link stopped.
+    fn stop_sampling(why: StopWhy) {
         let link = LINK.swap(std::ptr::null_mut(), Ordering::AcqRel);
         if !link.is_null() {
             // The run loop held the only reference: invalidate releases it.
@@ -1165,13 +1217,32 @@ mod ios_keyboard {
                 let _: () = msg_send![link, invalidate];
             }
         }
-        TRACK.with(|t| {
+        let ms = TRACK.with(|t| {
             let mut t = t.borrow_mut();
+            let ms = t.started.map_or(0.0, |s| s.elapsed().as_secs_f64() * 1000.0);
             t.pan_view = None;
             t.started = None;
             t.tail_until = None;
             t.host = None;
+            ms
         });
+        if link.is_null() {
+            return;
+        }
+        // The frequent stops at most once a second; the rare ones always.
+        let skipped = if why.per_pan() {
+            LOG_GATES.with(|g| g.borrow_mut().pan.allow(mono_ms()))
+        } else {
+            Some(0)
+        };
+        if let Some(skipped) = skipped {
+            diag(crate::kb_link::stop_line(
+                why,
+                LINK_TICKS.load(Ordering::Acquire),
+                ms,
+                skipped,
+            ));
+        }
     }
 
     /// True while the app is in the foreground (UIApplicationStateActive).
@@ -1215,13 +1286,28 @@ mod ios_keyboard {
         // the keyboard is coming back — leave its session alone.
         let coming_back = KEYBOARD_UP.load(Ordering::Acquire);
         PAN_ACTIVE.store(false, Ordering::Release);
-        // A recorder tail ends itself (it records the keyboard settling).
+        // A recorder tail ends itself (it records the keyboard settling),
+        // shortly when the keyboard is gone for good; else stop now.
         let tail = TRACK.with(|t| t.borrow().tail_until.is_some());
         if !tail {
-            stop_sampling();
+            stop_sampling(StopWhy::Hide);
+        } else if !coming_back {
+            TRACK.with(|t| {
+                let mut t = t.borrow_mut();
+                if let Some(until) = t.tail_until {
+                    let cap = std::time::Instant::now()
+                        + std::time::Duration::from_millis(crate::kb_link::TAIL_CAP_AFTER_HIDE_MS);
+                    t.tail_until = Some(until.min(cap));
+                }
+            });
         }
         if let Some(wk) = live_webview() {
-            diag(format!("keyboard did hide · retaining={}", retaining_str(wk)));
+            diag(format!(
+                "keyboard did hide · coming_back={} up={} · retaining={}",
+                coming_back,
+                KEYBOARD_UP.load(Ordering::Acquire),
+                retaining_str(wk)
+            ));
             if !coming_back && app_active() {
                 // The keyboard is gone. If it went by an interactive dismiss
                 // (or on its own), WebKit's content view can still be the
@@ -1542,12 +1628,16 @@ mod ios_keyboard {
     pub fn diag_report(webview_ptr: *mut std::ffi::c_void) -> String {
         let wk: *mut AnyObject = webview_ptr.cast();
         let mut out = format!(
-            "now: retaining={} · held={} · returnHold={} · keyboardUp={} · active={} · {}\n",
+            "now: retaining={} · held={} · returnHold={} · keyboardUp={} · active={} · link={} ticks={} panActive={} interactive={} · {}\n",
             retaining_str(wk),
             FOCUS_HELD.load(Ordering::Acquire),
             RETURN_HOLD_ON.load(Ordering::Acquire),
             KEYBOARD_UP.load(Ordering::Acquire),
             app_active(),
+            if LINK.load(Ordering::Acquire).is_null() { "off" } else { "running" },
+            LINK_TICKS.load(Ordering::Acquire),
+            PAN_ACTIVE.load(Ordering::Acquire),
+            INTERACTIVE_N.load(Ordering::Acquire),
             keyboard_frame_str(wk)
         );
         if let Ok(q) = DIAG.lock() {
