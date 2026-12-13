@@ -15,7 +15,11 @@
 //   in the body → their layout effect, so a parent's time includes its
 //   children's). React's <Profiler> times nothing in a production build
 //   (that needs react-dom/profiling), so this is the counter version.
-// - store: zustand setState calls (store.subscribe).
+// - store: zustand setState calls (store.subscribe): zen, turnMarks and
+//   unread always, any other watched store when it wrote.
+// - why (only when there is one): which ChatsList inputs (its state and
+//   store reads, `useHitchWhy`) changed for its renders in the gap, so a
+//   commit with no store write still names its cause.
 // - frames: events-hub frames received, by kind ("_changed" dropped).
 // - fix: the return fix's checkDrawn / checkDrawnSoon calls and viewport
 //   measure runs (useViewportHeight).
@@ -31,13 +35,14 @@
 // counters' one boolean check. Remove this module (and its few hooks) once
 // the hitch is found.
 
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 export const HITCH_GAP_MS = 50;
 export const HITCH_IDLE_MS = 500;
 export const HITCH_LINES_PER_MIN = 30;
 const MINUTE_MS = 60_000;
 const MAX_FRAME_KINDS = 6;
+const MAX_WHYS = 8;
 
 const REACT_NAMES = ["ChatsList", "HomeList"] as const;
 const STORE_NAMES = ["zen", "turnMarks", "unread"] as const;
@@ -62,6 +67,8 @@ export type HitchMeter = {
   measuring: () => boolean;
   commit: (name: string, ms: number) => void;
   store: (name: string) => void;
+  /** A component re-rendered with this input changed (`useHitchWhy`). */
+  why: (name: string) => void;
   frame: (frame: unknown) => void;
   fix: (kind: HitchFix) => void;
 };
@@ -89,6 +96,7 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
   const stores = new Map<string, number>();
   const frames = new Map<string, number>();
   const fixes = new Map<string, number>();
+  const whys = new Map<string, number>();
   let written: number[] = [];
   let dropped = 0;
 
@@ -99,6 +107,7 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
     stores.clear();
     frames.clear();
     fixes.clear();
+    whys.clear();
   }
 
   function longTaskPart(from: number, to: number): string {
@@ -117,7 +126,11 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
       const c = react.get(n);
       return c ? `${n} ${c.n} (${ms(c.ms)}ms)` : `${n} 0`;
     }).join(", ");
-    const storePart = STORE_NAMES.map((n) => `${n} ${stores.get(n) ?? 0}`).join(", ");
+    // The three named stores always; any other watched store when it wrote.
+    const storePart = [
+      ...STORE_NAMES.map((n) => `${n} ${stores.get(n) ?? 0}`),
+      ...[...stores].filter(([n]) => !(STORE_NAMES as readonly string[]).includes(n)).map(([n, c]) => `${n} ${c}`),
+    ].join(", ");
     const framePart = frames.size ? [...frames].map(([k, n]) => `${k} ${n}`).join(", ") : "0";
     const fixPart = FIX_NAMES.map((n) => `${n} ${fixes.get(n) ?? 0}`).join(", ");
     const parts = [
@@ -130,6 +143,10 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
       `fix: ${fixPart}`,
       longTaskPart(from, to),
     ];
+    if (whys.size) {
+      const top = [...whys].sort((a, b) => b[1] - a[1]).slice(0, MAX_WHYS);
+      parts.push(`why: ${top.map(([k, n]) => `${k} ${n}`).join(", ")}`);
+    }
     if (dropped) parts.push(`dropped ${dropped}`);
     return parts.join(" · ");
   }
@@ -181,6 +198,9 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
     store(name) {
       if (on) bump(stores, name);
     },
+    why(name) {
+      if (on) bump(whys, safeWord(name));
+    },
     frame(f) {
       if (!on) return;
       const k = frameKind(f);
@@ -218,6 +238,19 @@ export function useHitchProbe(name: string): void {
   useLayoutEffect(() => {
     if (start >= 0) meter?.commit(name, perfNow() - start);
   });
+}
+
+/** While a list scrolls, names which of these inputs changed since this
+ *  component's last render (`why: q 1, headerPx 2` on a hitch line): the
+ *  state or store value that re-rendered it. Inputs are compared by
+ *  identity; call it every render, before any early return. */
+export function useHitchWhy(inputs: Record<string, unknown>): void {
+  const prev = useRef<Record<string, unknown> | null>(null);
+  const m = meter;
+  if (m?.measuring() && prev.current) {
+    for (const k in inputs) if (!Object.is(inputs[k], prev.current[k])) m.why(k);
+  }
+  prev.current = inputs;
 }
 
 type Subscribable = { subscribe: (fn: () => void) => () => void };

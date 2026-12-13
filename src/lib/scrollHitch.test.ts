@@ -100,6 +100,25 @@ describe("scroll hitch meter", () => {
     ]);
   });
 
+  it("names other stores that wrote and the inputs that changed (why)", () => {
+    const r = rig(() => []);
+    r.meter.scrolled("home");
+    r.frame(16);
+    r.meter.store("pool");
+    r.meter.store("pool");
+    r.meter.why("headerPx");
+    r.meter.why("multiEntries");
+    r.meter.why("multiEntries");
+    r.meter.why("not a word!");
+    r.frame(70);
+    expect(r.lines[0]).toContain("store: zen 0, turnMarks 0, unread 0, pool 2 · ");
+    expect(r.lines[0]).toMatch(/ · longtask 0 · why: multiEntries 2, headerPx 1, other 1$/);
+    // Nothing changed: no why part.
+    r.meter.scrolled("home");
+    r.frame(70);
+    expect(r.lines[1]).not.toContain("why:");
+  });
+
   it("says n/a without long task support, 0 with none", () => {
     const none = rig(() => null);
     none.meter.scrolled("home");

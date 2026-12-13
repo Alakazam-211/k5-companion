@@ -5,11 +5,24 @@
 // ActivityMark), IntersectionObserver rebuilds, and time. Prints one
 // `LIST_BENCH {...}` line for before / after comparisons.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Profiler } from "react";
 import { MemoryRouter } from "react-router-dom";
 
-const counts = vi.hoisted(() => ({ marks: 0, ioBuilt: 0, ioObserved: 0 }));
+const counts = vi.hoisted(() => ({ marks: 0, ioBuilt: 0, ioObserved: 0, whens: 0 }));
+
+// Row times are formatted in the list's own body: a count of these calls
+// is a count of list body renders (times rows).
+vi.mock("./threadModel", async (orig) => {
+  const m = await orig<typeof import("./threadModel")>();
+  return {
+    ...m,
+    mountainListWhen: (at: number | null) => {
+      counts.whens += 1;
+      return m.mountainListWhen(at);
+    },
+  };
+});
 
 vi.mock("./ActivityMark", async (orig) => {
   const m = await orig<typeof import("./ActivityMark")>();
@@ -222,6 +235,10 @@ describe("Agents list render cost (benchmark)", () => {
     };
     console.log(`LIST_BENCH ${JSON.stringify(out)}`);
     expect(out.listCommits).toBeGreaterThan(0);
+    // Each frame changes two rows' counts (the one that ticked, the one
+    // that settled back): only those rows draw again, plus the unread row.
+    expect(out.rowMarkRenders).toBeLessThanOrEqual(2 * FRAMES + 2);
+    expect(out.ioRebuilds).toBe(0);
   });
 
   it("mountainListWhen: 60 rows x 50 renders", () => {
@@ -233,5 +250,31 @@ describe("Agents list render cost (benchmark)", () => {
     const ms = performance.now() - t0;
     console.log(`WHEN_BENCH ${JSON.stringify({ calls: 50 * ats.length, totalMs: Math.round(ms), perRenderMs: +(ms / 50).toFixed(2) })}`);
     expect(n).toBeGreaterThan(0);
+  });
+
+  it("scrolling off the top and pulling down do not re-render the list", () => {
+    render(
+      <MemoryRouter>
+        <ChatsList />
+      </MemoryRouter>
+    );
+    const list = screen.getByTestId("chats-list");
+    const blur = screen.getByTestId("chats-header-blur");
+    const before = counts.whens;
+    for (const top of [0, 10, 40, 400, 40, 0, 0, 30]) {
+      list.scrollTop = top;
+      fireEvent.scroll(list);
+    }
+    expect(blur.dataset.scrolled).toBe("1");
+    list.scrollTop = 0;
+    fireEvent.scroll(list);
+    expect(blur.dataset.scrolled).toBeUndefined();
+    // A pull from the top: the spinner shows, the rows don't re-render.
+    fireEvent.touchStart(list, { touches: [{ clientX: 100, clientY: 100 }] });
+    for (const y of [110, 130, 160, 200]) fireEvent.touchMove(list, { touches: [{ clientX: 100, clientY: y }] });
+    expect(screen.getByTestId("chats-pull-refresh").dataset.state).toBe("armed");
+    fireEvent.touchCancel(list, { touches: [] });
+    expect(screen.queryByTestId("chats-pull-refresh")).toBeNull();
+    expect(counts.whens - before).toBe(0);
   });
 });

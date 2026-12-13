@@ -6,7 +6,7 @@ import {
   useViewportTrackRef,
 } from "../lib/useViewportHeight";
 import { keyboardColumnHeight, useKeyboardFlip } from "../kit/mobileChat/useKeyboardFlip";
-import { useHitchProbe } from "../lib/scrollHitch";
+import { useHitchProbe, useHitchWhy } from "../lib/scrollHitch";
 import { useFeedbackStore } from "../stores/feedback";
 import { ticketsAriaLabel, ticketsBadge } from "../api/feedbackPure";
 import { hostLabel, serverHostKey, useServersStore, type RecoveryState } from "../stores/servers";
@@ -144,7 +144,7 @@ import {
 import { useBackHandler } from "../lib/androidBack";
 import { refreshAllServers } from "./multi/recovery";
 import { entryDown, useHealth } from "./multi/serverHealth";
-import { usePullToRefresh } from "./usePullToRefresh";
+import { usePullState, usePullToRefresh, type PullStore } from "./usePullToRefresh";
 import { projectBadgeCount, rowRefOf, rowUnreadFor } from "./unread";
 import { unreadSupported, useUnreadStore } from "./unreadStore";
 import { UnreadDot } from "./UnreadMarks";
@@ -235,6 +235,50 @@ type ListItem =
   | { active: true; key: string; agent: StubAgent }
   | { active: false; key: string; row: MergedRow };
 
+/** Pull to refresh: a spinner under the header; it never moves rows. Its
+ *  own component, so a pull re-renders only it, not the list. */
+function PullRefreshIndicator({ store, headerPx }: { store: PullStore; headerPx: number }) {
+  const st = usePullState(store);
+  if (!(st.pull > 0 || st.refreshing)) return null;
+  return (
+    <div
+      className="absolute left-0 right-0 flex justify-center pointer-events-none"
+      style={{
+        top: `calc(env(safe-area-inset-top) + ${headerPx}px + 6px)`,
+        zIndex: 4,
+        opacity: st.refreshing ? 1 : 0.3 + 0.7 * st.pull,
+      }}
+      data-testid="chats-pull-refresh"
+      data-state={st.refreshing ? "refreshing" : st.pull >= 1 ? "armed" : "pulling"}
+      aria-hidden
+    >
+      <span
+        className={st.refreshing ? "k2-spinner" : undefined}
+        data-radius={st.refreshing ? undefined : "circle"}
+        style={
+          st.refreshing
+            ? undefined
+            : {
+                display: "inline-block",
+                width: 14,
+                height: 14,
+                borderRadius: "var(--radius-circle)",
+                border: "2px solid var(--color-border-strong)",
+                borderTopColor: "var(--color-text-primary)",
+                transform: `rotate(${Math.round(st.pull * 270)}deg)`,
+              }
+        }
+      />
+    </div>
+  );
+}
+
+/** The early header blur reaches below the header once the list scrolls. */
+function markScrolled(el: HTMLElement, scrolled: boolean): void {
+  if (scrolled) el.dataset.scrolled = "1";
+  else delete el.dataset.scrolled;
+}
+
 /** No projects (a stable empty list, so the memoized order holds). */
 const NO_PROJECTS: ServerProject[] = [];
 
@@ -318,9 +362,15 @@ export function ChatsList() {
   const { ghost, hot, onPinClick, menu: pinMenu, closeMenu } = pinDrag;
   // List rows: press and hold for the same agent menu.
   const rowHold = useHoldMenu();
-  const [scrolled, setScrolled] = useState(false);
-  // Only a change of side is news (onScroll fires every frame).
+  // Scrolled off the top: the early header blur's `data-scrolled`. Set on
+  // the element directly (not React state), so crossing the top never
+  // re-renders the whole list; only a change of side is written.
   const scrolledRef = useRef(false);
+  const headerBlurEl = useRef<HTMLDivElement | null>(null);
+  const headerBlurRef = useCallback((el: HTMLDivElement | null) => {
+    if (el) markScrolled(el, scrolledRef.current);
+    headerBlurEl.current = el;
+  }, []);
   // Move to group… (menu) assigns the row's workspace to a focus group.
   // Groups off: no such item. Same rows as pins (groups are per workspace).
   const groupsOn = focus.enabled || focusGroupsEnabled;
@@ -1401,6 +1451,83 @@ export function ChatsList() {
     );
   };
 
+  // Diagnostics (scroll hitch log): which of these changed when the list
+  // re-rendered during a scroll. Temporary, with lib/scrollHitch.
+  useHitchWhy({
+    zenScreen,
+    containerHeight,
+    viewportTop,
+    viewportMotion,
+    viewportInteractive,
+    agents,
+    source,
+    agentError,
+    lastAtByKey,
+    previewByKey,
+    activity,
+    chatSessions,
+    turnMarks,
+    pinnedIds,
+    serverProjects,
+    pinError,
+    focus,
+    focusGroupsEnabled,
+    hiddenSidecarAddrs,
+    recentOn,
+    recentSent,
+    headerPx,
+    rearrangeTab,
+    ghost,
+    hot,
+    pinMenu,
+    rowMenu: rowHold.menu,
+    groupPick,
+    groupToast,
+    groupMenu,
+    q,
+    settings,
+    tickets,
+    projectsOpen,
+    deepTicket,
+    newWorkspace,
+    newRowPath,
+    serversSheet,
+    servers,
+    activeServerId,
+    recovery,
+    ticketCounts,
+    multiEntries: multi.entries,
+    multiMerged: multi.merged,
+    multiByServer: multi.byServer,
+    multiLoads: multi.loads,
+    multiPlaceholders: multi.placeholders,
+    remoteIcons,
+    showVoice,
+    inCall,
+    voiceOpen,
+    consentAsked,
+    tab,
+    moreMenu,
+    homes,
+    homeSelectedId,
+    homeMenu,
+    addAgent,
+    homeMove,
+    addServerFor,
+    homeSync,
+    homeSyncNotice,
+    boxIds,
+    tokens,
+    chatOffered,
+    roomElsewhere,
+    unreadServers,
+    unreadAddrs,
+    groupsSheet,
+    homeGridSizes,
+    groupPeek,
+    activeDownHealth,
+  });
+
   if (servers.length === 0) return <OverlayAddServer />;
 
   // Which servers the list shows; bottom left, beside Search (owner
@@ -1503,7 +1630,7 @@ export function ChatsList() {
       <div
         className="zen-header-blur zen-header-blur--early"
         data-testid="chats-header-blur"
-        data-scrolled={scrolled ? "1" : undefined}
+        ref={headerBlurRef}
         aria-hidden
       >
         <span className="zen-header-blur-1" />
@@ -1735,38 +1862,7 @@ export function ChatsList() {
         </>
       ) : null}
 
-      {ptr.pull > 0 || ptr.refreshing ? (
-        // Pull to refresh: a spinner under the header; it never moves rows.
-        <div
-          className="absolute left-0 right-0 flex justify-center pointer-events-none"
-          style={{
-            top: `calc(env(safe-area-inset-top) + ${headerPx}px + 6px)`,
-            zIndex: 4,
-            opacity: ptr.refreshing ? 1 : 0.3 + 0.7 * ptr.pull,
-          }}
-          data-testid="chats-pull-refresh"
-          data-state={ptr.refreshing ? "refreshing" : ptr.pull >= 1 ? "armed" : "pulling"}
-          aria-hidden
-        >
-          <span
-            className={ptr.refreshing ? "k2-spinner" : undefined}
-            data-radius={ptr.refreshing ? undefined : "circle"}
-            style={
-              ptr.refreshing
-                ? undefined
-                : {
-                    display: "inline-block",
-                    width: 14,
-                    height: 14,
-                    borderRadius: "var(--radius-circle)",
-                    border: "2px solid var(--color-border-strong)",
-                    borderTopColor: "var(--color-text-primary)",
-                    transform: `rotate(${Math.round(ptr.pull * 270)}deg)`,
-                  }
-            }
-          />
-        </div>
-      ) : null}
+      <PullRefreshIndicator store={ptr} headerPx={headerPx} />
       <div
         ref={listRef}
         className="flex-1 min-h-0 overflow-y-auto"
@@ -1796,7 +1892,7 @@ export function ChatsList() {
           const past = e.currentTarget.scrollTop > 0;
           if (past !== scrolledRef.current) {
             scrolledRef.current = past;
-            setScrolled(past);
+            if (headerBlurEl.current) markScrolled(headerBlurEl.current, past);
           }
         }}
       >
