@@ -12,6 +12,7 @@ import { installAndroidBack } from "./lib/androidBack";
 import { initKbDragRecorder } from "./lib/kbDragRecorder";
 import { initKbDiag, kbMark } from "./lib/kbDiag";
 import { initScrollHitch } from "./lib/scrollHitch";
+import { initPulsePause } from "./lib/pulsePause";
 import { useZenStore } from "./zen/zenStore";
 import { useTurnMarks } from "./zen/turnMarks";
 import { useUnreadStore } from "./zen/unreadStore";
@@ -81,6 +82,9 @@ wireAccessLive();
 // Diagnostics → Keyboard drag recorder (off by default: one pref read).
 initKbDragRecorder();
 initKbDiag();
+// The working pulse rests while an agent list scrolls (its ring under
+// the glass chips repaints their blur every frame).
+initPulsePause();
 // Diagnostics: what ran during a hitch while an agent list scrolls, in
 // the same keyboard log (temporary; lib/scrollHitch.ts).
 initScrollHitch({
