@@ -123,7 +123,9 @@ import {
   type RowFailure,
 } from "./multi/rowStatus";
 import type { ChatHomeView } from "./homeChat/chatRowLook";
-import { loadServerRows, selectRemoteFocusGroup } from "./multi/remoteRows";
+import { loadServerRows, remoteSnapshotAt, selectRemoteFocusGroup } from "./multi/remoteRows";
+import { liveRowBusy, useLiveActivity, type LiveServerView } from "./liveActivity";
+import { useShallow } from "zustand/react/shallow";
 import { ensureRemoteIcon, remoteIconFor, useRemoteIcons } from "./multi/remoteIcons";
 import { retryServerNow } from "./multi/poolLoop";
 import {
@@ -132,7 +134,7 @@ import {
   ServerPlaceholderRow,
 } from "./multi/MergedRows";
 import type { MergedRow } from "./multi/merge";
-import type { RowActivity } from "./agentActivity";
+import type { ChatSessions, RowActivity } from "./agentActivity";
 import { CheckIcon, CogIcon, PhoneIcon, ProjectsIcon, TicketIcon } from "./icons";
 import {
   HeaderMoreButton,
@@ -476,6 +478,16 @@ export function ChatsList() {
   const [newRowPath, setNewRowPath] = useState<string | null>(null);
   // The server this list talks to (MS4/MS5): today the active server.
   const zen = useZenScope();
+  // Other servers' live activity (`liveActivity`). Zen's own server is left
+  // out: its rows read the list's activity, so its frames re-render nothing
+  // here.
+  const liveViews = useLiveActivity(
+    useShallow((s) => {
+      const out: Record<string, LiveServerView> = {};
+      for (const id in s.byServer) if (id !== zen.id) out[id] = s.byServer[id];
+      return out;
+    })
+  );
   const identity = useSessionIdentity(zen);
   const canCreate = canCreateWorkspace(identity);
   useEffect(() => {
@@ -1052,10 +1064,43 @@ export function ChatsList() {
     </span>
   );
 
+  // The hub's activity frames, while the list is live: on screen they
+  // move the dots; under an open chat (`quiet`) they only keep the mirror
+  // current, so the dots are right the moment the list is back (no store
+  // write, no re-render, no read while hidden).
+  const listUp = zenScreen === "list";
+  const listUpRef = useRef(listUp);
+  listUpRef.current = listUp;
+  /** The server whose frames kept flowing (quietly) the whole time the
+   *  list was hidden; null once that chain broke (another server's room,
+   *  the list not live, a socket reopen). */
+  const quietFed = useRef<string | null>(null);
+  useEffect(() => {
+    if (source !== "live") return;
+    const frames = subscribeAppEvents(zen, isActivityChangedFrame, () => {}, (f) =>
+      useZenStore.getState().applyActivityFrame(f, listUpRef.current ? undefined : { quiet: true })
+    );
+    // Hidden, the list doesn't re-read on a reopen: frames may have been
+    // missed, so the mirror isn't shown on return.
+    const offSignal = onServerSignal((id, signal) => {
+      if (id !== zen.id || listUpRef.current || (signal !== "reopened" && signal !== "lagged")) return;
+      quietFed.current = null;
+    });
+    return () => {
+      frames.stop();
+      offSignal();
+      quietFed.current = null;
+    };
+  }, [source, zen]);
+
   // Agent status: re-read the activity snapshot while the list is up. The
   // list stays mounted (hidden) under an open Thread; it does not poll then.
   useEffect(() => {
     if (source !== "live" || zenScreen !== "list") return;
+    // Back from a chat on this server: the mirror the quiet frames kept,
+    // at once; the snapshot re-read below confirms it.
+    if (quietFed.current === zen.id) useZenStore.getState().commitActivityMirror();
+    quietFed.current = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let snapshotAt = 0;
     let sweepAt = Date.now();
@@ -1079,10 +1124,7 @@ export function ChatsList() {
       timer = setTimeout(tick, ACTIVITY_POLL_MS);
     };
     tick();
-    // The hub's activity frames; a reopen (frames may have been missed) re-reads.
-    const frames = subscribeAppEvents(zen, isActivityChangedFrame, () => {}, (f) =>
-      useZenStore.getState().applyActivityFrame(f)
-    );
+    // A reopen (frames may have been missed) re-reads.
     const offSignal = onServerSignal((id, signal) => {
       if (id !== zen.id || (signal !== "reopened" && signal !== "lagged")) return;
       snapshotAt = Date.now();
@@ -1090,8 +1132,10 @@ export function ChatsList() {
     });
     return () => {
       if (timer) clearTimeout(timer);
-      frames.stop();
       offSignal();
+      // Leaving the list (a chat opens): from here frames only feed the
+      // mirror, quietly, until it is back.
+      quietFed.current = zen.id;
     };
   }, [source, zenScreen, refreshActivity, zen]);
 
@@ -1253,20 +1297,44 @@ export function ChatsList() {
 
   /** A non-active row's status, failure and activity. Its server's 5 s
    *  snapshot (Q7) gives counts; otherwise the summary's dot and word. */
+  /** A row from another server: the activity it would show (its server's
+   *  snapshot when it has one, else the summary's), unless that server's
+   *  live frames (`liveActivity`) say something newer. `known`: the
+   *  activity is known here (snapshot or live), not left to the summary. */
+  const withLive = (
+    serverId: string,
+    row: { path?: string; terminalId?: string | null; addr?: string | null },
+    isExtra: boolean,
+    sessions: ChatSessions | undefined,
+    hasSnap: boolean,
+    snapBusy: RowActivity | null
+  ): { known: boolean; shown: RowActivity | null } => {
+    const live = liveRowBusy(
+      liveViews[serverId],
+      row,
+      isExtra,
+      sessions ?? NO_CHAT_SESSIONS,
+      hasSnap ? "sessions" : "workspace",
+      hasSnap ? remoteSnapshotAt(serverId) : multi.entries[serverId]?.activityAt,
+      hasSnap ? snapBusy : null
+    );
+    if (live !== undefined) return { known: true, shown: live };
+    return { known: hasSnap, shown: hasSnap ? snapBusy : null };
+  };
   const remoteView = (r: MergedRow) => {
     const hasSnap = multi.snapshotIds.includes(r.serverId) && snapshotCapable(r.serverId);
     const snap = multi.byServer[r.serverId];
+    const isExtra = isOverlayExtraAddr(r.agent.addr);
     const snapBusy =
-      hasSnap && snap
-        ? activityForRow(r.agent, snap.activity, isOverlayExtraAddr(r.agent.addr), snap.chatSessions)
-        : null;
+      hasSnap && snap ? activityForRow(r.agent, snap.activity, isExtra, snap.chatSessions) : null;
+    const { known, shown } = withLive(r.serverId, r.agent, isExtra, snap?.chatSessions, hasSnap, snapBusy);
     const status = multi.statusFor(
       r.serverId,
       r.workspaceId,
-      hasSnap ? (snapBusy ? homeActivityWord(snapBusy.display) : "idle") : null
+      known ? (shown ? homeActivityWord(shown.display) : "idle") : null
     );
     const failure = multi.failureFor(r.serverId, status);
-    const busy: RowActivity | null = failure ? null : hasSnap ? snapBusy : rowActivityOf(status);
+    const busy: RowActivity | null = failure ? null : known ? shown : rowActivityOf(status);
     const turn = failure
       ? null
       : turnMarkForRow(
@@ -1308,13 +1376,18 @@ export function ChatsList() {
     const snap = multi.byServer[sid];
     const snapBusy =
       hasSnap && snap ? activityForRow(agent!, snap.activity, false, snap.chatSessions) : null;
+    // Live frames map by the agent's workspace path (its row as listed on
+    // that server); a row not resolved yet has none.
+    const { known, shown } = agent
+      ? withLive(sid, agent, false, snap?.chatSessions, hasSnap, snapBusy)
+      : { known: hasSnap, shown: snapBusy };
     const status = multi.statusFor(
       sid,
       ws,
-      hasSnap ? (snapBusy ? homeActivityWord(snapBusy.display) : "idle") : null
+      known ? (shown ? homeActivityWord(shown.display) : "idle") : null
     );
     const failure = multi.failureFor(sid, status);
-    const busy: RowActivity | null = failure ? null : hasSnap ? snapBusy : rowActivityOf(status);
+    const busy: RowActivity | null = failure ? null : known ? shown : rowActivityOf(status);
     const turn =
       failure || !agent
         ? null

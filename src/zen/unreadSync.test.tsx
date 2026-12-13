@@ -48,6 +48,8 @@ vi.mock("./zenStore", () => ({
 }));
 
 import * as api from "../api/threadRead";
+import { emitServerSignal } from "../api/serverSignals";
+import { __resetLiveActivityForTests, useLiveActivity } from "./liveActivity";
 import * as badge from "../lib/badgeTotals";
 import { __resetScopesForTests, noteBootStatus } from "../api/scope";
 import { useServersStore } from "../stores/servers";
@@ -194,5 +196,44 @@ describe("turn ends on the unread socket", () => {
       vi.useRealTimers();
       __resetTurnMarksForTests();
     }
+  });
+});
+
+describe("other servers' live activity on the unread socket", () => {
+  const f = (seq: number, display: string) => ({
+    kind: "activity_changed",
+    instanceId: "i1",
+    seq,
+    row: { sessionId: "p1", display, workspacePath: "/w/a", agentName: "a" },
+    turnEnded: null,
+    workspace: { workspacePath: "/w/a", display },
+  });
+
+  it("its frames keep the live view; a reconnect drops it until frames come again", async () => {
+    __resetLiveActivityForTests();
+    renderHook(() => useUnreadSync());
+    await act(async () => {});
+    const turn = subs[1];
+    act(() => turn.onFrame?.(f(1, "waiting")));
+    expect(useLiveActivity.getState().byServer.s1?.sessions.p1?.display).toBe("waiting");
+    act(() => turn.onFrame?.(f(2, "working")));
+    expect(useLiveActivity.getState().byServer.s1?.rollups["/w/a"]?.display).toBe("working");
+    // The socket reopened: frames may have been missed.
+    act(() => emitServerSignal("s1", "reopened"));
+    expect(useLiveActivity.getState().byServer.s1).toBeUndefined();
+    act(() => turn.onFrame?.(f(3, "idle")));
+    expect(useLiveActivity.getState().byServer.s1?.sessions.p1?.display).toBe("idle");
+    act(() => emitServerSignal("s1", "lagged"));
+    expect(useLiveActivity.getState().byServer.s1).toBeUndefined();
+  });
+
+  it("stopping the feed (unmount) drops the view", async () => {
+    __resetLiveActivityForTests();
+    const { unmount } = renderHook(() => useUnreadSync());
+    await act(async () => {});
+    act(() => subs[1].onFrame?.(f(1, "waiting")));
+    expect(useLiveActivity.getState().byServer.s1).toBeDefined();
+    unmount();
+    expect(useLiveActivity.getState().byServer.s1).toBeUndefined();
   });
 });

@@ -135,4 +135,40 @@ describe("activity from hub frames (speed PRD A2)", () => {
     await p;
     expect(useZenStore.getState().activity.bySession.m.display).toBe("waiting");
   });
+
+  // The list is hidden under an open chat: frames keep the mirror, the
+  // return shows it at once (the answered agent's triangle goes with no
+  // wait for the snapshot read).
+  it("quiet frames change nothing on screen and read nothing; the return commits them at once", async () => {
+    useZenStore.getState().applyActivityFrame(frame(11, "waiting"));
+    await flushFrame();
+    const shown = useZenStore.getState().activity;
+    expect(shown.bySession.m.display).toBe("waiting");
+    let writes = 0;
+    const off = useZenStore.subscribe(() => void (writes += 1));
+    useZenStore.getState().applyActivityFrame(frame(12, "working"), { quiet: true });
+    await flushFrame();
+    off();
+    expect(writes).toBe(0);
+    expect(useZenStore.getState().activity).toBe(shown);
+    expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
+    useZenStore.getState().commitActivityMirror();
+    expect(useZenStore.getState().activity.bySession.m.display).toBe("working");
+    expect(useZenStore.getState().activity.byPath["/w"].display).toBe("working");
+  });
+
+  it("a quiet frame that doesn't follow on drops the mirror (no read); the return shows nothing stale", async () => {
+    useZenStore.getState().applyActivityFrame(frame(14, "idle"), { quiet: true });
+    await flushFrame();
+    expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
+    const shown = useZenStore.getState().activity;
+    useZenStore.getState().commitActivityMirror();
+    expect(useZenStore.getState().activity).toBe(shown);
+    // Later frames don't rebuild it: only a snapshot seeds a mirror.
+    useZenStore.getState().applyActivityFrame(frame(15, "idle"), { quiet: true });
+    useZenStore.getState().commitActivityMirror();
+    expect(useZenStore.getState().activity).toBe(shown);
+    await new Promise((r) => setTimeout(r, 2050));
+    expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
+  });
 });
