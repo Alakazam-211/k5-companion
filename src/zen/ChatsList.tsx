@@ -1996,6 +1996,8 @@ export function ChatsList() {
           views={homeShown.filter((v) => homeRowMatches(v, q))}
           homeName={home.name}
           gridMax={homeGridMax}
+          // Hidden under an open chat: skip its renders until the return.
+          behindChat={zenScreen === "thread"}
           searching={searching}
           // Recent first (this phone's, or the group's) sorts the Home
           // itself: no Rearrange.
