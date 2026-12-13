@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { createHitchMeter, HITCH_GAP_MS, HITCH_LINES_PER_MIN, type LongTask } from "./scrollHitch";
+import { describe, expect, it, vi } from "vitest";
+import { createHitchMeter, HITCH_GAP_MS, HITCH_LINES_PER_MIN, type HitchLoad, type LongTask } from "./scrollHitch";
 
 /** A meter on a hand-driven clock and frame queue. */
-function rig(longTasks?: () => readonly LongTask[] | null) {
+function rig(longTasks?: () => readonly LongTask[] | null, load?: () => HitchLoad | null) {
   let now = 1_000;
   let queued: ((t: number) => void)[] = [];
   const lines: string[] = [];
@@ -13,6 +13,7 @@ function rig(longTasks?: () => readonly LongTask[] | null) {
     },
     mark: (l) => lines.push(l),
     longTasks,
+    load,
   });
   /** Advance the clock and run the frame queued by then. */
   const frame = (afterMs: number) => {
@@ -168,5 +169,31 @@ describe("scroll hitch meter", () => {
     expect(r.lines[r.lines.length - 1]).toMatch(/ · dropped 5$/);
     hitch();
     expect(r.lines[r.lines.length - 1]).not.toContain("dropped");
+  });
+
+  it("adds the page's load, read only when a line is written", () => {
+    const load = vi.fn((): HitchLoad | null => ({ dom: 2140, anims: 9, running: 7, imgs: 31 }));
+    const r = rig(() => [], load);
+    r.meter.scrolled("home");
+    for (let i = 0; i < 5; i++) r.frame(16);
+    expect(load).not.toHaveBeenCalled();
+    r.frame(40);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(r.lines[0]).toMatch(/ · longtask 0 · load: dom 2140, anims 9, running 7, imgs 31$/);
+  });
+
+  it("says n/a for what the WebView can't count", () => {
+    const r = rig(() => [], () => ({ dom: 10, anims: null, running: null, imgs: 0 }));
+    r.meter.scrolled("home");
+    r.frame(16);
+    r.frame(40);
+    expect(r.lines[0]).toMatch(/ · load: dom 10, anims n\/a, running n\/a, imgs 0$/);
+    const broken = rig(() => [], () => {
+      throw new Error("no");
+    });
+    broken.meter.scrolled("home");
+    broken.frame(16);
+    broken.frame(40);
+    expect(broken.lines[0]).toMatch(/ · load n\/a$/);
   });
 });
