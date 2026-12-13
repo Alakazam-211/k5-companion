@@ -264,11 +264,14 @@ export function entryForRow(
   return key ? s.byKey[key] ?? null : null;
 }
 
-/** How a row draws its marks. `tone` picks the colour:
- *  waiting (amber) > muted (grey) > unread (blue). */
+/** How a row draws its marks. `tone` picks the colour: muted (grey) or
+ *  unread (blue). A row shows unread messages only: cards waiting on you
+ *  get no dot or pill (the owner, 5.0.0; the row's needs-you triangle and
+ *  Tickets already say it). "waiting" stays in the type for the
+ *  server-card and back-button pills. */
 export interface RowUnread {
   tone: "waiting" | "unread" | "muted";
-  /** The number in the pill (waiting cards when amber, else unread). */
+  /** The number in the pill (unread messages). */
   count: number;
   /** Bold name + bright line two (something new, not muted). */
   emphasis: boolean;
@@ -277,9 +280,6 @@ export interface RowUnread {
 
 export function rowUnreadOf(e: UnreadEntry | null | undefined): RowUnread | null {
   if (!e) return null;
-  if (e.waiting > 0) {
-    return { tone: "waiting", count: e.waiting, emphasis: true, muted: e.muted };
-  }
   if (e.unread > 0) {
     return e.muted
       ? { tone: "muted", count: e.unread, emphasis: false, muted: true }

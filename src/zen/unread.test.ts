@@ -111,9 +111,15 @@ describe("rows ↔ state", () => {
     expect(entryForRow(s, {}, { kind: "thread", addr: "x", conversationId: "conv-main" })?.unread).toBe(3);
   });
 
-  it("row marks: waiting amber first, muted grey, unread blue", () => {
+  it("row marks: unread blue, muted grey; waiting cards add no mark", () => {
     expect(rowUnreadOf(e({ id: "a", unread: 2 }))).toEqual({ tone: "unread", count: 2, emphasis: true, muted: false });
-    expect(rowUnreadOf(e({ id: "a", unread: 2, waiting: 1 }))?.tone).toBe("waiting");
+    expect(rowUnreadOf(e({ id: "a", unread: 2, waiting: 1 }))).toEqual({
+      tone: "unread",
+      count: 2,
+      emphasis: true,
+      muted: false,
+    });
+    expect(rowUnreadOf(e({ id: "a", waiting: 3 }))).toBeNull();
     expect(rowUnreadOf(e({ id: "a", unread: 2, muted: true }))).toEqual({
       tone: "muted",
       count: 2,

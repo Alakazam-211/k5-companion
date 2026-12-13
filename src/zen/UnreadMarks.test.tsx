@@ -93,11 +93,17 @@ describe("row marks", () => {
     expect(screen.getByTestId("row-unread-count").textContent).toBe("99+");
   });
 
-  it("waiting on you: amber, ahead of unread", () => {
+  it("waiting cards: no amber mark; unread messages stay blue", () => {
     row(rowUnreadOf(entry({ id: "c1", unread: 4, waiting: 2 })));
-    expect(screen.getByTestId("row-unread-dot").dataset.tone).toBe("waiting");
-    expect(screen.getByTestId("row-unread-count").dataset.tone).toBe("waiting");
-    expect(screen.getByTestId("row-unread-count").textContent).toBe("2");
+    expect(screen.getByTestId("row-unread-dot").dataset.tone).toBe("unread");
+    expect(screen.getByTestId("row-unread-count").dataset.tone).toBe("unread");
+    expect(screen.getByTestId("row-unread-count").textContent).toBe("4");
+  });
+
+  it("waiting cards only: no dot, no pill", () => {
+    row(rowUnreadOf(entry({ id: "c1", waiting: 2 })));
+    expect(screen.queryByTestId("row-unread-dot")).toBeNull();
+    expect(screen.queryByTestId("row-unread-count")).toBeNull();
   });
 
   it("muted: grey count, not bold, bell-slash", () => {

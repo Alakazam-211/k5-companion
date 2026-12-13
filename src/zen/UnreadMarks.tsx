@@ -19,9 +19,9 @@ import { unreadSupported, useRowEntry, useUnreadStore } from "./unreadStore";
 import { zenTextPx } from "./zenFont";
 
 // The iMessage-style unread marks (K2 0.46.1 `thread-read-v1`):
-//   - a dot left of a row's avatar (blue unread, amber waiting on you,
-//     grey muted), and a count pill at the end of line two when more than
-//     one (amber waiting count first; "99+" above 99);
+//   - a dot left of a row's avatar (blue unread, grey muted; cards waiting
+//     on you add no row mark), and a count pill at the end of line two
+//     when more than one ("99+" above 99);
 //   - a bell-slash after the name of a muted row;
 //   - the count pill in the open chat's back button and on server cards;
 //   - Mute / Unmute items for the row menus.
