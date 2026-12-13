@@ -488,7 +488,9 @@ function sameInline(key: string, stored: AgentPicture, icon: string): boolean {
  *  left to its own keep. Never throws. */
 export function shrinkStoredPictures(gapMs: number = SHRINK_STORED_GAP_MS): Promise<void> {
   if (shrinkingStored) return shrinkingStored;
-  const run: Promise<void> = (async () => {
+  // Assigned before the body's first await returns, so `finally` sees it.
+  let run: Promise<void> | undefined = undefined;
+  run = (async () => {
     await Promise.resolve();
     try {
       const todo = Object.values(useAgentPictures.getState().pics).filter((r) => r.url && r.px !== PICTURE_STORE_PX);
