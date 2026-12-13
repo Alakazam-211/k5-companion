@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import { activityColor, type RowActivity } from "./agentActivity";
 import type { TurnMark } from "./turnMarks";
 
@@ -29,35 +29,39 @@ export const MARK_RING_PX = 2.5;
 export const MARK_VIEWBOX = 24;
 
 /**
- * Filled warning triangle with the "!" punched out (fill-rule evenodd),
- * in lucide's TriangleAlert proportions on its 24-unit grid: the outline
- * is TriangleAlert's (rounded r=2 corners), the stem and dot are its "!"
- * at its 2-unit weight. Swap in the desktop's exact path here.
+ * Needs you: the desktop's triangle (StatusGlyphs.tsx), a filled triangle
+ * with the "!" cut out (fill-rule evenodd). The path is the outline inset
+ * by half of TRIANGLE_STROKE; drawn with that stroke it reaches x 3.5-20.5,
+ * y 5-19, as tall as the check. Keep the stroke: without it the triangle
+ * reads smaller and the "!" heavier.
  *
  * All three subpaths wind the same way, so under fill-rule nonzero the
- * "!" fills in (the solid look used below MARK_SOLID_BELOW_PX). A
- * swapped path that winds its holes the other way just keeps its cutout.
+ * "!" fills in (the solid look below MARK_SOLID_BELOW_PX).
  */
 export const TRIANGLE_PATH =
-  "M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z" +
-  "M13 9a1 1 0 0 0-2 0v4a1 1 0 0 0 2 0z" +
-  "M13 17a1 1 0 0 0-2 0a1 1 0 0 0 2 0z";
+  "M12 6.349 L19.256 18.3 L4.744 18.3 Z M10.2 10.2 h3.6 v4.2 h-3.6 Z M10.2 14.8 h3.6 v3.2 h-3.6 Z";
+/** The triangle's stroke (viewBox units), as on the desktop. */
+export const TRIANGLE_STROKE = 1.4;
+/** Round joins: the desktop's Glass look (its Terminal look uses miter). */
+export const TRIANGLE_JOIN = "round";
+/** The desktop sizes the triangle against a bare check; on the phone it
+ *  sits beside ✓ / × badges (circles 18 units across), so it is scaled up
+ *  about the centre to read the same size as they do (14 -> ~17 units tall). */
+export const TRIANGLE_SCALE = 1.2;
 
-/**
- * Done: a filled circle (r 9 on the 24-unit grid) with a heavy check cut
- * out (2.8 units, mitred joins, butt ends). Swap in the desktop's path.
- */
-export const CHECK_PATH =
-  "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z" +
-  "M6.61 13.39L10.73 17.51 17.51 10.36 15.49 8.44 10.67 13.49 8.59 11.41z";
-
-/**
- * Failed: the same circle with a heavy x cut out (2.8 units, arms 4.4
- * from the centre). Swap in the desktop's path.
- */
-export const CROSS_PATH =
-  "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z" +
-  "M14.12 7.90L12.00 10.02 9.88 7.90 7.90 9.88 10.02 12.00 7.90 14.12 9.88 16.10 12.00 13.98 14.12 16.10 16.10 14.12 13.98 12.00 16.10 9.88z";
+/** The desktop's check and cross (StatusGlyphs.tsx): bare strokes, width
+ *  GLYPH_STROKE, square caps, mitred joins. On the phone they sit on a
+ *  picture, so each is cut out of a filled badge circle instead (the
+ *  design owner's adaptation): the glyph is scaled by BADGE_GLYPH_SCALE
+ *  about the centre and keeps BADGE_GLYPH_STROKE units of weight. */
+export const CHECK_PATH = "M4.5 12.5 L9.5 17.5 L19.5 6.5";
+export const CROSS_PATH = "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
+export const GLYPH_STROKE = 3;
+/** The badge circle under ✓ / × (viewBox units). */
+export const BADGE_PATH = "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z";
+export const BADGE_GLYPH_SCALE = 0.62;
+/** The cut-out glyph's weight in viewBox units, after scaling. */
+export const BADGE_GLYPH_STROKE = 2.6;
 
 /** The failed mark's colour (the danger token). */
 export const FAILED_COLOR = "var(--error)";
@@ -87,11 +91,15 @@ export function turnMarkWord(a: RowActivity | null, turn: TurnMark | null): "Don
   return shape === "cross" ? "Failed" : shape === "check" ? "Done" : null;
 }
 
-const SHAPES: Record<Exclude<MarkShape, "dot">, { path: string; color: (a: RowActivity | null) => string }> = {
-  triangle: { path: TRIANGLE_PATH, color: (a) => (a ? activityColor(a) : "var(--warning)") },
-  cross: { path: CROSS_PATH, color: () => FAILED_COLOR },
-  check: { path: CHECK_PATH, color: () => DONE_COLOR },
+const SHAPES: Record<Exclude<MarkShape, "dot">, { glyph: string; color: (a: RowActivity | null) => string }> = {
+  triangle: { glyph: TRIANGLE_PATH, color: (a) => (a ? activityColor(a) : "var(--warning)") },
+  cross: { glyph: CROSS_PATH, color: () => FAILED_COLOR },
+  check: { glyph: CHECK_PATH, color: () => DONE_COLOR },
 };
+
+const C = MARK_VIEWBOX / 2;
+const GLYPH_IN_BADGE = `translate(${C} ${C}) scale(${BADGE_GLYPH_SCALE}) translate(${-C} ${-C})`;
+const TRIANGLE_UP = `translate(${C} ${C}) scale(${TRIANGLE_SCALE}) translate(${-C} ${-C})`;
 
 /**
  * The mark itself. `className` carries positioning ("absolute", or
@@ -118,11 +126,21 @@ export function ActivityMark({
   className?: string;
   style?: CSSProperties;
 }) {
+  const maskId = `k2-mark-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const shape = activityShape(activity, turn);
   if (!shape) return null;
   if (shape !== "dot") {
-    const { path, color } = SHAPES[shape];
+    const { glyph, color } = SHAPES[shape];
     const nudge = shape === "triangle" && (TRIANGLE_NUDGE.x || TRIANGLE_NUDGE.y);
+    const solid = size < MARK_SOLID_BELOW_PX;
+    const ringW = (2 * ring * MARK_VIEWBOX) / size;
+    const isTriangle = shape === "triangle";
+    // The triangle is its own outline; ✓ / × are cut out of the badge.
+    const body = isTriangle ? TRIANGLE_PATH : BADGE_PATH;
+    const bodyStroke = isTriangle ? TRIANGLE_STROKE : 0;
+    // Strokes inside the scaled triangle scale too: the ring keeps its px.
+    const bodyScale = isTriangle ? TRIANGLE_SCALE : 1;
+    const bodyTransform = isTriangle ? TRIANGLE_UP : undefined;
     return (
       <span
         aria-hidden
@@ -143,24 +161,47 @@ export function ActivityMark({
           viewBox={`0 0 ${MARK_VIEWBOX} ${MARK_VIEWBOX}`}
           style={{ display: "block", overflow: "visible" }}
         >
+          {!isTriangle && !solid ? (
+            <defs>
+              <mask id={maskId} maskUnits="userSpaceOnUse" x={-4} y={-4} width={MARK_VIEWBOX + 8} height={MARK_VIEWBOX + 8}>
+                <rect x={-4} y={-4} width={MARK_VIEWBOX + 8} height={MARK_VIEWBOX + 8} fill="white" />
+                <path
+                  data-part="glyph"
+                  d={glyph}
+                  transform={GLYPH_IN_BADGE}
+                  fill="none"
+                  stroke="black"
+                  strokeWidth={BADGE_GLYPH_STROKE / BADGE_GLYPH_SCALE}
+                  strokeLinecap="square"
+                  strokeLinejoin="miter"
+                />
+              </mask>
+            </defs>
+          ) : null}
           {ring > 0 ? (
             // The cutout ring: the same shape in the background colour,
             // stroked `ring` px past its edge (and over the cut-out glyph,
             // so it reads in the background colour, not the picture).
             <path
               data-part="ring"
-              d={path}
+              d={body}
+              transform={bodyTransform}
               fill="var(--color-bg)"
               stroke="var(--color-bg)"
-              strokeWidth={(2 * ring * MARK_VIEWBOX) / size}
+              strokeWidth={bodyStroke + ringW / bodyScale}
               strokeLinejoin="round"
             />
           ) : null}
           <path
             data-part="mark"
-            d={path}
+            d={body}
+            transform={bodyTransform}
             fill="currentColor"
-            fillRule={size < MARK_SOLID_BELOW_PX ? "nonzero" : "evenodd"}
+            fillRule={isTriangle && !solid ? "evenodd" : "nonzero"}
+            stroke={isTriangle ? "currentColor" : undefined}
+            strokeWidth={isTriangle ? TRIANGLE_STROKE : undefined}
+            strokeLinejoin={isTriangle ? TRIANGLE_JOIN : undefined}
+            mask={!isTriangle && !solid ? `url(#${maskId})` : undefined}
           />
         </svg>
       </span>

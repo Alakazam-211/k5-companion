@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import {
   ActivityMark,
+  BADGE_PATH,
+  TRIANGLE_SCALE,
+  TRIANGLE_STROKE,
   activityShape,
   CHECK_PATH,
   CROSS_PATH,
@@ -50,7 +53,10 @@ describe("ActivityMark", () => {
     const ring = m.querySelector("[data-part='ring']")!;
     expect(ring.getAttribute("stroke")).toBe("var(--color-bg)");
     // 2.5px past the edge: twice that in viewBox units, centred on the edge.
-    expect(Number(ring.getAttribute("stroke-width"))).toBeCloseTo((2 * MARK_RING_PX * MARK_VIEWBOX) / ROW_MARK_PX);
+    expect(Number(ring.getAttribute("stroke-width"))).toBeCloseTo(TRIANGLE_STROKE + (2 * MARK_RING_PX * MARK_VIEWBOX) / ROW_MARK_PX / TRIANGLE_SCALE);
+    // The desktop's weight: the outline is stroked, round joins (Glass).
+    expect(Number(mark.getAttribute("stroke-width"))).toBe(TRIANGLE_STROKE);
+    expect(mark.getAttribute("stroke-linejoin")).toBe("round");
   });
 
   it("the pin triangle is 20px; with no ring there is no ring path", () => {
@@ -109,8 +115,13 @@ describe("ActivityMark", () => {
     expect(m.style.color).toBe(DONE_COLOR);
     expect(m.style.width).toBe(`${ROW_MARK_PX}px`);
     const mark = m.querySelector("[data-part='mark']")!;
-    expect(mark.getAttribute("d")).toBe(CHECK_PATH);
-    expect(mark.getAttribute("fill-rule")).toBe("evenodd");
+    expect(mark.getAttribute("d")).toBe(BADGE_PATH);
+    // The desktop's check, cut out of the badge through a mask.
+    const glyph = m.querySelector("[data-part='glyph']")!;
+    expect(glyph.getAttribute("d")).toBe(CHECK_PATH);
+    expect(glyph.getAttribute("stroke-linecap")).toBe("square");
+    const maskId = glyph.closest("mask")!.getAttribute("id");
+    expect(mark.getAttribute("mask")).toBe(`url(#${maskId})`);
     expect(m.querySelector("[data-part='ring']")).not.toBeNull();
   });
 
@@ -120,7 +131,8 @@ describe("ActivityMark", () => {
     expect(m.getAttribute("data-shape")).toBe("cross");
     expect(m.className).not.toContain("k2-pulse");
     expect(m.style.color).toBe(FAILED_COLOR);
-    expect(m.querySelector("[data-part='mark']")!.getAttribute("d")).toBe(CROSS_PATH);
+    expect(m.querySelector("[data-part='mark']")!.getAttribute("d")).toBe(BADGE_PATH);
+    expect(m.querySelector("[data-part='glyph']")!.getAttribute("d")).toBe(CROSS_PATH);
   });
 
   it("no state and no turn end draws nothing", () => {
