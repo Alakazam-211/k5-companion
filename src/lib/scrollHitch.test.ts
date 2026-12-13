@@ -203,12 +203,14 @@ describe("scroll hitch meter", () => {
     const r = rig(() => [], () => ({ dom: 10, anims: null, running: null, imgs: 0 }));
     r.meter.scrolled("home");
     r.frame(16);
+    r.frame(16);
     r.frame(40);
     expect(r.lines[0]).toMatch(/ · load: dom 10, anims n\/a, running n\/a, imgs 0$/);
     const broken = rig(() => [], () => {
       throw new Error("no");
     });
     broken.meter.scrolled("home");
+    broken.frame(16);
     broken.frame(16);
     broken.frame(40);
     expect(broken.lines[0]).toMatch(/ · load n\/a$/);
