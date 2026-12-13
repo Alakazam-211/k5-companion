@@ -708,7 +708,9 @@ describe("ChatsList", () => {
     });
     mount();
     expect(refreshActivity).toHaveBeenCalled();
-    const row = screen.getByLabelText("aspen, Working · 1 subagent · 14 tools · 5 commands");
+    // The state word only: counts can lag (the list keeps activity only
+    // on a visible change), so the label doesn't say them.
+    const row = screen.getByLabelText("aspen, Working");
     expect(row.querySelector('[data-testid="row-activity-dot"]')?.className).toContain("k2-pulse");
     // The words left the row (owner 2026-12-12): the label keeps them,
     // the line keeps the last message.
@@ -1044,7 +1046,7 @@ describe("ChatsList", () => {
           },
         }
       );
-      const row = screen.getByLabelText("aspen, Working · 14 tools");
+      const row = screen.getByLabelText("aspen, Working");
       expect(row.querySelector('[data-testid="row-activity"]')).toBeNull();
       expect(row.querySelector('[data-testid="row-preview"]')?.textContent).toBe("done");
     });
@@ -1777,7 +1779,7 @@ describe("ChatsList", () => {
           bySession: {},
         },
       });
-      const busy = screen.getByLabelText(`Pinned ${LA.name}, Working · 14 tools`);
+      const busy = screen.getByLabelText(`Pinned ${LA.name}, Working`);
       const dot = busy.querySelector("[data-testid='pin-activity-dot']") as HTMLElement;
       expect(dot.className).toContain("k2-pulse");
       expect(dot.getAttribute("data-shape")).toBe("dot");

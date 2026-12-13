@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { connectServer } from "../lib/revive";
 import { useHitchProbe } from "../lib/scrollHitch";
 import { useServersStore } from "../stores/servers";
-import { activityForRow, activityRowText } from "./agentActivity";
+import { activityForRow, activityWord } from "./agentActivity";
 import { turnMarkForRow, useTurnMarks, type TurnMark } from "./turnMarks";
 import { ActivityMark, MARK_RING_PX, PIN_MARK_PX, turnMarkWord } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
@@ -763,7 +763,7 @@ export function HomeList({
             (v.kind === "remote" ? `${name}, on ${v.serverLabel}` + (failure ? `, ${failure.copy}` : "") : name) +
             (elsewhere ? `, on ${elsewhere}` : "") +
             // The mark on the picture shows the state; say it here too.
-            (shownBusy ? `, ${activityRowText(shownBusy)}` : "") +
+            (shownBusy ? `, ${activityWord(shownBusy)}` : "") +
             (turnWord ? `, ${turnWord}` : "")
           }
           {...hold.bind(address, true)}

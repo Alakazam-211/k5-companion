@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activityForRow,
   activityRowText,
+  activityWord,
   chatSessionsOf,
   countsText,
   harnessForRow,
@@ -136,17 +137,39 @@ describe("activityForRow", () => {
 });
 
 describe("sameActivity", () => {
-  it("is true for an equal re-parse and false when a count moves", () => {
+  it("is true for an equal re-parse and when only counts move", () => {
     const a = parseActivitySnapshot(SNAPSHOT);
     expect(sameActivity(a, parseActivitySnapshot(SNAPSHOT))).toBe(true);
+    // A busy agent's counts tick every few seconds; the lists don't draw
+    // them, so they must not re-render the lists.
     const moved = structuredClone(SNAPSHOT);
     moved.rows[0].counts = { subagents: 1, tools: 8, commands: 2 };
-    expect(sameActivity(a, parseActivitySnapshot(moved))).toBe(false);
+    expect(sameActivity(a, parseActivitySnapshot(moved))).toBe(true);
+  });
+
+  it("is false when something the lists draw changes", () => {
+    const a = parseActivitySnapshot(SNAPSHOT);
+    const shown = (edit: (s: typeof SNAPSHOT) => void) => {
+      const b = structuredClone(SNAPSHOT);
+      edit(b);
+      return sameActivity(a, parseActivitySnapshot(b));
+    };
+    expect(shown((b) => (b.rows[0].display = "waiting"))).toBe(false);
+    expect(shown((b) => (b.workspaces[0].display = "idle"))).toBe(false);
+    expect(shown((b) => (b.rows[1].agentName = "tab-z"))).toBe(false);
+    expect(shown((b) => Object.assign(b.rows[0], { harness: "grok" }))).toBe(false);
     expect(sameActivity(a, parseActivitySnapshot({ rows: [], workspaces: [] }))).toBe(false);
   });
 });
 
 describe("row text", () => {
+  it("says the state word alone for the lists", () => {
+    const zero = { subagents: 0, tools: 0, commands: 0 };
+    expect(activityWord({ display: "working", counts: { subagents: 2, tools: 14, commands: 5 } })).toBe("Working");
+    expect(activityWord({ display: "monitoring", counts: zero })).toBe("Monitoring");
+    expect(activityWord({ display: "waiting", counts: zero })).toBe("Needs you");
+  });
+
   it("joins the state word and non-zero counts", () => {
     expect(
       activityRowText({ display: "working", counts: { subagents: 2, tools: 14, commands: 5 } })

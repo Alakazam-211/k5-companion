@@ -109,6 +109,23 @@ describe("activity from hub frames (speed PRD A2)", () => {
     expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
   });
 
+  it("a counts-only frame writes nothing (the lists don't draw counts)", async () => {
+    const shown = useZenStore.getState().activity;
+    let writes = 0;
+    const off = useZenStore.subscribe(() => void (writes += 1));
+    const ticked = frame(11, "working");
+    ticked.row = { ...ticked.row, counts: { subagents: 1, tools: 9, commands: 4 } } as typeof ticked.row;
+    useZenStore.getState().applyActivityFrame(ticked);
+    await flushFrame();
+    off();
+    expect(writes).toBe(0);
+    expect(useZenStore.getState().activity).toBe(shown);
+    // A display change still lands.
+    useZenStore.getState().applyActivityFrame(frame(12, "waiting"));
+    await flushFrame();
+    expect(useZenStore.getState().activity.bySession.m.display).toBe("waiting");
+  });
+
   it("an old frame is ignored; a gap or a restarted daemon re-reads the snapshot", async () => {
     useZenStore.getState().applyActivityFrame(frame(9, "idle"));
     await flushFrame();

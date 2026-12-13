@@ -11,7 +11,7 @@
 import { RowChevron } from "../RowChevron";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "../RowDivider";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { activityRowText, type RowActivity } from "../agentActivity";
+import { activityWord, type RowActivity } from "../agentActivity";
 import { ActivityMark, MARK_RING_PX, ROW_MARK_PX } from "../ActivityMark";
 import type { TurnMark } from "../turnMarks";
 import { WorkspaceAvatar } from "../WorkspaceAvatar";
@@ -335,7 +335,7 @@ function RemoteAgentRowInner({
           paddingRight: ZEN_ROW_RIGHT_INSET,
         }}
         onClick={onOpen}
-        aria-label={`${a.name}, ${row.serverLabel}` + (busy ? `, ${activityRowText(busy)}` : "")}
+        aria-label={`${a.name}, ${row.serverLabel}` + (busy ? `, ${activityWord(busy)}` : "")}
         data-last-at-key={lastKey}
         data-no-pin="1"
       >

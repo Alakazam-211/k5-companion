@@ -1,4 +1,5 @@
-// Agent status for the Chats list: a pulse and counts per row.
+// Agent status for the Chats list: a mark per row (counts are parsed but
+// the lists don't draw them; see `sameActivity`).
 //
 // Source: `GET /cli/activity/snapshot` (K2 0.45.0+). One row per live v2
 // session (`sessionId` = the PTY id) and one rollup per workspace (the
@@ -296,10 +297,6 @@ export function activityForRow(
   return hit && isBusy(hit.display) ? hit : null;
 }
 
-function sameCounts(a: ActivityCounts, b: ActivityCounts): boolean {
-  return a.subagents === b.subagents && a.tools === b.tools && a.commands === b.commands;
-}
-
 function sameRows(
   a: Record<string, SessionActivity>,
   b: Record<string, SessionActivity>
@@ -314,13 +311,17 @@ function sameRows(
       x.display === y.display &&
       x.path === y.path &&
       x.agentName === y.agentName &&
-      x.harness === y.harness &&
-      sameCounts(x.counts, y.counts)
+      x.harness === y.harness
     );
   });
 }
 
-/** Cheap structural compare, so an unchanged poll does not re-render. */
+/** Same as far as the lists can tell: each row's display (the mark's
+ *  shape and color), the fields that map a session to a row (path, agent
+ *  name) and its LLM (the icon). Counts are left out on purpose: a busy
+ *  agent bumps them every few seconds, the lists don't draw them, and a
+ *  count-only change used to re-render both whole lists mid-scroll. A
+ *  snapshot kept because it is the "same" may carry older counts. */
 export function sameActivity(a: ActivitySnapshot, b: ActivitySnapshot): boolean {
   return sameRows(a.byPath, b.byPath) && sameRows(a.bySession, b.bySession);
 }
@@ -337,10 +338,16 @@ export function countsText(c: ActivityCounts | null | undefined): string | null 
   return parts.length ? parts.join(" · ") : null;
 }
 
+/** The state word alone: "Working", "Monitoring", "Needs you". The lists
+ *  say this (their activity is kept only on a visible change, so counts
+ *  there could be stale). */
+export function activityWord(a: RowActivity): string {
+  return a.display === "waiting" ? "Needs you" : a.display === "monitoring" ? "Monitoring" : "Working";
+}
+
 /** The row's status line: "Working · 14 tools · 5 commands", "Needs you". */
 export function activityRowText(a: RowActivity): string {
-  const word =
-    a.display === "waiting" ? "Needs you" : a.display === "monitoring" ? "Monitoring" : "Working";
+  const word = activityWord(a);
   const counts = countsText(a.counts);
   return counts ? `${word} · ${counts}` : word;
 }

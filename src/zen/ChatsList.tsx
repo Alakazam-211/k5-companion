@@ -13,7 +13,7 @@ import { hostLabel, serverHostKey, useServersStore, type RecoveryState } from ".
 import { isOverlayExtraAddr, visibleOverlayAgents } from "./overlayExtras";
 import { rowPreviewFor, rowPreviewText } from "./rowPreview";
 import { RowSnippet } from "./RowSnippet";
-import { activityForRow, activityRowText, NO_CHAT_SESSIONS } from "./agentActivity";
+import { activityForRow, activityWord, NO_CHAT_SESSIONS } from "./agentActivity";
 import { turnMarkForRow, useTurnMarks } from "./turnMarks";
 import { watchLastAt, type LastAtWatch } from "./lastAtWatch";
 import { ActivityMark, MARK_RING_PX, PIN_MARK_PX, turnMarkWord } from "./ActivityMark";
@@ -1483,7 +1483,7 @@ export function ChatsList() {
         data-server-id={r.serverId}
         aria-label={
           `Pinned ${r.agent.name}, ${r.serverLabel}` +
-          (failure ? `, ${failure.copy}` : busy ? `, ${activityRowText(busy)}` : "") +
+          (failure ? `, ${failure.copy}` : busy ? `, ${activityWord(busy)}` : "") +
           (turnWord ? `, ${turnWord}` : "")
         }
         onClick={() => {
@@ -2123,7 +2123,7 @@ export function ChatsList() {
               data-pin-from="pin"
               aria-label={
                 `Pinned ${a.name}` +
-                (pinBusy ? `, ${activityRowText(pinBusy)}` : "") +
+                (pinBusy ? `, ${activityWord(pinBusy)}` : "") +
                 (pinTurnWord ? `, ${pinTurnWord}` : "")
               }
               aria-haspopup="menu"
@@ -2277,7 +2277,7 @@ export function ChatsList() {
               source === "stub"
                 ? `STUB ${a.name}`
                 : busy
-                  ? `${a.name}, ${activityRowText(busy)}` + (turnWord ? `, ${turnWord}` : "")
+                  ? `${a.name}, ${activityWord(busy)}` + (turnWord ? `, ${turnWord}` : "")
                   : [a.name, turnWord, rowPreviewText(rowPreviewOf(a))].filter(Boolean).join(", ")
             }
             data-last-at-key={lastKey}

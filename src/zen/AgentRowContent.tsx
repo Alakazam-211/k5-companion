@@ -29,17 +29,10 @@ function sameNode(a: ReactNode, b: ReactNode): boolean {
 
 /** Same activity by value: the lists derive `busy` afresh on every
  *  activity frame (a rollup, a newly parsed snapshot), equal or not. The
- *  row draws only its display and counts. */
+ *  row draws only its display (the mark); counts never show. */
 export function sameBusy(a: RowActivity | null | undefined, b: RowActivity | null | undefined): boolean {
   if (a === b || (!a && !b)) return true;
-  return (
-    !!a &&
-    !!b &&
-    a.display === b.display &&
-    a.counts.subagents === b.counts.subagents &&
-    a.counts.tools === b.counts.tools &&
-    a.counts.commands === b.counts.commands
-  );
+  return !!a && !!b && a.display === b.display;
 }
 
 type RowProps = Parameters<typeof AgentRowContentInner>[0];
