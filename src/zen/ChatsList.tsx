@@ -43,6 +43,7 @@ import {
   listTitle,
   pinProjectIdForRow,
   rowFocusGroupId,
+  type ServerProject,
 } from "./serverPins";
 import { connectProjectEvents, hubState, subscribeAppEvents } from "./ticketEvents";
 import { activityMirrorSeq, isActivityChangedFrame } from "./activityLive";
@@ -233,6 +234,9 @@ const LIST_LINE_SIDES = {
 type ListItem =
   | { active: true; key: string; agent: StubAgent }
   | { active: false; key: string; row: MergedRow };
+
+/** No projects (a stable empty list, so the memoized order holds). */
+const NO_PROJECTS: ServerProject[] = [];
 
 /** Pins sliding aside while one is dragged. */
 const PIN_SHIFT_TRANSITION = "transform 220ms cubic-bezier(.2,.8,.2,1)";
@@ -759,17 +763,21 @@ export function ChatsList() {
   /** A server's project list: the active one's from the store, another's
    *  from its multi-server read. */
   const projectsForServer = (sid: string | undefined) =>
-    !sid || sid === zen.id ? serverProjects : multi.byServer[sid]?.serverProjects ?? [];
+    !sid || sid === zen.id ? serverProjects : multi.byServer[sid]?.serverProjects ?? NO_PROJECTS;
   // Search ignores the focus group so any agent can still be found.
   // Project chats live behind the Projects button, never in this list.
-  const visible = visibleOverlayAgents(chatRows, q, hiddenSidecarAddrs);
   // Desktop's order (its Agents view): the server's project list, not
   // last-message recency. "Recent agents first" lifts this phone's sends.
-  const filtered = sortByProjectOrder(
-    searching ? visible : filterByFocus(visible, focus, serverProjects, pinnedIds),
-    serverProjects,
-    (a) => a
-  );
+  // Memoized: the list re-renders on every activity frame; the order
+  // changes only with these inputs.
+  const filtered = useMemo(() => {
+    const visible = visibleOverlayAgents(chatRows, q, hiddenSidecarAddrs);
+    return sortByProjectOrder(
+      searching ? visible : filterByFocus(visible, focus, serverProjects, pinnedIds),
+      serverProjects,
+      (a) => a
+    );
+  }, [chatRows, q, hiddenSidecarAddrs, searching, focus, serverProjects, pinnedIds]);
   // Each agent shows once: in the pin grid, or in the list. Search hides
   // the grid, so there every hit (pinned too) is a row.
   // Multi-server (flag on): pins and rows from every server in the
@@ -786,10 +794,12 @@ export function ChatsList() {
   // "Recent agents first": below the pin grid, this phone's latest sends
   // lead; the rest keep desktop's (project-list) order. The merged list is
   // one selected server's rows.
-  const mergedRows = multi.on
-    ? sortByProjectOrder(multi.merged.rows, projectsForServer(multi.merged.rows[0]?.serverId), (r) => r.agent)
-        .filter((r) => !pinnedInGrid.has(r.key))
-    : [];
+  const mergedProjects = multi.on ? projectsForServer(multi.merged.rows[0]?.serverId) : null;
+  const mergedSorted = useMemo(
+    () => (mergedProjects ? sortByProjectOrder(multi.merged.rows, mergedProjects, (r) => r.agent) : []),
+    [multi.merged.rows, mergedProjects]
+  );
+  const mergedRows = multi.on ? mergedSorted.filter((r) => !pinnedInGrid.has(r.key)) : [];
   const listItems: ListItem[] = multi.on
     ? (recentOn
         ? orderRecentFirst(mergedRows, recentSent, (r) => recentSentKey(r.serverId, r.agent))

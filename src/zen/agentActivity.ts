@@ -174,18 +174,57 @@ function rollup(rows: RowActivity[]): RowActivity {
   return { display: d, counts };
 }
 
+/** A snapshot's sessions grouped by workspace path (in snapshot order),
+ *  and each path's main-chat result. Built once per snapshot: the lists
+ *  ask for every row on every render. Snapshots are never changed in
+ *  place (each frame or read makes a new one). */
+type SessionIndex = {
+  byPath: Map<string, [string, SessionActivity][]>;
+  main: Map<string, { sessions: ChatSessions; out: RowActivity | undefined }>;
+};
+const sessionIndexes = new WeakMap<Record<string, SessionActivity>, SessionIndex>();
+const NO_SESSIONS_HERE: [string, SessionActivity][] = [];
+
+function sessionIndexOf(snap: ActivitySnapshot): SessionIndex {
+  let ix = sessionIndexes.get(snap.bySession);
+  if (!ix) {
+    const byPath = new Map<string, [string, SessionActivity][]>();
+    for (const e of Object.entries(snap.bySession)) {
+      const p = e[1].path;
+      if (typeof p !== "string") continue;
+      const list = byPath.get(p);
+      if (list) list.push(e);
+      else byPath.set(p, [e]);
+    }
+    ix = { byPath, main: new Map() };
+    sessionIndexes.set(snap.bySession, ix);
+  }
+  return ix;
+}
+
+/** Sessions at `path`, in snapshot order. */
+function sessionsAt(snap: ActivitySnapshot, path: string): [string, SessionActivity][] {
+  return sessionIndexOf(snap).byPath.get(path) ?? NO_SESSIONS_HERE;
+}
+
 function mainActivity(
   path: string,
   snap: ActivitySnapshot,
   sessions: ChatSessions
 ): RowActivity | undefined {
-  const here = Object.entries(snap.bySession).filter(([, r]) => r.path === path);
+  const here = sessionsAt(snap, path);
   // No session rows for the workspace at all: only the rollup is left.
   if (!here.length) return snap.byPath[path];
+  // The same answer (the same object) for the same snapshot and sessions.
+  const ix = sessionIndexOf(snap);
+  const hit = ix.main.get(path);
+  if (hit && hit.sessions === sessions) return hit.out;
   const mainIds = sessions.mainByPath[path] ?? [];
   let mine = here.filter(([id]) => mainIds.includes(id));
   if (!mine.length) mine = here.filter(([id]) => !sessions.notMain[id]);
-  return mine.length ? rollup(mine.map(([, r]) => r)) : undefined;
+  const out = mine.length ? rollup(mine.map(([, r]) => r)) : undefined;
+  ix.main.set(path, { sessions, out });
+  return out;
 }
 
 function sidecarActivity(
@@ -200,11 +239,9 @@ function sidecarActivity(
   const suffix = addr.split("/").slice(1).join("/");
   if (!suffix || !row.path) return undefined;
   const path = trimPath(row.path);
-  return Object.values(snap.bySession).find(
-    (r) =>
-      r.path === path &&
-      (r.agentName === suffix || r.agentName === addr || !!r.agentName?.endsWith(`/${suffix}`))
-  );
+  return sessionsAt(snap, path).find(
+    ([, r]) => r.agentName === suffix || r.agentName === addr || !!r.agentName?.endsWith(`/${suffix}`)
+  )?.[1];
 }
 
 /** The LLM a chat row runs (its session's snapshot `harness`), busy or
@@ -220,7 +257,7 @@ export function harnessForRow(
   if (isExtra) return sidecarActivity(row, snap)?.harness ?? null;
   if (!row.path) return null;
   const path = trimPath(row.path);
-  const here = Object.entries(snap.bySession).filter(([, r]) => r.path === path && !!r.harness);
+  const here = sessionsAt(snap, path).filter(([, r]) => !!r.harness);
   const mainIds = sessions.mainByPath[path] ?? [];
   let mine = here.filter(([id]) => mainIds.includes(id));
   if (!mine.length) mine = here.filter(([id, r]) => !sessions.notMain[id] && !isHeartbeat(r));
