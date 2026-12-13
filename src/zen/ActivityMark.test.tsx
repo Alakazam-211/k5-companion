@@ -54,9 +54,8 @@ describe("ActivityMark", () => {
     expect(ring.getAttribute("stroke")).toBe("var(--color-bg)");
     // 2.5px past the edge: twice that in viewBox units, centred on the edge.
     expect(Number(ring.getAttribute("stroke-width"))).toBeCloseTo(TRIANGLE_STROKE + (2 * MARK_RING_PX * MARK_VIEWBOX) / ROW_MARK_PX / TRIANGLE_SCALE);
-    // The desktop's weight: the outline is stroked, round joins (Glass).
-    expect(Number(mark.getAttribute("stroke-width"))).toBe(TRIANGLE_STROKE);
-    expect(mark.getAttribute("stroke-linejoin")).toBe("round");
+    // The path is the outline: no stroke of its own.
+    expect(mark.getAttribute("stroke")).toBeNull();
   });
 
   it("the pin triangle is 20px; with no ring there is no ring path", () => {

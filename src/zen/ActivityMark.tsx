@@ -29,25 +29,25 @@ export const MARK_RING_PX = 2.5;
 export const MARK_VIEWBOX = 24;
 
 /**
- * Needs you: the desktop's triangle (StatusGlyphs.tsx), a filled triangle
- * with the "!" cut out (fill-rule evenodd). The path is the outline inset
- * by half of TRIANGLE_STROKE; drawn with that stroke it reaches x 3.5-20.5,
- * y 5-19, as tall as the check. Keep the stroke: without it the triangle
- * reads smaller and the "!" heavier.
+ * Needs you: a filled warning triangle with the "!" cut out (fill-rule
+ * evenodd), in lucide's TriangleAlert proportions on its 24-unit grid:
+ * the outline is TriangleAlert's (rounded r=2 corners), the stem and dot
+ * its "!" at its 2-unit weight. The owner chose this over the desktop's
+ * sharper, smaller triangle with its heavier "!": it is bigger on the
+ * phone, and the lighter "!" reads better (iOS is his call).
  *
  * All three subpaths wind the same way, so under fill-rule nonzero the
  * "!" fills in (the solid look below MARK_SOLID_BELOW_PX).
  */
 export const TRIANGLE_PATH =
-  "M12 6.349 L19.256 18.3 L4.744 18.3 Z M10.2 10.2 h3.6 v4.2 h-3.6 Z M10.2 14.8 h3.6 v3.2 h-3.6 Z";
-/** The triangle's stroke (viewBox units), as on the desktop. */
-export const TRIANGLE_STROKE = 1.4;
-/** Round joins: the desktop's Glass look (its Terminal look uses miter). */
+  "M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z" +
+  "M13 9a1 1 0 0 0-2 0v4a1 1 0 0 0 2 0z" +
+  "M13 17a1 1 0 0 0-2 0a1 1 0 0 0 2 0z";
+/** The triangle carries no stroke of its own (its path is the outline). */
+export const TRIANGLE_STROKE = 0;
 export const TRIANGLE_JOIN = "round";
-/** The desktop sizes the triangle against a bare check; on the phone it
- *  sits beside ✓ / × badges (circles 18 units across), so it is scaled up
- *  about the centre to read the same size as they do (14 -> ~17 units tall). */
-export const TRIANGLE_SCALE = 1.2;
+/** Already full-size in its box: no scaling. */
+export const TRIANGLE_SCALE = 1;
 
 /** The desktop's check and cross (StatusGlyphs.tsx): bare strokes, width
  *  GLYPH_STROKE, square caps, mitred joins. On the phone they sit on a
@@ -99,7 +99,8 @@ const SHAPES: Record<Exclude<MarkShape, "dot">, { glyph: string; color: (a: RowA
 
 const C = MARK_VIEWBOX / 2;
 const GLYPH_IN_BADGE = `translate(${C} ${C}) scale(${BADGE_GLYPH_SCALE}) translate(${-C} ${-C})`;
-const TRIANGLE_UP = `translate(${C} ${C}) scale(${TRIANGLE_SCALE}) translate(${-C} ${-C})`;
+const TRIANGLE_UP =
+  TRIANGLE_SCALE === 1 ? undefined : `translate(${C} ${C}) scale(${TRIANGLE_SCALE}) translate(${-C} ${-C})`;
 
 /**
  * The mark itself. `className` carries positioning ("absolute", or
@@ -198,9 +199,9 @@ export function ActivityMark({
             transform={bodyTransform}
             fill="currentColor"
             fillRule={isTriangle && !solid ? "evenodd" : "nonzero"}
-            stroke={isTriangle ? "currentColor" : undefined}
-            strokeWidth={isTriangle ? TRIANGLE_STROKE : undefined}
-            strokeLinejoin={isTriangle ? TRIANGLE_JOIN : undefined}
+            stroke={isTriangle && TRIANGLE_STROKE ? "currentColor" : undefined}
+            strokeWidth={isTriangle && TRIANGLE_STROKE ? TRIANGLE_STROKE : undefined}
+            strokeLinejoin={isTriangle && TRIANGLE_STROKE ? TRIANGLE_JOIN : undefined}
             mask={!isTriangle && !solid ? `url(#${maskId})` : undefined}
           />
         </svg>
