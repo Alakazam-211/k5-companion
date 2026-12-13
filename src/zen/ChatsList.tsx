@@ -15,6 +15,7 @@ import { rowPreviewFor, rowPreviewText } from "./rowPreview";
 import { RowSnippet } from "./RowSnippet";
 import { activityForRow, activityRowText, NO_CHAT_SESSIONS } from "./agentActivity";
 import { turnMarkForRow, useTurnMarks } from "./turnMarks";
+import { watchLastAt, type LastAtWatch } from "./lastAtWatch";
 import { ActivityMark, MARK_RING_PX, PIN_MARK_PX, turnMarkWord } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "./RowDivider";
@@ -1127,23 +1128,29 @@ export function ChatsList() {
     }
   }, [agents, source, ensureLastAt, zen]);
 
+  // Rows coming into view ask for their time and snippet. One observer
+  // for the list (lastAtWatch), not a new one per render: it follows the
+  // rows as they come and go.
+  const lastAtWatchRef = useRef<LastAtWatch | null>(null);
   useEffect(() => {
-    if (source !== "live" && !multi.on) return;
     const root = listRef.current;
-    if (!root || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          const key = (e.target as HTMLElement).dataset.lastAtKey;
-          if (key) ensureLastAt(key);
-        }
-      },
-      { root, rootMargin: "80px" }
-    );
-    root.querySelectorAll("[data-last-at-key]").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [rows, listItems.length, multi.on, source, ensureLastAt]);
+    const want = (source === "live" || multi.on) && !!root && typeof IntersectionObserver !== "undefined";
+    const w = lastAtWatchRef.current;
+    if (w && (!want || w.root !== root || w.ensure !== ensureLastAt)) {
+      w.stop();
+      lastAtWatchRef.current = null;
+    }
+    if (!want || !root) return;
+    if (lastAtWatchRef.current) lastAtWatchRef.current.rearmIfDue();
+    else lastAtWatchRef.current = watchLastAt(root, ensureLastAt);
+  });
+  useEffect(
+    () => () => {
+      lastAtWatchRef.current?.stop();
+      lastAtWatchRef.current = null;
+    },
+    []
+  );
 
   // MA24: pictures for rows from other servers with no `iconUrl`, asked
   // of their own server while it is live and signed in.
