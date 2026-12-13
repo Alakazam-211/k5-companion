@@ -101,7 +101,7 @@ describe("radius roles", () => {
       expect(css, role.name).toContain(`@utility rounded-${role.name} {\n  border-radius: var(--radius-${role.name});`);
       const inline = source.includes(`var(--radius-${role.name})`) && !role.staysRound;
       const asClass = new RegExp(`(?<![\\w-])rounded-${role.name}(?![\\w-])`).test(source) && !role.staysRound;
-      expect(new RegExp(`^\\[style\\*="var\\(--radius-${role.name}\\)"\\](,\\n\\.rounded-${role.name})? \\{`, "m").test(css), `${role.name} inline`).toBe(inline);
+      expect(new RegExp(`^\\[data-radius~="${role.name}"\\](,\\n\\.rounded-${role.name})? \\{`, "m").test(css), `${role.name} inline`).toBe(inline);
       expect(new RegExp(`^\\.rounded-${role.name} \\{`, "m").test(css), `${role.name} class`).toBe(asClass);
     }
   });

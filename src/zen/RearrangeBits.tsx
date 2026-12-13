@@ -71,6 +71,7 @@ export function RearrangeDone({ onDone }: { onDone: () => void }) {
     <button
       type="button"
       className="absolute flex items-center justify-center text-[16px] font-semibold k2-tile k2-accent-tile"
+      data-radius="pill"
       style={{
         zIndex: 6,
         right: 16,

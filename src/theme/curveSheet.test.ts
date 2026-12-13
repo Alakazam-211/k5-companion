@@ -3,7 +3,7 @@ import { CURVE_SHAPE_CONDITION, DEFAULT_STRENGTH } from "../lib/squircleShape";
 import { SUPERELLIPSE_K } from "../lib/squircleSvg";
 import { CORNER_K, curveAvailable } from "./corners";
 import { cssEngine } from "../test/cssEngine";
-import { ACCENT_LIGHT_PX, CURVE_SHEETS, curveSheet, DRAWN, HOOKED, LEFT_OUT, MIN_RADIUS_PX, VEIL_SHADOW } from "./curveSheet";
+import { ACCENT_LIGHT_PX, CURVE_SHEETS, curveSheet, DRAWN, HOOK_KEYS, LEFT_OUT, MIN_RADIUS_PX, VEIL_SHADOW } from "./curveSheet";
 
 const files: Record<string, string> = {};
 let index = "";
@@ -22,9 +22,10 @@ const css = curveSheet();
 const tsx = import.meta.glob("/src/**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const screens = Object.entries(tsx).filter(([path]) => !/\.test\.|^\/src\/(preview|test)\//.test(path));
 
-/** The sheet's rules as [selector, declarations], at-rules opened up. */
+/** The sheet's rules as [selector, declarations], at-rules opened up
+ *  (@property, which is no rule, left out). */
 function rules(text: string): [string, string][] {
-  return Array.from(text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g), (m) => [m[1].trim(), m[2].trim()]);
+  return Array.from(text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g), (m): [string, string] => [m[1].trim(), m[2].trim()]).filter(([s]) => !s.startsWith("@property"));
 }
 /** A selector list's parts (its commas outside brackets). */
 function parts(selector: string): string[] {
@@ -75,9 +76,29 @@ describe("the generated curve sheet", () => {
   });
 
   it("guard: it covers every way corners.css hooks a role, and leaves out the same things", () => {
-    const native = corners.match(/html\[data-corner-engine="native"\]\n\s+:where\(([^\n]*)\):where\(:not\(([^\n]*)\)\),/);
-    expect(native?.[1]).toBe(HOOKED);
-    expect(native?.[2]).toBe(LEFT_OUT);
+    const native = Array.from(corners.matchAll(/^html\[data-corner-engine="native"\] (.+?):where\(:not\((.+)\)\),$/gm));
+    expect(native.map((m) => m[1])).toEqual(HOOK_KEYS);
+    for (const m of native) expect(m[2]).toBe(LEFT_OUT);
+  });
+
+  it("guard: the radius is registered once, inside the @supports, and every value reads --k2-cr before --k2-crp", () => {
+    const at = css.indexOf("@supports ");
+    expect(css.match(/@property --k2-crp \{[^}]*\}/g)).toEqual(['@property --k2-crp {\n    syntax: "<length-percentage>";\n    inherits: true;\n    initial-value: 0px;\n  }']);
+    expect(css.indexOf("@property")).toBeGreaterThan(at);
+    // Set wherever --k2-cr is, from it.
+    expect(css.match(/--k2-cr: /g)?.length).toBe(css.match(/--k2-crp: var\(--k2-cr\);/g)?.length);
+    // A value with --k2-crp in it reads --k2-cr first, so it is dropped, as
+    // before, where --k2-cr is missing (never drawn at 0px).
+    let seen = 0;
+    for (const [, body] of rules(css)) {
+      for (const d of body.split(";")) {
+        if (!d.includes("var(--k2-crp)")) continue;
+        seen++;
+        expect(d.indexOf("var(--k2-cr)"), d.slice(0, 80)).toBeGreaterThan(-1);
+        expect(d.indexOf("var(--k2-cr)")).toBeLessThan(d.indexOf("var(--k2-crp)"));
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
   });
 
   it("guard: no mask, and no filter over anything (it would stop a blur); every layer takes no taps", () => {
@@ -96,6 +117,7 @@ describe("the generated curve sheet", () => {
       if (!shape) continue;
       const used = new Set(Array.from(shape.matchAll(/var\((--[\w-]+)\)/g), (m) => m[1]));
       used.delete("--k2-cr");
+      used.delete("--k2-crp");
       if (used.size) {
         expect([...used].sort()).toEqual(["--k2-crl", "--k2-crr"]);
         // That one isn't inset: no `px` beside the radius.
@@ -113,7 +135,7 @@ describe("the generated curve sheet", () => {
   it("guard: an accent tile's light: the same width in both drawings, on every accent tile, and no light of its own beside it", () => {
     expect(index).toContain(`--accent-light-width: ${ACCENT_LIGHT_PX}px;`);
     expect(css).toContain("background: var(--accent-light), var(--k2-fill);");
-    expect(index).toContain("html:not([data-corner-curve]) :is(.k2-accent-tile, .k2-filled-button)::before {");
+    expect(index).toContain("html:not([data-corner-curve]) .k2-accent-tile::before,\nhtml:not([data-corner-curve]) .k2-filled-button::before {");
     // The old inset light goes with --tile-sheen.
     expect(index.match(/:root:not\(\[data-scheme="light"\]\) \.k2-tile\.k2-accent-flat \{([^}]*)\}/)?.[1].trim()).toBe("box-shadow: var(--tile-shadow);");
   });

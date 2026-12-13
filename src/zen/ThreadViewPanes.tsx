@@ -148,6 +148,7 @@ function ChatterRow({ item }: { item: ChatterItem }) {
     <button
       type="button"
       className="k2-tile text-left"
+      data-radius="group"
       style={{ borderRadius: "var(--radius-group)", padding: "9px 12px", color: "var(--color-text-primary)" }}
       onClick={() => more && setOpen((v) => !v)}
       aria-expanded={more ? open : undefined}
@@ -205,6 +206,7 @@ function HeartbeatRowView({ row }: { row: HeartbeatRow }) {
     <div
       className="k2-tile relative"
       // isolate: the tint (z -1) paints over the row's own fill, under its words.
+      data-radius="group"
       style={{ borderRadius: "var(--radius-group)", padding: "9px 12px", color: "var(--color-text-primary)", background: "transparent", ["--k2-fill" as string]: "var(--color-bg)", isolation: "isolate" }}
       data-testid="heartbeat-row"
     >
@@ -224,7 +226,7 @@ function HeartbeatRowView({ row }: { row: HeartbeatRow }) {
         </span>
       </div>
       <div className="flex items-center" style={{ gap: 6, marginTop: 3, fontSize: zenTextPx(15) }}>
-        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: TONE_COLOR[row.tone], flex: "none" }} />
+        <span aria-hidden data-radius="circle" style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: TONE_COLOR[row.tone], flex: "none" }} />
         <span>{row.status}</span>
       </div>
       {row.detail ? (

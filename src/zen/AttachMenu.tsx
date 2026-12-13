@@ -122,6 +122,7 @@ export function AttachMenu({
       data-testid={`${testIdPrefix}-attach-menu`}
       onPointerDown={keepFocus}
       onMouseDown={keepFocus}
+      data-radius="menu"
       style={{
         left: 0,
         bottom: "calc(100% + 8px)",

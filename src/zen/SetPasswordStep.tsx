@@ -288,13 +288,14 @@ export function SetPasswordStep({
             autoComplete="username"
             disabled={busy}
             className="k2-tile"
+            data-radius="pill"
             style={field}
             data-testid="set-password-username"
             {...noAssist}
           />
         </label>
       ) : (
-        <div className="k2-tile flex flex-col" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
+        <div className="k2-tile flex flex-col" data-radius="card" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
           <div className="flex items-center justify-between" style={{ minHeight: 44, gap: 12 }}>
             <span style={{ color: "var(--color-text-muted)" }}>Server</span>
             <span className="font-semibold truncate">{serverLabel}</span>
@@ -335,6 +336,7 @@ export function SetPasswordStep({
             autoComplete="current-password"
             disabled={busy}
             className="k2-tile"
+            data-radius="pill"
             style={field}
             data-testid="set-password-current"
             {...noAssist}
@@ -358,6 +360,7 @@ export function SetPasswordStep({
             aria-describedby="set-password-rules"
             disabled={busy}
             className="k2-tile"
+            data-radius="pill"
             style={{ ...field, paddingRight: 44 }}
             data-testid="set-password-new"
             {...noAssist}
@@ -391,6 +394,7 @@ export function SetPasswordStep({
           enterKeyHint="go"
           disabled={busy}
           className="k2-tile"
+          data-radius="pill"
           style={field}
           data-testid="set-password-confirm"
           {...noAssist}
@@ -425,6 +429,7 @@ export function SetPasswordStep({
         type="submit"
         disabled={!isValid || busy || locked}
         className="w-full font-semibold k2-filled-button"
+        data-radius="pill"
         style={{
           minHeight: 44,
           borderRadius: "var(--radius-pill)",
@@ -463,7 +468,7 @@ function RuleLine({ id, met, text }: { id: string; met: boolean; text: string })
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       ) : (
-        <span style={{ width: 12, height: 12, margin: 2, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "1.5px solid var(--color-border)" }} aria-hidden />
+        <span data-radius="circle" style={{ width: 12, height: 12, margin: 2, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "1.5px solid var(--color-border)" }} aria-hidden />
       )}
       <span>
         {text}

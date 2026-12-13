@@ -165,6 +165,7 @@ export function HomeChatMembersSheet({
         aria-modal="true"
         aria-label={members ? `Members of ${members.name}` : "Members"}
         className="w-full k2-tile k2-tile-sheet flex flex-col min-h-0"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -193,11 +194,13 @@ export function HomeChatMembersSheet({
                   maxLength={HOME_CHAT_NAME_MAX}
                   onChange={(e) => setRenaming(e.target.value)}
                   className="flex-1 min-w-0 text-[16px] outline-none"
+                  data-radius="pill"
                   style={{ height: 36, padding: "0 16px", borderRadius: "var(--radius-pill)", border: 0, background: "var(--color-bg-elevated)", color: "var(--color-text-primary)" }}
                 />
                 <button
                   type="submit"
                   className="shrink-0 text-[15px] font-semibold k2-filled-button"
+                  data-radius="pill"
                   style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)" }}
                   disabled={busy || !renaming.trim()}
                   data-testid="home-chat-rename-save"
@@ -326,6 +329,7 @@ export function HomeChatMembersSheet({
                               <span
                                 aria-hidden
                                 className="flex items-center justify-center shrink-0"
+                                data-radius="circle"
                                 style={{
                                   width: 22,
                                   height: 22,
@@ -349,6 +353,7 @@ export function HomeChatMembersSheet({
                     <button
                       type="button"
                       className="flex-1 text-[16px] font-semibold k2-filled-button"
+                      data-radius="pill"
                       style={{ minHeight: 42, borderRadius: "var(--radius-pill)", opacity: busy || picked.size === 0 ? 0.5 : 1 }}
                       disabled={busy || picked.size === 0}
                       data-testid="home-chat-invite-confirm"
@@ -359,6 +364,7 @@ export function HomeChatMembersSheet({
                     <button
                       type="button"
                       className="flex-1 text-[16px] k2-tile"
+                      data-radius="pill"
                       style={{ minHeight: 42, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                       onClick={() => {
                         setInviting(false);
@@ -384,6 +390,7 @@ export function HomeChatMembersSheet({
               <button
                 type="button"
                 className="text-[15px] font-semibold k2-filled-button"
+                data-radius="pill"
                 style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)" }}
                 disabled={busy}
                 data-testid="home-chat-invite"

@@ -571,6 +571,7 @@ export function ZenTerminal() {
                   data-k2="watch-drive-thumb"
                   className="zen-seg-thumb k2-pill-in"
                   aria-hidden
+                  data-radius="pill"
                   style={{
                     position: "absolute",
                     top: SEG_PAD,

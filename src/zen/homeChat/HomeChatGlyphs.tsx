@@ -54,6 +54,7 @@ export function PersonAvatar({
       data-person-avatar={shown ? "picture" : "initials"}
       data-person-color={color}
       className={`k2-avatar${glass && size <= 32 ? " k2-avatar-sm" : ""} flex items-center justify-center shrink-0 font-bold overflow-hidden`}
+      data-radius="avatar"
       style={{
         width: size,
         height: size,
@@ -144,6 +145,7 @@ export function ChannelAvatar({
       data-testid={testId}
       data-invite-only={only}
       className={`k2-avatar${glass && size <= 32 ? " k2-avatar-sm" : ""} flex items-center justify-center shrink-0 overflow-hidden`}
+      data-radius="avatar"
       style={{
         width: size,
         height: size,

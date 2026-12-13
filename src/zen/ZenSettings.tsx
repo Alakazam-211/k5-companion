@@ -245,7 +245,7 @@ function Group({
       >
         {label}
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
       {footnote ? (
@@ -610,6 +610,7 @@ export function Switch({
         className={`relative block transition-colors duration-200 motion-reduce:transition-none ${
           on ? "k2-edge" : "zen-glass k2-switch-off"
         }`}
+        data-radius="pill"
         style={{
           width: 51,
           height: 31,
@@ -622,6 +623,7 @@ export function Switch({
       >
         <span
           className="k2-pill-in k2-switch-knob absolute transition-transform duration-200 ease-out motion-reduce:transition-none"
+          data-radius="pill"
           style={{
             // From the track's middle, so its border's width can't move it:
             // 2px on every side, on and off.

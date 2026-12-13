@@ -91,6 +91,7 @@ export function AgentIconSheet({
         role="dialog"
         aria-label="Change icon"
         className="w-full k2-tile k2-tile-sheet flex flex-col items-center overflow-y-auto"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -122,6 +123,7 @@ export function AgentIconSheet({
           <button
             type="button"
             className={pill}
+            data-radius="pill"
             style={pillStyle}
             disabled={busy}
             onClick={() => fileRef.current?.click()}
@@ -133,6 +135,7 @@ export function AgentIconSheet({
             <button
               type="button"
               className={pill}
+              data-radius="pill"
               style={{ ...pillStyle, color: "var(--color-status-error)" }}
               disabled={busy}
               onClick={() => setDraft((d) => ({ ...d, iconUrl: null }))}
@@ -165,6 +168,7 @@ export function AgentIconSheet({
                 aria-label={c}
                 disabled={busy}
                 onClick={() => setDraft((d) => ({ ...d, color: c }))}
+                data-radius="circle"
                 style={{
                   width: 30,
                   height: 30,
@@ -188,6 +192,7 @@ export function AgentIconSheet({
           <button
             type="button"
             className="w-full flex items-center justify-between text-[15px] k2-tile k2-tile-raised shrink-0"
+            data-radius="base"
             style={{ minHeight: 44, padding: "0 12px 0 14px", borderRadius: "calc(var(--radius-base) * 0.75 * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.75 * var(--corner-fit))", color: "var(--color-text-primary)" }}
             onClick={() => setDetails(true)}
             data-testid="agent-icon-settings"
@@ -200,6 +205,7 @@ export function AgentIconSheet({
         <button
           type="button"
           className="w-full font-semibold text-[17px] shrink-0 k2-filled-button"
+          data-radius="pill"
           style={{
             minHeight: 44,
             borderRadius: "var(--radius-pill)",

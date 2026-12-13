@@ -120,6 +120,7 @@ function Badge({ children }: { children: ReactNode }) {
   return (
     <span
       className="absolute flex items-center justify-center"
+      data-radius="avatar"
       style={{ right: -2, bottom: -2, width: 16, height: 16, borderRadius: "var(--radius-avatar)", background: "#1c1c1e", color: "#fff" }}
       aria-hidden="true"
     >
@@ -162,6 +163,7 @@ function TileButton({
     <button
       type="button"
       className="relative flex items-center justify-center shrink-0"
+      data-radius="avatar"
       style={{
         width: CALL_TILE_BUTTON,
         height: CALL_TILE_BUTTON,
@@ -299,6 +301,7 @@ function Duration() {
   return (
     <span
       className="absolute text-[11px]"
+      data-radius="pill"
       style={{
         left: PAD,
         bottom: (DURATION_BAND - 16) / 2,

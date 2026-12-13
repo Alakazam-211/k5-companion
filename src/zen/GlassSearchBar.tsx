@@ -175,6 +175,7 @@ export function GlassSearchBar({
         aria-label={plusLabel}
         aria-disabled={blocked ? true : undefined}
         className="flex items-center justify-center zen-glass zen-glass-round"
+        data-radius="avatar"
         style={{
           width: SEARCH_BAR_HEIGHT,
           height: SEARCH_BAR_HEIGHT,

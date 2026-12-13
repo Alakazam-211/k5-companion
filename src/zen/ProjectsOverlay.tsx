@@ -218,6 +218,7 @@ export function ProjectsOverlay({ onClose }: { onClose: () => void }) {
                 key={g.id}
                 type="button"
                 className="w-full min-w-0 text-left k2-tile flex items-center"
+                data-radius="group"
                 style={{ padding: "10px 12px", borderRadius: "var(--radius-group)", gap: 12, WebkitTouchCallout: "none" }}
                 onClick={() => {
                   if (skipClick.current) {
@@ -295,6 +296,7 @@ export function ProjectsOverlay({ onClose }: { onClose: () => void }) {
                         className="shrink-0"
                         data-testid="project-unread"
                         data-tone={marks?.tone}
+                        data-radius="circle"
                         style={{
                           width: 9,
                           height: 9,
@@ -329,6 +331,7 @@ export function ProjectsOverlay({ onClose }: { onClose: () => void }) {
             role="menu"
             className="zen-glass fixed"
             data-testid="project-row-menu"
+            data-radius="box"
             style={{
               zIndex: 30,
               top: `min(${menu.top}px, calc(100vh - 220px))`,

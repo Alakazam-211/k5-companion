@@ -258,6 +258,7 @@ export function HomeList({
     ) : (
       <div
         className="zen-glass flex flex-col items-center text-center"
+        data-radius="base"
         style={{ margin: "24px 20px 0", padding: "24px 18px", borderRadius: "calc(var(--radius-base) * 1.25 * var(--corner-own))", ["--k2-r" as string]: "calc(var(--radius-base) * 1.25 * var(--corner-own))", gap: 6, color: "var(--color-text-primary)" }}
         data-testid="home-empty"
       >
@@ -618,6 +619,7 @@ export function HomeList({
         data-greyed={look.quiet ? "1" : undefined}
         data-rearrange-key={address}
         data-dragging={shift.dragging ? "1" : undefined}
+        data-radius={shift.dragging ? "group" : undefined}
         style={{
           transform: shift.y ? `translateY(${shift.y}px)` : undefined,
           transition: shift.transition,
@@ -827,6 +829,7 @@ export function HomeList({
             data-greyed={look && dim ? "1" : undefined}
             data-rearrange-key={address}
             data-dragging={shift.dragging ? "1" : undefined}
+            data-radius={shift.dragging ? "group" : undefined}
             style={{
               transform: shift.y ? `translateY(${shift.y}px)` : undefined,
               transition: shift.transition,

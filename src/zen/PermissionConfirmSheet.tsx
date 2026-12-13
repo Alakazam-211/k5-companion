@@ -115,6 +115,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
         aria-modal="true"
         aria-label="Confirm to allow"
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -155,6 +156,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
               spellCheck={false}
               disabled={busy}
               className="k2-tile"
+              data-radius="pill"
               style={field}
               data-testid="permission-confirm-password"
             />
@@ -169,6 +171,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
+            data-radius="pill"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             disabled={busy}
             onClick={onCancel}
@@ -180,6 +183,7 @@ export function PermissionConfirmSheet({ scope, action, requestId, headline, onC
             <button
               type="submit"
               className="flex-1 text-[17px] font-semibold k2-filled-button"
+              data-radius="pill"
               style={{ minHeight: 44, borderRadius: "var(--radius-pill)", opacity: password && !busy ? 1 : 0.5 }}
               disabled={!password || busy}
               data-testid="permission-confirm-allow"

@@ -647,6 +647,7 @@ export function GlassComposer({
             data-composer-field=""
             data-k2-drop="composer"
             data-drop-target={dragging ? (dropHot ? "hot" : "armed") : undefined}
+            data-radius="composer"
             style={{
               borderRadius: "var(--radius-composer)",
               zIndex: 1,
@@ -687,6 +688,7 @@ export function GlassComposer({
                   setMenuOpen(!menuShown);
                 }}
                 className="shrink-0 flex items-center justify-center bg-transparent border-0 text-[var(--color-text-muted)] disabled:opacity-40"
+                data-radius="avatar"
                 style={{
                   width: 30,
                   height: 30,
@@ -745,6 +747,7 @@ export function GlassComposer({
                     ? "k2-accent-tile"
                     : "k2-tile-raised text-[var(--color-text-muted)] opacity-60"
                 }`}
+                data-radius="pill"
                 style={{
                   // A short pill, 8px wider than the + (owner 2026-10-17).
                   width: 38,

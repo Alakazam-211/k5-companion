@@ -191,6 +191,7 @@ export function OverlayAddServer({
           <button
             type="button"
             className="text-[17px] k2-tile"
+            data-radius="pill"
             style={{
               minHeight: 34,
               padding: "0 14px",
@@ -221,6 +222,7 @@ export function OverlayAddServer({
         <div
           className="k2-tile flex"
           role="tablist"
+          data-radius="pill"
           style={{ borderRadius: "var(--radius-pill)", padding: 2, ["--k2-pill-h" as string]: "38px" }}
           data-testid="add-server-mode"
         >
@@ -314,6 +316,7 @@ export function OverlayAddServer({
             autoCapitalize="off"
             autoCorrect="off"
             className="k2-tile"
+            data-radius="pill"
             style={field}
           />
         </label>
@@ -328,6 +331,7 @@ export function OverlayAddServer({
             autoCapitalize="off"
             autoCorrect="off"
             className="k2-tile"
+            data-radius="pill"
             style={field}
           />
         </label>
@@ -346,6 +350,7 @@ export function OverlayAddServer({
               autoComplete="off"
               spellCheck={false}
               className="k2-tile"
+              data-radius="pill"
               style={{ ...field, paddingRight: 44 }}
             />
             <button
@@ -369,6 +374,7 @@ export function OverlayAddServer({
             onChange={(e) => setNickname(e.target.value)}
             placeholder="e.g. Home Mac"
             className="k2-tile"
+            data-radius="pill"
             style={field}
           />
         </label>
@@ -381,6 +387,7 @@ export function OverlayAddServer({
           type="submit"
           disabled={!isValid || busy}
           className="w-full font-semibold k2-filled-button"
+          data-radius="pill"
           style={{
             minHeight: 44,
             borderRadius: "var(--radius-pill)",
@@ -398,6 +405,7 @@ export function OverlayAddServer({
               <button
                 type="button"
                 className="w-full text-[17px] font-semibold k2-filled-button k2-danger"
+                data-radius="pill"
                 style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }}
                 onClick={() => {
                   useServersStore.getState().removeServer(editing.id);

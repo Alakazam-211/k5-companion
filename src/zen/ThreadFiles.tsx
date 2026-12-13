@@ -164,6 +164,7 @@ function Chip({ a, onOpen }: { a: ThreadAttachment; onOpen: (a: ThreadAttachment
   const common = {
     className: "flex items-center gap-2 min-w-0 px-2.5 py-1.5",
     style: { ...CHIP_STYLE, minWidth: 0, maxWidth: "min(280px, 100%)", opacity: a.state === "hidden" ? 0.8 : 1 },
+    "data-radius": "group",
     "data-testid": "thread-file",
     "data-state": a.state,
     "data-kind": a.kind,
@@ -188,7 +189,7 @@ function ListCard({ files, onOpen }: { files: readonly ThreadAttachment[]; onOpe
   const shown = all ? files : files.slice(0, LIST_CARD_MAX_ROWS);
   const more = files.length - shown.length;
   return (
-    <div className="flex flex-col min-w-0 w-[260px] max-w-full overflow-hidden" style={CHIP_STYLE} data-testid="thread-files-card">
+    <div className="flex flex-col min-w-0 w-[260px] max-w-full overflow-hidden" data-radius="group" style={CHIP_STYLE} data-testid="thread-files-card">
       <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-[12px] font-medium text-[var(--color-text-secondary)]" data-testid="thread-files-count">
         {files.length} files
       </div>

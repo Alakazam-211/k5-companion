@@ -57,6 +57,7 @@ export function MoveToHomeSheet({
         aria-modal="true"
         aria-labelledby="move-home-title"
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",

@@ -38,15 +38,41 @@
 //   bubble    .k2-bubble. `::before` is the fill; the tail stays as it is.
 
 import { CURVE_SHAPE_CONDITION, curveShape, DEFAULT_STRENGTH, hostRatio, matchedRatio, underlayRatio, type Layer } from "../lib/squircleShape.ts";
+import { ROLE_CLASSES } from "./radiusScan.ts";
 
-/** Everything that reads a role; corners.css's native rule has the same two
- *  lists (a test compares them). */
-export const HOOKED =
-  '[style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash';
+// Keys. WebKit finds the rules to try on an element by the class, id,
+// attribute name or tag in the last part of a selector; a rule with none
+// (one that starts with :is() or :where()) is tried on every element, and
+// one found by its `class` or `style` attribute ([class*=…], [style*=…]) on
+// nearly every element too. So every selector here starts with a key of its
+// own: a class, a tag, or a data attribute only the elements it draws carry.
+// What comes after the key may test anything; it only runs where the key
+// matched. (selectorKeys.test.ts keeps it so.)
+
+/** An inline role is marked beside it: an element whose inline style reads
+ *  var(--radius-<role>) carries data-radius="<role …>" (radiusMarks.test.ts
+ *  finds every such style in the app). */
+export const INLINE_ROLE = "[data-radius]";
+export const inlineRole = (role: string): string => `[data-radius~="${role}"]`;
+/** The rounded-<role> classes the app uses (radiusRatchet.test.ts counts any
+ *  class that isn't a role; selectorKeys.test.ts fails on a role class used
+ *  and not listed here). Each is a key, so only the ones in use. */
+export const USED_ROLE_CLASSES = ["pill", "circle", "card", "group", "avatar", "box", "mark", "control"] as const;
+export const ROLE_CLASS_KEYS: readonly string[] = USED_ROLE_CLASSES.map((r) => `.rounded-${r}`).filter((c) => ROLE_CLASSES.has(c.slice(1)));
+
+/** Everything that reads a role, as keys; corners.css's native rule has the
+ *  same keys and the same exclusions (a test compares them). A key with two
+ *  classes keeps one of them inside :where(), so it weighs one class. */
+export const HOOK_KEYS: readonly string[] = [
+  INLINE_ROLE,
+  ...ROLE_CLASS_KEYS,
+  ...[".zen-glass-pill", ".zen-seg-btn", ".k2-drawer-tag", ".zen-fold-toggle", ".k2-hc-chip", ".zen-glass-round", ".k2-drawer:where(.k2-tile)", ".k2-drawer-row"],
+  ...[".fv-fence", ".thread-link-card", ".thread-link-card-img", ".fv-md-img", "img:where(.fv-docx *)", ".k2-hc-wash"],
+];
 export const LEFT_OUT = '[style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape]';
 
 /** Only the top corners: a sheet, the drawer behind the message box. */
-const TOP_KEYS = ['[style*="var(--radius-sheet)"]', '[style*="var(--radius-drawer)"]', "[data-corner-top]"];
+const TOP_KEYS = [inlineRole("sheet"), inlineRole("drawer"), "[data-corner-top]"];
 const TOP_ONLY = TOP_KEYS.join(", ");
 
 const FORM = "input, textarea, select";
@@ -67,7 +93,12 @@ export const VEIL_SHADOW = "0 2px 5px 1px rgba(0, 0, 0, 0.08), 0 1px 1px 1px rgb
 /** index.css --accent-light-width (a test keeps the two the same). */
 export const ACCENT_LIGHT_PX = 1.5;
 
-const R = "var(--k2-cr)";
+/** The radius every shape reads: --k2-cr as a length (registered below), so
+ *  each of its uses is a number and not the whole expression again. The
+ *  first use in each value stays var(--k2-cr), so a value is dropped, as
+ *  before, wherever --k2-cr is missing. */
+const R = "var(--k2-crp)";
+const CRP = "--k2-crp";
 /** The smallest radius drawn. A rim needs one no smaller than its own width:
  *  under that its inner corner turns inside out. (A square corner is the
  *  number 0 in curveShape, never a custom property.) */
@@ -80,10 +111,12 @@ export const DRAWN: readonly Material[] = ["fill", "edged", "window", "tile", "l
 type Selector = { keys: readonly string[]; rest: string };
 /** How a plain fill's role can be written: the inline token, or a class. */
 const ROLE_KEYS = [
-  '[style*="var(--radius-"]',
-  '[class*="rounded-"]',
+  INLINE_ROLE,
+  ...ROLE_CLASS_KEYS,
   ...[".k2-drawer-tag", ".zen-fold-toggle", ".k2-drawer-row", ".thread-link-card-img", ".fv-md-img", ".fv-docx", ".k2-hc-wash"],
 ];
+/** What the curve's materials take as a role (`inRole`), as keys. */
+const IN_ROLE_KEYS = [INLINE_ROLE, ...ROLE_CLASS_KEYS, ".zen-glass-pill", ".zen-glass-round", ".k2-drawer", ".k2-hc-chip", ".thread-link-card", ".fv-fence"];
 
 export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DRAWN): string {
   const root = `html[data-corner-engine="plain"][data-corner-curve="${k}"]`;
@@ -99,6 +132,8 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   const on = (m: Material, keys: readonly string[], rest: string): Selector => (drawn.includes(m) ? { keys, rest } : { keys: [".k2-not-drawn"], rest: "" });
   const inRole = ":where([style*=\"var(--radius-\"], [class*=\"rounded-\"], .zen-glass-pill, .zen-glass-round, .k2-drawer, .k2-hc-chip, .thread-link-card, .fv-fence)";
   const hooked = `${inRole}:where(:not(${LEFT_OUT}))`;
+  /** The same, after a key that is itself a role. */
+  const unskipped = `:where(:not(${LEFT_OUT}))`;
   const notField = `:where(:not(${FORM}, ${SCROLLS}))`;
 
   const fill = on("fill", ROLE_KEYS, `:where(:not(${LEFT_OUT}, ${LAYERED}, ${FORM}, ${BORDERED}, ${SHADOWED}, .k2-edge, :focus-visible))`);
@@ -107,11 +142,14 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   const tile = on("tile", [".k2-tile"], `${anyTile}:where(:not(${CLIPS}), [data-composer-field])`);
   const clipping = on("window", [".k2-tile"], `${anyTile}:where(.k2-tile):where(${CLIPS}):where(:not([data-composer-field]))`);
   const glass = on("window", [".zen-glass"], `${hooked}${notField}:where(:not(.k2-pill-fit))`);
-  const single = on("window", ["input", "textarea", "select", ".fv-fence", ".border", '[style*="border: "]', ".k2-tile", ".zen-glass", ".k2-avatar"], `${hooked}:where(${FORM}, .k2-avatar, :is(${BORDERED}):not(${LAYERED}, .k2-edge), :is(.k2-tile, .zen-glass):is(${SCROLLS}))`);
+  const single = on("window", ["input", "textarea", "select", ".fv-fence", ".border", ".k2-tile", ".zen-glass", ".k2-avatar"], `${hooked}:where(${FORM}, .k2-avatar, :is(${BORDERED}):not(${LAYERED}, .k2-edge), :is(.k2-tile, .zen-glass):is(${SCROLLS}))`);
+  /** One whose border is inline is found by its role. */
+  const inlineBorder = on("window", IN_ROLE_KEYS, `${unskipped}:where([style*="border: "]):where(:not(${LAYERED}, .k2-edge, [style*="border: 0px;"], [style*="border: none;"]))`);
   const anything: Selector = { keys: [...ROLE_KEYS, ".k2-tile", ".zen-glass", ".k2-edge", ".zen-seg-btn", ".fv-fence", ".k2-avatar"], rest: "" };
-  const windows = [single, clipping, glass];
-  const lifted = on("lifted", ['[style*="--k2-fill"]'], `${hooked}:where(${SHADOWED}):where(:not(${LAYERED}, [style*="--k2-ring"]))`);
-  const ringed = on("ringed", ['[style*="--k2-ring"]'], `${hooked}:where(:not(${LAYERED}))`);
+  const windows = [single, inlineBorder, clipping, glass];
+  // Found by their role; the inline fill or ring is tested after it.
+  const lifted = on("lifted", IN_ROLE_KEYS, `${unskipped}:where([style*="--k2-fill"]):where(${SHADOWED}):where(:not(${LAYERED}, [style*="--k2-ring"]))`);
+  const ringed = on("ringed", IN_ROLE_KEYS, `${unskipped}:where([style*="--k2-ring"]):where(:not(${LAYERED}))`);
   const bubble = on("bubble", [".k2-bubble"], "");
 
   /** A selector list: every key of every material under `at`, with `more`
@@ -130,7 +168,7 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
     clip-path: ${shape({ kind: "rim", width: w, inset: -w }, w)};
   }`;
 
-  return `/* Squircle's true curve, superellipse(${k}). Generated by
+  return keepValid(`/* Squircle's true curve, superellipse(${k}). Generated by
    scripts/gen-curve-css.ts from src/theme/curveSheet.ts: don't edit.
    Without clip-path: shape() and every form used here (before iOS 18.4)
    none of it applies, and the corners stay Plain's (corners.css). */
@@ -143,16 +181,24 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   }
 }
 @supports ${CURVE_SHAPE_CONDITION} {
+  /* --k2-cr, computed: a length or a percentage. */
+  @property ${CRP} {
+    syntax: "<length-percentage>";
+    inherits: true;
+    initial-value: 0px;
+  }
   /* The radius: the role's, less the gap to a corner it runs inside of. */
   ${each(root, [anything])} {
     --k2-cr: max(${MIN_RADIUS_PX}px, var(--k2-r) / var(--corner-fit) - var(--k2-in, 0px));
+    ${CRP}: var(--k2-cr);
     --k2-ew: 1px;
   }
   /* Half a square: shape() reads a percentage along each axis. (Inside
      max() WebKit gets it wrong.) */
-  ${root} [style*="var(--radius-avatar)"],
+  ${root} ${inlineRole("avatar")},
   ${root} .rounded-avatar {
     --k2-cr: 50%;
+    ${CRP}: var(--k2-cr);
   }
   ${root} .k2-tile[style*="border: 0px;"],
   ${root} .k2-edge[style*="border: 0px;"] {
@@ -168,6 +214,7 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
      radius over half that would draw a pointed end. */
   ${root} [data-composer-field]:not(:has(> [type="submit"])) {
     --k2-cr: min(var(--k2-r) / var(--corner-fit), (max(24px, 22px * var(--zen-text-scale, 1) + 8px) + 10px) / 2);
+    ${CRP}: var(--k2-cr);
   }
 
   /* Cut: the element itself, or the layer that is its fill. The round corner
@@ -185,7 +232,7 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   ${each(root, onTop([fill]))} {
     clip-path: ${shape({ kind: "body" }, 0, 0)};
   }
-  ${each(root, onTop([single, clipping]))} {
+  ${each(root, onTop([single, inlineBorder, clipping]))} {
     clip-path: ${shape({ kind: "trim" }, 0, 0)};
   }
 
@@ -362,6 +409,7 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   ${root} .k2-pill-curve::before,
   ${root} .k2-pill-curve::after {
     --k2-cr: min(50cqh, 50cqw);
+    ${CRP}: var(--k2-cr);
     content: "";
     position: absolute;
     inset: 0;
@@ -407,6 +455,7 @@ export function curveSheet(k = DEFAULT_STRENGTH, drawn: readonly Material[] = DR
   ${root} .k2-bubble {
     --k2-ew: 0px;
     --k2-cr: min(var(--k2-r) / var(--corner-fit), (22px * var(--zen-text-scale, 1) + 14px) / 2);
+    ${CRP}: var(--k2-cr);
     background: none !important;
   }
   ${root} .k2-bubble::before {
@@ -433,7 +482,14 @@ ${drop("hot", 2)}
     }
   }
 }
-`;
+`);
+}
+
+/** In each declaration, the first var(--k2-crp) reads --k2-cr itself: where
+ *  --k2-cr is missing the value is invalid and dropped, as it was before
+ *  --k2-crp, never drawn at the registered property's initial 0px. */
+function keepValid(css: string): string {
+  return css.replace(/^(\s*[\w-]+: )([^;\n]*var\(--k2-crp\)[^;\n]*;)$/gm, (_, head: string, value: string) => head + value.replace("var(--k2-crp)", "var(--k2-cr)"));
 }
 
 export const CURVE_SHEETS: Readonly<Record<string, string>> = {

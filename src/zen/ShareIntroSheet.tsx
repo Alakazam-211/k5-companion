@@ -49,6 +49,7 @@ export function ShareIntroSheet({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="share-intro-title"
         className="w-full k2-tile k2-tile-sheet flex flex-col items-center"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -83,6 +84,7 @@ export function ShareIntroSheet({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             className="w-full text-[17px] font-semibold k2-filled-button"
+            data-radius="pill"
             style={{
               minHeight: 48,
               borderRadius: "var(--radius-pill)",

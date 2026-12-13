@@ -236,6 +236,7 @@ export const TicketsOverlay = memo(function TicketsOverlay({
                     aria-hidden
                     data-testid={`scope-count-${s.value}`}
                     className="shrink-0 tabular-nums"
+                    data-radius="pill"
                     style={{
                       minWidth: 18,
                       height: 18,
@@ -369,6 +370,7 @@ const TicketCard = memo(function TicketCard({
     <button
       type="button"
       className="w-full min-w-0 text-left k2-tile flex flex-col gap-1"
+      data-radius="group"
       style={{ padding: "12px 14px", borderRadius: "var(--radius-group)" }}
       onClick={() => onOpen(row)}
       data-testid="ticket-card"
@@ -384,6 +386,7 @@ const TicketCard = memo(function TicketCard({
         {row.hasBrief ? (
           <span
             className="text-[10px] font-semibold tracking-wide"
+            data-radius="base"
             style={{
               padding: "1px 5px",
               borderRadius: "calc(var(--radius-base) * 0.3125 * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.3125 * var(--corner-fit))",
@@ -402,6 +405,7 @@ const TicketCard = memo(function TicketCard({
               <span
                 key={p}
                 className="inline-flex items-center justify-center text-[10px] font-semibold"
+                data-radius="avatar"
                 style={{
                   width: 20,
                   height: 20,

@@ -32,6 +32,7 @@ export function WorkspaceAvatar({
     <span
       data-testid="workspace-avatar"
       className={`k2-avatar${small ? " k2-avatar-sm" : size > AVATAR_LARGE_PX ? " k2-avatar-lg" : ""} flex items-center justify-center shrink-0 font-bold overflow-hidden`}
+      data-radius="avatar"
       style={{
         width: size,
         height: size,

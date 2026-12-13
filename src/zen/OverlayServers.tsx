@@ -93,6 +93,7 @@ function ServerBell({ serverId, label }: { serverId: string; label: string }) {
     <button
       type="button"
       className="shrink-0 flex items-center justify-center k2-tile"
+      data-radius="avatar"
       style={{
         width: 34,
         height: 34,
@@ -121,6 +122,7 @@ function ServerUsageButton({ label, onOpen }: { label: string; onOpen: () => voi
     <button
       type="button"
       className="shrink-0 flex items-center justify-center k2-tile"
+      data-radius="avatar"
       style={{ width: 34, height: 34, borderRadius: "var(--radius-avatar)", color: "var(--color-text-primary)", pointerEvents: "auto" }}
       aria-label={`Usage on ${label}`}
       data-testid="server-usage"
@@ -152,6 +154,7 @@ function ServerSettingsButton({
     <button
       type="button"
       className="relative shrink-0 flex items-center justify-center k2-tile"
+      data-radius="avatar"
       style={{ width: 34, height: 34, borderRadius: "var(--radius-avatar)", color: "var(--color-text-primary)", pointerEvents: "auto" }}
       aria-label={updateAvailable ? `Settings for ${label}, update available` : `Settings for ${label}`}
       data-testid="server-settings"
@@ -166,6 +169,7 @@ function ServerSettingsButton({
           aria-hidden
           data-testid="server-settings-update-dot"
           className="absolute"
+          data-radius="circle"
           style={{
             top: 1,
             right: 1,
@@ -404,6 +408,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
             className={`k2-tile flex items-center relative${
               justConnected ? " k2-server-just-connected" : ""
             }`}
+            data-radius="group"
             style={{
               gap: 10,
               padding: "10px 10px 10px 14px",
@@ -422,6 +427,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
             >
               <span
                 className={`shrink-0 relative${connectingId === pinned.id ? " k2-pulse" : ""}`}
+                data-radius="circle"
                 style={{
                   width: 8,
                   height: 8,
@@ -465,6 +471,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 className="shrink-0 text-[17px] k2-tile"
+                data-radius="pill"
                 style={{
                   minHeight: 34,
                   padding: "0 12px",
@@ -558,6 +565,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
                 >
                   <span
                     className={`shrink-0 relative${isConnecting ? " k2-pulse" : ""}`}
+                    data-radius="circle"
                     style={{
                       width: 8,
                       height: 8,
@@ -592,6 +600,7 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
                   <button
                     type="button"
                     className="shrink-0 text-[17px] k2-tile"
+                    data-radius="pill"
                     style={{
                       minHeight: 34,
                       padding: "0 12px",

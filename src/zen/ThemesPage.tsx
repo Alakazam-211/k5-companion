@@ -58,7 +58,7 @@ function Group({ label, footnote, testId, children }: { label: string; footnote?
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         {label}
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }}>
         {children}
       </div>
       {footnote ? (
@@ -136,6 +136,7 @@ function PaletteCard({ p, side, picked, onPick }: { p: Palette; side: "light" | 
       <span
         aria-hidden
         className="flex flex-col justify-end"
+        data-radius="card"
         style={{
           width: 92,
           height: 64,
@@ -148,10 +149,10 @@ function PaletteCard({ p, side, picked, onPick }: { p: Palette; side: "light" | 
           ["--k2-ring" as string]: picked ? "var(--color-text-primary)" : undefined,
         }}
       >
-        <span style={{ alignSelf: "flex-start", width: 46, height: 12, borderRadius: "var(--radius-pill)", background: bubble }} />
+        <span data-radius="pill" style={{ alignSelf: "flex-start", width: 46, height: 12, borderRadius: "var(--radius-pill)", background: bubble }} />
         <span className="flex items-center justify-between">
-          <span style={{ width: 34, height: 4, borderRadius: "var(--radius-pill)", ["--k2-pill-h" as string]: "4px", background: text, opacity: 0.8 }} />
-          <span style={{ width: 16, height: 16, borderRadius: "var(--radius-avatar)", background: fill }} />
+          <span data-radius="pill" style={{ width: 34, height: 4, borderRadius: "var(--radius-pill)", ["--k2-pill-h" as string]: "4px", background: text, opacity: 0.8 }} />
+          <span data-radius="avatar" style={{ width: 16, height: 16, borderRadius: "var(--radius-avatar)", background: fill }} />
         </span>
       </span>
       <span className="text-[13px]" style={{ color: picked ? "var(--color-text-primary)" : "var(--color-text-muted)" }}>

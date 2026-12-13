@@ -444,6 +444,7 @@ function NoteBox({ max, mine, enabled, onNote }: { max: number; mine: string | n
         rows={2}
         placeholder="Add a note for the approver"
         className="px-2.5 py-1.5 text-[15px] resize-none"
+        data-radius="field-multiline"
         style={{ borderRadius: "var(--radius-field-multiline)", background: "var(--color-bg-elevated)", color: "var(--color-text-primary)", border: "1px solid var(--color-border-strong)" }}
         data-testid="permission-note-input"
       />

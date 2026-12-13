@@ -46,6 +46,7 @@ export function StashSheet({ onChoose, onClose }: { onChoose: (id: string) => vo
         aria-modal="true"
         aria-label="Stash"
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -95,7 +96,7 @@ export function StashSheet({ onChoose, onClose }: { onChoose: (id: string) => vo
               const source = stashSourceLabel(item.source);
               const files = item.attachments.length;
               return (
-                <li key={item.id} className="flex items-stretch shrink-0 k2-tile k2-tile-raised" style={{ borderRadius: "var(--radius-card)" }}>
+                <li key={item.id} className="flex items-stretch shrink-0 k2-tile k2-tile-raised" data-radius="card" style={{ borderRadius: "var(--radius-card)" }}>
                   <button
                     type="button"
                     className="flex-1 min-w-0 text-left pl-3.5 py-3"
@@ -158,7 +159,7 @@ export function StashFullDialog({ onReplace, onCancel }: { onReplace: () => void
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div role="alertdialog" aria-modal="true" aria-label="Stash full" className="w-full k2-tile k2-tile-sheet text-center" style={{ maxWidth: 300, borderRadius: "var(--radius-group)", color: "var(--color-text-primary)" }}>
+      <div role="alertdialog" aria-modal="true" aria-label="Stash full" className="w-full k2-tile k2-tile-sheet text-center" data-radius="group" style={{ maxWidth: 300, borderRadius: "var(--radius-group)", color: "var(--color-text-primary)" }}>
         <p className="text-[15px] leading-snug px-4 pt-4 pb-3">
           Your stash is full ({STASH_MAX}). Remove the oldest?
         </p>

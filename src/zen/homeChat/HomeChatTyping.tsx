@@ -32,6 +32,7 @@ export function HomeChatTyping({
       data-testid="home-chat-typing"
       data-on={on ? "" : undefined}
       className="k2-hc-typing absolute flex items-center pointer-events-none text-[12px] leading-4 whitespace-nowrap"
+      data-radius="base"
       style={{
         left: 16,
         bottom: 2,

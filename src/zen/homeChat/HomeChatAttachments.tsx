@@ -125,6 +125,7 @@ function ImageTile({
       ref={ref}
       type="button"
       className="k2-edge relative block overflow-hidden shrink-0"
+      data-radius="box"
       style={{ ["--k2-edge" as string]: "var(--color-wash-2)", width: box.w, height: box.h, maxWidth: "100%", borderRadius: "var(--radius-box)", background: "var(--color-bg-elevated)", border: "1px solid var(--color-wash-2)" }}
       onClick={() => onOpen?.(a)}
       disabled={!onOpen}
@@ -189,6 +190,7 @@ export function HomeChatFileTile({ scope, a, sent }: { scope: ServerScope; a: Ho
   return (
     <div
       className="flex flex-col gap-1 min-w-0 px-2.5 py-1.5"
+      data-radius="group"
       style={{ ...TILE_STYLE, maxWidth: "min(280px, 100%)", minWidth: 0 }}
       data-testid="home-chat-file"
       data-content-type={a.contentType || undefined}

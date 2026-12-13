@@ -41,6 +41,7 @@ function ReactionTip({ anchor, text }: { anchor: DOMRect; text: string }) {
       role="status"
       data-testid="home-chat-reaction-tip"
       className="fixed zen-glass text-[12px] leading-snug"
+      data-radius="control"
       style={{
         left: pos?.left ?? -9999,
         top: pos?.top ?? -9999,
@@ -199,6 +200,7 @@ export function QuickReactionRow({
           data-testid="home-chat-quick-reaction"
           data-emoji={e}
           className="flex items-center justify-center bg-transparent border-0 p-0"
+          data-radius="avatar"
           style={{
             width: 32,
             height: 32,
@@ -242,6 +244,7 @@ export function EmojiSheet({ onPick, onClose }: { onPick: (emoji: string) => voi
         aria-modal="true"
         aria-label="React with an emoji"
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -260,6 +263,7 @@ export function EmojiSheet({ onPick, onClose }: { onPick: (emoji: string) => voi
             aria-label="Search emoji"
             data-testid="home-chat-emoji-search"
             className="flex-1 min-w-0 text-[16px] outline-none"
+            data-radius="pill"
             style={{
               height: 36,
               padding: "0 16px",
@@ -294,6 +298,7 @@ export function EmojiSheet({ onPick, onClose }: { onPick: (emoji: string) => voi
                   data-testid="home-chat-emoji"
                   data-emoji={e}
                   className="flex items-center justify-center bg-transparent border-0 p-0"
+                  data-radius="control"
                   style={{ height: 44, fontSize: 26, lineHeight: 1, borderRadius: "var(--radius-control)" }}
                   onClick={() => onPick(e)}
                 >

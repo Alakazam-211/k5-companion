@@ -94,6 +94,7 @@ export function HomeMenu({
         className="zen-glass absolute flex flex-col"
         data-no-pin="1"
         data-testid="home-title-menu"
+        data-radius="box"
         style={{
           zIndex: 30,
           top: "calc(env(safe-area-inset-top) + 52px)",
@@ -127,6 +128,7 @@ export function HomeMenu({
               aria-label="Group name"
               maxLength={HOME_NAME_MAX}
               className="k2-tile k2-tile-raised outline-none text-[16px]"
+              data-radius="pill"
               style={{ height: 40, borderRadius: "var(--radius-pill)", padding: "0 16px", color: "var(--color-text-primary)" }}
               data-testid="home-name-input"
             />
@@ -134,6 +136,7 @@ export function HomeMenu({
               <button
                 type="button"
                 className="flex-1 bg-transparent border-0 text-[16px]"
+                data-radius="pill"
                 style={{ height: 40, borderRadius: "var(--radius-pill)", color: "var(--color-text-muted)" }}
                 onClick={() => setMode({ kind: "list" })}
                 data-testid="home-name-cancel"
@@ -143,6 +146,7 @@ export function HomeMenu({
               <button
                 type="submit"
                 className="flex-1 border-0 text-[16px] font-semibold disabled:opacity-40 k2-filled-button"
+                data-radius="pill"
                 style={{ height: 40, borderRadius: "var(--radius-pill)" }}
                 disabled={!name.trim()}
                 data-testid="home-name-save"
@@ -190,6 +194,7 @@ export function HomeMenu({
                   role="menuitemradio"
                   aria-checked={on}
                   className="w-full flex items-center text-left bg-transparent border-0"
+                  data-radius="row"
                   style={ITEM}
                   onClick={() => {
                     onSelect(h.id);
@@ -222,6 +227,7 @@ export function HomeMenu({
                 type="button"
                 role="menuitem"
                 className="w-full flex items-center text-left bg-transparent border-0 text-[16px]"
+                data-radius="row"
                 style={ITEM}
                 onClick={onEditGroups}
                 data-testid="home-menu-groups"
@@ -233,6 +239,7 @@ export function HomeMenu({
               type="button"
               role="menuitem"
               className="w-full flex items-center text-left bg-transparent border-0 text-[16px]"
+              data-radius="row"
               style={ITEM}
               onClick={() => {
                 setName("");
@@ -246,6 +253,7 @@ export function HomeMenu({
               type="button"
               role="menuitem"
               className="w-full flex items-center text-left bg-transparent border-0 text-[16px]"
+              data-radius="row"
               style={ITEM}
               onClick={() => {
                 setName(current.name);
@@ -256,7 +264,7 @@ export function HomeMenu({
               Rename…
             </button>
             {onGridSize ? (
-              <div className="flex items-center" style={{ ...ITEM, gap: 8 }} data-testid="home-menu-grid">
+              <div className="flex items-center" data-radius="row" style={{ ...ITEM, gap: 8 }} data-testid="home-menu-grid">
                 <span className="flex-1 min-w-0 truncate text-[16px]">Top grid</span>
                 <span
                   role="radiogroup"
@@ -296,6 +304,7 @@ export function HomeMenu({
                 type="button"
                 role="menuitem"
                 className="w-full flex items-center text-left bg-transparent border-0 text-[16px] font-semibold"
+                data-radius="row"
                 style={{ ...ITEM, color: "var(--color-status-error)" }}
                 onClick={() => {
                   onDelete();
@@ -313,6 +322,7 @@ export function HomeMenu({
                 disabled={noDelete}
                 title={noDeleteWhy}
                 className="w-full flex items-center text-left bg-transparent border-0 text-[16px] disabled:opacity-40"
+                data-radius="row"
                 style={{ ...ITEM, color: "var(--color-status-error)" }}
                 onClick={() => setMode({ kind: "delete" })}
                 data-testid="home-menu-delete"

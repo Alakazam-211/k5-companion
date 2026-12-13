@@ -131,7 +131,7 @@ export function CandidateRow({
       <span className="shrink-0 flex items-center justify-center"
         style={{ width: 24, height: 24, color: "var(--color-accent-text)" }}>
         {added ? <Check /> : (
-          <span aria-hidden style={{ width: 20, height: 20, borderRadius: "var(--radius-circle)", boxShadow: "inset 0 0 0 1.5px var(--color-control-edge)" }} />
+          <span aria-hidden data-radius="circle" style={{ width: 20, height: 20, borderRadius: "var(--radius-circle)", boxShadow: "inset 0 0 0 1.5px var(--color-control-edge)" }} />
         )}
       </span>
     </button>
@@ -272,6 +272,7 @@ export function AddAgentSheet({
         aria-label={chat ? `Add to ${home.name}` : `Add agents to ${home.name}`}
         data-tab={tab}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -344,11 +345,13 @@ export function AddAgentSheet({
             role="group"
             aria-label="Which servers"
             className="zen-seg flex items-center shrink-0 zen-glass zen-glass-pill"
+            data-radius="pill"
             style={{ position: "relative", height: 34, padding: 2, borderRadius: "var(--radius-pill)", overflow: "hidden", margin: "0 16px 10px" }}
           >
             <span
               className="zen-seg-thumb k2-pill-in"
               aria-hidden
+              data-radius="pill"
               style={{
                 position: "absolute",
                 top: 2,
@@ -402,7 +405,7 @@ export function AddAgentSheet({
                     <h3 className="flex items-center text-[13px] font-semibold uppercase"
                       style={{ color: "var(--color-text-muted)", padding: "10px 16px 4px", gap: 6, letterSpacing: "0.3px" }}>
                       {sec.dot ? (
-                        <span aria-hidden style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: sec.dot }} />
+                        <span aria-hidden data-radius="circle" style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: sec.dot }} />
                       ) : null}
                       <span className="truncate">{sec.title}</span>
                     </h3>

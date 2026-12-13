@@ -21,6 +21,7 @@ export function StashButton({ onOpen, flash, open }: { onOpen: () => void; flash
       onMouseDown={(e) => e.preventDefault()}
       onClick={onOpen}
       className="shrink-0 flex items-center justify-center bg-transparent border-0"
+      data-radius="avatar"
       style={{
         width: 30,
         height: 30,

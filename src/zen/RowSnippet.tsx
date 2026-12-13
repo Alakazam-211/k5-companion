@@ -68,6 +68,7 @@ function renderNodes(nodes: InlineNode[]): ReactNode[] {
           <code
             key={i}
             data-testid="row-preview-code"
+            data-radius="mark"
             style={{
               fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
               fontSize: "0.86em",

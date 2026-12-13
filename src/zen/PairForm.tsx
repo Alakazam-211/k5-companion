@@ -292,6 +292,7 @@ export function PairForm({
       <div className="flex flex-col items-center gap-4 text-center" style={{ paddingTop: 32 }} data-testid="pair-success">
         <div
           className="flex items-center justify-center"
+          data-radius="avatar"
           style={{ width: 72, height: 72, borderRadius: "var(--radius-avatar)", background: "rgba(48,209,88,0.16)" }}
           aria-hidden
         >
@@ -304,7 +305,7 @@ export function PairForm({
           This {phoneName()} is signed in to {to}
           {pairedAs ? ` as ${pairedAs}` : ""}. It stays signed in without a password.
         </p>
-        <button type="button" className="w-full font-semibold k2-filled-button" style={{ ...primary, marginTop: 8 }} onClick={onDone} data-testid="pair-done">
+        <button type="button" className="w-full font-semibold k2-filled-button" data-radius="pill" style={{ ...primary, marginTop: 8 }} onClick={onDone} data-testid="pair-done">
           Done
         </button>
       </div>
@@ -326,7 +327,7 @@ export function PairForm({
           <h2 className="text-[20px] font-semibold text-center" style={{ marginTop: 8 }}>
             Pairing this {phoneName()}…
           </h2>
-          <div className="k2-tile flex flex-col" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
+          <div className="k2-tile flex flex-col" data-radius="card" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
             {steps.map((s, i) => {
               const state = i < at ? "done" : i === at ? "now" : "next";
               return (
@@ -357,7 +358,7 @@ export function PairForm({
           Pair this {phoneName()}?
         </h2>
         {noticeLine}
-        <div className="k2-tile flex flex-col" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
+        <div className="k2-tile flex flex-col" data-radius="card" style={{ borderRadius: "var(--radius-card)", padding: "4px 14px" }}>
           <div className="flex items-center justify-between" style={{ minHeight: 44, gap: 12 }}>
             <span style={{ color: "var(--color-text-muted)" }}>Server</span>
             <span className="font-semibold truncate" data-testid="pair-confirm-host">
@@ -404,6 +405,7 @@ export function PairForm({
         <button
           type="button"
           className="w-full font-semibold k2-filled-button"
+          data-radius="pill"
           style={{ ...primary, opacity: busy ? 0.4 : 1 }}
           disabled={busy}
           onClick={() => void onPair()}
@@ -444,6 +446,7 @@ export function PairForm({
         <button
           type="button"
           className="w-full font-semibold k2-tile"
+          data-radius="pill"
           style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
           disabled={busy}
           onClick={() => void onScan()}
@@ -463,6 +466,7 @@ export function PairForm({
           autoComplete="one-time-code"
           spellCheck={false}
           className="k2-tile"
+          data-radius="pill"
           style={{ ...field, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 15 }}
           data-testid="pair-code"
         />
@@ -479,6 +483,7 @@ export function PairForm({
           autoCapitalize="off"
           autoCorrect="off"
           className="k2-tile"
+          data-radius="pill"
           style={field}
           data-testid="pair-server"
         />
@@ -492,6 +497,7 @@ export function PairForm({
         type="submit"
         disabled={!isValid || busy}
         className="w-full font-semibold k2-filled-button"
+        data-radius="pill"
         style={{ ...primary, opacity: !isValid || busy ? 0.4 : 1 }}
         data-testid="pair-continue"
       >
@@ -515,10 +521,11 @@ function StepMark({ state }: { state: "done" | "now" | "next" }) {
     return (
       <span
         className="animate-spin"
+        data-radius="circle"
         style={{ width: 18, height: 18, margin: 1, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "2px solid var(--color-wash-3)", borderTopColor: "var(--color-text-primary)" }}
         aria-hidden
       />
     );
   }
-  return <span style={{ width: 18, height: 18, margin: 1, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "2px solid var(--color-border)" }} aria-hidden />;
+  return <span data-radius="circle" style={{ width: 18, height: 18, margin: 1, flexShrink: 0, borderRadius: "var(--radius-circle)", border: "2px solid var(--color-border)" }} aria-hidden />;
 }

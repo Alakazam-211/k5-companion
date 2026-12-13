@@ -49,6 +49,7 @@ function SectionStatus({
   return (
     <div
       className="k2-tile k2-tile-raised flex items-center"
+      data-radius="card"
       style={{ margin: "0 12px", padding: "10px 14px", borderRadius: "var(--radius-card)", gap: 10 }}
       data-testid={`add-agent-server-status-${serverId}`}
       data-state={state.kind}

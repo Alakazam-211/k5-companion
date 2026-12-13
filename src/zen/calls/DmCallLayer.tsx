@@ -43,6 +43,7 @@ function Avatar({ name }: { name: string }) {
   return (
     <div
       className="shrink-0 flex items-center justify-center text-[15px] font-semibold"
+      data-radius="avatar"
       style={{
         width: CIRCLE,
         height: CIRCLE,
@@ -79,6 +80,7 @@ function RoundButton({
     <button
       type="button"
       className="shrink-0 flex items-center justify-center"
+      data-radius="avatar"
       style={{
         width: CIRCLE,
         height: CIRCLE,
@@ -101,6 +103,7 @@ function Card({ children, testId }: { children: ReactNode; testId: string }) {
   return (
     <div
       className="k2-tile flex items-center pointer-events-auto"
+      data-radius="base"
       style={{
         gap: 12,
         padding: "10px 12px",
