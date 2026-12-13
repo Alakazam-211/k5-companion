@@ -30,6 +30,11 @@
 // the colour it lists and drops a cleared one, so a row whose server has
 // not answered yet still shows its real colour.
 //
+// Every picture is kept at most PICTURE_STORE_PX on its short side
+// (pictureShrink.ts), made smaller once before it is kept; rows kept before
+// that are made smaller once, a while after launch (`shrinkStoredPictures`).
+// An inline list picture is drawn from its smaller copy (`small`).
+//
 // Never blocks a paint and never throws into a list: a store failure only
 // means a picture is asked for again.
 
@@ -51,6 +56,7 @@ import {
   type AgentPicture,
 } from "./agentPictureStore";
 import { workspaceColorOf, workspaceIconOf } from "./workspaceSwatch";
+import { PICTURE_STORE_PX, shrinkPicture } from "./pictureShrink";
 
 /** No `iconRev` to compare: a stored picture is asked again after this. */
 export const PICTURE_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -58,7 +64,7 @@ export const PICTURE_REFRESH_MS = 24 * 60 * 60 * 1000;
 export const PICTURE_RETRY_MS = 60_000;
 /** Rows kept on the device (oldest go first). */
 export const AGENT_PICTURE_MAX = 400;
-/** Larger data URLs are shown but not stored. */
+/** Larger data URLs (after shrinking) are shown but not stored. */
 export const PICTURE_MAX_CHARS = 3_000_000;
 /** Profile colours kept on the device (oldest change goes first). */
 export const AGENT_COLOR_MAX = 1000;
@@ -222,7 +228,17 @@ type Deps = {
   byRev: (serverId: string) => boolean;
   /** To the notification avatar cache. */
   toNse: (serverId: string, projectId: string, url: string, rev: string) => void;
+  /** A picture at most PICTURE_STORE_PX on its short side (the same string
+   *  when it already is); null when it can't be done here. */
+  shrink: (dataUrl: string) => Promise<string | null>;
+  /** Runs the one-time shrink of rows kept before it, off the launch. */
+  later: (run: () => void) => void;
 };
+
+/** After launch, before rows kept unshrunk are made smaller (ms). */
+const SHRINK_STORED_DELAY_MS = 4_000;
+/** Between two of them (ms), so a scroll in progress keeps its frames. */
+const SHRINK_STORED_GAP_MS = 60;
 
 const defaultDeps = (): Deps => ({
   backend: withPictureMemoryFallback(indexedDbPictureBackend()),
@@ -244,6 +260,10 @@ const defaultDeps = (): Deps => ({
     }
   },
   toNse: (serverId, projectId, url, rev) => queueAvatar(serverId, projectId, url, rev),
+  shrink: (dataUrl) => shrinkPicture(dataUrl),
+  later: (run) => {
+    setTimeout(run, SHRINK_STORED_DELAY_MS);
+  },
 });
 
 let deps: Deps = defaultDeps();
@@ -260,6 +280,16 @@ const colorRows = new Map<string, AgentColor>();
 /** serverId → bumped on forget: an answer that started before is dropped. */
 const epochs = new Map<string, number>();
 const running = new Set<Promise<unknown>>();
+/** key → bumped by each keep and drop: a keep still shrinking when a newer
+ *  one (or a drop) comes is dropped. */
+const keepSeq = new Map<string, number>();
+/** key → the inline list picture being shrunk and kept now. */
+const pendingInline = new Map<string, string>();
+/** key → the inline picture last hashed for it (`orig` checks). */
+const origMemo = new Map<string, { src: string; fp: string }>();
+/** key → the inline picture its `small` entry is for. */
+const smallOf = new Map<string, string>();
+let shrinkingStored: Promise<void> | null = null;
 
 function track<T>(p: Promise<T>): Promise<T> {
   running.add(p);
@@ -343,6 +373,7 @@ export function loadAgentPictures(): Promise<void> {
         // Keeps the notification extension's copy (same rev: skipped there).
         if (r.kind === "project" && r.url) deps.toNse(r.serverId, r.id, r.url, r.rev);
       }
+      if (fresh.some((r) => r.url && r.px !== PICTURE_STORE_PX)) deps.later(() => void shrinkStoredPictures());
     })()
   ));
 }
@@ -355,8 +386,42 @@ function epochOf(serverId: string): number {
   return epochs.get(serverId) ?? 0;
 }
 
-function keepPicture(row: AgentPicture): void {
-  if (row.url && row.url.length > PICTURE_MAX_CHARS) return;
+function bumpKeep(key: string): number {
+  const n = (keepSeq.get(key) ?? 0) + 1;
+  keepSeq.set(key, n);
+  return n;
+}
+
+/** `row` with its picture at most PICTURE_STORE_PX on its short side,
+ *  marked checked (`px`); the same row when it already was, or when the
+ *  picture can't be decoded here (checked again next time). */
+async function shrinkRow(row: AgentPicture): Promise<AgentPicture> {
+  if (!row.url || row.px === PICTURE_STORE_PX) return row;
+  let url: string | null;
+  try {
+    url = await deps.shrink(row.url);
+  } catch {
+    url = null;
+  }
+  if (!url || !isImageDataUrl(url)) return row;
+  if (url === row.url) return { ...row, px: PICTURE_STORE_PX };
+  // An unchecked row's url is the server's own picture.
+  return { ...row, url, px: PICTURE_STORE_PX, orig: iconRevFallback(row.url) };
+}
+
+/** Shrink, then keep `row`. Resolves with what was kept (null: dropped,
+ *  superseded, or too large to store). */
+async function keepPicture(row: AgentPicture): Promise<AgentPicture | null> {
+  const seq = bumpKeep(row.key);
+  const epoch = epochOf(row.serverId);
+  const kept = await shrinkRow(row);
+  if (keepSeq.get(row.key) !== seq || epochOf(row.serverId) !== epoch) return null;
+  if (kept.url && kept.url.length > PICTURE_MAX_CHARS) return null;
+  putPicture(kept);
+  return kept;
+}
+
+function putPicture(row: AgentPicture): void {
   setPics((pics) => ({ ...pics, [row.key]: row }));
   void deps.backend.put(row).catch(() => {});
   if (row.kind === "project" && row.url) deps.toNse(row.serverId, row.id, row.url, row.rev);
@@ -368,6 +433,12 @@ function keepPicture(row: AgentPicture): void {
 }
 
 function dropPictures(keys: string[]): void {
+  for (const k of keys) {
+    // A keep still shrinking for it is dropped too.
+    if (keepSeq.has(k)) bumpKeep(k);
+    origMemo.delete(k);
+    noteSmall(k, null, null);
+  }
   const pics = useAgentPictures.getState().pics;
   const gone = keys.filter((k) => k in pics);
   if (!gone.length) return;
@@ -377,6 +448,68 @@ function dropPictures(keys: string[]): void {
     return next;
   });
   void deps.backend.delete(gone).catch(() => {});
+}
+
+/** `key`'s inline list picture `inline` is drawn from `url` (null: from
+ *  nothing; its old entry goes). */
+function noteSmall(key: string, inline: string | null, url: string | null): void {
+  const old = smallOf.get(key);
+  const cur = useAgentPictures.getState().small;
+  if (inline && url && inline !== url) {
+    if (old === inline && cur.get(inline) === url) return;
+    const next = new Map(cur);
+    if (old !== undefined) next.delete(old);
+    next.set(inline, url);
+    smallOf.set(key, inline);
+    useAgentPictures.setState({ small: next });
+  } else if (old !== undefined) {
+    smallOf.delete(key);
+    const next = new Map(cur);
+    next.delete(old);
+    useAgentPictures.setState({ small: next });
+  }
+}
+
+/** Is `icon` (a list row's inline picture) the one `stored` holds, as it is
+ *  or as its smaller copy? */
+function sameInline(key: string, stored: AgentPicture, icon: string): boolean {
+  if (!stored.url) return false;
+  if (stored.url === icon) return true;
+  if (!stored.orig) return false;
+  const m = origMemo.get(key);
+  if (m && m.src === icon) return m.fp === stored.orig;
+  const fp = iconRevFallback(icon);
+  origMemo.set(key, { src: icon, fp });
+  return fp === stored.orig;
+}
+
+/** Rows kept before pictures were shrunk: each made smaller once, one at a
+ *  time with a gap between, after launch. A row that changed meanwhile is
+ *  left to its own keep. Never throws. */
+export function shrinkStoredPictures(gapMs: number = SHRINK_STORED_GAP_MS): Promise<void> {
+  if (shrinkingStored) return shrinkingStored;
+  const run: Promise<void> = (async () => {
+    await Promise.resolve();
+    try {
+      const todo = Object.values(useAgentPictures.getState().pics).filter((r) => r.url && r.px !== PICTURE_STORE_PX);
+      for (const before of todo) {
+        if (storedPicture(before.key) !== before) continue;
+        const after = await shrinkRow(before);
+        if (after === before || storedPicture(before.key) !== before) continue;
+        setPics((pics) => ({ ...pics, [after.key]: after }));
+        void deps.backend.put(after).catch(() => {});
+        // An inline row's list may already have been read this launch.
+        if (after.src === "inline" && before.url && after.url !== before.url) noteSmall(after.key, before.url, after.url);
+        if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      }
+    } catch {
+      /* the rest are tried next launch */
+    } finally {
+      if (shrinkingStored === run) shrinkingStored = null;
+    }
+  })();
+  shrinkingStored = run;
+  return track(run);
 }
 
 type ColorNote = { kind: AgentColor["kind"]; id: string; color: string | null };
@@ -522,7 +655,7 @@ async function downloadListPicture(serverId: string, row: ListRow, url: string, 
       return;
     }
     failedAt.delete(ask);
-    keepPicture({ key, serverId, kind: "project", id: row.id, rev, src: url, url: dataUrl, fetchedAt: deps.now() });
+    await keepPicture({ key, serverId, kind: "project", id: row.id, rev, src: url, url: dataUrl, fetchedAt: deps.now() });
   } catch {
     failedAt.set(ask, deps.now());
   } finally {
@@ -565,10 +698,24 @@ export function notePictures(serverId: string, data: unknown, byRev: boolean = d
           const stored = storedPicture(key);
           const icon = r.iconUrl;
           if (icon && icon.startsWith("data:image/")) {
-            const same = !!stored && stored.url === icon;
+            const same = !!stored && sameInline(key, stored, icon);
             const rev = r.iconRev ?? (same && stored ? stored.rev : iconRevFallback(icon));
-            if (stored && stored.url === icon && stored.rev === rev) continue;
-            keepPicture({ key, serverId, kind: "project", id: r.id, rev, src: "inline", url: icon, fetchedAt: now });
+            if (stored && same && stored.rev === rev) {
+              if (stored.url) noteSmall(key, icon, stored.url);
+              continue;
+            }
+            // Already being shrunk and kept (a list read again meanwhile).
+            if (pendingInline.get(key) === icon) continue;
+            pendingInline.set(key, icon);
+            work.push(
+              keepPicture({ key, serverId, kind: "project", id: r.id, rev, src: "inline", url: icon, fetchedAt: now })
+                .then((kept) => {
+                  if (kept?.url) noteSmall(key, icon, kept.url);
+                })
+                .finally(() => {
+                  if (pendingInline.get(key) === icon) pendingInline.delete(key);
+                })
+            );
           } else if (icon) {
             const rev = r.iconRev ?? iconRevFallback(icon);
             if (needListDownload(stored, icon, rev, !!r.iconRev, now)) work.push(downloadListPicture(serverId, r, icon, rev));
@@ -636,10 +783,12 @@ export function listPictures<T extends { ok: boolean; data?: unknown }>(serverId
  *  now lists for it: shown at once, nothing fetched. */
 export function adoptProjectPicture(serverId: string, projectId: string, rev: string | null, dataUrl: string): void {
   if (!serverId || !projectId || !rev || !isImageDataUrl(dataUrl)) return;
-  void loadAgentPictures().then(() => {
-    const key = projectPictureKey(serverId, projectId);
-    keepPicture({ key, serverId, kind: "project", id: projectId, rev, src: "inline", url: dataUrl, fetchedAt: deps.now() });
-  });
+  void track(
+    loadAgentPictures().then(() => {
+      const key = projectPictureKey(serverId, projectId);
+      return keepPicture({ key, serverId, kind: "project", id: projectId, rev, src: "inline", url: dataUrl, fetchedAt: deps.now() });
+    })
+  ).catch(() => {});
 }
 
 // ─── `get-icon` ───
@@ -675,13 +824,13 @@ export async function ensureProjectPicture(
     }
     failedAt.delete(key);
     if (r.notModified && stored) {
-      keepPicture({ ...stored, rev: listRev ?? r.etag ?? stored.rev, fetchedAt: now() });
+      await keepPicture({ ...stored, rev: listRev ?? r.etag ?? stored.rev, fetchedAt: now() });
       return;
     }
     const d = r.data;
     const dataUrl = d && d.found === true && isImageDataUrl(d.dataUrl) ? d.dataUrl : null;
     const rev = r.etag ?? listRev ?? (dataUrl ? iconRevFallback(dataUrl) : "");
-    keepPicture({ key, serverId, kind: "project", id: projectId, rev, src: "get-icon", url: dataUrl, fetchedAt: now() });
+    await keepPicture({ key, serverId, kind: "project", id: projectId, rev, src: "get-icon", url: dataUrl, fetchedAt: now() });
   } catch {
     failedAt.set(key, now());
   } finally {
@@ -735,13 +884,13 @@ export async function ensureGroupPicture(
     }
     failedAt.delete(key);
     if (r.notModified && stored) {
-      keepPicture({ ...stored, rev: groupRev ?? r.etag ?? stored.rev, fetchedAt: now() });
+      await keepPicture({ ...stored, rev: groupRev ?? r.etag ?? stored.rev, fetchedAt: now() });
       return;
     }
     const dataUrl = r.data?.found && isImageDataUrl(r.data.dataUrl) ? r.data.dataUrl : null;
     const rev = r.etag ?? groupRev ?? (dataUrl ? iconRevFallback(dataUrl) : "");
-    keepPicture({ key, serverId, kind: "group", id: groupId, rev, src: "group", url: dataUrl, fetchedAt: now() });
-    show({ found: !!dataUrl, dataUrl });
+    const kept = await keepPicture({ key, serverId, kind: "group", id: groupId, rev, src: "group", url: dataUrl, fetchedAt: now() });
+    show({ found: !!dataUrl, dataUrl: kept?.url ?? dataUrl });
   } catch {
     failedAt.set(key, now());
     if (!stored) show({ found: false, dataUrl: null });
@@ -804,8 +953,14 @@ export function __resetAgentPicturesForTests(next?: Partial<Deps> | null): void 
   epochs.clear();
   running.clear();
   colorRows.clear();
-  useAgentPictures.setState({ pics: {}, bySrc: {}, colors: {} });
-  deps = { ...defaultDeps(), backend: memoryPictureBackend(), ...(next ?? {}) };
+  keepSeq.clear();
+  pendingInline.clear();
+  origMemo.clear();
+  smallOf.clear();
+  shrinkingStored = null;
+  useAgentPictures.setState({ pics: {}, bySrc: {}, colors: {}, small: new Map() });
+  // The one-time shrink of stored rows runs only when a test calls it.
+  deps = { ...defaultDeps(), backend: memoryPictureBackend(), later: () => {}, ...(next ?? {}) };
 }
 
 /** Tests only: forget a server as `onServerForget` would. */

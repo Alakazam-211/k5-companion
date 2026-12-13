@@ -5,7 +5,8 @@ import { create } from "zustand";
 // avatar can import it cheaply.
 //
 // An avatar's `iconUrl` is one of:
-//   - a `data:image/…` URL: drawn as is;
+//   - a `data:image/…` URL: drawn from its stored, smaller copy once there
+//     is one (`small`, pictureShrink.ts), else as is;
 //   - an http(s) URL: drawn from the stored copy once one was downloaded
 //     (no network on a relaunch), else the URL itself;
 //   - `k2-picture:<key>`: a row that names its picture only by rev
@@ -31,6 +32,12 @@ export type AgentPicture = {
   url: string | null;
   /** When the server last confirmed it (ms). Eviction goes oldest first. */
   fetchedAt: number;
+  /** Set once `url` was made at most this many px on its short side
+   *  (pictureShrink.ts PICTURE_STORE_PX); absent: not checked yet. */
+  px?: number;
+  /** When `url` is a smaller copy: a hash (`iconRevFallback`) of the
+   *  server's picture, so a list row that sends it inline is still known. */
+  orig?: string;
 };
 
 export const PICTURE_REF = "k2-picture:";
@@ -72,9 +79,12 @@ type State = {
   bySrc: Record<string, string>;
   /** key → profile colour. */
   colors: Record<string, string>;
+  /** A list row's inline data URL → its stored smaller copy (memory only:
+   *  filled again from each launch's first list read). */
+  small: Map<string, string>;
 };
 
-export const useAgentPictures = create<State>(() => ({ pics: {}, bySrc: {}, colors: {} }));
+export const useAgentPictures = create<State>(() => ({ pics: {}, bySrc: {}, colors: {}, small: new Map() }));
 
 function isHttp(v: string): boolean {
   return /^https?:\/\//i.test(v);
@@ -88,11 +98,15 @@ export function srcIndexOf(pics: Record<string, AgentPicture>): Record<string, s
 }
 
 /** What an avatar draws for `iconUrl` (null: initials). */
-export function shownIcon(state: State, iconUrl: string | null | undefined): string | null {
+export function shownIcon(
+  state: Pick<State, "pics" | "bySrc"> & { small?: Map<string, string> },
+  iconUrl: string | null | undefined
+): string | null {
   if (!iconUrl) return null;
   if (iconUrl.startsWith(PICTURE_REF)) return state.pics[iconUrl.slice(PICTURE_REF.length)]?.url ?? null;
   if (isHttp(iconUrl)) return state.bySrc[iconUrl] ?? iconUrl;
-  return iconUrl;
+  // Only data URLs are ever in `small` (and an empty one isn't looked in).
+  return state.small?.size && iconUrl.startsWith("data:") ? state.small.get(iconUrl) ?? iconUrl : iconUrl;
 }
 
 export function useShownIcon(iconUrl: string | null | undefined): string | null {

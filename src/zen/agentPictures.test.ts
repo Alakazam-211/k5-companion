@@ -30,6 +30,7 @@ import {
   needPictureFetch,
   notePictures,
   noteGroupColors,
+  shrinkStoredPictures,
   storedPicture,
   withPictureMemoryFallback,
   withPictureRefs,
@@ -46,6 +47,8 @@ import {
   type AgentColor,
   type AgentPicture,
 } from "./agentPictureStore";
+import { PICTURE_STORE_PX } from "./pictureShrink";
+import { iconRevFallback } from "../lib/avatarCache";
 
 const PNG1 = "data:image/png;base64,AAA1";
 const PNG2 = "data:image/png;base64,AAA2";
@@ -553,5 +556,138 @@ describe("profile colours", () => {
     expect(b.kind).toBe("memory");
     expect((await b.loadColors()).map((c) => c.color)).toEqual(["#ffffff"]);
     warn.mockRestore();
+  });
+});
+
+describe("pictures kept small (pictureShrink)", () => {
+  const BIG = "data:image/png;base64,BIGBIGBIG";
+  const BIG2 = "data:image/png;base64,BIGBIGBIG2";
+  const SMALL = "data:image/png;base64,S";
+  const SMALL2 = "data:image/png;base64,S2";
+  let shrinks: string[];
+  let shrinkAnswer: (url: string) => Promise<string | null>;
+
+  function installShrink(later?: (run: () => void) => void) {
+    __resetAgentPicturesForTests({
+      backend: backend(),
+      now: () => t,
+      download: (url) => {
+        downloads.push(url);
+        return downloadAnswer(url);
+      },
+      byRev: () => byRev,
+      toNse: (serverId, projectId, _url, rev) => nse.push({ serverId, projectId, rev }),
+      shrink: (url) => {
+        shrinks.push(url);
+        return shrinkAnswer(url);
+      },
+      ...(later ? { later } : null),
+    });
+  }
+
+  beforeEach(() => {
+    shrinks = [];
+    shrinkAnswer = async (url) => (url === BIG ? SMALL : url === BIG2 ? SMALL2 : url);
+    installShrink();
+  });
+
+  it("a downloaded picture is stored small, marked checked, and drawn small", async () => {
+    downloadAnswer = async () => BIG;
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: HTTP1 }]);
+    expect(storedPicture("sa|p:p1")).toMatchObject({ url: SMALL, px: PICTURE_STORE_PX, orig: iconRevFallback(BIG) });
+    expect(saved.get("sa|p:p1")?.url).toBe(SMALL);
+    expect(shownIcon(useAgentPictures.getState(), HTTP1)).toBe(SMALL);
+  });
+
+  it("an inline list picture is drawn from its small copy, and the next read is a hit (nothing shrunk again)", async () => {
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: BIG }]);
+    const rev = storedPicture("sa|p:p1")!.rev;
+    expect(rev).toBe(iconRevFallback(BIG));
+    expect(storedPicture("sa|p:p1")!.url).toBe(SMALL);
+    expect(shownIcon(useAgentPictures.getState(), BIG)).toBe(SMALL);
+    expect(puts).toBe(1);
+    // A fresh copy of the same text (a new list read).
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: `${BIG}` }]);
+    expect(puts).toBe(1);
+    expect(shrinks).toEqual([BIG]);
+    expect(storedPicture("sa|p:p1")!.rev).toBe(rev);
+    // A new picture replaces both.
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: BIG2 }]);
+    expect(storedPicture("sa|p:p1")!.url).toBe(SMALL2);
+    expect(shownIcon(useAgentPictures.getState(), BIG2)).toBe(SMALL2);
+    expect(useAgentPictures.getState().small.has(BIG)).toBe(false);
+  });
+
+  it("after a relaunch the first list read finds the inline picture's small copy", async () => {
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: BIG, iconRev: "v1" }]);
+    installShrink();
+    shrinks = [];
+    expect(shownIcon(useAgentPictures.getState(), BIG)).toBe(BIG);
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: BIG, iconRev: "v1" }]);
+    expect(shrinks).toEqual([]);
+    expect(shownIcon(useAgentPictures.getState(), BIG)).toBe(SMALL);
+  });
+
+  it("a picture that can't be shrunk here is kept as it is and checked again next time", async () => {
+    shrinkAnswer = async () => null;
+    downloadAnswer = async () => BIG;
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: HTTP1 }]);
+    expect(storedPicture("sa|p:p1")!.url).toBe(BIG);
+    expect(storedPicture("sa|p:p1")!.px).toBeUndefined();
+    shrinkAnswer = async () => {
+      throw new Error("no canvas");
+    };
+    await notePictures("sa", [{ id: "p2", path: "/srv/b", iconUrl: BIG2 }]);
+    expect(storedPicture("sa|p:p2")!.url).toBe(BIG2);
+  });
+
+  it("a keep still shrinking when a newer picture lands is dropped", async () => {
+    let release!: (v: string | null) => void;
+    shrinkAnswer = (url) => (url === BIG ? new Promise((r) => (release = r)) : Promise.resolve(SMALL2));
+    const first = notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: BIG, iconRev: "v1" }]);
+    await vi.waitFor(() => expect(shrinks).toEqual([BIG]));
+    await notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: BIG2, iconRev: "v2" }]);
+    release(SMALL);
+    await first;
+    expect(storedPicture("sa|p:p1")).toMatchObject({ rev: "v2", url: SMALL2 });
+  });
+
+  it("a group icon is shown and stored small", async () => {
+    vi.mocked(fetchProjectGroupIcon).mockResolvedValue({ ok: true, data: { found: true, dataUrl: BIG } });
+    const show = vi.fn();
+    await ensureGroupPicture("sa", "g1", undefined, show);
+    expect(show).toHaveBeenLastCalledWith({ found: true, dataUrl: SMALL });
+    expect(storedPicture("sa|g:g1")!.url).toBe(SMALL);
+  });
+
+  it("rows kept before are shrunk once, after launch, and not again", async () => {
+    saved.set("sa|p:p1", row({ key: "sa|p:p1", serverId: "sa", id: "p1", url: BIG, src: "inline" }));
+    saved.set("sa|p:p2", row({ key: "sa|p:p2", serverId: "sa", id: "p2", url: SMALL, px: PICTURE_STORE_PX }));
+    const later: Array<() => void> = [];
+    installShrink((run) => later.push(run));
+    await loadAgentPictures();
+    expect(later).toHaveLength(1);
+    expect(storedPicture("sa|p:p1")!.url).toBe(BIG);
+    await shrinkStoredPictures(0);
+    expect(shrinks).toEqual([BIG]);
+    expect(storedPicture("sa|p:p1")).toMatchObject({ url: SMALL, px: PICTURE_STORE_PX, orig: iconRevFallback(BIG) });
+    expect(saved.get("sa|p:p1")?.url).toBe(SMALL);
+    // An inline row's list read earlier this launch draws the small copy now.
+    expect(shownIcon(useAgentPictures.getState(), BIG)).toBe(SMALL);
+    await shrinkStoredPictures(0);
+    expect(shrinks).toEqual([BIG]);
+  });
+
+  it("a removed server's picture still shrinking is not kept", async () => {
+    let release!: (v: string | null) => void;
+    shrinkAnswer = () => new Promise((r) => (release = r));
+    downloadAnswer = async () => BIG;
+    const p = notePictures("sa", [{ id: "p1", path: "/srv/a", iconUrl: HTTP1 }]);
+    await vi.waitFor(() => expect(shrinks).toHaveLength(1));
+    __forgetServerPicturesForTests("sa");
+    release(SMALL);
+    await p;
+    await __settleAgentPicturesForTests();
+    expect(storedPicture("sa|p:p1")).toBeNull();
   });
 });
