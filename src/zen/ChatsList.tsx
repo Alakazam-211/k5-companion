@@ -7,6 +7,7 @@ import {
 } from "../lib/useViewportHeight";
 import { keyboardColumnHeight, useKeyboardFlip } from "../kit/mobileChat/useKeyboardFlip";
 import { useHitchProbe, useHitchWhy } from "../lib/scrollHitch";
+import { noteListScroll, settleListScroll } from "../lib/listScroll";
 import { useFeedbackStore } from "../stores/feedback";
 import { ticketsAriaLabel, ticketsBadge } from "../api/feedbackPure";
 import { hostLabel, serverHostKey, useServersStore, type RecoveryState } from "../stores/servers";
@@ -368,6 +369,9 @@ export function ChatsList() {
   // the element directly (not React state), so crossing the top never
   // re-renders the whole list; only a change of side is written.
   const scrolledRef = useRef(false);
+  // Activity held while the list scrolls (lib/listScroll) lands at once if
+  // the list goes away mid-scroll.
+  useEffect(() => () => settleListScroll(), []);
   const headerBlurEl = useRef<HTMLDivElement | null>(null);
   const headerBlurRef = useCallback((el: HTMLDivElement | null) => {
     if (el) markScrolled(el, scrolledRef.current);
@@ -1965,6 +1969,8 @@ export function ChatsList() {
         // Diagnostics: the scroll hitch log (lib/scrollHitch) names the list.
         data-hitch-list={onGardens ? "gardens" : onHome ? "home" : "agents"}
         onScroll={(e) => {
+          // Activity marks wait for the list to be still (lib/listScroll).
+          noteListScroll();
           // At rest the first row sits right at the header's bottom edge;
           // the early blur strip below the header waits for a scroll.
           const past = e.currentTarget.scrollTop > 0;

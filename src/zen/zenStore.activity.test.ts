@@ -11,11 +11,13 @@ import { getActivitySnapshot } from "../api/client";
 import { EMPTY_ACTIVITY } from "./agentActivity";
 import { useZenStore } from "./zenStore";
 import { __resetActivityLiveForTests } from "./activityLive";
+import { __resetListScrollForTests, noteListScroll, settleListScroll } from "../lib/listScroll";
 import { fakeScope } from "../test/fakeScope";
 import { setZenScope, zen } from "../test/zenScopeMock";
 
 // A fresh fake server per test (was: getActiveServer / getToken mocks).
 beforeEach(() => {
+  __resetListScrollForTests();
   setZenScope(fakeScope({ id: "s1" }));
 });
 
@@ -187,5 +189,66 @@ describe("activity from hub frames (speed PRD A2)", () => {
     expect(useZenStore.getState().activity).toBe(shown);
     await new Promise((r) => setTimeout(r, 2050));
     expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  // A list re-render inside a scroll frame is a visible pause: the lists'
+  // activity waits for the list to be still.
+  describe("while a list scrolls", () => {
+    it("frames are held and the latest lands when the list settles", async () => {
+      const shown = useZenStore.getState().activity;
+      noteListScroll();
+      useZenStore.getState().applyActivityFrame(frame(11, "waiting"));
+      useZenStore.getState().applyActivityFrame(frame(12, "idle"));
+      await flushFrame();
+      expect(useZenStore.getState().activity).toBe(shown);
+      let writes = 0;
+      const off = useZenStore.subscribe(() => void (writes += 1));
+      settleListScroll();
+      off();
+      expect(writes).toBe(1);
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("idle");
+    });
+
+    it("settles by itself once the list is still", async () => {
+      noteListScroll();
+      useZenStore.getState().applyActivityFrame(frame(11, "waiting"));
+      await flushFrame();
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("working");
+      await new Promise((r) => setTimeout(r, 350));
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("waiting");
+    });
+
+    it("a snapshot read is held too", async () => {
+      noteListScroll();
+      vi.mocked(getActivitySnapshot).mockResolvedValueOnce({
+        ok: true,
+        data: { ...SNAP, seq: 40, rows: [{ ...SNAP.rows[0], display: "waiting" }] } as never,
+      });
+      await useZenStore.getState().refreshActivity();
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("working");
+      settleListScroll();
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("waiting");
+    });
+
+    it("the return from a chat commits the mirror at once and drops what was held", async () => {
+      noteListScroll();
+      useZenStore.getState().applyActivityFrame(frame(11, "waiting"));
+      await flushFrame();
+      useZenStore.getState().applyActivityFrame(frame(12, "idle"), { quiet: true });
+      useZenStore.getState().commitActivityMirror();
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("idle");
+      settleListScroll();
+      // The older held value never lands on top.
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("idle");
+    });
+
+    it("a held commit from another server is dropped", async () => {
+      noteListScroll();
+      useZenStore.getState().applyActivityFrame(frame(11, "waiting"));
+      await flushFrame();
+      zen().setId("s2");
+      settleListScroll();
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("working");
+    });
   });
 });

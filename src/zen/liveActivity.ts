@@ -20,11 +20,13 @@
 // rollup's display changes (a counts tick writes nothing), and a server's
 // view is dropped (rows fall back to the summary) when frames may have
 // been missed: a socket reopen or lag, another daemon instance, a gap in
-// `seq`. It never opens a socket.
+// `seq`. It never opens a socket. While a list scrolls, writes are held and
+// the latest view lands once it is still (lib/listScroll).
 
 import { create } from "zustand";
 import { isBusy, type ActivityDisplay, type ChatSessions, type RowActivity } from "./agentActivity";
 import { sessionInRow, type TurnRowRef } from "./turnMarks";
+import { afterListScroll, dropHeldListWork } from "../lib/listScroll";
 
 export type LiveSession = {
   display: ActivityDisplay;
@@ -50,6 +52,24 @@ export const useLiveActivity = create<{ byServer: Record<string, LiveServerView>
 
 /** Frame order per server (not in the store: it changes on every frame). */
 const order = new Map<string, { instanceId: string | null; seq: number }>();
+
+/** The view a list scroll is holding back (null: none held). Frames build
+ *  on it, so nothing held is lost. */
+let held: Record<string, LiveServerView> | null = null;
+const HOLD_KEY = "live-activity";
+
+function current(): Record<string, LiveServerView> {
+  return held ?? useLiveActivity.getState().byServer;
+}
+
+function write(byServer: Record<string, LiveServerView>): void {
+  held = byServer;
+  afterListScroll(HOLD_KEY, () => {
+    const next = held;
+    held = null;
+    if (next) useLiveActivity.setState({ byServer: next });
+  });
+}
 
 type Raw = Record<string, unknown>;
 
@@ -85,10 +105,10 @@ function rollupOf(v: unknown): [string, ActivityDisplay] | null {
  *  arrive. A store write only if there was one. */
 export function dropLiveActivity(serverId: string): void {
   order.delete(serverId);
-  const cur = useLiveActivity.getState().byServer;
+  const cur = current();
   if (!cur[serverId]) return;
   const { [serverId]: _gone, ...rest } = cur;
-  useLiveActivity.setState({ byServer: rest });
+  write(rest);
 }
 
 /** One `activity_changed` frame from `serverId`'s events socket. Safe to
@@ -109,7 +129,7 @@ export function noteLiveActivityFrame(serverId: string, frame: unknown, now = Da
     order.set(serverId, { instanceId: inst, seq });
   }
 
-  const cur = useLiveActivity.getState().byServer;
+  const cur = current();
   const prev = fresh ? EMPTY_VIEW : cur[serverId] ?? EMPTY_VIEW;
   let sessions = prev.sessions;
   let rollups = prev.rollups;
@@ -152,7 +172,7 @@ export function noteLiveActivityFrame(serverId: string, frame: unknown, now = Da
 
   if (!fresh && sessions === prev.sessions && rollups === prev.rollups) return;
   if (fresh && !cur[serverId] && !Object.keys(sessions).length && !Object.keys(rollups).length) return;
-  useLiveActivity.setState({ byServer: { ...cur, [serverId]: { sessions, rollups } } });
+  write({ ...cur, [serverId]: { sessions, rollups } });
 }
 
 const RANK: Record<ActivityDisplay, number> = { waiting: 4, working: 3, monitoring: 2, unverifiable: 1, idle: 0 };
@@ -219,5 +239,7 @@ export function liveRowBusy(
 
 export function __resetLiveActivityForTests(): void {
   order.clear();
+  held = null;
+  dropHeldListWork(HOLD_KEY);
   useLiveActivity.setState({ byServer: {} });
 }

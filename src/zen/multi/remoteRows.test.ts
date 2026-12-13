@@ -29,6 +29,7 @@ import {
 import { fetchProjectGroups } from "../../api/projectGroups";
 import { __resetScopesForTests, noteBootStatus } from "../../api/scope";
 import { useServersStore } from "../../stores/servers";
+import { __resetListScrollForTests, noteListScroll, settleListScroll } from "../../lib/listScroll";
 import { hideSidecarAddr } from "../overlayExtras";
 import { rememberSidecar } from "../sidecarRows";
 import {
@@ -86,6 +87,7 @@ beforeEach(() => {
   __resetScopesForTests();
   __resetRemoteRowsForTests();
   __resetRemoteIconsForTests();
+  __resetListScrollForTests();
   useServersStore.setState({
     servers: [
       { id: "sa", nickname: "Alpha", url: "https://a.k2.dev", username: "u", rememberPassword: false },
@@ -293,6 +295,53 @@ describe("refreshServerSnapshot (Q7)", () => {
     await refreshServerSnapshot("sb");
     expect((vi.mocked(getActivitySnapshot).mock.calls[0][0] as { id: string }).id).toBe("sb");
     expect(Object.keys(useRemoteRows.getState().byServer.sb.activity.bySession)).toEqual(["t1"]);
+  });
+});
+
+describe("refreshServerSnapshot: what the list draws, when it is still", () => {
+  const body = (display: string, tools: number) => ({
+    ok: true as const,
+    data: {
+      rows: [
+        { sessionId: "t1", agentName: "k2", workspacePath: "/srv/k2", display, counts: { subagents: 0, tools, commands: 0 } },
+      ],
+      workspaces: [],
+    },
+  });
+
+  beforeEach(() => {
+    noteBootStatus("sb", { version: "0.45.3", features: ["daemon-activity"] });
+  });
+
+  it("a counts-only change writes nothing", async () => {
+    vi.mocked(getActivitySnapshot).mockResolvedValueOnce(body("working", 2));
+    await refreshServerSnapshot("sb");
+    const shown = useRemoteRows.getState().byServer.sb.activity;
+    vi.mocked(getActivitySnapshot).mockResolvedValueOnce(body("working", 9));
+    await refreshServerSnapshot("sb");
+    expect(useRemoteRows.getState().byServer.sb.activity).toBe(shown);
+  });
+
+  it("holds the write while a list scrolls; the latest lands when it settles", async () => {
+    vi.mocked(getActivitySnapshot).mockResolvedValueOnce(body("working", 2));
+    await refreshServerSnapshot("sb");
+    noteListScroll();
+    vi.mocked(getActivitySnapshot).mockResolvedValueOnce(body("waiting", 2));
+    await refreshServerSnapshot("sb");
+    vi.mocked(getActivitySnapshot).mockResolvedValueOnce(body("idle", 2));
+    await refreshServerSnapshot("sb");
+    expect(useRemoteRows.getState().byServer.sb.activity.bySession.t1.display).toBe("working");
+    settleListScroll();
+    expect(useRemoteRows.getState().byServer.sb.activity.bySession.t1.display).toBe("idle");
+  });
+
+  it("a forgotten server's held write never brings its slot back", async () => {
+    noteListScroll();
+    vi.mocked(getActivitySnapshot).mockResolvedValueOnce(body("waiting", 2));
+    await refreshServerSnapshot("sb");
+    forgetServerRows("sb");
+    settleListScroll();
+    expect(useRemoteRows.getState().byServer.sb).toBeUndefined();
   });
 });
 
