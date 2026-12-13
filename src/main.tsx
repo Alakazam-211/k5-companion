@@ -10,7 +10,11 @@ import { wireHomeChatCalls } from "./zen/homeChat/wireCalls";
 import { wireAccessLive } from "./zen/accessLive";
 import { installAndroidBack } from "./lib/androidBack";
 import { initKbDragRecorder } from "./lib/kbDragRecorder";
-import { initKbDiag } from "./lib/kbDiag";
+import { initKbDiag, kbMark } from "./lib/kbDiag";
+import { initScrollHitch } from "./lib/scrollHitch";
+import { useZenStore } from "./zen/zenStore";
+import { useTurnMarks } from "./zen/turnMarks";
+import { useUnreadStore } from "./zen/unreadStore";
 import { initLightBlur } from "./lib/lightBlur";
 import { phoneVoiceEngine } from "./zen/voice/sewVoice";
 import { setPhoneVoiceEngine } from "./zen/voice/voiceCall";
@@ -70,6 +74,12 @@ wireAccessLive();
 // Diagnostics → Keyboard drag recorder (off by default: one pref read).
 initKbDragRecorder();
 initKbDiag();
+// Diagnostics: what ran during a hitch while an agent list scrolls, in
+// the same keyboard log (temporary; lib/scrollHitch.ts).
+initScrollHitch({
+  mark: kbMark,
+  stores: { zen: useZenStore, turnMarks: useTurnMarks, unread: useUnreadStore },
+});
 
 // Diagnostics → Light blur (A/B, off by default: one pref read).
 initLightBlur();

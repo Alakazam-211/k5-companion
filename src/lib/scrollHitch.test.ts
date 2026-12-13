@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { createHitchMeter, HITCH_LINES_PER_MIN, type LongTask } from "./scrollHitch";
+
+/** A meter on a hand-driven clock and frame queue. */
+function rig(longTasks?: () => readonly LongTask[] | null) {
+  let now = 1_000;
+  let queued: ((t: number) => void)[] = [];
+  const lines: string[] = [];
+  const meter = createHitchMeter({
+    now: () => now,
+    raf: (cb) => {
+      queued.push(cb);
+    },
+    mark: (l) => lines.push(l),
+    longTasks,
+  });
+  /** Advance the clock and run the frame queued by then. */
+  const frame = (afterMs: number) => {
+    now += afterMs;
+    const run = queued;
+    queued = [];
+    for (const cb of run) cb(now);
+  };
+  return {
+    meter,
+    lines,
+    frame,
+    pending: () => queued.length,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+describe("scroll hitch meter", () => {
+  it("does nothing until a list scrolls", () => {
+    const r = rig();
+    expect(r.meter.measuring()).toBe(false);
+    expect(r.pending()).toBe(0);
+    r.meter.store("zen");
+    r.meter.frame({ kind: "activity_changed" });
+    r.meter.scrolled("agents");
+    expect(r.meter.measuring()).toBe(true);
+    expect(r.pending()).toBe(1);
+  });
+
+  it("logs a gap over 50 ms and not one at or under it", () => {
+    const r = rig();
+    r.meter.scrolled("agents");
+    r.frame(16); // baseline
+    r.frame(16);
+    r.meter.scrolled("agents");
+    r.frame(50);
+    expect(r.lines).toEqual([]);
+    r.meter.scrolled("agents");
+    r.frame(83);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatch(/^hitch 83ms · list=agents · /);
+  });
+
+  it("stops 500 ms after the last scroll", () => {
+    const r = rig();
+    r.meter.scrolled("home");
+    for (let i = 0; i < 31; i++) r.frame(16); // 496 ms
+    expect(r.meter.measuring()).toBe(true);
+    r.frame(16);
+    expect(r.meter.measuring()).toBe(false);
+    expect(r.pending()).toBe(0);
+    // Counters are off again.
+    r.meter.store("zen");
+    r.meter.scrolled("home");
+    r.frame(16);
+    r.frame(100);
+    expect(r.lines[0]).toContain("store: zen 0,");
+  });
+
+  it("writes what ran since the previous frame, in one line", () => {
+    const r = rig(() => [
+      { startTime: 1_000, duration: 10 }, // long before the gap
+      { startTime: 1_030, duration: 72 },
+    ]);
+    r.meter.scrolled("agents");
+    r.frame(16); // t = 1016
+    r.meter.store("zen"); // before this frame: not counted
+    r.frame(16); // t = 1032
+    r.meter.commit("ChatsList", 20);
+    r.meter.commit("ChatsList", 11.4);
+    r.meter.store("zen");
+    r.meter.store("zen");
+    r.meter.store("zen");
+    r.meter.store("unread");
+    for (let i = 0; i < 4; i++) r.meter.frame({ kind: "activity_changed", row: { agentName: "secret" } });
+    r.meter.frame({ kind: "thread_read" });
+    r.meter.fix("vp");
+    r.frame(83); // t = 1115
+    expect(r.lines).toEqual([
+      "hitch 83ms · list=agents · late 0ms · react: ChatsList 2 (31ms), HomeList 0 · " +
+        "store: zen 3, turnMarks 0, unread 1 · frames: activity 4, thread_read 1 · " +
+        "fix: check 0, soon 0, vp 1 · longtask 70ms",
+    ]);
+  });
+
+  it("says n/a without long task support, 0 with none", () => {
+    const none = rig(() => null);
+    none.meter.scrolled("home");
+    none.frame(16);
+    none.frame(60);
+    expect(none.lines[0]).toMatch(/ · frames: 0 · fix: check 0, soon 0, vp 0 · longtask n\/a$/);
+    const zero = rig(() => []);
+    zero.meter.scrolled("home");
+    zero.frame(16);
+    zero.frame(60);
+    expect(zero.lines[0]).toMatch(/ · longtask 0$/);
+  });
+
+  it("keeps no content: odd frame kinds and list names become 'other'", () => {
+    const r = rig();
+    r.meter.scrolled("my list!");
+    r.frame(16);
+    r.meter.frame({ kind: "Hello there, a sentence" });
+    r.meter.frame({ kind: 42 });
+    r.meter.frame("not json");
+    for (let i = 0; i < 10; i++) r.meter.frame({ kind: `k${i}` });
+    r.frame(60);
+    const l = r.lines[0];
+    expect(l).toContain("list=other");
+    expect(l).not.toContain("Hello");
+    // Six kinds at most; the rest count as "other".
+    expect(l).toContain("frames: other 8, k0 1, k1 1, k2 1, k3 1, k4 1 · ");
+    expect(l.length).toBeLessThanOrEqual(480);
+  });
+
+  it("writes at most 30 lines a minute and says how many it dropped", () => {
+    const r = rig();
+    const hitch = () => {
+      r.meter.scrolled("agents");
+      r.frame(60);
+    };
+    r.meter.scrolled("agents");
+    r.frame(16);
+    for (let i = 0; i < HITCH_LINES_PER_MIN + 5; i++) hitch();
+    expect(r.lines).toHaveLength(HITCH_LINES_PER_MIN);
+    expect(r.lines.every((l) => !l.includes("dropped"))).toBe(true);
+    // A minute later, room again (this frame is itself a hitch).
+    r.advance(60_000);
+    hitch();
+    expect(r.lines).toHaveLength(HITCH_LINES_PER_MIN + 1);
+    expect(r.lines.at(-1)).toMatch(/ · dropped 5$/);
+    hitch();
+    expect(r.lines.at(-1)).not.toContain("dropped");
+  });
+});

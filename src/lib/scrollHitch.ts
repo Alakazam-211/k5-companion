@@ -1,0 +1,288 @@
+// Scroll hitch log (diagnostics; temporary). The agent lists (Home and
+// Agents, both in ChatsList's `data-hitch-list` scroller) show short,
+// occasional hitches while scrolling that we can't reproduce without live
+// servers. While one of them scrolls (and 500 ms after its last scroll
+// event) this measures frames with requestAnimationFrame; a frame-to-frame
+// gap over 50 ms writes ONE line to the keyboard log (kbMark) saying what
+// ran during that gap:
+//
+//   hitch 83ms · list=agents · late 2ms · react: ChatsList 2 (31ms),
+//   HomeList 0 · store: zen 3, turnMarks 0, unread 1 · frames: activity 4,
+//   thread_read 1 · fix: check 0, soon 0, vp 1 · longtask 72ms
+//
+// - late: how long after the frame's own timestamp our rAF callback ran.
+// - react: commits of the probed components and their time (render start
+//   in the body → their layout effect, so a parent's time includes its
+//   children's). React's <Profiler> times nothing in a production build
+//   (that needs react-dom/profiling), so this is the counter version.
+// - store: zustand setState calls (store.subscribe).
+// - frames: events-hub frames received, by kind ("_changed" dropped).
+// - fix: the return fix's checkDrawn / checkDrawnSoon calls and viewport
+//   measure runs (useViewportHeight).
+// - longtask: main-thread long tasks in the gap, where the WebView reports
+//   them ("n/a" where it doesn't).
+//
+// WebKit's performance.now() counts whole milliseconds, so times are
+// summed over the gap per component and printed as whole ms (a single
+// small commit reads 0 or 1).
+//
+// Counts and timings only: nothing a person wrote, no names, no servers.
+// At most 30 lines a minute. Nothing runs outside a list scroll except the
+// counters' one boolean check. Remove this module (and its few hooks) once
+// the hitch is found.
+
+import { useLayoutEffect } from "react";
+
+export const HITCH_GAP_MS = 50;
+export const HITCH_IDLE_MS = 500;
+export const HITCH_LINES_PER_MIN = 30;
+const MINUTE_MS = 60_000;
+const MAX_FRAME_KINDS = 6;
+
+const REACT_NAMES = ["ChatsList", "HomeList"] as const;
+const STORE_NAMES = ["zen", "turnMarks", "unread"] as const;
+const FIX_NAMES = ["check", "soon", "vp"] as const;
+
+export type HitchFix = (typeof FIX_NAMES)[number];
+
+export type LongTask = { startTime: number; duration: number };
+
+export type HitchDeps = {
+  /** performance.now() (the rAF timestamps' clock). */
+  now: () => number;
+  raf: (cb: (t: number) => void) => unknown;
+  mark: (line: string) => void;
+  /** The long tasks seen lately, or null where the WebView has none. */
+  longTasks?: () => readonly LongTask[] | null;
+};
+
+export type HitchMeter = {
+  /** A scroll in one of the lists (`list`: home / agents / …). */
+  scrolled: (list: string) => void;
+  measuring: () => boolean;
+  commit: (name: string, ms: number) => void;
+  store: (name: string) => void;
+  frame: (frame: unknown) => void;
+  fix: (kind: HitchFix) => void;
+};
+
+function ms(n: number): number {
+  return Math.max(0, Math.round(n));
+}
+
+function safeWord(s: string, max = 24): string {
+  return /^[a-z0-9_]+$/i.test(s) && s.length <= max ? s : "other";
+}
+
+function frameKind(frame: unknown): string {
+  const k = frame && typeof frame === "object" ? (frame as { kind?: unknown }).kind : undefined;
+  if (typeof k !== "string" || !k) return "other";
+  return safeWord(k.replace(/_changed$/, ""));
+}
+
+export function createHitchMeter(deps: HitchDeps): HitchMeter {
+  let on = false;
+  let list = "list";
+  let lastScroll = 0;
+  let prevT: number | null = null;
+  const react = new Map<string, { n: number; ms: number }>();
+  const stores = new Map<string, number>();
+  const frames = new Map<string, number>();
+  const fixes = new Map<string, number>();
+  let written: number[] = [];
+  let dropped = 0;
+
+  const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+
+  function reset(): void {
+    react.clear();
+    stores.clear();
+    frames.clear();
+    fixes.clear();
+  }
+
+  function longTaskPart(from: number, to: number): string {
+    const tasks = deps.longTasks?.() ?? null;
+    if (tasks === null) return "longtask n/a";
+    let total = 0;
+    for (const t of tasks) {
+      const overlap = Math.min(to, t.startTime + t.duration) - Math.max(from, t.startTime);
+      if (overlap > 0) total += overlap;
+    }
+    return total > 0 ? `longtask ${ms(total)}ms` : "longtask 0";
+  }
+
+  function line(gap: number, late: number, from: number, to: number): string {
+    const reactPart = REACT_NAMES.map((n) => {
+      const c = react.get(n);
+      return c ? `${n} ${c.n} (${ms(c.ms)}ms)` : `${n} 0`;
+    }).join(", ");
+    const storePart = STORE_NAMES.map((n) => `${n} ${stores.get(n) ?? 0}`).join(", ");
+    const framePart = frames.size ? [...frames].map(([k, n]) => `${k} ${n}`).join(", ") : "0";
+    const fixPart = FIX_NAMES.map((n) => `${n} ${fixes.get(n) ?? 0}`).join(", ");
+    const parts = [
+      `hitch ${ms(gap)}ms`,
+      `list=${list}`,
+      `late ${ms(late)}ms`,
+      `react: ${reactPart}`,
+      `store: ${storePart}`,
+      `frames: ${framePart}`,
+      `fix: ${fixPart}`,
+      longTaskPart(from, to),
+    ];
+    if (dropped) parts.push(`dropped ${dropped}`);
+    return parts.join(" · ");
+  }
+
+  function report(gap: number, from: number, to: number): void {
+    const now = deps.now();
+    written = written.filter((t) => now - t < MINUTE_MS);
+    if (written.length >= HITCH_LINES_PER_MIN) {
+      dropped += 1;
+      return;
+    }
+    const text = line(gap, now - to, from, to);
+    dropped = 0;
+    written.push(now);
+    deps.mark(text);
+  }
+
+  function tick(t: number): void {
+    if (prevT !== null && t - prevT > HITCH_GAP_MS) report(t - prevT, prevT, t);
+    reset();
+    prevT = t;
+    if (deps.now() - lastScroll > HITCH_IDLE_MS) {
+      on = false;
+      prevT = null;
+      return;
+    }
+    deps.raf(tick);
+  }
+
+  return {
+    scrolled(which) {
+      list = safeWord(which, 12);
+      lastScroll = deps.now();
+      if (on) return;
+      on = true;
+      prevT = null;
+      reset();
+      deps.raf(tick);
+    },
+    measuring: () => on,
+    commit(name, took) {
+      if (!on) return;
+      const c = react.get(name);
+      if (c) {
+        c.n += 1;
+        c.ms += took;
+      } else react.set(name, { n: 1, ms: took });
+    },
+    store(name) {
+      if (on) bump(stores, name);
+    },
+    frame(f) {
+      if (!on) return;
+      const k = frameKind(f);
+      bump(frames, frames.has(k) || frames.size < MAX_FRAME_KINDS ? k : "other");
+    },
+    fix(kind) {
+      if (on) bump(fixes, kind);
+    },
+  };
+}
+
+// ── The app's one meter ──────────────────────────────────────────────────
+
+let meter: HitchMeter | null = null;
+let teardown: (() => void) | null = null;
+
+function perfNow(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+/** An events-hub frame arrived (ticketEvents). */
+export function noteHitchFrame(frame: unknown): void {
+  meter?.frame(frame);
+}
+
+/** The return fix / viewport ran (useViewportHeight). */
+export function noteHitchFix(kind: HitchFix): void {
+  meter?.fix(kind);
+}
+
+/** Times this component's commits while a list scrolls. Call it first
+ *  thing in the component body (always, like any hook). */
+export function useHitchProbe(name: string): void {
+  const start = meter?.measuring() ? perfNow() : -1;
+  useLayoutEffect(() => {
+    if (start >= 0) meter?.commit(name, perfNow() - start);
+  });
+}
+
+type Subscribable = { subscribe: (fn: () => void) => () => void };
+
+/** Once at startup (in the app shell only): watch scrolls in the
+ *  `data-hitch-list` scrollers and count these stores' updates. */
+export function initScrollHitch(opts: { mark: (line: string) => void; stores: Record<string, Subscribable> }): void {
+  if (meter || typeof window === "undefined" || typeof requestAnimationFrame !== "function") return;
+  if (!(window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return;
+
+  // Long tasks, where WebKit reports them (feature-detected).
+  let observer: PerformanceObserver | null = null;
+  let tasks: LongTask[] = [];
+  const keep = (list: PerformanceEntryList) => {
+    if (!meter?.measuring()) return;
+    for (const e of list) tasks.push({ startTime: e.startTime, duration: e.duration });
+  };
+  try {
+    if (typeof PerformanceObserver !== "undefined" && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
+      observer = new PerformanceObserver((l) => keep(l.getEntries()));
+      observer.observe({ type: "longtask", buffered: false });
+    }
+  } catch {
+    observer = null;
+  }
+
+  const m = createHitchMeter({
+    now: perfNow,
+    raf: (cb) => requestAnimationFrame(cb),
+    mark: opts.mark,
+    longTasks: () => {
+      if (!observer) return null;
+      keep(observer.takeRecords());
+      const cutoff = perfNow() - 2_000;
+      tasks = tasks.filter((t) => t.startTime + t.duration >= cutoff);
+      return tasks;
+    },
+  });
+  meter = m;
+
+  const unsubs = Object.entries(opts.stores).map(([name, store]) => store.subscribe(() => m.store(name)));
+
+  // The last scroll target's list host (the same scroller shows Home and
+  // Agents, so its attribute is read on every event).
+  let lastTarget: EventTarget | null = null;
+  let lastHost: Element | null = null;
+  const onScroll = (e: Event) => {
+    const t = e.target;
+    if (t !== lastTarget) {
+      lastTarget = t;
+      lastHost = t instanceof Element ? t.closest("[data-hitch-list]") : null;
+    }
+    if (lastHost) m.scrolled(lastHost.getAttribute("data-hitch-list") || "list");
+  };
+  const listen = { capture: true, passive: true } as const;
+  window.addEventListener("scroll", onScroll, listen);
+  teardown = () => {
+    window.removeEventListener("scroll", onScroll, listen);
+    observer?.disconnect();
+    for (const u of unsubs) u();
+  };
+}
+
+export function __resetScrollHitchForTests(): void {
+  teardown?.();
+  teardown = null;
+  meter = null;
+}

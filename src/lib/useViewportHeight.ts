@@ -110,6 +110,7 @@ import {
   type KeyboardPing,
 } from "./keyboardTruth";
 import { returnFixOn } from "./returnFix";
+import { noteHitchFix } from "./scrollHitch";
 
 /** The iOS keyboard is animating: the keyboard's top (as a column
  *  height) goes `from` → `to`. Hide: `height` is already `to`; show:
@@ -576,6 +577,7 @@ function touchedNow(): boolean {
 /** `checkDrawn` in `ms` (one pending; a later call moves it). `endReturn`:
  *  the return's window is over by then whatever the shell said. */
 export function checkDrawnSoon(ms = CHECK_AFTER_MS, endReturn = false): void {
+  noteHitchFix("soon");
   if (!returnFixOn() || typeof window === "undefined") return;
   if (checkTimer !== null) clearTimeout(checkTimer);
   checkTimer = setTimeout(() => {
@@ -592,6 +594,7 @@ export type DrawnCheck = { fixed: string[] };
  *  nothing while the app is away or covered, a keyboard moves, a finger is
  *  down or a return is still in its window. */
 export function checkDrawn(): void {
+  noteHitchFix("check");
   if (!returnFixOn() || typeof document === "undefined") return;
   if (document.visibilityState === "hidden" || appInactive() || returning) return;
   if (animating || state.motion || holdTimer !== null || touchedNow()) {
@@ -704,6 +707,7 @@ function schedule(): void {
   if (frame !== null) return;
   const run = () => {
     frame = null;
+    noteHitchFix("vp");
     measure();
   };
   if (typeof requestAnimationFrame === "function") {

@@ -6,6 +6,7 @@ import {
   useViewportTrackRef,
 } from "../lib/useViewportHeight";
 import { keyboardColumnHeight, useKeyboardFlip } from "../kit/mobileChat/useKeyboardFlip";
+import { useHitchProbe } from "../lib/scrollHitch";
 import { useFeedbackStore } from "../stores/feedback";
 import { ticketsAriaLabel, ticketsBadge } from "../api/feedbackPure";
 import { hostLabel, serverHostKey, useServersStore, type RecoveryState } from "../stores/servers";
@@ -236,6 +237,7 @@ type ListItem =
 const PIN_SHIFT_TRANSITION = "transform 220ms cubic-bezier(.2,.8,.2,1)";
 
 export function ChatsList() {
+  useHitchProbe("ChatsList");
   const zenScreen = useZenStore((s) => s.screen);
   // Behind an open chat the list stays mounted but hidden: it follows the
   // viewport only once the keyboard settles, not every step of it.
@@ -1767,6 +1769,8 @@ export function ChatsList() {
           touchAction: ghost ? "none" : undefined,
         }}
         data-testid="chats-list"
+        // Diagnostics: the scroll hitch log (lib/scrollHitch) names the list.
+        data-hitch-list={onGardens ? "gardens" : onHome ? "home" : "agents"}
         onScroll={(e) => {
           // At rest the first row sits right at the header's bottom edge;
           // the early blur strip below the header waits for a scroll.

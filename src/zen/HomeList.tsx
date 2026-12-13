@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { connectServer } from "../lib/revive";
+import { useHitchProbe } from "../lib/scrollHitch";
 import { useServersStore } from "../stores/servers";
 import { activityForRow, activityRowText } from "./agentActivity";
 import { turnMarkForRow, useTurnMarks, type TurnMark } from "./turnMarks";
@@ -223,6 +224,7 @@ export function HomeList({
    *  menu. */
   otherHomeOf?: (address: string) => string | null;
 }) {
+  useHitchProbe("HomeList");
   const source = useListField("agentSource");
   const activity = useListField("activity");
   const chatSessions = useListField("chatSessions");
