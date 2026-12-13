@@ -51,6 +51,8 @@ export const HITCH_BEATS = 1.6;
 const BEAT_WINDOW = 20;
 /** Frame times above this mean a capped page (60 Hz is 16.7 ms). */
 const THROTTLED_BEAT_MS = 20;
+/** The longest gap that can be a frame time (30 fps is 33.3 ms). */
+const MAX_BEAT_MS = 40;
 export const HITCH_IDLE_MS = 500;
 export const HITCH_LINES_PER_MIN = 60;
 const MINUTE_MS = 60_000;
@@ -210,9 +212,15 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
     if (prevT !== null) {
       const gap = t - prevT;
       const b = beat();
-      if (gap > Math.max(HITCH_GAP_MS, b === null ? 0 : b * HITCH_BEATS)) report(gap, prevT, t);
-      gaps.push(gap);
-      if (gaps.length > BEAT_WINDOW) gaps.shift();
+      // No beat yet (the first gap since launch): a frame time can't be
+      // told from a pause, so only a long one counts.
+      const over = b === null ? Math.max(HITCH_GAP_MS, MAX_BEAT_MS) : Math.max(HITCH_GAP_MS, b * HITCH_BEATS);
+      if (gap > over) report(gap, prevT, t);
+      // Only a real frame time can set the beat (a run of hitches can't).
+      if (gap <= MAX_BEAT_MS) {
+        gaps.push(gap);
+        if (gaps.length > BEAT_WINDOW) gaps.shift();
+      }
     }
     reset();
     prevT = t;
