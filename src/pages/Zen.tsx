@@ -67,7 +67,8 @@ import { useChatterSwipe } from "../zen/useChatterSwipe";
 import { CHATTER_CLOSED_TRANSFORM, CHATTER_OPEN_TRANSFORM, CHATTER_TRANSITION } from "../zen/chatterSwipe";
 import { harnessKey, recallHarness, rememberHarness } from "../zen/harnessMemory";
 import { useThreadHarness } from "../zen/threadHarness";
-import { harnessForRow } from "../zen/agentActivity";
+import { activityForRow, harnessForRow, type RowActivity } from "../zen/agentActivity";
+import { ActivityMark, ROW_MARK_PX, MARK_RING_PX } from "../zen/ActivityMark";
 import { normalizeHarness } from "../zen/llmHarness";
 import { readListTab } from "../zen/homes";
 import { BackUnreadPill, useBackUnreadCount } from "../zen/UnreadMarks";
@@ -78,6 +79,9 @@ import { GLASS_HIDDEN_ATTR, HeaderGlass } from "../zen/HeaderGlass";
 import { usePressSpring } from "../lib/usePressSpring";
 import { useAgentUsage, usageColor, useUsageAgeMinutes } from "../zen/useAgentUsage";
 import { usageAgeText } from "../api/llmAccountFor";
+
+/** The Terminal button's badge: the list's "needs you" triangle. */
+const NEEDS_YOU: RowActivity = { display: "waiting", counts: { subagents: 0, tools: 0, commands: 0 } };
 
 const HEADER_BTN: CSSProperties = {
   width: 36,
@@ -131,6 +135,14 @@ export function Zen() {
   const screen = useZenStore((s) => s.screen);
   const agentId = useZenStore((s) => s.agentId);
   const agents = useZenStore((s) => s.agents);
+  /** The open chat's agent needs you (owner 2026-12-12): the list's
+   *  triangle, on the header's Terminal button, where the answer goes. */
+  const openNeedsYou = useZenStore((s) => {
+    if (s.agentSource !== "live" || !s.agentId) return false;
+    const a = s.agents.find((x) => x.id === s.agentId);
+    if (!a) return false;
+    return activityForRow(a, s.activity, isOverlayExtraAddr(a.addr), s.chatSessions)?.display === "waiting";
+  });
   const agentSource = useZenStore((s) => s.agentSource);
   const fileSource = useZenStore((s) => s.fileSource);
   const agentError = useZenStore((s) => s.agentError);
@@ -988,10 +1000,13 @@ export function Zen() {
               {/* A project chat has only Files: no Terminal, no Sessions. */}
               {groupChat || sharedChat ? null : (
               <>
+              {/* The badge stands beside the button, not in it: the
+                  squircle's clip would cut it where it hangs over. */}
+              <span className="relative flex shrink-0">
               <button
                 type="button"
                 ref={pressTerminal}
-                aria-label="Terminal"
+                aria-label={openNeedsYou ? "Terminal, needs you" : "Terminal"}
                 data-glass-shape="button"
                 className="flex items-center justify-center shrink-0 zen-glass zen-glass-pill"
                 style={HEADER_BTN}
@@ -1011,6 +1026,17 @@ export function Zen() {
                   <TerminalIcon size={18} strokeWidth={2} />
                 )}
               </button>
+              {openNeedsYou ? (
+                <ActivityMark
+                  activity={NEEDS_YOU}
+                  size={ROW_MARK_PX + 2}
+                  ring={MARK_RING_PX}
+                  testId="chat-terminal-needs-you"
+                  className="absolute pointer-events-none"
+                  style={{ top: -5, right: -5 }}
+                />
+              ) : null}
+              </span>
               <button
                 type="button"
                 aria-label="Sessions"

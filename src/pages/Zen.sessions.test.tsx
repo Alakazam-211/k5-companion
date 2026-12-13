@@ -276,6 +276,23 @@ describe("Zen Sessions drawer", () => {
     expect(sessions.style.height).toBe(files.style.height);
   });
 
+  it("the Terminal button wears the needs-you triangle while the open agent waits", async () => {
+    await openMain();
+    expect(screen.queryByTestId("chat-terminal-needs-you")).toBeNull();
+    const counts = { subagents: 0, tools: 0, commands: 0 };
+    act(() => {
+      useZenStore.setState({ activity: { byPath: { "/ws": { display: "waiting", counts } }, bySession: {} } });
+    });
+    const mark = await screen.findByTestId("chat-terminal-needs-you");
+    expect(mark.getAttribute("data-shape")).toBe("triangle");
+    expect(screen.getByRole("button", { name: "Terminal, needs you" })).toBeTruthy();
+    act(() => {
+      useZenStore.setState({ activity: { byPath: { "/ws": { display: "working", counts } }, bySession: {} } });
+    });
+    await waitFor(() => expect(screen.queryByTestId("chat-terminal-needs-you")).toBeNull());
+    expect(screen.getByRole("button", { name: "Terminal" })).toBeTruthy();
+  });
+
   it("Active lists main, then sidecars as agent/sidecar, then plain terminals; no Terminals heading", async () => {
     await openMain();
     const drawer = await openDrawer();
