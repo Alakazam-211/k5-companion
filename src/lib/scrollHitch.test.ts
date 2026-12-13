@@ -145,8 +145,8 @@ describe("scroll hitch meter", () => {
     r.advance(60_000);
     hitch();
     expect(r.lines).toHaveLength(HITCH_LINES_PER_MIN + 1);
-    expect(r.lines.at(-1)).toMatch(/ · dropped 5$/);
+    expect(r.lines[r.lines.length - 1]).toMatch(/ · dropped 5$/);
     hitch();
-    expect(r.lines.at(-1)).not.toContain("dropped");
+    expect(r.lines[r.lines.length - 1]).not.toContain("dropped");
   });
 });
