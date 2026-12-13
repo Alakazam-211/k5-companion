@@ -6,6 +6,11 @@ mod appearance;
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod kb_ping;
 
+/// The dismiss sampler's display-link guards, the keyboard's show/hide
+/// order and the keyboard log's lines (tested on the host).
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod kb_link;
+
 /// The interactive-dismiss sampler's decisions, platform-free (tested on
 /// the host). Fed one reading per display frame while a pan that began
 /// with the keyboard up is in progress: it says when to post a sample and
