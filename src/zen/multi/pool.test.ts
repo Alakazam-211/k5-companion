@@ -14,6 +14,7 @@ import {
   reducePool,
   restartedBetween,
   roleAllowsRoom,
+  samePlain,
   type PoolDeps,
 } from "./pool";
 
@@ -340,5 +341,43 @@ describe("access_changed (K2 0.46.17): a fresh check", () => {
     });
     const e = await h.pool.check("b", { fresh: true });
     expect(e?.auth).toBe("rotate-required");
+  });
+});
+
+describe("no-op writes", () => {
+  it("samePlain: deep equality for plain data only", () => {
+    expect(samePlain({ a: [1, { b: "x" }], c: null }, { a: [1, { b: "x" }], c: null })).toBe(true);
+    expect(samePlain({ a: [1, { b: "x" }] }, { a: [1, { b: "y" }] })).toBe(false);
+    expect(samePlain({ a: 1 }, { a: 1, b: undefined })).toBe(false);
+    expect(samePlain([1, 2], [1, 2, 3])).toBe(false);
+    expect(samePlain([], {})).toBe(false);
+    expect(samePlain(new Set([1]), new Set([1]))).toBe(false);
+    expect(samePlain(Number.NaN, Number.NaN)).toBe(true);
+  });
+
+  it("a socket signal that changes nothing leaves the store alone", async () => {
+    const h = harness();
+    await h.pool.check("b");
+    h.pool.noteSigninRequired("b");
+    const writes = vi.fn();
+    const off = h.pool.store.subscribe(writes);
+    h.pool.noteSigninRequired("b");
+    h.pool.noteSigninRequired("b");
+    off();
+    expect(writes).not.toHaveBeenCalled();
+    expect(h.pool.entry("b")?.auth).toBe("signin-required");
+  });
+
+  it("a change still lands", async () => {
+    const h = harness({ bootStatus: async () => null });
+    await h.pool.check("b");
+    const writes = vi.fn();
+    const off = h.pool.store.subscribe(writes);
+    h.pool.schedule("b", 6_000);
+    h.pool.schedule("b", 6_000);
+    h.pool.schedule("b", 7_000);
+    off();
+    expect(writes).toHaveBeenCalledTimes(2);
+    expect(h.pool.entry("b")?.nextAt).toBe(7_000);
   });
 });

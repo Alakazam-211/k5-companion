@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ensureBootStatus, onBootInfo, scopeFor, type ServerScope } from "../../api/scope";
+import { bootInfoSignature, ensureBootStatus, onBootInfo, scopeFor, type ServerScope } from "../../api/scope";
 import { isPairedServer, useServersStore, type ServerEntry } from "../../stores/servers";
 import { useHomesSyncStore } from "../homesSync";
 import { useZenScope, zenScope } from "../zenScope";
@@ -32,11 +32,13 @@ export function useGardensScope(): ServerScope {
   const syncServerId = useHomesSyncStore((s) => s.serverId);
   const id = pickGardensServer(servers, syncServerId);
   const scope = id ? scopeFor(id) : zen;
-  const [, bump] = useState(0);
+  // Re-render when what that server says changes, not on every check
+  // that says the same (the pool reads `/boot-status` every 30 s).
+  const [, setSaid] = useState("");
   const elsewhere = scope.id !== zen.id;
   useEffect(() => {
-    const off = onBootInfo((changed) => {
-      if (changed === scope.id) bump((n) => n + 1);
+    const off = onBootInfo((changed, info) => {
+      if (changed === scope.id) setSaid(`${changed}\u0000${bootInfoSignature(info)}`);
     });
     if (elsewhere) void ensureBootStatus(scope);
     return off;

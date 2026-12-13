@@ -24,6 +24,7 @@ import {
   parseUnreadEntry,
   parseUnreadSummary,
   rowKeyOf,
+  sameServerUnread,
   withEntry,
   type AddrMap,
   type RowRef,
@@ -212,7 +213,10 @@ export const useUnreadStore = create<State>((set, get) => {
         // A frame or reply landed meanwhile: this answer may be older.
         const fresh = memOf(serverId).gen === gen;
         if (!fresh) m.again = true;
-        set((s) => ({ servers: { ...s.servers, [serverId]: next } }));
+        // Unchanged (the usual poll): no store write, no list re-render.
+        if (!sameServerUnread(get().servers[serverId], next)) {
+          set((s) => ({ servers: { ...s.servers, [serverId]: next } }));
+        }
         pushTotals(serverId, next);
         // Notifications older than the read: only what's still unread stays.
         if (fresh) void clearDelivered(serverId, planForSummary(next), startedAt);
