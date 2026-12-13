@@ -298,6 +298,15 @@ export function rowsStale(rows: RemoteRows | undefined, at: number): boolean {
   return rows.loadStartedAt === null && at - rows.loadedAt >= ROWS_MAX_AGE_MS;
 }
 
+/** When each server's latest snapshot was asked for (ms). */
+const snapshotAt = new Map<string, number>();
+
+/** When the remote snapshot on screen was asked for (null: none): a live
+ *  activity frame seen after this is newer (`liveActivity`). */
+export function remoteSnapshotAt(serverId: string): number | null {
+  return snapshotAt.get(serverId) ?? null;
+}
+
 /** The 5 s activity snapshot for a remote server (Q7). Only servers whose
  *  `/boot-status` lists `daemon-activity`; one read at a time. */
 export async function refreshServerSnapshot(serverId: string): Promise<void> {
@@ -305,8 +314,10 @@ export async function refreshServerSnapshot(serverId: string): Promise<void> {
   if (!scope.supports("daemon-activity") || snapshotInflight.has(serverId) || isVoiceChatScope(scope)) return;
   snapshotInflight.add(serverId);
   try {
+    const askedAt = Date.now();
     const r = await getActivitySnapshot(scope);
     if (!r.ok) return;
+    snapshotAt.set(serverId, askedAt);
     const next = parseActivitySnapshot(r.data);
     const prev = useRemoteRows.getState().byServer[serverId];
     if (prev && sameActivity(prev.activity, next)) return;
@@ -320,6 +331,7 @@ export async function refreshServerSnapshot(serverId: string): Promise<void> {
 
 /** Drop a remote server's snapshot (it lost its 5 s slot). */
 export function clearServerSnapshot(serverId: string): void {
+  snapshotAt.delete(serverId);
   const prev = useRemoteRows.getState().byServer[serverId];
   if (prev && prev.activity !== EMPTY_ACTIVITY) patch(serverId, (p) => ({ ...p, activity: EMPTY_ACTIVITY }));
 }
@@ -333,6 +345,7 @@ export function selectRemoteFocusGroup(serverId: string, groupId: string): void 
 }
 
 export function forgetServerRows(serverId: string): void {
+  snapshotAt.delete(serverId);
   gens.set(serverId, (gens.get(serverId) ?? 0) + 1);
   loading.delete(serverId);
   useRemoteRows.setState((s) => {
@@ -351,6 +364,7 @@ export function __resetRemoteRowsForTests(): void {
   loadsRunning = 0;
   loadWaiters.length = 0;
   snapshotInflight.clear();
+  snapshotAt.clear();
   gens.clear();
   useRemoteRows.setState({ byServer: {} });
 }

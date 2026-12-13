@@ -8,6 +8,7 @@ import { subscribeAppEvents, type TicketEventsHandle } from "./ticketEvents";
 import { isReadFrame } from "./unread";
 import { isActivityChangedFrame } from "./activityLive";
 import { dropTurnMarks, noteTurnFrame } from "./turnMarks";
+import { dropLiveActivity, noteLiveActivityFrame } from "./liveActivity";
 import { useUnreadStore } from "./unreadStore";
 import { useZenStore } from "./zenStore";
 import { useZenScope } from "./zenScope";
@@ -35,9 +36,30 @@ export const UNREAD_FOREGROUND_GAP_MS = 5_000;
 export const UNREAD_BADGE_GAP_MS = 1_500;
 
 const frameSubs = new Map<string, TicketEventsHandle>();
-/** Turn ends (✓ / × marks) ride the same socket as the read frames: one
- *  more subscriber on a hub that is already open, never a new socket. */
+/** Turn ends (✓ / × marks) and other servers' live activity
+ *  (`liveActivity`) ride the same socket as the read frames: one more
+ *  subscriber on a hub that is already open, never a new socket. */
 const turnSubs = new Map<string, TicketEventsHandle>();
+
+function onActivityFrame(id: string, frame: unknown): void {
+  noteTurnFrame(id, frame);
+  noteLiveActivityFrame(id, frame);
+}
+
+function stopTurnSub(id: string): void {
+  turnSubs.get(id)?.stop();
+  turnSubs.delete(id);
+  // No frames any more: its rows read the summary again.
+  dropLiveActivity(id);
+}
+
+// A reopened or lagged socket may have missed frames: that server's live
+// activity goes at once (before the new socket's frames), and rows read
+// the summary until frames arrive again. Another daemon instance or a seq
+// gap is caught by the frames themselves.
+onServerSignal((id, signal) => {
+  if (signal === "reopened" || signal === "lagged" || signal === "recovered") dropLiveActivity(id);
+});
 
 function signedInIds(): string[] {
   const s = useServersStore.getState();
@@ -69,7 +91,7 @@ function syncFrames(): void {
     try {
       turnSubs.set(
         id,
-        subscribeAppEvents(scopeFor(id), isActivityChangedFrame, () => {}, (frame) => noteTurnFrame(id, frame))
+        subscribeAppEvents(scopeFor(id), isActivityChangedFrame, () => {}, (frame) => onActivityFrame(id, frame))
       );
     } catch {
       /* the read frames still flow */
@@ -79,23 +101,20 @@ function syncFrames(): void {
     if (servers[id]) continue;
     h.stop();
     frameSubs.delete(id);
-    turnSubs.get(id)?.stop();
-    turnSubs.delete(id);
+    stopTurnSub(id);
   }
 }
 
 function stopFrames(): void {
   for (const h of frameSubs.values()) h.stop();
   frameSubs.clear();
-  for (const h of turnSubs.values()) h.stop();
-  turnSubs.clear();
+  for (const id of [...turnSubs.keys()]) stopTurnSub(id);
 }
 
 onServerForget((id) => {
   frameSubs.get(id)?.stop();
   frameSubs.delete(id);
-  turnSubs.get(id)?.stop();
-  turnSubs.delete(id);
+  stopTurnSub(id);
   dropTurnMarks(id);
 });
 

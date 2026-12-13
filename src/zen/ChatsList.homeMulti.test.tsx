@@ -29,6 +29,10 @@ const net = vi.hoisted(() => ({
   failLists: new Set<string>(),
   projects: {} as Record<string, unknown[]>,
   agents: {} as Record<string, unknown[]>,
+  /** host → the summary's `agentActivity` */
+  activity: {} as Record<string, unknown[]>,
+  /** host → the activity snapshot ("hang": never answers) */
+  snapshot: {} as Record<string, unknown>,
 }));
 
 vi.mock("@tauri-apps/plugin-http", () => ({
@@ -53,7 +57,9 @@ vi.mock("@tauri-apps/plugin-http", () => ({
     if (u.pathname === "/cli/presence/summary") {
       return body({
         workspaces: [],
-        agentActivity: u.host === "bravo.k2.dev" ? [{ workspaceId: "pd", status: "working", display: "working" }] : [],
+        agentActivity:
+          net.activity[u.host] ??
+          (u.host === "bravo.k2.dev" ? [{ workspaceId: "pd", status: "working", display: "working" }] : []),
       });
     }
     if (net.failLists.has(u.host) && u.pathname.startsWith("/cli/")) return body({ error: "boom" }, 500);
@@ -68,8 +74,11 @@ vi.mock("@tauri-apps/plugin-http", () => ({
         return body([]);
       case "/cli/thread":
         return body({ items: [{ seq: 1, from: "docs", text: "hi from B", at: 1 }], conversation_id: "cb" });
-      case "/cli/activity/snapshot":
-        return body({ rows: [], workspaces: [] });
+      case "/cli/activity/snapshot": {
+        const snap = net.snapshot[u.host];
+        if (snap === "hang") return new Promise(() => {});
+        return body(snap ?? { rows: [], workspaces: [] });
+      }
       default:
         return body({});
     }
@@ -104,10 +113,13 @@ import { resetRowPreviewMemo } from "./rowPreviewCache";
 import { FOCUS_OFF } from "./serverPins";
 import { dragGrip } from "../test/rearrangeDrag";
 import { roomServerId } from "./zenScope";
+import { __resetLiveActivityForTests, noteLiveActivityFrame } from "./liveActivity";
 import { resetThreadPreviewQueue, useZenStore } from "./zenStore";
 
 class MockWS {
   static urls: string[] = [];
+  /** Every socket made in this file (a server's events hub outlives a test). */
+  static all: MockWS[] = [];
   readyState = 0;
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: unknown }) => void) | null = null;
@@ -115,6 +127,7 @@ class MockWS {
   onerror: (() => void) | null = null;
   constructor(public url: string) {
     MockWS.urls.push(url);
+    MockWS.all.push(this);
   }
   send() {}
   close() {}
@@ -234,6 +247,9 @@ beforeEach(() => {
     ],
   };
   MockWS.urls = [];
+  net.activity = {};
+  net.snapshot = {};
+  __resetLiveActivityForTests();
   vi.stubGlobal("WebSocket", MockWS);
   localStorage.clear();
   sessionStorage.clear();
@@ -573,3 +589,67 @@ describe("flag off (owner 2026-10): Home is the active server's rows only", () =
     expect(screen.getByTestId("server-name").textContent).toBe("All");
   });
 });
+
+describe("live activity (frames, not the 30 s summary)", () => {
+  const shapeOf = (address: string) =>
+    within(homeRow(address)).queryByTestId("pin-activity-dot")?.getAttribute("data-shape") ?? null;
+  let seq = 0;
+  const frame = (display: string, path: string, name: string, instanceId = "ib") => ({
+    kind: "activity_changed",
+    instanceId,
+    seq: ++seq,
+    row: { sessionId: `s-${name}`, display, workspacePath: path, agentName: name },
+    removed: null,
+    turnEnded: null,
+    workspace: { workspacePath: path, display },
+  });
+
+  it("a frame from B that leaves waiting clears a B row's triangle at once; entering waiting shows it", async () => {
+    seq = 0;
+    net.activity["bravo.k2.dev"] = [{ workspaceId: "pd", status: "permission", display: "waiting" }];
+    addHomeRow("docs", "bravo.k2.dev", "pd");
+    seed([A, B], { a: "tok-a", b: "tok-b" });
+    setFlag(true);
+    mount();
+    goHome();
+    await waitFor(() => expect(shapeOf("docs::bravo.k2.dev")).toBe("triangle"));
+    await waitFor(() => expect(useRemoteRows.getState().byServer.b?.loadedAt).not.toBeNull());
+    expect(shapeOf("docs::bravo.k2.dev")).toBe("triangle");
+    // Answered: the next pool check is up to 30 s away; the frame is now.
+    act(() => noteLiveActivityFrame("b", frame("working", "/srv/docs", "docs")));
+    expect(shapeOf("docs::bravo.k2.dev")).toBe("dot");
+    act(() => noteLiveActivityFrame("b", frame("waiting", "/srv/docs", "docs")));
+    expect(shapeOf("docs::bravo.k2.dev")).toBe("triangle");
+    act(() => noteLiveActivityFrame("b", frame("idle", "/srv/docs", "docs")));
+    expect(shapeOf("docs::bravo.k2.dev")).toBeNull();
+  });
+
+  it("back from a chat on the active server, the list shows what frames said meanwhile, before any read", async () => {
+    seq = 5;
+    net.snapshot["alpha.k2.dev"] = {
+      seq: 5,
+      instanceId: "ia",
+      rows: [{ sessionId: "s-alpha", display: "waiting", workspacePath: "/a", agentName: "alpha" }],
+      workspaces: [{ workspacePath: "/a", display: "waiting" }],
+    };
+    addHomeRow("alpha", "alpha.k2.dev", "pa");
+    seed([A], { a: "tok-a" });
+    mount();
+    goHome();
+    await waitFor(() => expect(shapeOf("alpha::alpha.k2.dev")).toBe("triangle"));
+    // A chat opens: the list is hidden and stops polling.
+    act(() => useZenStore.setState({ screen: "thread" }));
+    // From here a snapshot read never answers: what shows on return is
+    // the mirror the frames kept.
+    net.snapshot["alpha.k2.dev"] = "hang";
+    const hub = MockWS.all.filter((w) => w.url.includes("alpha.k2.dev/cli/sessions/events") && w.onmessage).pop();
+    expect(hub?.onmessage).toBeTruthy();
+    act(() => hub!.onmessage!({ data: JSON.stringify(frame("working", "/a", "alpha", "ia")) }));
+    // Hidden: nothing on screen changed.
+    expect(useZenStore.getState().activity.bySession["s-alpha"]?.display).toBe("waiting");
+    act(() => useZenStore.setState({ screen: "list" }));
+    expect(useZenStore.getState().activity.bySession["s-alpha"]?.display).toBe("working");
+    expect(shapeOf("alpha::alpha.k2.dev")).toBe("dot");
+  });
+});
+

@@ -10,6 +10,7 @@ import {
 import {
   activityMirrorBody,
   applyActivityFrame as applyLiveActivityFrame,
+  dropActivityMirror,
   seedActivityMirror,
 } from "./activityLive";
 import {
@@ -399,8 +400,14 @@ type ZenState = {
   /** Main-chat vs other PTY ids, so a main row skips its sidecars' work. */
   chatSessions: ChatSessions;
   refreshActivity: () => Promise<void>;
-  /** A hub `activity_changed` frame for the active server (speed PRD A2). */
-  applyActivityFrame: (frame: unknown) => void;
+  /** A hub `activity_changed` frame for the active server (speed PRD A2).
+   *  `quiet` (the list is hidden under an open chat): the frame goes into
+   *  the mirror only, nothing on screen changes and nothing is read; one
+   *  that doesn't follow on drops the mirror (the return re-reads). */
+  applyActivityFrame: (frame: unknown, opts?: { quiet?: boolean }) => void;
+  /** Back on the list: show the mirror the quiet frames kept current, at
+   *  once (the snapshot re-read follows). No-op without a mirror. */
+  commitActivityMirror: () => void;
   /** Workspace rows from `/cli/projects/list`: pins, order, focus group. */
   serverProjects: ServerProject[];
   /** Pin grid row ids, derived from `serverProjects` (never stored locally). */
@@ -1574,7 +1581,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       mem.pending = [];
     }
   },
-  applyActivityFrame: (frame) => {
+  applyActivityFrame: (frame, opts) => {
     if (get().agentSource !== "live") return;
     const scope = zenScope();
     if (!scope.id || scope.id !== activityServer) return;
@@ -1589,6 +1596,12 @@ export const useZenStore = create<ZenState>((set, get) => ({
     }
     const result = applyLiveActivityFrame(scope.id, frame);
     if (result === "old") return;
+    if (opts?.quiet) {
+      // Hidden list: no commit, no read. A mirror that may be stale goes,
+      // so the return shows the snapshot's answer, not old dots.
+      if (result === "resync" || result === "applied-resync") dropActivityMirror(scope.id);
+      return;
+    }
     if (result === "resync") {
       resyncActivitySoon(get);
       return;
@@ -1602,6 +1615,15 @@ export const useZenStore = create<ZenState>((set, get) => ({
       const body = activityMirrorBody(scope.id);
       if (body) commitActivity(get, set, parseActivitySnapshot(body));
     });
+  },
+  commitActivityMirror: () => {
+    if (get().agentSource !== "live") return;
+    const scope = zenScope();
+    if (!scope.id || scope.id !== activityServer) return;
+    // A read in flight commits its own answer (with the frames on top).
+    if (activityMem.get(scope.id).inFlight) return;
+    const body = activityMirrorBody(scope.id);
+    if (body) commitActivity(get, set, parseActivitySnapshot(body));
   },
   refreshThreadPreviews: async (opts) => {
     if (get().agentSource !== "live") return;

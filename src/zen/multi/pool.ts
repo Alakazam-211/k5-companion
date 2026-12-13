@@ -101,6 +101,9 @@ export interface PoolEntry {
   presence: PresenceWorkspace[] | null;
   /** The summary's `agentActivity`; null when unread or pre-0.43.2. */
   activity: PresenceActivity[] | null;
+  /** When the summary that gave `activity` was asked for (ms): a live
+   *  activity frame seen after this is newer (`liveActivity`). */
+  activityAt?: number | null;
   activeProjectIds: string[] | null;
   /** Offline checks in a row, for the 5 s / 15 s / 30 s backoff. */
   offlineStreak: number;
@@ -270,7 +273,7 @@ export type PoolEvent =
   | { type: "boot"; body: unknown | null; at: number }
   | { type: "no-token" }
   | { type: "whoami"; read: LoginRead; serverLabel: string }
-  | { type: "summary"; read: LoginRead; whoamiAlive: boolean }
+  | { type: "summary"; read: LoginRead; whoamiAlive: boolean; at?: number }
   | { type: "kicked"; serverLabel: string }
   /** A socket's whoami said the login is dead (MA14/MA22). */
   | { type: "signin"; serverLabel: string }
@@ -335,6 +338,7 @@ export function reducePool(prev: PoolEntry, ev: PoolEvent): PoolEntry {
         authNote: null,
         presence: Array.isArray(b.workspaces) ? (b.workspaces as PresenceWorkspace[]) : null,
         activity: parsePresenceActivity(b.agentActivity),
+        ...(ev.at !== undefined ? { activityAt: ev.at } : {}),
         activeProjectIds: Array.isArray(b.activeProjectIds)
           ? b.activeProjectIds.filter((id): id is string => typeof id === "string")
           : null,
@@ -502,8 +506,11 @@ export function createPool(deps: PoolDeps): Pool {
     if (who.kind === "dead" || who.kind === "migrating" || entry.auth === "rotate-required") {
       return entry;
     }
+    // Asked-at, not answered-at: a frame that lands while it is read may
+    // be newer than what it says.
+    const summaryAt = deps.now();
     const summary = await loginGet(scope, "/cli/presence/summary");
-    entry = apply(id, hostKey, { type: "summary", read: summary, whoamiAlive: who.kind === "ok" });
+    entry = apply(id, hostKey, { type: "summary", read: summary, whoamiAlive: who.kind === "ok", at: summaryAt });
     if (entry.auth === "ok") deps.onAccepted?.(id);
     return entry;
   };
