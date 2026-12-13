@@ -216,6 +216,7 @@ import { noteTurnFrame, setTurnMarkView } from "./turnMarks";
 import { noteAgentSend } from "./groups/homeRowStamp";
 import { noteShareSend } from "../lib/shareTargets";
 import { returnFixOn } from "../lib/returnFix";
+import { afterListScroll, dropHeldListWork } from "../lib/listScroll";
 
 /** `openSidecar` options. `launch` picks the harness (default Claude);
  *  `existingAddrs` adds server addrs the agents list may not hold (hidden
@@ -622,6 +623,25 @@ function resyncActivitySoon(get: () => ZenState): void {
 function nextFrame(fn: () => void): void {
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => fn());
   else setTimeout(fn, 16);
+}
+
+/** The lists' activity commit, held while a list scrolls (lib/listScroll):
+ *  a list re-render inside a scroll frame is a visible pause. The latest
+ *  held value lands once the list is still; a server switch or a reset
+ *  drops it. */
+const ACTIVITY_HOLD_KEY = "zen-activity";
+
+function commitListActivity(
+  get: () => ZenState,
+  set: (p: Partial<ZenState>) => void,
+  serverId: string,
+  next: ActivitySnapshot
+): void {
+  afterListScroll(ACTIVITY_HOLD_KEY, () => {
+    // Another server (or a room) since: its dots are not these.
+    if (zenId() !== serverId || activityServer !== (serverId || null)) return;
+    commitActivity(get, set, next);
+  });
 }
 
 /** New activity on screen; a turn that ended re-reads that agent's snippet. */
@@ -1547,6 +1567,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     // Another server's dots are not this one's.
     if (server !== activityServer) {
       activityServer = server;
+      dropHeldListWork(ACTIVITY_HOLD_KEY);
       if (get().activity !== EMPTY_ACTIVITY) set({ activity: EMPTY_ACTIVITY });
     }
     mem.inFlight = true;
@@ -1566,11 +1587,12 @@ export const useZenStore = create<ZenState>((set, get) => ({
           }
           body = activityMirrorBody(scope.id) ?? r.data;
         }
-        commitActivity(get, set, parseActivitySnapshot(body));
+        commitListActivity(get, set, scope.id, parseActivitySnapshot(body));
         // A frame meanwhile that doesn't follow on: read once more.
         if (again) resyncActivitySoon(get);
       } else if (r.status === 404 && get().activity !== EMPTY_ACTIVITY) {
         // Pre-0.45 server: keep the list plain.
+        dropHeldListWork(ACTIVITY_HOLD_KEY);
         set({ activity: EMPTY_ACTIVITY });
       }
       // Any other failure is transient: keep what is on screen.
@@ -1613,7 +1635,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       activityCommitQueued = false;
       if (zenId() !== scope.id) return;
       const body = activityMirrorBody(scope.id);
-      if (body) commitActivity(get, set, parseActivitySnapshot(body));
+      if (body) commitListActivity(get, set, scope.id, parseActivitySnapshot(body));
     });
   },
   commitActivityMirror: () => {
@@ -1623,7 +1645,10 @@ export const useZenStore = create<ZenState>((set, get) => ({
     // A read in flight commits its own answer (with the frames on top).
     if (activityMem.get(scope.id).inFlight) return;
     const body = activityMirrorBody(scope.id);
-    if (body) commitActivity(get, set, parseActivitySnapshot(body));
+    if (!body) return;
+    // At once, even mid-scroll: the mirror is newer than anything held.
+    dropHeldListWork(ACTIVITY_HOLD_KEY);
+    commitActivity(get, set, parseActivitySnapshot(body));
   },
   refreshThreadPreviews: async (opts) => {
     if (get().agentSource !== "live") return;
@@ -3490,6 +3515,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       if (!current && active) listSlice = { serverId: active, state: captureList(get()) };
       setRoomServer(target);
       activityServer = target;
+      dropHeldListWork(ACTIVITY_HOLD_KEY);
       focusServer = target;
       set({
         parkedList: listSlice?.state ?? null,
@@ -3526,6 +3552,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     const parked = listSlice;
     listSlice = null;
     activityServer = active;
+    dropHeldListWork(ACTIVITY_HOLD_KEY);
     focusServer = active;
     // A parked list that had failed (its server was down) is read again.
     if (parked && parked.serverId === active && parked.state.agentSource !== "error") {

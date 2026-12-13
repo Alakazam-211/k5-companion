@@ -3,12 +3,13 @@
 // occasional hitches while scrolling that we can't reproduce without live
 // servers. While one of them scrolls (and 500 ms after its last scroll
 // event) this measures frames with requestAnimationFrame; a frame-to-frame
-// gap over 50 ms writes ONE line to the keyboard log (kbMark) saying what
+// gap over 25 ms (a pause a 120 Hz screen shows) writes ONE line to the keyboard log (kbMark) saying what
 // ran during that gap:
 //
 //   hitch 83ms · list=agents · late 2ms · react: ChatsList 2 (31ms),
 //   HomeList 0 · store: zen 3, turnMarks 0, unread 1 · frames: activity 4,
-//   thread_read 1 · fix: check 0, soon 0, vp 1 · longtask 72ms
+//   thread_read 1 · fix: check 0, soon 0, vp 1 · longtask 72ms ·
+//   load: dom 2140, anims 9, running 9, imgs 31
 //
 // - late: how long after the frame's own timestamp our rAF callback ran.
 // - react: commits of the probed components and their time (render start
@@ -25,21 +26,24 @@
 //   measure runs (useViewportHeight).
 // - longtask: main-thread long tasks in the gap, where the WebView reports
 //   them ("n/a" where it doesn't).
+// - load: what the page holds when the line is written (read then, never
+//   per frame): elements, animations (and how many run), images. The
+//   hitches grow with use, so this shows what piles up.
 //
 // WebKit's performance.now() counts whole milliseconds, so times are
 // summed over the gap per component and printed as whole ms (a single
 // small commit reads 0 or 1).
 //
 // Counts and timings only: nothing a person wrote, no names, no servers.
-// At most 30 lines a minute. Nothing runs outside a list scroll except the
+// At most 60 lines a minute. Nothing runs outside a list scroll except the
 // counters' one boolean check. Remove this module (and its few hooks) once
 // the hitch is found.
 
 import { useLayoutEffect, useRef } from "react";
 
-export const HITCH_GAP_MS = 50;
+export const HITCH_GAP_MS = 25;
 export const HITCH_IDLE_MS = 500;
-export const HITCH_LINES_PER_MIN = 30;
+export const HITCH_LINES_PER_MIN = 60;
 const MINUTE_MS = 60_000;
 const MAX_FRAME_KINDS = 6;
 const MAX_WHYS = 8;
@@ -52,6 +56,9 @@ export type HitchFix = (typeof FIX_NAMES)[number];
 
 export type LongTask = { startTime: number; duration: number };
 
+/** The page's load when a line is written. Null: the WebView can't say. */
+export type HitchLoad = { dom: number; anims: number | null; running: number | null; imgs: number };
+
 export type HitchDeps = {
   /** performance.now() (the rAF timestamps' clock). */
   now: () => number;
@@ -59,6 +66,8 @@ export type HitchDeps = {
   mark: (line: string) => void;
   /** The long tasks seen lately, or null where the WebView has none. */
   longTasks?: () => readonly LongTask[] | null;
+  /** Read only when a line is written. */
+  load?: () => HitchLoad | null;
 };
 
 export type HitchMeter = {
@@ -121,6 +130,19 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
     return total > 0 ? `longtask ${ms(total)}ms` : "longtask 0";
   }
 
+  function loadPart(): string | null {
+    if (!deps.load) return null;
+    let l: HitchLoad | null = null;
+    try {
+      l = deps.load();
+    } catch {
+      l = null;
+    }
+    if (!l) return "load n/a";
+    const n = (v: number | null) => (v === null ? "n/a" : String(Math.max(0, Math.round(v))));
+    return `load: dom ${n(l.dom)}, anims ${n(l.anims)}, running ${n(l.running)}, imgs ${n(l.imgs)}`;
+  }
+
   function line(gap: number, late: number, from: number, to: number): string {
     const reactPart = REACT_NAMES.map((n) => {
       const c = react.get(n);
@@ -143,6 +165,8 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
       `fix: ${fixPart}`,
       longTaskPart(from, to),
     ];
+    const load = loadPart();
+    if (load) parts.push(load);
     if (whys.size) {
       const top = [...whys].sort((a, b) => b[1] - a[1]).slice(0, MAX_WHYS);
       parts.push(`why: ${top.map(([k, n]) => `${k} ${n}`).join(", ")}`);
@@ -253,6 +277,24 @@ export function useHitchWhy(inputs: Record<string, unknown>): void {
   prev.current = inputs;
 }
 
+/** Elements, animations (running ones) and images on the page now. */
+function pageLoad(): HitchLoad | null {
+  if (typeof document === "undefined") return null;
+  const doc = document as Document & { getAnimations?: () => { playState: string }[] };
+  const anims = typeof doc.getAnimations === "function" ? doc.getAnimations() : null;
+  let running: number | null = null;
+  if (anims) {
+    running = 0;
+    for (const a of anims) if (a.playState === "running") running += 1;
+  }
+  return {
+    dom: doc.getElementsByTagName("*").length,
+    anims: anims ? anims.length : null,
+    running,
+    imgs: doc.images.length,
+  };
+}
+
 type Subscribable = { subscribe: (fn: () => void) => () => void };
 
 /** Once at startup (in the app shell only): watch scrolls in the
@@ -281,6 +323,7 @@ export function initScrollHitch(opts: { mark: (line: string) => void; stores: Re
     now: perfNow,
     raf: (cb) => requestAnimationFrame(cb),
     mark: opts.mark,
+    load: pageLoad,
     longTasks: () => {
       if (!observer) return null;
       keep(observer.takeRecords());

@@ -7,7 +7,7 @@ import {
   getWorkspaceLiveSessions,
   spawnResumeTab,
 } from "../api/client";
-import { activityColor, activityForRow, type RowActivity } from "./agentActivity";
+import { activityColor, activityForRow, activityWord, type RowActivity } from "./agentActivity";
 import { ActivityMark, SESSION_MARK_PX } from "./ActivityMark";
 import { mainHandleOf, workspaceSessions } from "./sessionDrawer";
 import { harnessOfSession } from "./llmHarness";
@@ -83,10 +83,6 @@ export const HISTORY_MORE_NEAR_PX = 240;
 
 /** `pendingId` while the `+` menu's Terminal starts (no preset has it). */
 const SHELL_PENDING = "\u0000shell";
-
-function activityWord(a: RowActivity): string {
-  return a.display === "waiting" ? "Needs you" : a.display === "monitoring" ? "Monitoring" : "Working";
-}
 
 function Status({ a }: { a: RowActivity | null }) {
   if (!a) return null;

@@ -7,13 +7,14 @@ import {
 } from "../lib/useViewportHeight";
 import { keyboardColumnHeight, useKeyboardFlip } from "../kit/mobileChat/useKeyboardFlip";
 import { useHitchProbe, useHitchWhy } from "../lib/scrollHitch";
+import { noteListScroll, settleListScroll } from "../lib/listScroll";
 import { useFeedbackStore } from "../stores/feedback";
 import { ticketsAriaLabel, ticketsBadge } from "../api/feedbackPure";
 import { hostLabel, serverHostKey, useServersStore, type RecoveryState } from "../stores/servers";
 import { isOverlayExtraAddr, visibleOverlayAgents } from "./overlayExtras";
 import { rowPreviewFor, rowPreviewText } from "./rowPreview";
 import { RowSnippet } from "./RowSnippet";
-import { activityForRow, activityRowText, NO_CHAT_SESSIONS } from "./agentActivity";
+import { activityForRow, activityWord, NO_CHAT_SESSIONS } from "./agentActivity";
 import { turnMarkForRow, useTurnMarks } from "./turnMarks";
 import { watchLastAt, type LastAtWatch } from "./lastAtWatch";
 import { ActivityMark, MARK_RING_PX, PIN_MARK_PX, turnMarkWord } from "./ActivityMark";
@@ -368,6 +369,9 @@ export function ChatsList() {
   // the element directly (not React state), so crossing the top never
   // re-renders the whole list; only a change of side is written.
   const scrolledRef = useRef(false);
+  // Activity held while the list scrolls (lib/listScroll) lands at once if
+  // the list goes away mid-scroll.
+  useEffect(() => () => settleListScroll(), []);
   const headerBlurEl = useRef<HTMLDivElement | null>(null);
   const headerBlurRef = useCallback((el: HTMLDivElement | null) => {
     if (el) markScrolled(el, scrolledRef.current);
@@ -1483,7 +1487,7 @@ export function ChatsList() {
         data-server-id={r.serverId}
         aria-label={
           `Pinned ${r.agent.name}, ${r.serverLabel}` +
-          (failure ? `, ${failure.copy}` : busy ? `, ${activityRowText(busy)}` : "") +
+          (failure ? `, ${failure.copy}` : busy ? `, ${activityWord(busy)}` : "") +
           (turnWord ? `, ${turnWord}` : "")
         }
         onClick={() => {
@@ -1965,6 +1969,8 @@ export function ChatsList() {
         // Diagnostics: the scroll hitch log (lib/scrollHitch) names the list.
         data-hitch-list={onGardens ? "gardens" : onHome ? "home" : "agents"}
         onScroll={(e) => {
+          // Activity marks wait for the list to be still (lib/listScroll).
+          noteListScroll();
           // At rest the first row sits right at the header's bottom edge;
           // the early blur strip below the header waits for a scroll.
           const past = e.currentTarget.scrollTop > 0;
@@ -1990,6 +1996,8 @@ export function ChatsList() {
           views={homeShown.filter((v) => homeRowMatches(v, q))}
           homeName={home.name}
           gridMax={homeGridMax}
+          // Hidden under an open chat: skip its renders until the return.
+          behindChat={zenScreen === "thread"}
           searching={searching}
           // Recent first (this phone's, or the group's) sorts the Home
           // itself: no Rearrange.
@@ -2123,7 +2131,7 @@ export function ChatsList() {
               data-pin-from="pin"
               aria-label={
                 `Pinned ${a.name}` +
-                (pinBusy ? `, ${activityRowText(pinBusy)}` : "") +
+                (pinBusy ? `, ${activityWord(pinBusy)}` : "") +
                 (pinTurnWord ? `, ${pinTurnWord}` : "")
               }
               aria-haspopup="menu"
@@ -2277,7 +2285,7 @@ export function ChatsList() {
               source === "stub"
                 ? `STUB ${a.name}`
                 : busy
-                  ? `${a.name}, ${activityRowText(busy)}` + (turnWord ? `, ${turnWord}` : "")
+                  ? `${a.name}, ${activityWord(busy)}` + (turnWord ? `, ${turnWord}` : "")
                   : [a.name, turnWord, rowPreviewText(rowPreviewOf(a))].filter(Boolean).join(", ")
             }
             data-last-at-key={lastKey}

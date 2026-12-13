@@ -8,6 +8,7 @@ import {
   noteLiveActivityFrame,
   useLiveActivity,
 } from "./liveActivity";
+import { __resetListScrollForTests, noteListScroll, settleListScroll } from "../lib/listScroll";
 
 const S = "srv-b";
 let seq = 0;
@@ -42,6 +43,7 @@ function writes(): { n: number; stop: () => void } {
 }
 
 beforeEach(() => {
+  __resetListScrollForTests();
   __resetLiveActivityForTests();
   seq = 0;
 });
@@ -115,6 +117,32 @@ describe("live activity view (other servers' rows)", () => {
     expect(w.n).toBe(0);
     expect(view()).toBe(before);
     expect(view()?.sessions.m1.at).toBe(1_000);
+  });
+
+  it("while a list scrolls, frames build on the held view; one write when it settles", () => {
+    noteLiveActivityFrame(S, frame("m1", "working"), 1_000);
+    const before = view();
+    noteListScroll();
+    const w = writes();
+    noteLiveActivityFrame(S, frame("m1", "waiting"), 2_000);
+    noteLiveActivityFrame(S, frame("m2", "working", { path: "/w/ops", agentName: "ops" }), 2_100);
+    dropLiveActivity("srv-c"); // nothing there: no write, nothing lost
+    expect(w.n).toBe(0);
+    expect(view()).toBe(before);
+    settleListScroll();
+    w.stop();
+    expect(w.n).toBe(1);
+    expect(view()?.sessions.m1).toEqual({ display: "waiting", path: "/w/docs", agentName: "docs", at: 2_000 });
+    expect(view()?.sessions.m2.display).toBe("working");
+  });
+
+  it("a drop while a list scrolls is held too, and frames after it start fresh", () => {
+    noteLiveActivityFrame(S, frame("m1", "waiting"), 1_000);
+    noteListScroll();
+    dropLiveActivity(S);
+    expect(view()?.sessions.m1.display).toBe("waiting");
+    settleListScroll();
+    expect(view()).toBeUndefined();
   });
 
   it("another daemon instance or a seq gap starts the view over from that frame", () => {

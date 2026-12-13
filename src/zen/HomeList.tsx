@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { connectServer } from "../lib/revive";
 import { useHitchProbe } from "../lib/scrollHitch";
 import { useServersStore } from "../stores/servers";
-import { activityForRow, activityRowText } from "./agentActivity";
+import { activityForRow, activityWord } from "./agentActivity";
 import { turnMarkForRow, useTurnMarks, type TurnMark } from "./turnMarks";
 import { ActivityMark, MARK_RING_PX, PIN_MARK_PX, turnMarkWord } from "./ActivityMark";
 import { AgentRowContent } from "./AgentRowContent";
@@ -159,7 +159,7 @@ const chatLooks = new WeakMap<
  * each avatar; a drag reorders the Home (`onReorder`, synced by Homes
  * sync like any Home edit).
  */
-export function HomeList({
+function HomeListBody({
   views,
   homeName,
   searching,
@@ -237,6 +237,9 @@ export function HomeList({
    *  on (null for the shown Home's own rows). Labels the hit and its
    *  menu. */
   otherHomeOf?: (address: string) => string | null;
+  /** An open chat covers the list (it stays mounted underneath): the
+   *  parent's renders skip this list until the chat closes (see below). */
+  behindChat?: boolean;
 }) {
   useHitchProbe("HomeList");
   const source = useListField("agentSource");
@@ -763,7 +766,7 @@ export function HomeList({
             (v.kind === "remote" ? `${name}, on ${v.serverLabel}` + (failure ? `, ${failure.copy}` : "") : name) +
             (elsewhere ? `, on ${elsewhere}` : "") +
             // The mark on the picture shows the state; say it here too.
-            (shownBusy ? `, ${activityRowText(shownBusy)}` : "") +
+            (shownBusy ? `, ${activityWord(shownBusy)}` : "") +
             (turnWord ? `, ${turnWord}` : "")
           }
           {...hold.bind(address, true)}
@@ -964,3 +967,11 @@ export function HomeList({
     </div>
   );
 }
+
+/** The Home list. Behind an open chat its parent's renders are skipped:
+ *  nothing can be seen or tapped there, and a full Home render (tens of
+ *  ms) landed in the chat's opening frames. The list keeps what it drew;
+ *  the first render after the chat closes brings it up to date. Its own
+ *  store reads still re-render it. Otherwise it renders with its parent,
+ *  as before. */
+export const HomeList = memo(HomeListBody, (_prev, next) => next.behindChat === true);

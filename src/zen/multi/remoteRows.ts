@@ -54,6 +54,7 @@ import type { StubAgent } from "../stubData";
 import { isVoiceChatScope } from "../../api/serverRole";
 import { loadSharedRows } from "../sharedChat";
 import { useUnreadStore } from "../unreadStore";
+import { afterListScroll, dropHeldListWork } from "../../lib/listScroll";
 
 /** A slice older than this is re-read on the next good pool check. */
 export const ROWS_MAX_AGE_MS = 60_000;
@@ -317,11 +318,18 @@ export async function refreshServerSnapshot(serverId: string): Promise<void> {
     const askedAt = Date.now();
     const r = await getActivitySnapshot(scope);
     if (!r.ok) return;
-    snapshotAt.set(serverId, askedAt);
     const next = parseActivitySnapshot(r.data);
-    const prev = useRemoteRows.getState().byServer[serverId];
-    if (prev && sameActivity(prev.activity, next)) return;
-    patch(serverId, (p) => ({ ...p, activity: next }));
+    const gen = gens.get(serverId) ?? 0;
+    // Held while a list scrolls (lib/listScroll); the latest read wins.
+    afterListScroll(snapshotHoldKey(serverId), () => {
+      // Forgotten meanwhile: no slot comes back for it.
+      if ((gens.get(serverId) ?? 0) !== gen) return;
+      snapshotAt.set(serverId, askedAt);
+      const prev = useRemoteRows.getState().byServer[serverId];
+      // Only a change the list draws (not a counts tick) writes.
+      if (prev && sameActivity(prev.activity, next)) return;
+      patch(serverId, (p) => ({ ...p, activity: next }));
+    });
   } catch {
     /* keep what is on screen */
   } finally {
@@ -329,8 +337,13 @@ export async function refreshServerSnapshot(serverId: string): Promise<void> {
   }
 }
 
+function snapshotHoldKey(serverId: string): string {
+  return `remote-activity:${serverId}`;
+}
+
 /** Drop a remote server's snapshot (it lost its 5 s slot). */
 export function clearServerSnapshot(serverId: string): void {
+  dropHeldListWork(snapshotHoldKey(serverId));
   snapshotAt.delete(serverId);
   const prev = useRemoteRows.getState().byServer[serverId];
   if (prev && prev.activity !== EMPTY_ACTIVITY) patch(serverId, (p) => ({ ...p, activity: EMPTY_ACTIVITY }));
@@ -345,6 +358,7 @@ export function selectRemoteFocusGroup(serverId: string, groupId: string): void 
 }
 
 export function forgetServerRows(serverId: string): void {
+  dropHeldListWork(snapshotHoldKey(serverId));
   snapshotAt.delete(serverId);
   gens.set(serverId, (gens.get(serverId) ?? 0) + 1);
   loading.delete(serverId);

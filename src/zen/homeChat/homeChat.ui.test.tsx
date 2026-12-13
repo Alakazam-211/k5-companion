@@ -92,6 +92,16 @@ function homeWith(rows: Home["rows"]): Home {
   return { id: "h1", name: "Launch", rows };
 }
 
+function viewsOf(home: Home) {
+  return resolveHomeRows(home.rows, {
+    activeHostKey: HA,
+    agents: [],
+    projects: [],
+    servers: [A, B],
+    remote: { byServer: {}, tokens: useServersStore.getState().tokens },
+  });
+}
+
 function renderList(home: Home, onRemove = vi.fn(), pinned: readonly string[] = []) {
   const views = resolveHomeRows(home.rows, {
     activeHostKey: HA,
@@ -171,6 +181,29 @@ describe("person and channel rows on Home", () => {
     expect(mia.textContent).toContain(HOME_CHAT_COPY_ROW_NO_CHAT);
     expect(mia.textContent).not.toContain("Linux");
     expect(mia.textContent).toContain("Parity");
+  });
+
+  it("behind an open chat the parent's renders are skipped; the return brings it up to date", () => {
+    const props = (home: Home, behindChat: boolean) => ({
+      views: viewsOf(home),
+      homeName: home.name,
+      searching: false,
+      gridMax: 0,
+      onRemove: () => {},
+      onOpenRemote: () => {},
+      previewFor: () => "",
+      behindChat,
+    });
+    const view = render(<HomeList {...props(homeWith([ANA]), false)} />);
+    expect(screen.queryByTestId("home-chat-channel-502")).toBeNull();
+    // A chat opens over the list, then the rows change underneath.
+    view.rerender(<HomeList {...props(homeWith([ANA]), true)} />);
+    view.rerender(<HomeList {...props(homeWith([ANA, CRIT]), true)} />);
+    expect(screen.queryByTestId("home-chat-channel-502")).toBeNull();
+    expect(screen.getByTestId("home-chat-person-k2:connect:ana")).not.toBeNull();
+    // Back on the list: drawn afresh.
+    view.rerender(<HomeList {...props(homeWith([ANA, CRIT]), false)} />);
+    expect(screen.getByTestId("home-chat-channel-502")).not.toBeNull();
   });
 
   it("a tap on a person opens (or makes) the DM first, then the real chat view (kind dm)", async () => {

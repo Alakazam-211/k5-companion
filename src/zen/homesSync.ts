@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import { getBootStatus } from "../api/client";
 import {
@@ -1042,9 +1043,13 @@ export function useHomesSyncBadge(): { serverId: string; label: string; initial:
     const e = serverId ? s.servers.find((x) => x.id === serverId) : null;
     return e ? e.nickname || hostLabel(e.url) : "";
   });
-  if (!serverId || !label) return null;
-  const initial = (label.trim()[0] ?? "?").toUpperCase();
-  return { serverId, label, initial };
+  // One object while the server and label stay: the Agents list re-renders
+  // its Home only when an input really changed.
+  return useMemo(() => {
+    if (!serverId || !label) return null;
+    const initial = (label.trim()[0] ?? "?").toUpperCase();
+    return { serverId, label, initial };
+  }, [serverId, label]);
 }
 
 /** Tests only. */

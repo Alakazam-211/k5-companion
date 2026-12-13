@@ -77,6 +77,8 @@ describe("scroll hitch wiring", () => {
     expect(lines[0]).toContain("store: zen 1, turnMarks 0, unread 0");
     expect(lines[0]).toContain("frames: activity 1");
     expect(lines[0]).toContain("fix: check 1, soon 0, vp 0");
+    // The page's load, counts only.
+    expect(lines[0]).toMatch(/ · load: dom \d+, anims (\d+|n\/a), running (\d+|n\/a), imgs \d+$/);
   });
 
   it("stays off outside the app shell", () => {
