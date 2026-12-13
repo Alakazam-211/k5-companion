@@ -125,6 +125,34 @@ export function parseUnreadSummary(raw: unknown): ServerUnread | null {
   return { byKey, ...totals, loaded: true };
 }
 
+function sameEntry(a: UnreadEntry, b: UnreadEntry): boolean {
+  return (
+    a.kind === b.kind &&
+    a.id === b.id &&
+    a.projectId === b.projectId &&
+    a.lastReadSeq === b.lastReadSeq &&
+    a.lastSeq === b.lastSeq &&
+    a.unread === b.unread &&
+    a.waiting === b.waiting &&
+    a.muted === b.muted &&
+    a.mutedUntil === b.mutedUntil
+  );
+}
+
+/** The same unread state, by value (a summary read that changed nothing
+ *  leaves the store alone, so the lists don't re-render). */
+export function sameServerUnread(a: ServerUnread | null | undefined, b: ServerUnread | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.total !== b.total || a.waitingTotal !== b.waitingTotal || a.loaded !== b.loaded) return false;
+  const ka = Object.keys(a.byKey);
+  if (ka.length !== Object.keys(b.byKey).length) return false;
+  return ka.every((k) => {
+    const y = b.byKey[k];
+    return !!y && sameEntry(a.byKey[k]!, y);
+  });
+}
+
 /** Is `raw` a `thread_read` / `project_read` frame? */
 export function isReadFrame(raw: unknown): boolean {
   return isObj(raw) && (raw.kind === "thread_read" || raw.kind === "project_read");

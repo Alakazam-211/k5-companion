@@ -10,7 +10,7 @@
 
 import { RowChevron } from "../RowChevron";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "../RowDivider";
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { activityRowText, type RowActivity } from "../agentActivity";
 import { ActivityMark, MARK_RING_PX, ROW_MARK_PX } from "../ActivityMark";
 import type { TurnMark } from "../turnMarks";
@@ -21,7 +21,7 @@ import type { RowFailure } from "./rowStatus";
 import { LOADING_LINE_AFTER_MS } from "./remoteRows";
 import type { RowUnread } from "../unread";
 import { MutedGlyph, RowUnreadCount, UnreadDot } from "../UnreadMarks";
-import { RowTag } from "../AgentRowContent";
+import { RowTag, sameBusy, sameUnread } from "../AgentRowContent";
 
 const MUTED = "var(--color-text-muted)";
 
@@ -127,10 +127,54 @@ function RowShell({
   );
 }
 
+/** Same fields, each by identity (one level deep). */
+function sameFields(a: object | null | undefined, b: object | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const ka = Object.keys(x);
+  if (ka.length !== Object.keys(y).length) return false;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(y, k) && Object.is(x[k], y[k]));
+}
+
+function sameRemoteRow(a: RemoteAgentRowProps, b: RemoteAgentRowProps): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof RemoteAgentRowProps)[]);
+  for (const k of keys) {
+    if (k === "row" || k === "failure" || k === "groupTag") {
+      if (!sameFields(a[k], b[k])) return false;
+    } else if (k === "busy") {
+      if (!sameBusy(a.busy, b.busy)) return false;
+    } else if (k === "unread") {
+      if (!sameUnread(a.unread, b.unread)) return false;
+    } else if (!Object.is(a[k], b[k])) return false;
+  }
+  return true;
+}
+
 /** A row from another saved server. Greyed (60%) with its state word and
  *  one action when that server is in trouble; else a normal row that
- *  opens on tap. */
-export function RemoteAgentRow({
+ *  opens on tap.
+ *
+ *  Memoized: the list re-renders on every activity frame and store tick;
+ *  the row only when what it draws changed (`busy` and `unread` by value,
+ *  `row`, `failure` and `groupTag` field by field). Its taps always call
+ *  the latest `onOpen` / `onAction`. */
+export function RemoteAgentRow(props: RemoteAgentRowProps) {
+  const latest = useRef(props);
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
+  const onOpen = useCallback(() => latest.current.onOpen(), []);
+  const onAction = useCallback(() => latest.current.onAction(), []);
+  return <RemoteAgentRowMemo {...props} onOpen={onOpen} onAction={onAction} />;
+}
+
+type RemoteAgentRowProps = Parameters<typeof RemoteAgentRowInner>[0];
+
+const RemoteAgentRowMemo = memo(RemoteAgentRowInner, sameRemoteRow);
+
+function RemoteAgentRowInner({
   row,
   failure,
   busy,

@@ -55,8 +55,21 @@ export function useVoiceAvailable(): boolean {
   const servers = useServersStore((s) => s.servers);
   const tokens = useServersStore((s) => s.tokens);
   const inCall = useVoiceCall((s) => s.phase !== "idle");
-  const [, setBoot] = useState(0);
-  useEffect(() => onBootInfo(() => setBoot((n) => n + 1)), []);
+  // Re-render when the servers with rooms change, not on every
+  // `/boot-status` read that says the same.
+  const [, setRoomServers] = useState("");
+  useEffect(
+    () =>
+      onBootInfo(() => {
+        const s = useServersStore.getState();
+        setRoomServers(
+          voiceServers(s.servers, s.tokens, null)
+            .map((v) => v.id)
+            .join(",")
+        );
+      }),
+    []
+  );
   if (!isIosWebView()) return false;
   return inCall || voiceServers(servers, tokens, null).length > 0;
 }

@@ -342,34 +342,49 @@ function asDate(at: number): Date {
   return new Date(at > 1e12 ? at : at * 1000);
 }
 
+// One formatter per option set, built on first use. Building an
+// Intl.DateTimeFormat is costly (it loads ICU data); the lists format a
+// time for every row on every render. `toLocaleTimeString` /
+// `toLocaleDateString` with these same options format the same text.
+let dayKeyFmt: Intl.DateTimeFormat | null = null;
+let timeFmt: Intl.DateTimeFormat | null = null;
+let shortDateFmt: Intl.DateTimeFormat | null = null;
+let weekdayFmt: Intl.DateTimeFormat | null = null;
+let numericDateFmt: Intl.DateTimeFormat | null = null;
+
 function mountainDayKey(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
+  dayKeyFmt ??= new Intl.DateTimeFormat("en-CA", {
     timeZone: TZ,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(d);
+  });
+  return dayKeyFmt.format(d);
+}
+
+/** Today's Mountain Time date (`2026-12-12`): a cache key for list times
+ *  ("3:04 PM" becomes "Yesterday" when it changes). */
+export function mountainTodayKey(): string {
+  return mountainDayKey(new Date());
+}
+
+function mountainClock(d: Date): string {
+  timeFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+  return timeFmt.format(d);
 }
 
 export function mountainTime(at: number | null): string {
   if (at == null || !Number.isFinite(at)) return "";
   const d = asDate(at);
   if (Number.isNaN(d.getTime())) return "";
-  const time = d.toLocaleTimeString("en-US", {
-    timeZone: TZ,
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const time = mountainClock(d);
   const key = mountainDayKey(d);
   const today = mountainDayKey(new Date());
   const yesterday = mountainDayKey(new Date(Date.now() - 86400000));
   if (key === today) return time;
   if (key === yesterday) return `Yesterday ${time}`;
-  const date = d.toLocaleDateString("en-US", {
-    timeZone: TZ,
-    month: "short",
-    day: "numeric",
-  });
+  shortDateFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+  const date = shortDateFmt.format(d);
   return `${date} ${time}`;
 }
 
@@ -381,30 +396,23 @@ export function mountainListWhen(at: number | null): string {
   if (Number.isNaN(d.getTime())) return "";
   const key = mountainDayKey(d);
   const today = mountainDayKey(new Date());
-  if (key === today) {
-    return d.toLocaleTimeString("en-US", {
-      timeZone: TZ,
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  }
+  if (key === today) return mountainClock(d);
   const yesterday = mountainDayKey(new Date(Date.now() - 86400000));
   if (key === yesterday) return "Yesterday";
   for (let i = 2; i <= 6; i++) {
     const k = mountainDayKey(new Date(Date.now() - i * 86400000));
     if (key === k) {
-      return d.toLocaleDateString("en-US", {
-        timeZone: TZ,
-        weekday: "short",
-      });
+      weekdayFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" });
+      return weekdayFmt.format(d);
     }
   }
-  return d.toLocaleDateString("en-US", {
+  numericDateFmt ??= new Intl.DateTimeFormat("en-US", {
     timeZone: TZ,
     month: "numeric",
     day: "numeric",
     year: "2-digit",
   });
+  return numericDateFmt.format(d);
 }
 
 export function isMine(from: string, username: string): boolean {

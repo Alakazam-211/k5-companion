@@ -16,7 +16,7 @@ import { roomBelowFloor } from "./multi/useMultiServerList";
 import type { RowActivity } from "./agentActivity";
 import { lastAtKeyFor } from "./lastAtFetch";
 import type { StubAgent } from "./stubData";
-import { mountainListWhen } from "./threadModel";
+import { mountainListWhen, mountainTodayKey } from "./threadModel";
 import { useListField, useZenStore } from "./zenStore";
 import { useZenScope } from "./zenScope";
 import { rowUnreadFor, type RowRef } from "./unread";
@@ -135,6 +135,20 @@ export interface RemoteRowLook {
   /** Greyed without a failure (not on its server's list right now). */
   dim: boolean;
 }
+
+/** Each Home chat row's last look, with what it was computed from. */
+const chatLooks = new WeakMap<
+  ChatHomeView,
+  {
+    byServer: unknown;
+    tokens: unknown;
+    rowNotes: unknown;
+    deleted: unknown;
+    hereChip: string | null;
+    day: string;
+    look: ChatRowLook;
+  }
+>();
 
 /**
  * The Home tab's list (HM3/HM6/HM7): the current Home's rows with the
@@ -307,8 +321,26 @@ export function HomeList({
     return { look, failure, action };
   };
 
-  const lookOf = (v: ChatHomeView): ChatRowLook =>
-    chatRowLook(v, { byServer: chatByServer, tokens, rowNotes: chatNotes, deleted: chatDeleted, hereChip });
+  const lookDay = mountainTodayKey();
+  const lookOf = (v: ChatHomeView): ChatRowLook => {
+    // Once per row per change: the same view, store state and day give
+    // the same look (and the same object, so the row's memo holds).
+    const hit = chatLooks.get(v);
+    if (
+      hit &&
+      hit.byServer === chatByServer &&
+      hit.tokens === tokens &&
+      hit.rowNotes === chatNotes &&
+      hit.deleted === chatDeleted &&
+      hit.hereChip === hereChip &&
+      hit.day === lookDay
+    ) {
+      return hit.look;
+    }
+    const look = chatRowLook(v, { byServer: chatByServer, tokens, rowNotes: chatNotes, deleted: chatDeleted, hereChip });
+    chatLooks.set(v, { byServer: chatByServer, tokens, rowNotes: chatNotes, deleted: chatDeleted, hereChip, day: lookDay, look });
+    return look;
+  };
 
   /** A person's or channel's sign-in failure, and its one action. */
   const chatFailState = (v: ChatHomeView) => {

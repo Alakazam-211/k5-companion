@@ -551,6 +551,15 @@ export function bootInfoFor(serverId: string): BootInfo | null {
   return bootInfo.get(serverId) ?? null;
 }
 
+/** What a `/boot-status` said, as text (everything but when it was read):
+ *  equal for two reads that said the same, so a listener re-renders only
+ *  when something changed. */
+export function bootInfoSignature(info: BootInfo | null | undefined): string {
+  if (!info) return "";
+  const { at: _at, features, ...rest } = info;
+  return JSON.stringify([rest, features ? [...features].sort() : null]);
+}
+
 // ─── Scopes ───
 
 function savedEntry(serverId: string): ServerEntry | null {

@@ -405,6 +405,26 @@ export interface Pool {
   onRestart(fn: RestartListener): () => void;
 }
 
+/** Deep equality for plain data (objects, arrays, primitives): a pool
+ *  entry and the parsed bodies it holds. */
+export function samePlain(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!samePlain(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const pa = Object.getPrototypeOf(a);
+  if ((pa !== Object.prototype && pa !== null) || Object.getPrototypeOf(b) !== pa) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  if (keys.length !== Object.keys(y).length) return false;
+  return keys.every((k) => Object.prototype.hasOwnProperty.call(y, k) && samePlain(x[k], y[k]));
+}
+
 export function createPool(deps: PoolDeps): Pool {
   const store = createStore<{ entries: Record<string, PoolEntry> }>(() => ({ entries: {} }));
   const inflight = new Map<string, Promise<PoolEntry | undefined>>();
@@ -416,6 +436,10 @@ export function createPool(deps: PoolDeps): Pool {
 
   const write = (id: string, next: PoolEntry): PoolEntry => {
     if (forgotten.has(id)) return next;
+    // A check that changed nothing (same login, same presence) leaves the
+    // store alone: every write re-renders the lists.
+    const prev = store.getState().entries[id];
+    if (prev && samePlain(prev, next)) return prev;
     store.setState((s) => ({ entries: { ...s.entries, [id]: next } }));
     return next;
   };

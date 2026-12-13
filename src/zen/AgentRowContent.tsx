@@ -9,7 +9,7 @@ import { MutedGlyph, RowUnreadCount, UnreadDot } from "./UnreadMarks";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { zenTextPx } from "./zenFont";
 
-function sameUnread(a: RowUnread | null | undefined, b: RowUnread | null | undefined): boolean {
+export function sameUnread(a: RowUnread | null | undefined, b: RowUnread | null | undefined): boolean {
   if (a === b || (!a && !b)) return true;
   return (
     !!a && !!b && a.tone === b.tone && a.count === b.count && a.emphasis === b.emphasis && a.muted === b.muted
@@ -27,12 +27,29 @@ function sameNode(a: ReactNode, b: ReactNode): boolean {
   return ka.length === Object.keys(pb).length && ka.every((k) => Object.is(pa[k], pb[k]));
 }
 
+/** Same activity by value: the lists derive `busy` afresh on every
+ *  activity frame (a rollup, a newly parsed snapshot), equal or not. The
+ *  row draws only its display and counts. */
+export function sameBusy(a: RowActivity | null | undefined, b: RowActivity | null | undefined): boolean {
+  if (a === b || (!a && !b)) return true;
+  return (
+    !!a &&
+    !!b &&
+    a.display === b.display &&
+    a.counts.subagents === b.counts.subagents &&
+    a.counts.tools === b.counts.tools &&
+    a.counts.commands === b.counts.commands
+  );
+}
+
 type RowProps = Parameters<typeof AgentRowContentInner>[0];
 function sameRow(a: RowProps, b: RowProps): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof RowProps)[]);
   for (const k of keys) {
     if (k === "unread") {
       if (!sameUnread(a.unread, b.unread)) return false;
+    } else if (k === "busy") {
+      if (!sameBusy(a.busy, b.busy)) return false;
     } else if (k === "preview" || k === "avatar") {
       if (!sameNode(a[k], b[k])) return false;
     } else if (!Object.is(a[k], b[k])) return false;
@@ -52,7 +69,7 @@ function sameRow(a: RowProps, b: RowProps): boolean {
  *
  * Memoized: the lists re-render on activity polls, search keystrokes,
  * unread and preview changes; a row only when what it draws changed
- * (`unread` by value, `preview` by element props).
+ * (`unread` and `busy` by value, `preview` by element props).
  */
 export const AgentRowContent = memo(AgentRowContentInner, sameRow);
 

@@ -3,20 +3,60 @@
 // row swipes and the pin drag are untouched): a downward drag that starts
 // with the list at its top, mostly vertical, past `PULL_TRIGGER_PX` on
 // release, runs `onRefresh` once. `pull` (0…1) drives the indicator.
+//
+// The state lives in a small store the indicator subscribes to (not in
+// the list's own state): a pull updates every touchmove, and the list
+// holding it re-rendered every row each time.
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 
 export const PULL_TRIGGER_PX = 70;
 /** How long the indicator spins at least after a refresh starts. */
 export const PULL_SPIN_MS = 700;
 
+export type PullState = { pull: number; refreshing: boolean };
+
+/** The pull's state: read it with `usePullState` where it is drawn. */
+export interface PullStore {
+  get(): PullState;
+  subscribe(fn: () => void): () => void;
+}
+
+const AT_REST: PullState = { pull: 0, refreshing: false };
+
+function createPullStore(): PullStore & { set(patch: Partial<PullState>): void } {
+  let state = AT_REST;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => void listeners.delete(fn);
+    },
+    set(patch) {
+      const next = { ...state, ...patch };
+      if (next.pull === state.pull && next.refreshing === state.refreshing) return;
+      state = next.pull === 0 && !next.refreshing ? AT_REST : next;
+      for (const fn of [...listeners]) fn();
+    },
+  };
+}
+
+/** The pull's state, re-rendering only the component that draws it. */
+export function usePullState(store: PullStore): PullState {
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
+
 export function usePullToRefresh(
   ref: RefObject<HTMLElement | null>,
   onRefresh: () => void,
   enabled = true
-): { pull: number; refreshing: boolean } {
-  const [pull, setPull] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
+): PullStore {
+  const storeRef = useRef<ReturnType<typeof createPullStore> | null>(null);
+  storeRef.current ??= createPullStore();
+  const store = storeRef.current;
+  const setPull = (pull: number) => store.set({ pull });
+  const setRefreshing = (refreshing: boolean) => store.set({ refreshing });
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
 
@@ -78,5 +118,5 @@ export function usePullToRefresh(
     };
   }, [ref, enabled]);
 
-  return { pull, refreshing };
+  return store;
 }

@@ -328,3 +328,28 @@ describe("read notifications leave Notification Center", () => {
     expect(delivered.clearDelivered).toHaveBeenCalledWith("s1", { mode: "read", chats: [{ kind: "thread", id: "c1", seq: 7 }] });
   });
 });
+
+describe("an unchanged summary", () => {
+  it("leaves the store alone (no re-render), still pushes the totals", async () => {
+    await useUnreadStore.getState().refresh("s1");
+    const before = useUnreadStore.getState().servers;
+    const writes = vi.fn();
+    const off = useUnreadStore.subscribe(writes);
+    await useUnreadStore.getState().refresh("s1");
+    off();
+    expect(writes).not.toHaveBeenCalled();
+    expect(useUnreadStore.getState().servers).toBe(before);
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 6, waiting: 1 });
+  });
+
+  it("a changed one is written", async () => {
+    await useUnreadStore.getState().refresh("s1");
+    vi.mocked(api.getThreadUnread).mockResolvedValue({
+      ok: true,
+      data: { ...summary, total: 7, byConversation: [{ ...summary.byConversation[0], unread: 6, lastSeq: 8 }, summary.byConversation[1]] },
+    });
+    await useUnreadStore.getState().refresh("s1");
+    expect(useUnreadStore.getState().servers.s1?.total).toBe(7);
+    expect(useUnreadStore.getState().servers.s1?.byKey["thread:c1"]?.unread).toBe(6);
+  });
+});
