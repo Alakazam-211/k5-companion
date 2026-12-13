@@ -510,7 +510,9 @@ mod ios_keyboard {
     // height, set from the page: ios_keyboard_dismiss_padding).
     //
     // Idle by default: nothing runs while the keyboard just sits there.
-    // Every child scroll view's panGestureRecognizer gets a target; a pan
+    // While the keyboard is up (DidShow walks the scroll views; a DidHide
+    // that is not coming back walks them again to undo it all) every
+    // child scroll view's panGestureRecognizer gets a target; a pan
     // that BEGINS while the keyboard is up starts a CADisplayLink sampler.
     // It reads the keyboard's top each frame but posts only when the
     // keyboard has left its rest: the first EARLY_SAMPLES frames of the
@@ -529,6 +531,7 @@ mod ios_keyboard {
     // class name in the scene's windows, only its public geometry read.
     // Absent views / selectors just mean no tracking.
 
+    const UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_NONE: isize = 0;
     const UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_INTERACTIVE: isize = 2;
     const UI_GESTURE_STATE_BEGAN: isize = 1;
     const UI_GESTURE_STATE_ENDED: isize = 3;
@@ -536,7 +539,33 @@ mod ios_keyboard {
     const UI_GESTURE_STATE_FAILED: isize = 5;
 
     use std::cell::RefCell;
-    use std::sync::atomic::AtomicU64;
+    use std::sync::atomic::{AtomicU64, AtomicUsize};
+
+    use crate::kb_link::{RateGate, WalkMode};
+
+    /// Scroll views the last dismiss walk left interactive (diagnostics).
+    static INTERACTIVE_N: AtomicUsize = AtomicUsize::new(0);
+    /// The last dismiss walk applied (true) or reset (false) it.
+    static DISMISS_APPLIED: AtomicBool = AtomicBool::new(false);
+
+    /// Milliseconds since the first call (for the log gates).
+    fn mono_ms() -> f64 {
+        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
+    }
+
+    #[derive(Default)]
+    struct LogGates {
+        /// Per-pan lines (the link's start and its frequent stops).
+        pan: RateGate,
+        /// Dismiss walks for a padding change.
+        pad: RateGate,
+    }
+
+    thread_local! {
+        // Main thread only, like TRACK.
+        static LOG_GATES: RefCell<LogGates> = RefCell::new(LogGates::default());
+    }
 
     /// keyboardDismissPadding (iOS 17+) for every scroll view: the
     /// composer's height, so a dismiss drag starts at its top (f64 bits).
@@ -560,7 +589,9 @@ mod ios_keyboard {
         }
         let wk: *mut AnyObject = webview_ptr.cast();
         if !wk.is_null() {
-            set_interactive_dismiss(wk);
+            // The composer grows line by line: at most one log line a second.
+            let log = LOG_GATES.with(|g| g.borrow_mut().pad.allow(mono_ms()).is_some());
+            set_interactive_dismiss(wk, log);
         }
     }
     use std::sync::atomic::AtomicBool;
@@ -668,25 +699,64 @@ mod ios_keyboard {
         });
     }
 
-    /// `keyboardDismissMode = .interactive` on every UIScrollView inside
-    /// the web view except its own (disabled) top-level scroll view.
-    fn set_interactive_dismiss(wk: *mut AnyObject) {
+    /// Keyboard up (DidShow, a padding change): interactive dismiss on
+    /// every UIScrollView inside the web view except its own (disabled)
+    /// top-level scroll view. `log`: put the walk in the keyboard log.
+    fn set_interactive_dismiss(wk: *mut AnyObject, log: bool) {
+        let (n, seen) = walk_dismiss(wk, WalkMode::Apply);
+        if log {
+            diag(crate::kb_link::walk_line(WalkMode::Apply, n, seen));
+        }
+    }
+
+    /// Keyboard gone (DidHide, not coming back): undo the apply walk, so
+    /// nothing of the keyboard stays on the scroll views (a list scrolled
+    /// with the keyboard down is UIKit's plain scroll view again: no
+    /// dismiss mode, no pan target, no padding). The next DidShow applies
+    /// it all again.
+    fn reset_interactive_dismiss(wk: *mut AnyObject) {
+        let (n, seen) = walk_dismiss(wk, WalkMode::Reset);
+        diag(crate::kb_link::walk_line(WalkMode::Reset, n, seen));
+    }
+
+    /// Back in the app with a keyboard on screen but the dismiss reset (it
+    /// hid on the way out and no DidShow came back with it): apply it
+    /// again, as it was before the trip. Leaves KEYBOARD_UP alone.
+    fn reapply_dismiss_if_shown(wk: *mut AnyObject) {
+        if DISMISS_APPLIED.load(Ordering::Acquire) {
+            return;
+        }
+        let host = find_keyboard_host(wk).and_then(|(h, w)| host_overlap_of(wk, h, w));
+        if host.map_or(false, |o| o > crate::kb_link::UP_EPS) {
+            set_interactive_dismiss(wk, true);
+        }
+    }
+
+    /// One walk over the web view's scroll views; (changed, seen).
+    fn walk_dismiss(wk: *mut AnyObject, mode: WalkMode) -> (usize, usize) {
+        let mut counts = (0usize, 0usize);
         unsafe {
             let Some(scroll_class) = AnyClass::get(c"UIScrollView") else {
-                return;
+                return counts;
             };
             let top: *mut AnyObject = msg_send![wk, scrollView];
             let mut budget = 5000usize;
-            walk_scroll_views(wk, top, scroll_class, 0, &mut budget);
+            walk_scroll_views(wk, top, scroll_class, mode, 0, &mut budget, &mut counts);
         }
+        let applied = mode == WalkMode::Apply;
+        DISMISS_APPLIED.store(applied, Ordering::Release);
+        INTERACTIVE_N.store(if applied { counts.1 } else { 0 }, Ordering::Release);
+        counts
     }
 
     unsafe fn walk_scroll_views(
         view: *mut AnyObject,
         top: *mut AnyObject,
         scroll_class: &AnyClass,
+        mode: WalkMode,
         depth: u32,
         budget: &mut usize,
+        counts: &mut (usize, usize),
     ) {
         if view.is_null() || depth > 64 || *budget == 0 {
             return;
@@ -695,30 +765,13 @@ mod ios_keyboard {
         if view != top {
             let is_scroll: bool = msg_send![view, isKindOfClass: scroll_class];
             if is_scroll {
-                let mode: isize = msg_send![view, keyboardDismissMode];
-                if mode != UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_INTERACTIVE {
-                    let _: () = msg_send![view, setKeyboardDismissMode: UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_INTERACTIVE];
-                }
-                // Know when a drag that may dismiss the keyboard starts.
-                let observer = OBSERVER.load(Ordering::Acquire);
-                if !observer.is_null() {
-                    let pan: *mut AnyObject = msg_send![view, panGestureRecognizer];
-                    if !pan.is_null() {
-                        // remove + add: idempotent across walks.
-                        let _: () = msg_send![pan, removeTarget: observer, action: sel!(k2Pan:)];
-                        let _: () = msg_send![pan, addTarget: observer, action: sel!(k2Pan:)];
-                    }
-                }
-                let pad = f64::from_bits(DISMISS_PADDING.load(Ordering::Acquire));
-                if pad > 0.0 {
-                    let can: bool =
-                        msg_send![view, respondsToSelector: sel!(setKeyboardDismissPadding:)];
-                    if can {
-                        let cur: f64 = msg_send![view, keyboardDismissPadding];
-                        if (cur - pad).abs() >= 0.5 {
-                            let _: () = msg_send![view, setKeyboardDismissPadding: pad];
-                        }
-                    }
+                counts.1 += 1;
+                let changed = match mode {
+                    WalkMode::Apply => apply_dismiss(view),
+                    WalkMode::Reset => reset_dismiss(view),
+                };
+                if changed {
+                    counts.0 += 1;
                 }
             }
         }
@@ -729,8 +782,68 @@ mod ios_keyboard {
         let n: usize = msg_send![subviews, count];
         for i in 0..n {
             let sv: *mut AnyObject = msg_send![subviews, objectAtIndex: i];
-            walk_scroll_views(sv, top, scroll_class, depth + 1, budget);
+            walk_scroll_views(sv, top, scroll_class, mode, depth + 1, budget, counts);
         }
+    }
+
+    /// Interactive dismiss, the pan target and the padding on one scroll
+    /// view; true when its mode or padding changed.
+    unsafe fn apply_dismiss(view: *mut AnyObject) -> bool {
+        let mut changed = false;
+        let mode: isize = msg_send![view, keyboardDismissMode];
+        if mode != UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_INTERACTIVE {
+            let _: () = msg_send![view, setKeyboardDismissMode: UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_INTERACTIVE];
+            changed = true;
+        }
+        // Know when a drag that may dismiss the keyboard starts.
+        let observer = OBSERVER.load(Ordering::Acquire);
+        if !observer.is_null() {
+            let pan: *mut AnyObject = msg_send![view, panGestureRecognizer];
+            if !pan.is_null() {
+                // remove + add: idempotent across walks.
+                let _: () = msg_send![pan, removeTarget: observer, action: sel!(k2Pan:)];
+                let _: () = msg_send![pan, addTarget: observer, action: sel!(k2Pan:)];
+            }
+        }
+        let pad = f64::from_bits(DISMISS_PADDING.load(Ordering::Acquire));
+        if pad > 0.0 {
+            let can: bool = msg_send![view, respondsToSelector: sel!(setKeyboardDismissPadding:)];
+            if can {
+                let cur: f64 = msg_send![view, keyboardDismissPadding];
+                if (cur - pad).abs() >= 0.5 {
+                    let _: () = msg_send![view, setKeyboardDismissPadding: pad];
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// Undo `apply_dismiss` on one scroll view (only what it set: a mode
+    /// other than interactive is left alone); true when anything changed.
+    unsafe fn reset_dismiss(view: *mut AnyObject) -> bool {
+        let mut changed = false;
+        let mode: isize = msg_send![view, keyboardDismissMode];
+        if mode == UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_INTERACTIVE {
+            let _: () = msg_send![view, setKeyboardDismissMode: UI_SCROLL_VIEW_KEYBOARD_DISMISS_MODE_NONE];
+            changed = true;
+        }
+        let observer = OBSERVER.load(Ordering::Acquire);
+        if !observer.is_null() {
+            let pan: *mut AnyObject = msg_send![view, panGestureRecognizer];
+            if !pan.is_null() {
+                let _: () = msg_send![pan, removeTarget: observer, action: sel!(k2Pan:)];
+            }
+        }
+        let can: bool = msg_send![view, respondsToSelector: sel!(setKeyboardDismissPadding:)];
+        if can {
+            let cur: f64 = msg_send![view, keyboardDismissPadding];
+            if cur.abs() > 0.0 {
+                let _: () = msg_send![view, setKeyboardDismissPadding: 0.0f64];
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Keyboard overlap of the web view per its keyboardLayoutGuide.
@@ -1092,7 +1205,7 @@ mod ios_keyboard {
         if let Some(wk) = live_webview() {
             diag(format!("keyboard did show · {}", keyboard_frame_str(wk)));
             KEYBOARD_UP.store(true, Ordering::Release);
-            set_interactive_dismiss(wk);
+            set_interactive_dismiss(wk, true);
             ping_page(wk, "shown");
         }
     }
@@ -1121,6 +1234,12 @@ mod ios_keyboard {
                     let _: bool = msg_send![wk, endEditing: true];
                 }
             }
+            if !coming_back {
+                // Really gone (in the app or on the way out of it): nothing
+                // it set up stays on the scroll views. Property sets only,
+                // no focus change, so safe in the background too.
+                reset_interactive_dismiss(wk);
+            }
             reset_content_offset(wk);
             ping_page(wk, "hidden");
         }
@@ -1134,6 +1253,7 @@ mod ios_keyboard {
                 retaining_str(wk)
             ));
             reset_content_offset(wk);
+            reapply_dismiss_if_shown(wk);
             ping_page(wk, "active");
         }
         // Back in the foreground: WebKit sees the app as focused again by
@@ -1450,8 +1570,10 @@ mod ios_keyboard {
         // keep holding; the next DidBecomeActive schedules this again.
         if app_active() {
             release_focus_hold();
-            if RETURN_FIX_ON.load(Ordering::Acquire) {
-                if let Some(wk) = live_webview() {
+            if let Some(wk) = live_webview() {
+                // The keyboard may only be back now (after the return).
+                reapply_dismiss_if_shown(wk);
+                if RETURN_FIX_ON.load(Ordering::Acquire) {
                     ping_page(wk, "settled");
                 }
             }
