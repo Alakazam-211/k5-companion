@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHitchMeter, HITCH_LINES_PER_MIN, type LongTask } from "./scrollHitch";
+import { createHitchMeter, HITCH_GAP_MS, HITCH_LINES_PER_MIN, type LongTask } from "./scrollHitch";
 
 /** A meter on a hand-driven clock and frame queue. */
 function rig(longTasks?: () => readonly LongTask[] | null) {
@@ -44,18 +44,19 @@ describe("scroll hitch meter", () => {
     expect(r.pending()).toBe(1);
   });
 
-  it("logs a gap over 50 ms and not one at or under it", () => {
+  it("logs a gap over 25 ms and not one at or under it", () => {
+    expect(HITCH_GAP_MS).toBe(25);
     const r = rig();
     r.meter.scrolled("agents");
     r.frame(16); // baseline
     r.frame(16);
     r.meter.scrolled("agents");
-    r.frame(50);
+    r.frame(25);
     expect(r.lines).toEqual([]);
     r.meter.scrolled("agents");
-    r.frame(83);
+    r.frame(33);
     expect(r.lines).toHaveLength(1);
-    expect(r.lines[0]).toMatch(/^hitch 83ms · list=agents · /);
+    expect(r.lines[0]).toMatch(/^hitch 33ms · list=agents · /);
   });
 
   it("stops 500 ms after the last scroll", () => {
@@ -149,7 +150,7 @@ describe("scroll hitch meter", () => {
     expect(l.length).toBeLessThanOrEqual(480);
   });
 
-  it("writes at most 30 lines a minute and says how many it dropped", () => {
+  it("writes at most 60 lines a minute and says how many it dropped", () => {
     const r = rig();
     const hitch = () => {
       r.meter.scrolled("agents");

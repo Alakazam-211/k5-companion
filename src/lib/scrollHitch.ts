@@ -3,7 +3,7 @@
 // occasional hitches while scrolling that we can't reproduce without live
 // servers. While one of them scrolls (and 500 ms after its last scroll
 // event) this measures frames with requestAnimationFrame; a frame-to-frame
-// gap over 50 ms writes ONE line to the keyboard log (kbMark) saying what
+// gap over 25 ms (a pause a 120 Hz screen shows) writes ONE line to the keyboard log (kbMark) saying what
 // ran during that gap:
 //
 //   hitch 83ms · list=agents · late 2ms · react: ChatsList 2 (31ms),
@@ -31,15 +31,15 @@
 // small commit reads 0 or 1).
 //
 // Counts and timings only: nothing a person wrote, no names, no servers.
-// At most 30 lines a minute. Nothing runs outside a list scroll except the
+// At most 60 lines a minute. Nothing runs outside a list scroll except the
 // counters' one boolean check. Remove this module (and its few hooks) once
 // the hitch is found.
 
 import { useLayoutEffect, useRef } from "react";
 
-export const HITCH_GAP_MS = 50;
+export const HITCH_GAP_MS = 25;
 export const HITCH_IDLE_MS = 500;
-export const HITCH_LINES_PER_MIN = 30;
+export const HITCH_LINES_PER_MIN = 60;
 const MINUTE_MS = 60_000;
 const MAX_FRAME_KINDS = 6;
 const MAX_WHYS = 8;
