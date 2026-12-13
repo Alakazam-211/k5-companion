@@ -178,16 +178,15 @@ export function liveRowActivity(
     const r = view.rollups[trimPath(row.path)];
     if (r) return r;
   }
-  let out: { display: ActivityDisplay; at: number } | null = null;
+  let display: ActivityDisplay | null = null;
+  let at = 0;
   for (const [sid, s] of Object.entries(view.sessions)) {
     if (!sessionInRow(sid, s, row, isExtra, sessions)) continue;
     if (isExtra) return s;
-    out = {
-      display: !out || RANK[s.display] > RANK[out.display] ? s.display : out.display,
-      at: Math.max(out?.at ?? 0, s.at),
-    };
+    if (display === null || RANK[s.display] > RANK[display]) display = s.display;
+    at = Math.max(at, s.at);
   }
-  return out;
+  return display === null ? null : { display, at };
 }
 
 const ZERO = { subagents: 0, tools: 0, commands: 0 };

@@ -118,6 +118,7 @@ import { resetThreadPreviewQueue, useZenStore } from "./zenStore";
 
 class MockWS {
   static urls: string[] = [];
+  /** Every socket made in this file (a server's events hub outlives a test). */
   static all: MockWS[] = [];
   readyState = 0;
   onopen: (() => void) | null = null;
@@ -246,7 +247,6 @@ beforeEach(() => {
     ],
   };
   MockWS.urls = [];
-  MockWS.all = [];
   net.activity = {};
   net.snapshot = {};
   __resetLiveActivityForTests();
@@ -642,7 +642,7 @@ describe("live activity (frames, not the 30 s summary)", () => {
     // From here a snapshot read never answers: what shows on return is
     // the mirror the frames kept.
     net.snapshot["alpha.k2.dev"] = "hang";
-    const hub = MockWS.all.filter((w) => w.url.includes("alpha.k2.dev/cli/sessions/events")).pop();
+    const hub = MockWS.all.filter((w) => w.url.includes("alpha.k2.dev/cli/sessions/events") && w.onmessage).pop();
     expect(hub?.onmessage).toBeTruthy();
     act(() => hub!.onmessage!({ data: JSON.stringify(frame("working", "/a", "alpha", "ia")) }));
     // Hidden: nothing on screen changed.

@@ -1071,12 +1071,16 @@ export function ChatsList() {
   const listUp = zenScreen === "list";
   const listUpRef = useRef(listUp);
   listUpRef.current = listUp;
-  /** The server whose frames kept flowing (quietly) the whole time the
-   *  list was hidden; null once that chain broke (another server's room,
-   *  the list not live, a socket reopen). */
-  const quietFed = useRef<string | null>(null);
+  /** One per frame subscription: a new one means frames may have been
+   *  missed in between. */
+  const framesGen = useRef(0);
+  /** The list went hidden on this server with this subscription; null once
+   *  the chain broke (a socket reopen while hidden). Back on the list with
+   *  the same server and subscription, the mirror is current. */
+  const quietFed = useRef<{ id: string; gen: number } | null>(null);
   useEffect(() => {
     if (source !== "live") return;
+    framesGen.current += 1;
     const frames = subscribeAppEvents(zen, isActivityChangedFrame, () => {}, (f) =>
       useZenStore.getState().applyActivityFrame(f, listUpRef.current ? undefined : { quiet: true })
     );
@@ -1089,7 +1093,6 @@ export function ChatsList() {
     return () => {
       frames.stop();
       offSignal();
-      quietFed.current = null;
     };
   }, [source, zen]);
 
@@ -1099,8 +1102,9 @@ export function ChatsList() {
     if (source !== "live" || zenScreen !== "list") return;
     // Back from a chat on this server: the mirror the quiet frames kept,
     // at once; the snapshot re-read below confirms it.
-    if (quietFed.current === zen.id) useZenStore.getState().commitActivityMirror();
+    const fed = quietFed.current;
     quietFed.current = null;
+    if (fed && fed.id === zen.id && fed.gen === framesGen.current) useZenStore.getState().commitActivityMirror();
     let timer: ReturnType<typeof setTimeout> | null = null;
     let snapshotAt = 0;
     let sweepAt = Date.now();
@@ -1135,7 +1139,7 @@ export function ChatsList() {
       offSignal();
       // Leaving the list (a chat opens): from here frames only feed the
       // mirror, quietly, until it is back.
-      quietFed.current = zen.id;
+      quietFed.current = { id: zen.id, gen: framesGen.current };
     };
   }, [source, zenScreen, refreshActivity, zen]);
 
@@ -1295,8 +1299,6 @@ export function ChatsList() {
     }
   }, [multi.on, onHome, zenScreen, homeViews, multi.entries]);
 
-  /** A non-active row's status, failure and activity. Its server's 5 s
-   *  snapshot (Q7) gives counts; otherwise the summary's dot and word. */
   /** A row from another server: the activity it would show (its server's
    *  snapshot when it has one, else the summary's), unless that server's
    *  live frames (`liveActivity`) say something newer. `known`: the
@@ -1321,6 +1323,9 @@ export function ChatsList() {
     if (live !== undefined) return { known: true, shown: live };
     return { known: hasSnap, shown: hasSnap ? snapBusy : null };
   };
+  /** A non-active row's status, failure and activity. Its server's 5 s
+   *  snapshot (Q7) gives counts; otherwise the summary's dot and word;
+   *  either way its live frames when newer. */
   const remoteView = (r: MergedRow) => {
     const hasSnap = multi.snapshotIds.includes(r.serverId) && snapshotCapable(r.serverId);
     const snap = multi.byServer[r.serverId];
