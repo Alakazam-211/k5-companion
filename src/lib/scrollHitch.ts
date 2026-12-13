@@ -3,7 +3,9 @@
 // occasional hitches while scrolling that we can't reproduce without live
 // servers. While one of them scrolls (and 500 ms after its last scroll
 // event) this measures frames with requestAnimationFrame; a frame-to-frame
-// gap over 25 ms (a pause a 120 Hz screen shows) writes ONE line to the keyboard log (kbMark) saying what
+// gap over 25 ms (a pause a 120 Hz screen shows), and over 1.6 of the
+// page's own frame times (Low Power Mode caps rAF at 30 fps; such lines end
+// `beat 33ms`), writes ONE line to the keyboard log (kbMark) saying what
 // ran during that gap:
 //
 //   hitch 83ms · list=agents · late 2ms · react: ChatsList 2 (31ms),
@@ -42,6 +44,13 @@
 import { useLayoutEffect, useRef } from "react";
 
 export const HITCH_GAP_MS = 25;
+/** A gap is a hitch only past this many of the page's own frame times
+ *  ("beat": the shortest recent gap). Low Power Mode caps rAF at 30 fps,
+ *  so every 33 ms frame would otherwise read as a hitch. */
+export const HITCH_BEATS = 1.6;
+const BEAT_WINDOW = 20;
+/** Frame times above this mean a capped page (60 Hz is 16.7 ms). */
+const THROTTLED_BEAT_MS = 20;
 export const HITCH_IDLE_MS = 500;
 export const HITCH_LINES_PER_MIN = 60;
 const MINUTE_MS = 60_000;
@@ -101,6 +110,7 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
   let list = "list";
   let lastScroll = 0;
   let prevT: number | null = null;
+  const gaps: number[] = [];
   const react = new Map<string, { n: number; ms: number }>();
   const stores = new Map<string, number>();
   const frames = new Map<string, number>();
@@ -172,6 +182,9 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
       parts.push(`why: ${top.map(([k, n]) => `${k} ${n}`).join(", ")}`);
     }
     if (dropped) parts.push(`dropped ${dropped}`);
+    // A capped page (Low Power Mode: 30 fps) says so.
+    const b = beat();
+    if (b !== null && b > THROTTLED_BEAT_MS) parts.push(`beat ${ms(b)}ms`);
     return parts.join(" · ");
   }
 
@@ -188,8 +201,19 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
     deps.mark(text);
   }
 
+  /** The page's frame time lately (the shortest recent gap), or null. */
+  function beat(): number | null {
+    return gaps.length ? Math.min(...gaps) : null;
+  }
+
   function tick(t: number): void {
-    if (prevT !== null && t - prevT > HITCH_GAP_MS) report(t - prevT, prevT, t);
+    if (prevT !== null) {
+      const gap = t - prevT;
+      const b = beat();
+      if (gap > Math.max(HITCH_GAP_MS, b === null ? 0 : b * HITCH_BEATS)) report(gap, prevT, t);
+      gaps.push(gap);
+      if (gaps.length > BEAT_WINDOW) gaps.shift();
+    }
     reset();
     prevT = t;
     if (deps.now() - lastScroll > HITCH_IDLE_MS) {

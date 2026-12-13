@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHitchMeter, HITCH_GAP_MS, HITCH_LINES_PER_MIN, type HitchLoad, type LongTask } from "./scrollHitch";
+import { createHitchMeter, HITCH_BEATS, HITCH_GAP_MS, HITCH_LINES_PER_MIN, type HitchLoad, type LongTask } from "./scrollHitch";
 
 /** A meter on a hand-driven clock and frame queue. */
 function rig(longTasks?: () => readonly LongTask[] | null, load?: () => HitchLoad | null) {
@@ -58,6 +58,23 @@ describe("scroll hitch meter", () => {
     r.frame(33);
     expect(r.lines).toHaveLength(1);
     expect(r.lines[0]).toMatch(/^hitch 33ms · list=agents · /);
+  });
+
+  it("at a capped 30 fps (Low Power Mode) steady frames aren't hitches", () => {
+    expect(HITCH_BEATS).toBe(1.6);
+    const r = rig(() => []);
+    r.meter.scrolled("home");
+    r.frame(33); // baseline
+    for (let i = 0; i < 10; i++) {
+      r.meter.scrolled("home");
+      r.frame(i % 2 ? 33 : 34);
+    }
+    expect(r.lines).toEqual([]);
+    r.meter.scrolled("home");
+    r.frame(70);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatch(/^hitch 70ms · list=home · /);
+    expect(r.lines[0]).toMatch(/ · beat 33ms( · |$)/);
   });
 
   it("stops 500 ms after the last scroll", () => {
