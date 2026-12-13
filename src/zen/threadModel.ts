@@ -362,6 +362,12 @@ function mountainDayKey(d: Date): string {
   return dayKeyFmt.format(d);
 }
 
+/** Today's Mountain Time date (`2026-12-12`): a cache key for list times
+ *  ("3:04 PM" becomes "Yesterday" when it changes). */
+export function mountainTodayKey(): string {
+  return mountainDayKey(new Date());
+}
+
 function mountainClock(d: Date): string {
   timeFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
   return timeFmt.format(d);
