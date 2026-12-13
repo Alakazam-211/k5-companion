@@ -109,14 +109,28 @@ export interface HomeChatFace {
   pictureOf?: PersonPictureRef;
 }
 
+/** Refs handed out, by value: the same person gets the same object on
+ *  every render, so a memoized row (whose avatar compares its props by
+ *  identity) skips re-rendering. Cleared when it grows past a bound. */
+const pictureRefs = new Map<string, PersonPictureRef>();
+const PICTURE_REFS_MAX = 2000;
+
 /** Who a person is for their profile picture (PersonAvatar `pictureOf`);
- *  null when the server doesn't send `pictureRev` (older daemons). */
+ *  null when the server doesn't send `pictureRev` (older daemons). The
+ *  same values give the same object. */
 export function pictureRefOf(
   serverId: string | null | undefined,
   p: { ext: string; username: string; pictureRev?: string | null } | null | undefined
 ): PersonPictureRef | null {
   if (!serverId || !p || !p.ext || p.pictureRev === undefined) return null;
-  return { serverId, ext: p.ext, username: p.username, rev: p.pictureRev };
+  const rev = p.pictureRev;
+  const key = `${serverId}\u0000${p.ext}\u0000${p.username}\u0000${rev === null ? "\u0001" : `=${rev}`}`;
+  const hit = pictureRefs.get(key);
+  if (hit) return hit;
+  if (pictureRefs.size >= PICTURE_REFS_MAX) pictureRefs.clear();
+  const ref: PersonPictureRef = { serverId, ext: p.ext, username: p.username, rev };
+  pictureRefs.set(key, ref);
+  return ref;
 }
 
 /** A member's picture: their username (the colour), name (the initials)

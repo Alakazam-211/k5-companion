@@ -305,6 +305,16 @@ describe("the faces' refs", () => {
     expect(pictureRefOf("s1", null)).toBeNull();
   });
 
+  it("pictureRefOf: the same values give the same object (rows stay memoized)", () => {
+    const a = pictureRefOf("s1", person(1, "r1"));
+    expect(pictureRefOf("s1", person(1, "r1"))).toBe(a);
+    expect(pictureRefOf("s1", person(1, "r2"))).not.toBe(a);
+    expect(pictureRefOf("s1", person(1, "r2"))).toEqual({ serverId: "s1", ext: "k2:connect:p1", username: "u1", rev: "r2" });
+    expect(pictureRefOf("s2", person(1, "r1"))).not.toBe(a);
+    expect(pictureRefOf("s1", person(1, null))).toBe(pictureRefOf("s1", person(1, null)));
+    expect(pictureRefOf("s1", person(1, null))).not.toBe(pictureRefOf("s1", person(1, "")));
+  });
+
   it("homeChatFace carries the ref only with a server id and a rev", () => {
     const people: HomeChatPeople = { me: { ext: "k2:owner", memberId: "1" }, people: [person(1, "r1"), person(2, undefined)] };
     expect(homeChatFace(people, "101", "s1").pictureOf).toEqual({ serverId: "s1", ext: "k2:connect:p1", username: "u1", rev: "r1" });
