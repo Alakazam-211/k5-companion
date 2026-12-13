@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { renderGlassMasks, shapeFromRect, type GlassShape } from "./glassMerge";
+import { renderGlassMasks, shapeFromRect, type GlassMaskStyle, type GlassShape } from "./glassMerge";
 import { PRESSING_CLASS } from "../lib/usePressSpring";
 import { CORNER_CURVE_ATTR, CORNER_ENGINE_ATTR, CORNER_K, CORNERS_ATTR } from "../theme/corners";
 
@@ -12,6 +12,44 @@ function decoded(url: string): Promise<void> {
   const img = new Image();
   img.src = url;
   return typeof img.decode === "function" ? img.decode().catch(() => undefined) : Promise.resolve();
+}
+
+/** Mask pairs kept for reuse: every chat opens the same header (same
+ *  size, pieces, palette), so its masks are drawn once, not on every open
+ *  (each drawing made two new full-header PNGs at up to 3x, and WebKit
+ *  holds what it decoded of them). A few, for the header's states (Done
+ *  vs back, search open, another agent's name). */
+const MASK_CACHE_MAX = 4;
+const maskCache = new Map<string, { fill: string; rim: string }>();
+
+/** renderGlassMasks, from the cache when the very same drawing was made
+ *  before (the key is every input, unrounded: the same pixels). */
+function glassMasks(
+  width: number,
+  height: number,
+  dpr: number,
+  buttons: GlassShape[],
+  pill: GlassShape | null,
+  style: GlassMaskStyle
+): { fill: string; rim: string } | null {
+  const key = JSON.stringify([width, height, dpr, buttons, pill, style]);
+  const hit = maskCache.get(key);
+  if (hit) {
+    // Most recently used goes last.
+    maskCache.delete(key);
+    maskCache.set(key, hit);
+    return hit;
+  }
+  const masks = renderGlassMasks(width, height, dpr, buttons, pill, undefined, style);
+  if (!masks) return null;
+  maskCache.set(key, masks);
+  while (maskCache.size > MASK_CACHE_MAX) maskCache.delete(maskCache.keys().next().value as string);
+  return masks;
+}
+
+/** Tests only: forget the kept masks. */
+export function __clearGlassMaskCacheForTests(): void {
+  maskCache.clear();
 }
 
 /** The squircle the pieces are drawn with, or undefined under Round. The
@@ -95,11 +133,11 @@ export function HeaderGlass() {
       if (strength !== undefined) for (const [el, h] of heights) el.style.setProperty(GLASS_HEIGHT_VAR, `${h}px`);
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       // Veil draws iOS's light edge in the rim (glassMerge.ts).
-      const style = document.documentElement.getAttribute("data-scheme") === "light" ? "light" : "dark";
+      const style: GlassMaskStyle = document.documentElement.getAttribute("data-scheme") === "light" ? "light" : "dark";
       const key = JSON.stringify([Math.round(base.width), Math.round(base.height), dpr, buttons, pill, style]);
       if (key === lastKey) return;
       lastKey = key;
-      const masks = buttons.length || pill ? renderGlassMasks(base.width, base.height, dpr, buttons, pill, undefined, style) : null;
+      const masks = buttons.length || pill ? glassMasks(base.width, base.height, dpr, buttons, pill, style) : null;
       if (!masks) {
         host.removeAttribute(GLASS_MERGED_ATTR);
         return;

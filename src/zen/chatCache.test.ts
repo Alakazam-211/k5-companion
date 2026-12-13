@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createChatCache } from "./chatCache";
+import { createChatCache, estimateChatBytes } from "./chatCache";
 import {
   CHAT_CACHE_SCHEMA,
   memoryBackend,
@@ -44,6 +44,32 @@ const put = (cache: ReturnType<typeof createChatCache>, key: string, messages: T
     conversationId: extra.conversationId ?? "conv",
     hasMore: extra.hasMore ?? false,
   });
+
+describe("estimateChatBytes", () => {
+  it("is close to the JSON size for words, without stringifying the chat", () => {
+    for (const text of ["hi", "x".repeat(400), "y".repeat(5000)]) {
+      const messages = range(50, text);
+      const real = JSON.stringify(messages).length;
+      const est = estimateChatBytes(messages);
+      expect(est).toBeGreaterThanOrEqual(real * 0.8);
+      expect(est).toBeLessThanOrEqual(real * 1.5 + 50 * 160);
+    }
+    const stringify = vi.spyOn(JSON, "stringify");
+    estimateChatBytes(range(200, "z".repeat(1000)));
+    expect(stringify).not.toHaveBeenCalled();
+    stringify.mockRestore();
+  });
+
+  it("grows with text, files and cards", () => {
+    const plain = estimateChatBytes([msg(1, "hello")]);
+    expect(estimateChatBytes([msg(1, "hello there")])).toBe(plain + 6);
+    const withFile = { ...msg(1, "hello"), files: [{}, {}] } as unknown as ThreadMessage;
+    expect(estimateChatBytes([withFile])).toBeGreaterThan(plain);
+    const withCard = { ...msg(1, "hello"), linkPreview: { url: "https://example.com" } } as unknown as ThreadMessage;
+    expect(estimateChatBytes([withCard])).toBeGreaterThan(plain);
+    expect(estimateChatBytes([])).toBe(2);
+  });
+});
 
 describe("chatCache", () => {
   it("memory first, synchronously", () => {

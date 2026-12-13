@@ -11,7 +11,7 @@ vi.mock("./glassMerge", async (orig) => ({
   renderGlassMasks: vi.fn(() => ({ fill: "data:fill", rim: "data:rim" })),
 }));
 
-import { GLASS_MERGED_ATTR, HeaderGlass } from "./HeaderGlass";
+import { GLASS_MERGED_ATTR, HeaderGlass, __clearGlassMaskCacheForTests } from "./HeaderGlass";
 import { renderGlassMasks, type GlassShape } from "./glassMerge";
 import { applyCorners } from "../theme/corners";
 
@@ -41,6 +41,7 @@ afterEach(() => {
   cleanup();
   applyCorners("round");
   vi.mocked(renderGlassMasks).mockClear();
+  __clearGlassMaskCacheForTests();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -99,6 +100,59 @@ describe("HeaderGlass", () => {
     await act(async () => undefined);
     frame();
     expect(renderGlassMasks).toHaveBeenCalledTimes(2);
+  });
+
+  const sized = (width: number) =>
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({
+      left: 0, top: 0, width, height: 40, right: width, bottom: 40, x: 0, y: 0, toJSON() {},
+    } as DOMRect);
+
+  it("a chat opened again reuses its masks: nothing drawn, the same images", () => {
+    const first = render(<Header />);
+    frame();
+    const fill = screen.getByTestId("header-glass-fill").style.webkitMaskImage;
+    const rim = screen.getByTestId("header-glass-rim").style.webkitMaskImage;
+    first.unmount();
+    render(<Header />);
+    frame();
+    expect(renderGlassMasks).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("header-glass-fill").style.webkitMaskImage).toBe(fill);
+    expect(screen.getByTestId("header-glass-rim").style.webkitMaskImage).toBe(rim);
+  });
+
+  it("keeps the last 4 drawings; a fifth pushes out the least recently used", () => {
+    const open = (width: number) => {
+      sized(width);
+      const r = render(<Header />);
+      frame();
+      r.unmount();
+    };
+    for (const w of [100, 101, 102, 103]) open(w);
+    expect(renderGlassMasks).toHaveBeenCalledTimes(4);
+    // 100 used again: now the most recent, so 101 is the one to go.
+    open(100);
+    expect(renderGlassMasks).toHaveBeenCalledTimes(4);
+    open(104);
+    expect(renderGlassMasks).toHaveBeenCalledTimes(5);
+    open(100);
+    expect(renderGlassMasks).toHaveBeenCalledTimes(5);
+    open(101);
+    expect(renderGlassMasks).toHaveBeenCalledTimes(6);
+  });
+
+  it("another palette is another drawing", () => {
+    const first = render(<Header />);
+    frame();
+    first.unmount();
+    document.documentElement.setAttribute("data-scheme", "light");
+    try {
+      render(<Header />);
+      frame();
+      expect(renderGlassMasks).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(renderGlassMasks).mock.lastCall![6]).toBe("light");
+    } finally {
+      document.documentElement.removeAttribute("data-scheme");
+    }
   });
 
   it("guard: the pieces' own corners change only under a Squircle engine", async () => {

@@ -190,7 +190,8 @@ export function startShareTargets(): () => void {
     if (s.channels !== p.channels || s.people !== p.people) kick();
   }));
   stops.push(useAgentPictures.subscribe((s, p) => {
-    if (s.pics !== p.pics) kick();
+    // `small`: an inline picture's stored copy, which is what is shared.
+    if (s.pics !== p.pics || s.small !== p.small) kick();
   }));
   stops.push(usePersonPictures.subscribe((s, p) => {
     if (s.pics !== p.pics) kick();

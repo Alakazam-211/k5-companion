@@ -31,6 +31,37 @@ export const CACHE_MAX_CHATS = 150;
 export const CACHE_MAX_BYTES = 15 * 1024 * 1024;
 export const WRITE_DEBOUNCE_MS = 800;
 
+/** Per message, in `estimateChatBytes`: its JSON keys and small fields
+ *  (id, seq, from, at, kind, mine, flags). */
+const MESSAGE_OVERHEAD_BYTES = 160;
+/** Each structured part of a message (a file, a card, a preview, a reply). */
+const PART_BYTES = 300;
+const PARTS: readonly (keyof ThreadMessage)[] = [
+  "choice",
+  "stashOffer",
+  "approval",
+  "secret",
+  "systemNotice",
+  "replyTo",
+  "linkPreview",
+  "tiers",
+  "cardStub",
+  "delivery",
+];
+
+/** About how many bytes `messages` take as JSON, for the byte budget,
+ *  from their text lengths: no stringify of the whole chat each time one
+ *  is saved. Close for words (most of a chat), rough for cards. */
+export function estimateChatBytes(messages: readonly ThreadMessage[]): number {
+  let n = 2;
+  for (const m of messages) {
+    n += MESSAGE_OVERHEAD_BYTES + (m.text?.length ?? 0) + (m.id?.length ?? 0) + (m.from?.length ?? 0);
+    if (m.files) n += m.files.length * PART_BYTES;
+    for (const k of PARTS) if (m[k]) n += PART_BYTES;
+  }
+  return n;
+}
+
 export type CacheHit = { entry: CachedChat; from: "memory" | "device" };
 
 export type RememberInput = {
@@ -174,7 +205,7 @@ export function createChatCache(opts: Opts = {}): ChatCache {
     const idx = await ensureIndex();
     // A wipe queued after this step deletes whatever it writes (serial).
     for (const e of batch) {
-      const entry: CachedChat = { ...e, bytes: JSON.stringify(e.messages).length };
+      const entry: CachedChat = { ...e, bytes: estimateChatBytes(e.messages) };
       try {
         await backend().put(entry);
         idx.set(entry.key, metaOf(entry));

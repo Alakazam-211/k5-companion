@@ -192,5 +192,8 @@ export function renderGlassMasks(
   }
   fctx.putImageData(fimg, 0, 0);
   rctx.putImageData(rimg, 0, 0);
-  return { fill: cf.toDataURL(), rim: cr.toDataURL() };
+  const out = { fill: cf.toDataURL(), rim: cr.toDataURL() };
+  // Give the canvases' memory back now, not whenever they are collected.
+  cf.width = cf.height = cr.width = cr.height = 0;
+  return out;
 }
