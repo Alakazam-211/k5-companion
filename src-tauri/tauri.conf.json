@@ -35,7 +35,7 @@
     "iOS": {
       "minimumSystemVersion": "15.0",
       "infoPlist": "Info.ios.plist",
-      "bundleVersion": "202612121841"
+      "bundleVersion": "202612121854"
     },
     "android": {
       "minSdkVersion": 26
