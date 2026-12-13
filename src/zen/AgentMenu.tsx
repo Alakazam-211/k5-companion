@@ -260,6 +260,7 @@ export function AgentMenu({
           aria-hidden
           className="fixed pointer-events-none"
           data-testid={`${testId}-lifted`}
+          data-radius={liftSurface ? "group" : undefined}
           style={{
             zIndex: z + 1,
             left: lifted.rect.left,
@@ -298,6 +299,7 @@ export function AgentMenu({
         className="zen-glass fixed flex flex-col"
         data-testid={testId}
         data-lifted={focus ? "1" : undefined}
+        data-radius="box"
         style={{
           zIndex: z + 2,
           ...place,
@@ -326,6 +328,7 @@ export function AgentMenu({
               role="menuitem"
               aria-disabled={e.disabled || undefined}
               className="w-full flex items-center text-left bg-transparent border-0 text-[16px]"
+              data-radius="row"
               style={{
                 gap: 10,
                 padding: "10px 12px",

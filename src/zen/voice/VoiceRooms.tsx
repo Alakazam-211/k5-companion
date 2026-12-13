@@ -210,7 +210,7 @@ function ServerRooms({ server }: { server: ServerEntry }) {
       <h2 className="text-[13px] uppercase" style={{ color: "var(--color-text-muted)", padding: "0 14px 6px", letterSpacing: 0.4 }}>
         {label}
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }}>
         {!r ? (
           <p className="text-[14px]" style={{ padding: 14, color: "var(--color-text-muted)" }}>
             Loading…
@@ -271,6 +271,7 @@ export function VoiceRoomsOverlay({ onClose }: { onClose: () => void }) {
       <button
         type="button"
         className="w-full text-left text-[14px] k2-tile"
+        data-radius="card"
         style={{ padding: 12, marginBottom: 14, borderRadius: "var(--radius-card)", color: "var(--color-status-warn-text)" }}
         onClick={clearNotice}
         data-testid="voice-notice"
@@ -395,6 +396,7 @@ export function ConsentSheet() {
   return (
     <div
       className="absolute left-0 right-0 k2-tile"
+      data-radius="box"
       style={{
         bottom: "calc(84px + var(--safe-bottom))",
         margin: "0 12px",
@@ -485,7 +487,7 @@ export function CallBar({ top, notice }: { top: string | number; notice?: ReactN
             {/* The recording sheet sits over the tile: the layer steps under the page. */}
             {live ? <VideoTile covered={!!call.consent} /> : null}
             <div className="flex-1" />
-            <div className="k2-tile shrink-0" style={{ padding: "10px 12px", borderRadius: "var(--radius-box)" }}>
+            <div className="k2-tile shrink-0" data-radius="box" style={{ padding: "10px 12px", borderRadius: "var(--radius-box)" }}>
               <CallLine room={call.room} status={call.phase === "joining" ? "Joining…" : call.phase === "reconnecting" ? "Reconnecting…" : "Connected"} />
             </div>
           </>

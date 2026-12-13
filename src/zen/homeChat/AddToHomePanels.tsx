@@ -541,6 +541,7 @@ export function NewChannelForm({
                   <span
                     aria-hidden
                     className="shrink-0 flex items-center justify-center"
+                    data-radius="circle"
                     style={{
                       width: 22,
                       height: 22,
@@ -572,6 +573,7 @@ export function NewChannelForm({
         <button
           type="button"
           className="shrink-0 text-[16px] font-semibold k2-filled-button"
+          data-radius="pill"
           style={{
             minHeight: 44,
             padding: "0 18px",
@@ -614,12 +616,14 @@ export function Seg<V extends string>({
       role="group"
       aria-label={ariaLabel}
       className="zen-seg flex items-center shrink-0 zen-glass zen-glass-pill"
+      data-radius="pill"
       style={{ position: "relative", height, padding: 2, borderRadius: "var(--radius-pill)", overflow: "hidden" }}
       data-testid={testIdPrefix}
     >
       <span
         className="zen-seg-thumb k2-pill-in"
         aria-hidden
+        data-radius="pill"
         style={{
           position: "absolute",
           top: 2,

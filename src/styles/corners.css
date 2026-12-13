@@ -113,100 +113,130 @@ html[data-corners="squircle"] {
   border-radius: var(--radius-circle);
 }
 
-/* What Squircle reads of a rounded element, one rule per role, matched on
-   the token in the inline style or the class: --k2-r, the role, and --k2-in,
+/* What Squircle reads of a rounded element: --k2-r, the role, and --k2-in,
    how far inside that corner it runs (a row in a drawer, a thumb in its
-   track). */
-:where([style*="var(--radius-"], [class*="rounded-"]) {
+   track). A role is found by a key of its own, never by searching every
+   element's style or class (selectorKeys.test.ts): an inline role by the
+   data-radius="<role>" beside it (radiusMarks.test.ts), a class by itself.
+   Every rule here weighs one class, so the order decides: the classes that
+   read a role in their own rule come first, then the roles, inline or as a
+   class, which win; .k2-pill-in last. */
+[data-radius],
+.rounded-pill,
+.rounded-circle,
+.rounded-card,
+.rounded-group,
+.rounded-avatar,
+.rounded-box,
+.rounded-mark,
+.rounded-control,
+.zen-glass-pill,
+.zen-seg-btn,
+.k2-drawer-tag,
+.zen-fold-toggle,
+.k2-hc-chip,
+.zen-glass-round,
+.k2-drawer:where(.k2-tile),
+.fv-fence,
+.thread-link-card,
+.thread-link-card-img,
+.fv-md-img,
+img:where(.fv-docx *),
+.k2-hc-wash {
   --k2-in: 0px;
 }
-[style*="var(--radius-box)"],
-.rounded-box {
+/* Classes that read a role in their own rule (index.css and the other
+   style sheets). A new one goes here, in the native rule below and in
+   src/theme/curveSheet.ts. */
+.zen-glass-pill,
+.zen-seg-btn,
+.k2-drawer-tag,
+.zen-fold-toggle,
+.k2-hc-chip {
+  --k2-r: var(--radius-pill);
+}
+.zen-glass-round,
+.k2-drawer:where(.k2-tile) {
   --k2-r: var(--radius-box);
 }
-[style*="var(--radius-group)"],
-.rounded-group {
-  --k2-r: var(--radius-group);
-}
-[style*="var(--radius-sheet)"] {
-  --k2-r: var(--radius-sheet);
-}
-[style*="var(--radius-card)"],
-.rounded-card {
-  --k2-r: var(--radius-card);
-}
-[style*="var(--radius-field-multiline)"] {
-  --k2-r: var(--radius-field-multiline);
-}
-[style*="var(--radius-menu)"] {
-  --k2-r: var(--radius-menu);
-}
-[style*="var(--radius-composer)"] {
-  --k2-r: var(--radius-composer);
-}
-[style*="var(--radius-drawer)"] {
-  --k2-r: var(--radius-drawer);
-}
-[style*="var(--radius-row)"] {
+.k2-drawer-row {
   --k2-r: var(--radius-box);
   --k2-in: 6px;
 }
-[style*="var(--radius-bubble)"] {
+.fv-fence {
+  --k2-r: var(--radius-control);
+}
+.thread-link-card {
+  --k2-r: var(--radius-card);
+}
+.thread-link-card-img,
+.fv-md-img,
+img:where(.fv-docx *) {
+  --k2-r: var(--radius-chip);
+}
+.k2-hc-wash {
+  --k2-r: var(--radius-group);
+}
+/* The roles, inline or as a class: one rule per role. */
+[data-radius~="box"],
+.rounded-box {
+  --k2-r: var(--radius-box);
+}
+[data-radius~="group"],
+.rounded-group {
+  --k2-r: var(--radius-group);
+}
+[data-radius~="sheet"] {
+  --k2-r: var(--radius-sheet);
+}
+[data-radius~="card"],
+.rounded-card {
+  --k2-r: var(--radius-card);
+}
+[data-radius~="field-multiline"] {
+  --k2-r: var(--radius-field-multiline);
+}
+[data-radius~="menu"] {
+  --k2-r: var(--radius-menu);
+}
+[data-radius~="composer"] {
+  --k2-r: var(--radius-composer);
+}
+[data-radius~="drawer"] {
+  --k2-r: var(--radius-drawer);
+}
+[data-radius~="row"] {
+  --k2-r: var(--radius-box);
+  --k2-in: 6px;
+}
+[data-radius~="bubble"] {
   --k2-r: var(--radius-bubble);
 }
-[style*="var(--radius-control)"],
+[data-radius~="control"],
 .rounded-control {
   --k2-r: var(--radius-control);
 }
-[style*="var(--radius-chip)"] {
+[data-radius~="chip"] {
   --k2-r: var(--radius-chip);
 }
-[style*="var(--radius-tag)"] {
+[data-radius~="tag"] {
   --k2-r: var(--radius-tag);
 }
-[style*="var(--radius-mark)"],
+[data-radius~="mark"],
 .rounded-mark {
   --k2-r: var(--radius-mark);
 }
-[style*="var(--radius-pill)"],
+[data-radius~="pill"],
 .rounded-pill {
   --k2-r: var(--radius-pill);
 }
-[style*="var(--radius-avatar)"],
+[data-radius~="avatar"],
 .rounded-avatar {
   --k2-r: var(--radius-avatar);
 }
 
-/* Classes that read a role in their own rule (index.css and the other
-   style sheets): the same hook, at no weight, so an inline role wins. A new
-   one goes here, in the native rule below and in src/theme/curveSheet.ts. */
-:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash) {
-  --k2-in: 0px;
-}
 .k2-pill-in {
   --k2-in: var(--k2-gap, 2.5px);
-}
-:where(.zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
-  --k2-r: var(--radius-pill);
-}
-:where(.zen-glass-round, .k2-tile.k2-drawer) {
-  --k2-r: var(--radius-box);
-}
-:where(.k2-drawer-row) {
-  --k2-r: var(--radius-box);
-  --k2-in: 6px;
-}
-:where(.fv-fence) {
-  --k2-r: var(--radius-control);
-}
-:where(.thread-link-card) {
-  --k2-r: var(--radius-card);
-}
-:where(.thread-link-card-img, .fv-md-img, .fv-docx img) {
-  --k2-r: var(--radius-chip);
-}
-:where(.k2-hc-wash) {
-  --k2-r: var(--radius-group);
 }
 
 /* ── Squircle ─────────────────────────────────────────────────────────
@@ -221,8 +251,29 @@ html[data-corners="squircle"] {
    nothing else. */
 
 /* Native (an engine with corner-shape): the element's own corners. */
-html[data-corner-engine="native"]
-  :where([style*="var(--radius-"], [class*="rounded-"], .zen-glass-pill, .zen-seg-btn, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip, .zen-glass-round, .k2-tile.k2-drawer, .k2-drawer-row, .fv-fence, .thread-link-card, .thread-link-card-img, .fv-md-img, .fv-docx img, .k2-hc-wash):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] [data-radius]:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-pill:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-circle:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-card:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-group:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-avatar:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-box:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-mark:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .rounded-control:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .zen-glass-pill:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .zen-seg-btn:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .k2-drawer-tag:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .zen-fold-toggle:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .k2-hc-chip:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .zen-glass-round:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .k2-drawer:where(.k2-tile):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .k2-drawer-row:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .fv-fence:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .thread-link-card:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .thread-link-card-img:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .fv-md-img:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] img:where(.fv-docx *):where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
+html[data-corner-engine="native"] .k2-hc-wash:where(:not([style*="var(--radius-circle)"], .rounded-circle, [data-corner-skip], [data-corner-skip] *, .sew-kit *, [data-glass-shape])),
 html[data-corner-engine="native"] .k2-avatar-glass {
   corner-shape: superellipse(var(--corner-k));
 }
@@ -238,69 +289,174 @@ html[data-corner-engine="native"] .k2-avatar-glass {
 html[data-corner-engine="plain"] {
   --corner-fit: var(--corner-fit-plain);
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
+html[data-corner-engine="plain"] [data-radius~="pill"],
+html[data-corner-engine="plain"] .rounded-pill,
+html[data-corner-engine="plain"] .zen-glass-pill,
+html[data-corner-engine="plain"] .k2-drawer-tag,
+html[data-corner-engine="plain"] .zen-fold-toggle,
+html[data-corner-engine="plain"] .k2-hc-chip {
   --k2-pill-h: 99999px;
 }
 /* The true curve can't draw a radius over half the height: a pill that
    doesn't say its height is drawn for its line alone, until it does. */
-html[data-corner-curve] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip) {
+html[data-corner-curve] [data-radius~="pill"],
+html[data-corner-curve] .rounded-pill,
+html[data-corner-curve] .zen-glass-pill,
+html[data-corner-curve] .k2-drawer-tag,
+html[data-corner-curve] .zen-fold-toggle,
+html[data-corner-curve] .k2-hc-chip {
   --k2-pill-h: 1lh;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 12px"], [style*=" height: 12px"], [style*="min-height: 12px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 12px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 15px"], [style*=" height: 15px"], [style*="min-height: 15px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 15px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 16px"], [style*=" height: 16px"], [style*="min-height: 16px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 16px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 18px"], [style*=" height: 18px"], [style*="min-height: 18px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 18px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 20px"], [style*=" height: 20px"], [style*="min-height: 20px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 20px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 24px"], [style*=" height: 24px"], [style*="min-height: 24px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 24px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 26px"], [style*=" height: 26px"], [style*="min-height: 26px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 26px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 28px"], [style*=" height: 28px"], [style*="min-height: 28px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 28px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 30px"], [style*=" height: 30px"], [style*="min-height: 30px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 30px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 31px"], [style*=" height: 31px"], [style*="min-height: 31px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 31px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 32px"], [style*=" height: 32px"], [style*="min-height: 32px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 32px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 34px"], [style*=" height: 34px"], [style*="min-height: 34px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 34px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 36px"], [style*=" height: 36px"], [style*="min-height: 36px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 36px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 38px"], [style*=" height: 38px"], [style*="min-height: 38px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 38px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 40px"], [style*=" height: 40px"], [style*="min-height: 40px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 40px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 42px"], [style*=" height: 42px"], [style*="min-height: 42px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 42px"], [style*=" height: 42px"], [style*="min-height: 42px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 42px"], [style*=" height: 42px"], [style*="min-height: 42px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 42px"], [style*=" height: 42px"], [style*="min-height: 42px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 42px"], [style*=" height: 42px"], [style*="min-height: 42px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 42px"], [style*=" height: 42px"], [style*="min-height: 42px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 42px"], [style*=" height: 42px"], [style*="min-height: 42px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 42px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 44px"], [style*=" height: 44px"], [style*="min-height: 44px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 44px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where([style^="height: 48px"], [style*=" height: 48px"], [style*="min-height: 48px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where([style^="height: 48px"], [style*=" height: 48px"], [style*="min-height: 48px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where([style^="height: 48px"], [style*=" height: 48px"], [style*="min-height: 48px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where([style^="height: 48px"], [style*=" height: 48px"], [style*="min-height: 48px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where([style^="height: 48px"], [style*=" height: 48px"], [style*="min-height: 48px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where([style^="height: 48px"], [style*=" height: 48px"], [style*="min-height: 48px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where([style^="height: 48px"], [style*=" height: 48px"], [style*="min-height: 48px"]):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --k2-pill-h: 48px;
 }
-html[data-corner-engine="plain"] :where([style*="var(--radius-pill)"], .rounded-pill, .zen-glass-pill, .k2-drawer-tag, .zen-fold-toggle, .k2-hc-chip):where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
+html[data-corner-engine="plain"] [data-radius~="pill"]:where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .rounded-pill:where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-glass-pill:where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-drawer-tag:where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .zen-fold-toggle:where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)),
+html[data-corner-engine="plain"] .k2-hc-chip:where(:not([data-glass-shape], [data-corner-skip], [data-corner-skip] *, .sew-kit *, .k2-pill-in)) {
   --radius-pill: calc(var(--k2-pill-h) * 0.5 * var(--corner-fit));
 }
 html[data-corner-engine="plain"] .k2-hc-chip {
@@ -318,7 +474,8 @@ html[data-corner-engine="plain"] .zen-fold-toggle {
 }
 /* What opts out, and the header's glass pieces, whose corner index.css
    sets. */
-html[data-corner-engine="plain"] :where([data-glass-shape], [data-corner-skip]) {
+html[data-corner-engine="plain"] [data-glass-shape],
+html[data-corner-engine="plain"] [data-corner-skip] {
   --radius-pill: 999px;
   --radius-avatar: 50%;
 }
@@ -355,7 +512,7 @@ html[data-corner-engine="native"] .zen-text-slider::-webkit-slider-thumb {
 :root .k2-tile.k2-drawer {
   --k2-edge: var(--drawer-edge);
 }
-:where(.k2-tile)[style*="border: 0px;"] {
+.k2-tile:where([style*="border: 0px;"]) {
   --k2-edge: transparent !important;
 }
 .zen-glass {

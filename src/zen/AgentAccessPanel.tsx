@@ -81,7 +81,7 @@ export function InfoGroup({ label, rows, testId }: { label: string; rows: AgentI
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         {label}
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }}>
         {rows.map((r, i) => (
           <div
             key={r.label}
@@ -120,6 +120,7 @@ function ConfirmOff({ title, busy, onYes, onNo }: { title: string; busy: boolean
         aria-modal="true"
         aria-label={title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -134,6 +135,7 @@ function ConfirmOff({ title, busy, onYes, onNo }: { title: string; busy: boolean
         <button
           type="button"
           className="w-full text-[17px] k2-tile font-semibold"
+          data-radius="pill"
           style={{ minHeight: 48, borderRadius: "var(--radius-pill)", color: "var(--color-status-error)", opacity: busy ? 0.5 : 1 }}
           disabled={busy}
           onClick={onYes}
@@ -325,7 +327,7 @@ export function AgentAccessPanel({
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         Permissions
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
         {switches.map((sw, i) => {
           // 5d: one heading over its per-core sub-switches.
           const coresStart = sw.group === "app_cores" && switches[i - 1]?.group !== "app_cores";

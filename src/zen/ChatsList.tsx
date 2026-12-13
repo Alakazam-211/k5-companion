@@ -1406,6 +1406,7 @@ export function ChatsList() {
         className="shrink-0"
         aria-hidden
         data-testid="server-status-dot"
+        data-radius="circle"
         style={{
           width: 8,
           height: 8,
@@ -1561,6 +1562,7 @@ export function ChatsList() {
                   aria-hidden
                   className="shrink-0"
                   data-testid="chats-title-dot"
+                  data-radius="circle"
                   style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", background: group.color }}
                 />
               ) : null}
@@ -1655,6 +1657,7 @@ export function ChatsList() {
             className="zen-glass absolute flex flex-col"
             data-no-pin="1"
             data-testid="focus-menu"
+            data-radius="box"
             style={{
               zIndex: 30,
               top: "calc(env(safe-area-inset-top) + 52px)",
@@ -1677,6 +1680,7 @@ export function ChatsList() {
                   role="menuitemradio"
                   aria-checked={on}
                   className="w-full flex items-center text-left bg-transparent border-0"
+                  data-radius="row"
                   style={{ gap: 10, padding: "10px 12px", minHeight: 44, borderRadius: "var(--radius-row)", color: "var(--color-text-primary)" }}
                   onClick={() => {
                     pickFocusGroup(g.id);
@@ -1687,6 +1691,7 @@ export function ChatsList() {
                   <span
                     aria-hidden
                     className="shrink-0"
+                    data-radius="circle"
                     style={{
                       width: 10,
                       height: 10,
@@ -1724,6 +1729,7 @@ export function ChatsList() {
         >
           <span
             className={ptr.refreshing ? "k2-spinner" : undefined}
+            data-radius={ptr.refreshing ? undefined : "circle"}
             style={
               ptr.refreshing
                 ? undefined
@@ -1867,6 +1873,7 @@ export function ChatsList() {
       <div
         ref={pinsRef}
         className="grid"
+        data-radius="box"
         style={{
           // Near the screen edges (3 columns use the width), with 10px of
           // air under the floating header. One or two pins sit centred in
@@ -2019,6 +2026,7 @@ export function ChatsList() {
             data-rearrange-key={grip ? item.key : undefined}
             data-dragging={shift.dragging ? "1" : undefined}
             data-new-workspace={fresh ? "1" : undefined}
+            data-radius={shift.dragging ? "group" : undefined}
             style={{
               background: shift.dragging
                 ? "var(--color-bg-elevated)"

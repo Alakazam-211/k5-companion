@@ -104,7 +104,7 @@ export function HomeSyncSection({ serverId, label }: { serverId: string; label: 
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         Home sync
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }}>
         {myNotice ? (
           <div
             className="flex items-start justify-between"
@@ -255,6 +255,7 @@ function Confirm({
         <button
           type="button"
           className="flex-1 text-[16px] k2-tile"
+          data-radius="pill"
           style={{ minHeight: 38, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
           onClick={onNo}
           data-testid={`${testId}-cancel`}
@@ -264,6 +265,7 @@ function Confirm({
         <button
           type="button"
           className={`flex-1 text-[16px] font-semibold k2-filled-button${danger ? " k2-danger" : ""}`}
+          data-radius="pill"
           style={{ minHeight: 38, borderRadius: "var(--radius-pill)" }}
           onClick={onYes}
           data-testid={`${testId}-yes`}

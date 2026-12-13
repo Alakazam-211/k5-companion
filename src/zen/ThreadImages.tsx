@@ -198,6 +198,7 @@ function ImageTile({
       ref={ref}
       type="button"
       className="k2-edge relative block overflow-hidden shrink-0"
+      data-radius="box"
       style={{
         width: box.w,
         height: box.h,

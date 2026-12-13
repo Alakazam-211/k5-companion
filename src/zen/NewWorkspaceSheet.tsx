@@ -157,6 +157,7 @@ export function NewWorkspaceSheet({
         role="dialog"
         aria-label="New workspace"
         className="w-full k2-tile k2-tile-sheet flex flex-col overflow-y-auto"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -187,6 +188,7 @@ export function NewWorkspaceSheet({
             maxLength={80}
             disabled={busy}
             className="k2-tile k2-tile-raised outline-none"
+            data-radius="pill"
             style={field}
             data-testid="new-workspace-name"
           />
@@ -208,6 +210,7 @@ export function NewWorkspaceSheet({
             spellCheck={false}
             disabled={busy}
             className="k2-tile k2-tile-raised outline-none"
+            data-radius="pill"
             style={{ ...field, fontSize: 14, fontFamily: "ui-monospace, Menlo, monospace" }}
             data-testid="new-workspace-parent"
           />
@@ -234,6 +237,7 @@ export function NewWorkspaceSheet({
                 aria-label={c}
                 disabled={busy}
                 onClick={() => setColor(c)}
+                data-radius="circle"
                 style={{
                   width: 30,
                   height: 30,
@@ -263,6 +267,7 @@ export function NewWorkspaceSheet({
                     disabled={busy}
                     onClick={() => setGroupId(g.id)}
                     className={`text-[14px] k2-tile ${groupId === g.id ? "k2-accent-flat" : "k2-tile-raised"}`}
+                    data-radius="base"
                     style={{
                       minHeight: 32,
                       padding: "0 12px",
@@ -293,6 +298,7 @@ export function NewWorkspaceSheet({
         <button
           type="submit"
           className="w-full font-semibold text-[17px] shrink-0 k2-filled-button"
+          data-radius="pill"
           style={{
             minHeight: 44,
             borderRadius: "var(--radius-pill)",

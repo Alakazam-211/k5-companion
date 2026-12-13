@@ -148,6 +148,7 @@ function Sheet({
       <div
         className="relative k2-tile k2-tile-sheet flex flex-col"
         data-corner-top=""
+        data-radius="box"
         style={{
           borderTopLeftRadius: "var(--radius-box)",
           borderTopRightRadius: "var(--radius-box)",
@@ -253,6 +254,7 @@ function ReassignSheet({
           disabled={saving}
           onClick={() => void save()}
           className="w-full text-[17px] font-semibold border-0 disabled:opacity-50 k2-filled-button"
+          data-radius="pill"
           style={{ height: 44, borderRadius: "var(--radius-pill)" }}
         >
           {saving ? "Saving…" : "Save"}
@@ -298,6 +300,7 @@ function AgreedSheet({
           data-testid="agreed-input"
           placeholder="The outcome, in a line"
           className="w-full resize-none text-[17px] outline-none k2-tile k2-tile-raised"
+          data-radius="field-multiline"
           style={{ borderRadius: "var(--radius-field-multiline)", padding: "10px 12px", color: "var(--color-text-primary)" }}
         />
         <p className="text-[12px] mt-1" style={{ color: "var(--color-text-muted)" }}>
@@ -314,6 +317,7 @@ function AgreedSheet({
           disabled={saving || !text.trim()}
           onClick={() => void save()}
           className="w-full mt-3 text-[17px] font-semibold border-0 disabled:opacity-50 k2-filled-button"
+          data-radius="pill"
           style={{ height: 44, borderRadius: "var(--radius-pill)" }}
         >
           {saving ? "Saving…" : "Mark answered"}
@@ -350,6 +354,7 @@ function Menu({
       role="menu"
       data-testid={testId}
       className="absolute k2-tile k2-tile-raised flex flex-col overflow-hidden"
+      data-radius="group"
       style={{
         top: "calc(100% + 6px)",
         [align]: 0,
@@ -401,6 +406,7 @@ export function StatusChip({ status }: { status: string }) {
       <span
         aria-hidden
         className="inline-block shrink-0"
+        data-radius="circle"
         style={{ width: 7, height: 7, borderRadius: "var(--radius-circle)", background: color }}
       />
       {statusLabel(status)}
@@ -1247,6 +1253,7 @@ export const TicketView = memo(function TicketView({
             {options.length > 0 && linked ? (
               <section
                 className="k2-tile"
+                data-radius="box"
                 style={{ borderRadius: "var(--radius-box)", padding: "12px 14px 14px" }}
                 data-testid="answer-card"
               >
@@ -1433,6 +1440,7 @@ export const TicketView = memo(function TicketView({
                     disabled={busy || status === "resolved"}
                     onClick={() => void setStatus("resolved")}
                     className="flex-1 text-[16px] k2-tile disabled:opacity-50"
+                    data-radius="pill"
                     style={{ height: 40, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                   >
                     Resolve
@@ -1443,6 +1451,7 @@ export const TicketView = memo(function TicketView({
                     disabled={busy || status === "dismissed"}
                     onClick={() => void setStatus("dismissed")}
                     className="flex-1 text-[16px] k2-tile disabled:opacity-50"
+                    data-radius="pill"
                     style={{ height: 40, borderRadius: "var(--radius-pill)", color: "var(--color-text-muted)" }}
                   >
                     Dismiss
@@ -1658,7 +1667,7 @@ function TicketBubbleBox({
   const ref = useRef<HTMLDivElement>(null);
   useDeliverBrighten(ref, pending, pending && !flying && !fade, flying);
   return (
-    <div ref={ref} className={className} data-testid="ticket-bubble" data-bubble-body="" data-fly-target={flyTarget} style={style}>
+    <div ref={ref} className={className} data-testid="ticket-bubble" data-bubble-body="" data-fly-target={flyTarget} data-radius="bubble" style={style}>
       {children}
     </div>
   );

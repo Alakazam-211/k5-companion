@@ -145,6 +145,7 @@ export function MuteMenuItems({
         type="button"
         role="menuitem"
         className="w-full flex items-center text-left bg-transparent border-0 text-[16px]"
+        data-radius="control"
         style={{ ...ITEM_STYLE, gap: 10 }}
         data-testid="menu-unmute"
         onClick={() => run(false)}
@@ -160,6 +161,7 @@ export function MuteMenuItems({
         type="button"
         role="menuitem"
         className="w-full flex items-center text-left bg-transparent border-0 text-[16px]"
+        data-radius="control"
         style={{ ...ITEM_STYLE, gap: 10 }}
         data-testid="menu-mute"
         aria-expanded={false}
@@ -180,6 +182,7 @@ export function MuteMenuItems({
           type="button"
           role="menuitem"
           className="w-full flex items-center text-left bg-transparent border-0 text-[16px]"
+          data-radius="control"
           style={ITEM_STYLE}
           data-testid={`menu-mute-${c.seconds ?? "forever"}`}
           onClick={() => run(true, c.seconds)}

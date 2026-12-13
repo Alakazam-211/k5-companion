@@ -841,6 +841,7 @@ export function SessionsPane({
             <span
               aria-hidden
               className="inline-block animate-spin"
+              data-radius="circle"
               style={{
                 width: 14,
                 height: 14,
@@ -861,6 +862,7 @@ export function SessionsPane({
               role="menu"
               aria-label="New session or terminal"
               className="absolute left-2 right-2 k2-tile k2-tile-raised overflow-y-auto"
+              data-radius="card"
               style={{ bottom: "calc(100% + 8px)", borderRadius: "var(--radius-card)", maxHeight: "min(60vh, 320px)", zIndex: 1 }}
               data-testid="sessions-llm-list"
             >

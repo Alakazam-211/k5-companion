@@ -119,6 +119,7 @@ export function HeaderMoreButton({
             aria-hidden
             data-testid="chats-header-more-badge"
             data-tone={badge.tone}
+            data-radius="pill"
             style={{
               ...BADGE,
               top: -2,
@@ -135,6 +136,7 @@ export function HeaderMoreButton({
             className="absolute pointer-events-none"
             aria-hidden
             data-testid="chats-header-more-call"
+            data-radius="circle"
             style={{
               bottom: 0,
               right: 0,
@@ -208,6 +210,7 @@ export function HeaderMoreMenu({
         className="zen-glass k2-more-menu absolute flex flex-col"
         data-no-pin="1"
         data-testid="chats-more-menu"
+        data-radius="menu"
         style={{
           zIndex: 30,
           // Under the 40px button, with the header row's 12px right edge.
@@ -253,6 +256,7 @@ export function HeaderMoreMenu({
                 aria-hidden
                 data-testid={item.badge.testId}
                 data-tone={item.badge.tone}
+                data-radius="pill"
                 style={{
                   minWidth: 20,
                   height: 20,

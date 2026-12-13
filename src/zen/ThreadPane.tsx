@@ -500,6 +500,7 @@ const Bubble = memo(function Bubble({
       {...{ [MESSAGE_HOLD_ATTR]: holdable ? m.id : undefined }}
       aria-haspopup={holdable ? "menu" : undefined}
       aria-description={holdable ? "Hold the bubble for Reply, Save to stash and Copy; hold the words to select them" : undefined}
+      data-radius="bubble"
       style={{
         visibility: flying ? "hidden" : undefined,
         ...(holdable ? NO_SELECT : null),
@@ -877,6 +878,7 @@ const ThreadRow = memo(function ThreadRow({
       data-thread-msg=""
       data-row-key={rowKey}
       data-win-row={windowed ? "" : undefined}
+      data-radius={highlighted && !bubble ? "bubble" : undefined}
       data-seq={m.seq ?? undefined}
       data-outgoing={out?.status}
       data-highlight={highlighted ? "true" : undefined}

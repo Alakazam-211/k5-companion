@@ -74,6 +74,7 @@ export function KeyboardEventsRow() {
           </div>
           <pre
             className="text-[10px]"
+            data-radius="chip"
             style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", background: "var(--color-bg-inset)", color: "var(--color-text-secondary)", padding: 8, borderRadius: "var(--radius-chip)", maxHeight: 260, overflow: "auto" }}
             data-testid="kb-events-log"
           >

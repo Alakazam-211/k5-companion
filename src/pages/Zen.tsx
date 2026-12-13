@@ -836,6 +836,7 @@ export function Zen() {
                   data-testid="chat-header-avatar"
                   data-corner-bare=""
                   className="flex bg-transparent border-0 p-0"
+                  data-radius="avatar"
                   style={{ borderRadius: "var(--radius-avatar)", pointerEvents: "auto", filter: AVATAR_LIFT }}
                   aria-label={`Open ${headerTitle}'s workspace and agent`}
                   onClick={(e) => {
@@ -1180,6 +1181,7 @@ export function Zen() {
             >
               <form
                 className="w-full px-4 pt-4 k2-tile k2-tile-sheet"
+                data-radius="sheet"
                 style={{
                   borderTopLeftRadius: "var(--radius-sheet)",
                   borderTopRightRadius: "var(--radius-sheet)",

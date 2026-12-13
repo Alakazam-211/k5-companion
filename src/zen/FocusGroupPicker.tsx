@@ -64,6 +64,7 @@ export function FocusGroupPicker({
       <span
         aria-hidden
         className="shrink-0"
+        data-radius="circle"
         style={{
           width: 12,
           height: 12,
@@ -95,6 +96,7 @@ export function FocusGroupPicker({
         role="dialog"
         aria-label={`Add ${agentName} to a group`}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -131,12 +133,14 @@ export function FocusGroupPicker({
               aria-label="New group name"
               maxLength={60}
               className="flex-1 min-w-0 text-[16px] k2-tile k2-tile-raised outline-none"
+              data-radius="pill"
               style={{ height: 40, borderRadius: "var(--radius-pill)", padding: "0 16px", color: "var(--color-text-primary)" }}
               data-testid="group-new-name"
             />
             <button
               type="submit"
               className="shrink-0 font-semibold text-[16px] disabled:opacity-40 k2-filled-button"
+              data-radius="pill"
               style={{ height: 40, borderRadius: "var(--radius-pill)", padding: "0 16px" }}
               disabled={busy || !name.trim()}
               data-testid="group-new-add"

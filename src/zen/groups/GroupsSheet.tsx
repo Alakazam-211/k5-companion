@@ -90,6 +90,7 @@ export function GroupsSheet({ at }: { at: GroupsSheetView }) {
         role="dialog"
         aria-label={page ? `Group ${page.name}` : "Groups"}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -191,6 +192,7 @@ function GroupList({
               className="relative"
               data-rearrange-key={h.id}
               data-dragging={shift.dragging ? "1" : undefined}
+              data-radius={shift.dragging ? "group" : undefined}
               style={{
                 transform: shift.y ? `translateY(${shift.y}px)` : undefined,
                 transition: shift.transition,
@@ -324,6 +326,7 @@ function GroupPage({
       key={key}
       type="button"
       className="flex items-center justify-center bg-transparent border-0 p-0"
+      data-radius="base"
       style={{
         width: 44,
         height: 44,
@@ -479,6 +482,7 @@ function GroupPage({
                 type="button"
                 autoFocus
                 className="flex-1 k2-tile k2-tile-raised border-0 text-[16px]"
+                data-radius="pill"
                 style={{ height: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                 onClick={() => setConfirming(false)}
                 data-testid="group-delete-keep"
@@ -488,6 +492,7 @@ function GroupPage({
               <button
                 type="button"
                 className="flex-1 border-0 text-[16px] font-semibold k2-filled-button k2-danger"
+                data-radius="pill"
                 style={{ height: 44, borderRadius: "var(--radius-pill)" }}
                 onClick={() => {
                   setConfirming(false);

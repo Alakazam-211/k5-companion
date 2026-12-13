@@ -462,6 +462,7 @@ export function AttachmentSheet({
         {pages.length > 1 ? (
           <span
             className="shrink-0 text-[12px] font-medium"
+            data-radius="tag"
             style={{
               padding: "2px 7px",
               borderRadius: "var(--radius-tag)",

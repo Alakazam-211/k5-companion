@@ -421,6 +421,7 @@ export function ThreadWorkingStrip({
         onMouseDown={(e) => e.preventDefault()}
         onClick={toggle}
         className="k2-tile k2-tile-sheet k2-drawer-tile relative block w-full min-w-0 overflow-hidden text-left pointer-events-auto"
+        data-radius="drawer"
         style={{
           height: innerH > 0 ? `calc(${innerH + 1}px + ${TUCK})` : undefined,
           paddingBottom: TUCK,

@@ -115,6 +115,7 @@ function PushOnboardSheet({ denied, onYes, onNo }: { denied: boolean; onYes: () 
         aria-modal="true"
         aria-labelledby="push-onboard-title"
         className="w-full k2-tile k2-tile-sheet flex flex-col items-center"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -139,6 +140,7 @@ function PushOnboardSheet({ denied, onYes, onNo }: { denied: boolean; onYes: () 
           <button
             type="button"
             className="w-full text-[17px] font-semibold k2-filled-button"
+            data-radius="pill"
             style={{
               minHeight: 48,
               borderRadius: "var(--radius-pill)",

@@ -154,6 +154,7 @@ export function GitAccessSetupSheet({
         setError(null);
       }}
       className={`flex-1 k2-tile text-left${kind === k ? " k2-edge-2" : ""}`}
+      data-radius="base"
       style={{
         padding: "10px 12px",
         borderRadius: "calc(var(--radius-base) * 0.75 * var(--corner-fit))", ["--k2-r" as string]: "calc(var(--radius-base) * 0.75 * var(--corner-fit))",
@@ -184,6 +185,7 @@ export function GitAccessSetupSheet({
         aria-modal="true"
         aria-label="Set up GitHub access"
         className="w-full k2-tile k2-tile-sheet flex flex-col overflow-y-auto"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -218,6 +220,7 @@ export function GitAccessSetupSheet({
               {...QUIET}
               disabled={busy}
               className="k2-tile k2-tile-raised outline-none"
+              data-radius="pill"
               style={field}
               data-testid="git-access-app-id"
             />
@@ -229,6 +232,7 @@ export function GitAccessSetupSheet({
               {...QUIET}
               disabled={busy}
               className="k2-tile k2-tile-raised outline-none resize-none"
+              data-radius="field-multiline"
               style={{ ...field, padding: "10px 14px", borderRadius: "var(--radius-field-multiline)", fontSize: 13, fontFamily: "ui-monospace, Menlo, monospace" }}
               data-testid="git-access-key"
             />
@@ -238,6 +242,7 @@ export function GitAccessSetupSheet({
                 disabled={busy}
                 onClick={chooseFile}
                 className="k2-tile text-[15px] shrink-0"
+                data-radius="pill"
                 style={{ minHeight: 36, padding: "0 14px", borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
                 data-testid="git-access-key-choose"
               >
@@ -270,6 +275,7 @@ export function GitAccessSetupSheet({
               {...QUIET}
               disabled={busy}
               className="k2-tile k2-tile-raised outline-none"
+              data-radius="pill"
               style={{ ...field, fontFamily: "ui-monospace, Menlo, monospace", fontSize: 14 }}
               data-testid="git-access-token"
             />
@@ -296,6 +302,7 @@ export function GitAccessSetupSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
+            data-radius="pill"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             disabled={busy}
             onClick={cancel}
@@ -306,6 +313,7 @@ export function GitAccessSetupSheet({
           <button
             type="submit"
             className="flex-1 text-[17px] font-semibold k2-filled-button"
+            data-radius="pill"
             style={{
               minHeight: 44,
               borderRadius: "var(--radius-pill)",

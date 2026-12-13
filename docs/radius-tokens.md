@@ -35,8 +35,8 @@ The names are K2 desktop Glass's (`styles/glass/tokens.json`, groups `radius` an
 
 ## Writing a corner
 
-- Inline: `borderRadius: "var(--radius-card)"`. Per corner: `borderTopLeftRadius: "var(--radius-sheet)"`.
-- Tailwind: `rounded-card`, `rounded-pill`, `rounded-avatar`, `rounded-circle` (`@utility` in corners.css). Tailwind's own `rounded`, `rounded-lg`, `rounded-full` and so on are not used.
+- Inline: `borderRadius: "var(--radius-card)"`, with the role said beside it as `data-radius="card"` (several: `data-radius="card pill"`; one that comes and goes: `data-radius={on ? "group" : undefined}`). Per corner: `borderTopLeftRadius: "var(--radius-sheet)"` and `data-radius="sheet"`. The style sheets find a role by that mark, never by searching every element's style (`src/theme/selectorKeys.test.ts` says why); `src/theme/radiusMarks.test.ts` fails on a style without its mark or a mark without its style.
+- Tailwind: `rounded-card`, `rounded-pill`, `rounded-avatar`, `rounded-circle` (`@utility` in corners.css). Tailwind's own `rounded`, `rounded-lg`, `rounded-full` and so on are not used. A role class used for the first time goes in `USED_ROLE_CLASSES` (curveSheet.ts) and corners.css's hooks; a test says so.
 - A style sheet: `border-radius: var(--radius-card)`. Also add the class to the class hooks in corners.css (the block above "Squircle"), or Squircle won't see it.
 - A corner inside another one is the outer corner less the gap, so the two run parallel and the inner is never the rounder: `calc(var(--radius-control) - 2px)`. A segment in its track, or a switch's knob, is a pill with the class `k2-pill-in` and the gap between the two edges as `--k2-gap` (2.5px if unsaid).
 - An odd size with no role: `calc(var(--radius-base) * 1.25 * var(--corner-own))` for a container, `var(--corner-fit)` in place of `--corner-own` for anything else.
@@ -82,7 +82,7 @@ The lasting fallback for iPhones whose WebKit has no `corner-shape`: they keep i
 - **The outline** is `curveShape()` in the shared file, which the app imports through `src/lib/squircleShape.ts`: radius, layer (body, highlight, rim) and strength in, a `shape()` string out. Its `trim` is one clip for what can't be taken apart, on an element that keeps a round corner of `hostRatio()` of the radius; its `patch` puts the rim back where the trim thins it.
 - **Pictures** draw their own curve: `src/zen/GlassPicture.tsx`, from the shared file's `avatarLayers()` and `avatarShadowBox()`. Beside Plain's corners, only from `TRUE_CURVE_MIN_PX` (48px) up.
 - **The style sheet** `src/styles/curve.css` is generated: edit `src/theme/curveSheet.ts`, then run `node --experimental-strip-types scripts/gen-curve-css.ts`. A test fails when they differ.
-- **An element needs nothing of its own.** The radius comes from its role and the drawing from its material, which the sheet reads from its class and inline style. The materials, and how each is drawn, are at the top of `curveSheet.ts`. One can be held back: take it out of `DRAWN`.
+- **An element needs nothing of its own** beyond its role's mark. The radius comes from its role and the drawing from its material, which the sheet reads from its class and inline style. Every selector starts from a key of its own (a class, a tag or a data attribute), so WebKit tries a rule only on the elements that carry it; what follows the key may test the inline style. The materials, and how each is drawn, are at the top of `curveSheet.ts`. One can be held back: take it out of `DRAWN`.
 
 When you add or change a rounded thing:
 

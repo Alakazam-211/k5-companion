@@ -46,6 +46,7 @@ export function HomeChatConfirmSheet({
         aria-modal="true"
         aria-label={title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -65,6 +66,7 @@ export function HomeChatConfirmSheet({
             ref={safeRef}
             type="button"
             className="flex-1 text-[17px] font-semibold k2-tile"
+            data-radius="pill"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             data-testid={`${testId}-cancel`}
             disabled={busy}
@@ -75,6 +77,7 @@ export function HomeChatConfirmSheet({
           <button
             type="button"
             className={`flex-1 text-[17px] k2-filled-button${destructive ? " k2-danger" : ""}`}
+            data-radius="pill"
             style={{
               minHeight: 44,
               borderRadius: "var(--radius-pill)",

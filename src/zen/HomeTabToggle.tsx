@@ -49,6 +49,7 @@ export function HomeTabToggle({
       className="zen-seg flex items-center shrink-0 zen-glass zen-glass-pill"
       data-testid="list-tab-toggle"
       data-tab={tab}
+      data-radius="pill"
       style={{
         position: "relative",
         height: segH,
@@ -61,6 +62,7 @@ export function HomeTabToggle({
         className="zen-seg-thumb zen-seg-thumb-blue k2-pill-in"
         aria-hidden
         data-testid="list-tab-thumb"
+        data-radius="pill"
         style={{
           position: "absolute",
           top: TAB_SEG_PAD,
@@ -90,6 +92,7 @@ export function HomeTabToggle({
             data-testid="home-sync-badge"
             data-server-id={sync.serverId}
             className="flex items-center justify-center font-semibold"
+            data-radius="avatar"
             style={{
               position: "absolute",
               right: 3,

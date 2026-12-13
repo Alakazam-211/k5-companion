@@ -273,6 +273,7 @@ export function UsagePage({ serverId, onBack }: { serverId: string; onBack: () =
       >
         <div
           className="k2-tile flex"
+          data-radius="group"
           style={{ borderRadius: "var(--radius-group)", padding: "12px 14px", gap: 10 }}
           role="note"
           data-testid="usage-note"
@@ -389,6 +390,7 @@ function MakeDefaultSheet({
         aria-modal="true"
         aria-label={title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -411,6 +413,7 @@ function MakeDefaultSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
+            data-radius="pill"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             data-testid="usage-switch-confirm-cancel"
             onClick={onCancel}
@@ -420,6 +423,7 @@ function MakeDefaultSheet({
           <button
             type="button"
             className="flex-1 text-[17px] font-semibold k2-filled-button"
+            data-radius="pill"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }}
             data-testid="usage-switch-confirm-go"
             onClick={onConfirm}
@@ -479,7 +483,7 @@ function ToolSection({
         <LlmIcon harness={tool.tool} size={14} />
         {tool.display}
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }}>
         {!active ? (
           <p className="text-[13px]" style={{ color: MUTED, padding: "10px 14px", borderBottom: HAIRLINE }}>
             No server default for {tool.display}.
@@ -527,7 +531,7 @@ function AntigravitySection({ usage, now }: { usage: TokenUsage; now: number }) 
         <LlmIcon harness={ANTIGRAVITY_TOOL} size={14} />
         {ANTIGRAVITY_DISPLAY}
       </h2>
-      <div className="k2-tile" style={{ borderRadius: "var(--radius-group)" }}>
+      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }}>
         <div style={{ padding: "12px 14px" }} data-testid={`usage-token-${ANTIGRAVITY_TOOL}`}>
           <span className="text-[15px] font-semibold truncate block" data-testid={`usage-token-name-${ANTIGRAVITY_TOOL}`}>
             {usage.plan ? `${ANTIGRAVITY_DISPLAY} · ${usage.plan}` : ANTIGRAVITY_DISPLAY}
@@ -594,6 +598,7 @@ function TokenRow({
           <div className="flex items-center min-w-0" style={{ gap: 6 }}>
             <span
               className="shrink-0"
+              data-radius="circle"
               style={{
                 width: 7,
                 height: 7,
@@ -615,6 +620,7 @@ function TokenRow({
           <button
             type="button"
             className="shrink-0 text-[15px] k2-tile disabled:opacity-40"
+            data-radius="pill"
             style={{ minHeight: 34, padding: "0 14px", borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             disabled={busy || !!switchDenied}
             title={switchDenied ?? `Make \u201c${token.label}\u201d the ${tool.display} server default`}
@@ -708,8 +714,9 @@ function UsageWindows({
                 </span>
               ) : null}
             </div>
-            <div style={{ height: 4, borderRadius: "var(--radius-pill)", ["--k2-pill-h" as string]: "4px", background: "var(--color-wash-2)", marginTop: 3 }}>
+            <div data-radius="pill" style={{ height: 4, borderRadius: "var(--radius-pill)", ["--k2-pill-h" as string]: "4px", background: "var(--color-wash-2)", marginTop: 3 }}>
               <div
+                data-radius="pill"
                 style={{
                   height: 4,
                   borderRadius: "var(--radius-pill)",

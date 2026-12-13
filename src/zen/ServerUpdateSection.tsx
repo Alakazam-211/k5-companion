@@ -150,6 +150,7 @@ function RowButton({
     <button
       type="button"
       className={`text-[15px] ${primary ? "font-semibold k2-filled-button" : "k2-tile"}`}
+      data-radius="pill"
       style={{
         minHeight: 36,
         padding: "0 14px",
@@ -391,6 +392,7 @@ function ConfirmSheet({
         aria-modal="true"
         aria-label={copy.title}
         className="w-full k2-tile k2-tile-sheet flex flex-col"
+        data-radius="sheet"
         style={{
           borderTopLeftRadius: "var(--radius-sheet)",
           borderTopRightRadius: "var(--radius-sheet)",
@@ -412,6 +414,7 @@ function ConfirmSheet({
           <button
             type="button"
             className="flex-1 text-[17px] k2-tile"
+            data-radius="pill"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
             data-testid="server-update-confirm-cancel"
             onClick={onCancel}
@@ -421,6 +424,7 @@ function ConfirmSheet({
           <button
             type="button"
             className="flex-1 text-[17px] font-semibold k2-filled-button k2-danger"
+            data-radius="pill"
             style={{ minHeight: 44, borderRadius: "var(--radius-pill)" }}
             data-testid="server-update-confirm-go"
             onClick={onConfirm}
