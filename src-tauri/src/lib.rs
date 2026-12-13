@@ -465,6 +465,11 @@ mod ios_keyboard {
         // The scroll views get interactive dismiss on DidShow (one walk
         // per show), not on every Will* (WillShow + WillChangeFrame).
         KEYBOARD_UP.store(show, Ordering::Release);
+        SHOW_SEQ.with(|q| {
+            let mut v = q.get();
+            v.will(show);
+            q.set(v);
+        });
         let from = match from_top {
             Some(v) if v.is_finite() => format!("{:.2}", v),
             _ => "null".to_string(),
@@ -569,6 +574,10 @@ mod ios_keyboard {
     thread_local! {
         // Main thread only, like TRACK.
         static LOG_GATES: RefCell<LogGates> = RefCell::new(LogGates::default());
+        /// The order of the keyboard's Will* notifications (DidShow checks
+        /// that no hide came after the latest show).
+        static SHOW_SEQ: std::cell::Cell<crate::kb_link::ShowSeq> =
+            std::cell::Cell::new(crate::kb_link::ShowSeq::default());
     }
 
     /// keyboardDismissPadding (iOS 17+) for every scroll view: the
@@ -1275,8 +1284,26 @@ mod ios_keyboard {
     extern "C-unwind" fn on_keyboard_did_show(_this: &AnyObject, _cmd: Sel, _note: *mut AnyObject) {
         if let Some(wk) = live_webview() {
             diag(format!("keyboard did show · {}", keyboard_frame_str(wk)));
-            KEYBOARD_UP.store(true, Ordering::Release);
-            set_interactive_dismiss(wk, true);
+            // A WillHide (or a frame change to nothing) after the latest
+            // WillShow: this DidShow is late, the keyboard is already on
+            // its way down. Marking it up would make the DidHide read as
+            // "coming back" and leave everything set up. Only a keyboard
+            // on screen right now overrides that.
+            let seq = SHOW_SEQ.with(|q| q.get());
+            let fresh = if seq.hide_after_show() {
+                find_keyboard_host(wk).and_then(|(h, w)| host_overlap_of(wk, h, w))
+            } else {
+                None
+            };
+            if seq.did_show_up(fresh) {
+                KEYBOARD_UP.store(true, Ordering::Release);
+                set_interactive_dismiss(wk, true);
+            } else {
+                diag(format!(
+                    "keyboard did show stale · hide after show · overlap={}",
+                    fresh.map_or("none".to_string(), |o| format!("{:.0}", o))
+                ));
+            }
             ping_page(wk, "shown");
         }
     }
