@@ -315,6 +315,8 @@ export function ChatsList() {
   // List rows: press and hold for the same agent menu.
   const rowHold = useHoldMenu();
   const [scrolled, setScrolled] = useState(false);
+  // Only a change of side is news (onScroll fires every frame).
+  const scrolledRef = useRef(false);
   // Move to group… (menu) assigns the row's workspace to a focus group.
   // Groups off: no such item. Same rows as pins (groups are per workspace).
   const groupsOn = focus.enabled || focusGroupsEnabled;
@@ -1781,7 +1783,11 @@ export function ChatsList() {
         onScroll={(e) => {
           // At rest the first row sits right at the header's bottom edge;
           // the early blur strip below the header waits for a scroll.
-          setScrolled(e.currentTarget.scrollTop > 0);
+          const past = e.currentTarget.scrollTop > 0;
+          if (past !== scrolledRef.current) {
+            scrolledRef.current = past;
+            setScrolled(past);
+          }
         }}
       >
       {onGardens ? (
