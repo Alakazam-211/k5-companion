@@ -144,7 +144,7 @@ describe("Server settings → Home sync", () => {
 });
 
 describe("Home tab badge + Home menu", () => {
-  it("no badge when not syncing; the sync server's initial when syncing", async () => {
+  it("never a chip on the icon; the label says where Home syncs from", async () => {
     const { rerender } = render(<HomeTabToggle tab="home" onTab={() => {}} />);
     expect(screen.queryByTestId("home-sync-badge")).toBeNull();
     expect(screen.getByTestId("list-tab-home").getAttribute("aria-label")).toBe("Home");
@@ -152,9 +152,7 @@ describe("Home tab badge + Home menu", () => {
       await enableHomesSync("s1");
     });
     rerender(<HomeTabToggle tab="home" onTab={() => {}} />);
-    const badge = screen.getByTestId("home-sync-badge");
-    expect(badge.textContent).toBe("H");
-    expect(badge.getAttribute("data-server-id")).toBe("s1");
+    expect(screen.queryByTestId("home-sync-badge")).toBeNull();
     expect(screen.getByTestId("list-tab-home").getAttribute("aria-label")).toBe("Home, synced from Home box");
     act(() => useHomesSyncStore.setState({ serverId: null }));
     expect(screen.queryByTestId("home-sync-badge")).toBeNull();

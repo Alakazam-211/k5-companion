@@ -40,7 +40,8 @@ export function HomeTabToggle({
   const home = tab === "home";
   const gardens = showGardens && tab === "gardens";
   const agents = !home && !gardens;
-  // Homes sync (K2 0.46.1): a tiny chip with the sync server's initial.
+  // Homes sync (K2 0.46.1): the label says where Home syncs from. No chip
+  // on the icon (owner 2026-12-12: "It can just be the home icon").
   const sync = useHomesSyncBadge();
   return (
     <div
@@ -86,31 +87,6 @@ export function HomeTabToggle({
         onClick={() => onTab("home")}
       >
         <HomeIcon {...ICON} testId="home-icon" />
-        {sync ? (
-          <span
-            aria-hidden
-            data-testid="home-sync-badge"
-            data-server-id={sync.serverId}
-            className="flex items-center justify-center font-semibold"
-            data-radius="avatar"
-            style={{
-              position: "absolute",
-              right: 3,
-              bottom: 5,
-              width: 13,
-              height: 13,
-              borderRadius: "var(--radius-avatar)",
-              fontSize: 8,
-              lineHeight: 1,
-              color: "var(--color-text-primary)",
-              background: "var(--color-bg-elevated)",
-              border: "1px solid var(--color-border-strong)",
-              pointerEvents: "none",
-            }}
-          >
-            {sync.initial}
-          </span>
-        ) : null}
       </button>
       <button
         type="button"
