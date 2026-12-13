@@ -11,7 +11,7 @@
 import { RowChevron } from "../RowChevron";
 import { RowDivider, ZEN_ROW_RIGHT_INSET } from "../RowDivider";
 import { useEffect, useState, type ReactNode } from "react";
-import { activityColor, activityRowText, type RowActivity } from "../agentActivity";
+import { activityRowText, type RowActivity } from "../agentActivity";
 import { ActivityMark, MARK_RING_PX, ROW_MARK_PX } from "../ActivityMark";
 import type { TurnMark } from "../turnMarks";
 import { WorkspaceAvatar } from "../WorkspaceAvatar";
@@ -169,12 +169,11 @@ export function RemoteAgentRow({
   const a = row.agent;
   const marks = failure ? null : unread;
   const strong = !!marks?.emphasis;
-  const busyColor = busy ? activityColor(busy) : "var(--color-status-ok)";
   const second = failure ? (
     <FailureText failure={failure} nextAt={nextAt} />
-  ) : busy ? (
-    activityRowText(busy)
   ) : (
+    // The mark on the picture says what the agent is doing (owner
+    // 2026-12-12): the line keeps the last message, busy or not.
     a.chatTitle || ""
   );
   const body = (
@@ -227,12 +226,12 @@ export function RemoteAgentRow({
           <span
             className="block truncate flex-1 min-w-0"
             style={{
-              color: failure ? MUTED : busy ? busyColor : strong ? "var(--color-text-primary)" : MUTED,
+              color: failure ? MUTED : strong ? "var(--color-text-primary)" : MUTED,
               lineHeight: 1.3,
               fontSize: zenTextPx(14),
               ...(strong && !busy ? { fontWeight: 600 } : null),
             }}
-            data-testid={failure ? "row-failure" : busy ? "row-activity" : "row-preview"}
+            data-testid={failure ? "row-failure" : "row-preview"}
             data-state={failure?.state}
             title={failure?.detail ?? undefined}
           >

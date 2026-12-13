@@ -2,7 +2,7 @@ import { RowChevron } from "./RowChevron";
 import { ActivityMark, MARK_RING_PX, ROW_MARK_PX } from "./ActivityMark";
 import type { TurnMark } from "./turnMarks";
 import { isValidElement, memo, type ReactNode } from "react";
-import { activityColor, activityRowText, type RowActivity } from "./agentActivity";
+import type { RowActivity } from "./agentActivity";
 import { StubMark } from "./StubMark";
 import type { RowUnread } from "./unread";
 import { MutedGlyph, RowUnreadCount, UnreadDot } from "./UnreadMarks";
@@ -152,7 +152,6 @@ function AgentRowContentInner({
    *  a quiet pin in the trailing meta, no heading (K2 Design 4.3.0). */
   pinned?: boolean;
 }) {
-  const busyColor = busy ? activityColor(busy) : "var(--color-status-ok)";
   const strong = !!unread?.emphasis;
   const line2 = (node: ReactNode) =>
     unread && unread.count > 1 ? (
@@ -232,15 +231,9 @@ function AgentRowContentInner({
           )}
         </span>
         {line2(
-          busy ? (
-            <span
-              className="block truncate"
-              style={{ color: busyColor, lineHeight: 1.3, fontSize: zenTextPx(14) }}
-              data-testid="row-activity"
-            >
-              {activityRowText(busy)}
-            </span>
-          ) : (
+          // The mark on the picture says what the agent is doing (owner
+          // 2026-12-12): the line keeps the last message, busy or not.
+          (
             <span
               className="block truncate"
               style={{

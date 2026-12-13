@@ -710,9 +710,10 @@ describe("ChatsList", () => {
     expect(refreshActivity).toHaveBeenCalled();
     const row = screen.getByLabelText("aspen, Working · 1 subagent · 14 tools · 5 commands");
     expect(row.querySelector('[data-testid="row-activity-dot"]')?.className).toContain("k2-pulse");
-    expect(row.querySelector('[data-testid="row-activity"]')?.textContent).toBe(
-      "Working · 1 subagent · 14 tools · 5 commands"
-    );
+    // The words left the row (owner 2026-12-12): the label keeps them,
+    // the line keeps the last message.
+    expect(row.querySelector('[data-testid="row-activity"]')).toBeNull();
+    expect(row.querySelector('[data-testid="row-preview"]')).not.toBeNull();
     const quiet = screen.getByLabelText("quiet");
     expect(quiet.querySelector('[data-testid="row-activity-dot"]')).toBeNull();
     expect(quiet.querySelector('[data-testid="row-preview"]')).not.toBeNull();
@@ -1033,7 +1034,7 @@ describe("ChatsList", () => {
       expect(rows[1].textContent).toBe("Asked for a secret");
     });
 
-    it("the activity line still replaces the snippet while the agent works", () => {
+    it("a working agent keeps its last message; the label says it works", () => {
       show(
         { "s1|t:aspen": { at: 10, seq: 2, mine: false, kind: "text", text: "done" } },
         {
@@ -1044,9 +1045,8 @@ describe("ChatsList", () => {
         }
       );
       const row = screen.getByLabelText("aspen, Working · 14 tools");
-      expect(row.querySelector('[data-testid="row-activity"]')?.textContent).toBe("Working · 14 tools");
-      expect(row.querySelector('[data-testid="row-preview"]')).toBeNull();
-      expect(row.textContent).not.toContain("done");
+      expect(row.querySelector('[data-testid="row-activity"]')).toBeNull();
+      expect(row.querySelector('[data-testid="row-preview"]')?.textContent).toBe("done");
     });
 
     it("the snippet sits in one truncating line", () => {
