@@ -160,6 +160,22 @@ describe("the masks", () => {
     expect(sdShape(14, 9, at(0, 0, 36, 36))).toBe(sdBox(14, 9, at(0, 0, 36, 36)));
   });
 
+  it("hands the canvases' memory back once the masks are made", () => {
+    fakeCanvas();
+    const made: Array<{ width: number; height: number }> = [];
+    const create = document.createElement;
+    vi.stubGlobal("document", {
+      createElement: (tag: string) => {
+        const c = (create as (t: string) => { width: number; height: number })(tag);
+        made.push(c);
+        return c;
+      },
+    });
+    expect(header()).toEqual({ fill: "ddb4f67a", rim: "3952a154" });
+    expect(made).toHaveLength(2);
+    for (const c of made) expect([c.width, c.height]).toEqual([0, 0]);
+  });
+
   it("squircle pieces draw another outline; superellipse(1) draws the round one", () => {
     fakeCanvas();
     expect(header(1.6)!.fill).not.toBe("ddb4f67a");
