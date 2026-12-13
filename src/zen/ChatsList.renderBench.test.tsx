@@ -236,8 +236,11 @@ describe("Agents list render cost (benchmark)", () => {
     console.log(`LIST_BENCH ${JSON.stringify(out)}`);
     expect(out.listCommits).toBeGreaterThan(0);
     // Each frame changes two rows' counts (the one that ticked, the one
-    // that settled back): only those rows draw again, plus the unread row.
-    expect(out.rowMarkRenders).toBeLessThanOrEqual(2 * FRAMES + 2);
+    // that settled back). The rows draw no counts, so none of them draws
+    // again (the store write here skips the commit's own equality check,
+    // which drops count-only changes before any render); only the unread
+    // row does (a little slack for its pin and mark).
+    expect(out.rowMarkRenders).toBeLessThanOrEqual(4);
     expect(out.ioRebuilds).toBe(0);
   });
 
