@@ -315,11 +315,10 @@ describe("Zen Projects", () => {
     expect(row).toBeDefined();
     act(() => useZenStore.getState().setAgent(row!.id));
     const buttons = await screen.findByTestId("chat-header-buttons");
-    expect(Array.from(buttons.children).map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Terminal",
-      "Sessions",
-      "Files",
-    ]);
+    // Terminal sits in a wrapper with room for its needs-you badge.
+    expect(
+      Array.from(buttons.querySelectorAll(":scope > button, :scope > span > button")).map((b) => b.getAttribute("aria-label"))
+    ).toEqual(["Terminal", "Sessions", "Files"]);
     // The shared icons (`zen/icons`): the drawer's commands and files-read counters reuse them.
     const icon = (name: string) =>
       screen.getByRole("button", { name }).querySelector("svg")?.getAttribute("data-k2-icon");
