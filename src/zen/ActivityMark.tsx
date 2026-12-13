@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { activityColor, type RowActivity } from "./agentActivity";
 import type { TurnMark } from "./turnMarks";
 
@@ -127,7 +127,6 @@ export function ActivityMark({
   className?: string;
   style?: CSSProperties;
 }) {
-  const maskId = `k2-mark-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const shape = activityShape(activity, turn);
   if (!shape) return null;
   if (shape !== "dot") {
@@ -162,23 +161,6 @@ export function ActivityMark({
           viewBox={`0 0 ${MARK_VIEWBOX} ${MARK_VIEWBOX}`}
           style={{ display: "block", overflow: "visible" }}
         >
-          {!isTriangle && !solid ? (
-            <defs>
-              <mask id={maskId} maskUnits="userSpaceOnUse" x={-4} y={-4} width={MARK_VIEWBOX + 8} height={MARK_VIEWBOX + 8}>
-                <rect x={-4} y={-4} width={MARK_VIEWBOX + 8} height={MARK_VIEWBOX + 8} fill="white" />
-                <path
-                  data-part="glyph"
-                  d={glyph}
-                  transform={GLYPH_IN_BADGE}
-                  fill="none"
-                  stroke="black"
-                  strokeWidth={BADGE_GLYPH_STROKE / BADGE_GLYPH_SCALE}
-                  strokeLinecap="square"
-                  strokeLinejoin="miter"
-                />
-              </mask>
-            </defs>
-          ) : null}
           {ring > 0 ? (
             // The cutout ring: the same shape in the background colour,
             // stroked `ring` px past its edge (and over the cut-out glyph,
@@ -202,8 +184,23 @@ export function ActivityMark({
             stroke={isTriangle && TRIANGLE_STROKE ? "currentColor" : undefined}
             strokeWidth={isTriangle && TRIANGLE_STROKE ? TRIANGLE_STROKE : undefined}
             strokeLinejoin={isTriangle && TRIANGLE_STROKE ? TRIANGLE_JOIN : undefined}
-            mask={!isTriangle && !solid ? `url(#${maskId})` : undefined}
           />
+          {!isTriangle && !solid ? (
+            // The glyph in the background colour, like the ring around it
+            // (and the triangle's "!"): it reads as cut out. Drawn, not
+            // masked: an SVG mask costs WebKit a software pass on every
+            // repaint of a row while the list scrolls.
+            <path
+              data-part="glyph"
+              d={glyph}
+              transform={GLYPH_IN_BADGE}
+              fill="none"
+              stroke="var(--color-bg)"
+              strokeWidth={BADGE_GLYPH_STROKE / BADGE_GLYPH_SCALE}
+              strokeLinecap="square"
+              strokeLinejoin="miter"
+            />
+          ) : null}
         </svg>
       </span>
     );

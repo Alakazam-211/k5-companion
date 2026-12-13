@@ -115,12 +115,13 @@ describe("ActivityMark", () => {
     expect(m.style.width).toBe(`${ROW_MARK_PX}px`);
     const mark = m.querySelector("[data-part='mark']")!;
     expect(mark.getAttribute("d")).toBe(BADGE_PATH);
-    // The desktop's check, cut out of the badge through a mask.
+    // The desktop's check, drawn in the background colour over the badge
+    // (no SVG mask: too costly while a list scrolls).
     const glyph = m.querySelector("[data-part='glyph']")!;
     expect(glyph.getAttribute("d")).toBe(CHECK_PATH);
+    expect(glyph.getAttribute("stroke")).toBe("var(--color-bg)");
     expect(glyph.getAttribute("stroke-linecap")).toBe("square");
-    const maskId = glyph.closest("mask")!.getAttribute("id");
-    expect(mark.getAttribute("mask")).toBe(`url(#${maskId})`);
+    expect(m.querySelector("mask")).toBeNull();
     expect(m.querySelector("[data-part='ring']")).not.toBeNull();
   });
 
