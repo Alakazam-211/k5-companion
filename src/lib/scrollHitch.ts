@@ -45,8 +45,10 @@ import { useLayoutEffect, useRef } from "react";
 
 export const HITCH_GAP_MS = 25;
 /** A gap is a hitch only past this many of the page's own frame times
- *  ("beat": the shortest recent gap). Low Power Mode caps rAF at 30 fps,
- *  so every 33 ms frame would otherwise read as a hitch. */
+ *  ("beat": the middle one of the recent gaps). Low Power Mode caps rAF at
+ *  30 fps, so every 33 ms frame would otherwise read as a hitch. Not the
+ *  shortest gap: one early frame then made the next 20 normal ones read
+ *  as hitches. */
 export const HITCH_BEATS = 1.6;
 const BEAT_WINDOW = 20;
 /** Frame times above this mean a capped page (60 Hz is 16.7 ms). */
@@ -79,6 +81,9 @@ export type HitchDeps = {
   longTasks?: () => readonly LongTask[] | null;
   /** Read only when a line is written. */
   load?: () => HitchLoad | null;
+  /** One line as each scroll ends: `scroll home 3.2s · 97 frames · beat
+   *  33ms · longest 47ms · hitches 0`, so two scrolls can be compared. */
+  summary?: (line: string) => void;
 };
 
 export type HitchMeter = {
@@ -118,6 +123,8 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
   const frames = new Map<string, number>();
   const fixes = new Map<string, number>();
   const whys = new Map<string, number>();
+  // This scroll's own, for its summary line.
+  let run = { from: 0, gaps: [] as number[], hitches: 0 };
   let written: number[] = [];
   let dropped = 0;
 
@@ -203,9 +210,29 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
     deps.mark(text);
   }
 
-  /** The page's frame time lately (the shortest recent gap), or null. */
+  function median(of: number[]): number | null {
+    if (!of.length) return null;
+    const sorted = [...of].sort((a, b) => a - b);
+    return sorted[(sorted.length - 1) >> 1];
+  }
+
+  /** The page's frame time lately (the median recent gap), or null. */
   function beat(): number | null {
-    return gaps.length ? Math.min(...gaps) : null;
+    return median(gaps);
+  }
+
+  function summarize(to: number): void {
+    const mid = median(run.gaps);
+    if (mid === null || !deps.summary) return;
+    deps.summary(
+      [
+        `scroll ${list} ${((to - run.from) / 1000).toFixed(1)}s`,
+        `${run.gaps.length} frames`,
+        `beat ${ms(mid)}ms`,
+        `longest ${ms(Math.max(...run.gaps))}ms`,
+        `hitches ${run.hitches}`,
+      ].join(" · ")
+    );
   }
 
   function tick(t: number): void {
@@ -215,18 +242,23 @@ export function createHitchMeter(deps: HitchDeps): HitchMeter {
       // No beat yet (the first gap since launch): a frame time can't be
       // told from a pause, so only a long one counts.
       const over = b === null ? Math.max(HITCH_GAP_MS, MAX_BEAT_MS) : Math.max(HITCH_GAP_MS, b * HITCH_BEATS);
-      if (gap > over) report(gap, prevT, t);
+      run.gaps.push(gap);
+      if (gap > over) {
+        run.hitches += 1;
+        report(gap, prevT, t);
+      }
       // Only a real frame time can set the beat (a run of hitches can't).
       if (gap <= MAX_BEAT_MS) {
         gaps.push(gap);
         if (gaps.length > BEAT_WINDOW) gaps.shift();
       }
-    }
+    } else run = { from: t, gaps: [], hitches: 0 };
     reset();
     prevT = t;
     if (deps.now() - lastScroll > HITCH_IDLE_MS) {
       on = false;
       prevT = null;
+      summarize(t);
       return;
     }
     deps.raf(tick);
@@ -356,6 +388,7 @@ export function initScrollHitch(opts: { mark: (line: string) => void; stores: Re
     raf: (cb) => requestAnimationFrame(cb),
     mark: opts.mark,
     load: pageLoad,
+    summary: opts.mark,
     longTasks: () => {
       if (!observer) return null;
       keep(observer.takeRecords());

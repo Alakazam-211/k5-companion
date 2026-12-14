@@ -77,6 +77,73 @@ describe("scroll hitch meter", () => {
     expect(r.lines[0]).toMatch(/ · beat 33ms( · |$)/);
   });
 
+  it("at 30 fps one early frame doesn't make the next ones hitches", () => {
+    const r = rig(() => []);
+    const step = (ms: number) => {
+      r.meter.scrolled("home");
+      r.frame(ms);
+    };
+    step(33); // baseline
+    for (let i = 0; i < 25; i++) step(33);
+    step(45);
+    step(17);
+    for (let i = 0; i < 25; i++) step(i % 2 ? 33 : 34);
+    expect(r.lines).toEqual([]);
+    // A dropped frame still shows.
+    step(67);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatch(/^hitch 67ms .* beat 33ms( · |$)/);
+  });
+
+  it("a page that drops from 60 to 30 fps is reported, then becomes the beat", () => {
+    const r = rig(() => []);
+    const step = (ms: number) => {
+      r.meter.scrolled("home");
+      r.frame(ms);
+    };
+    for (let i = 0; i < 30; i++) step(17);
+    for (let i = 0; i < 40; i++) step(33);
+    expect(r.lines.length).toBeGreaterThan(0);
+    expect(r.lines.length).toBeLessThanOrEqual(11);
+  });
+
+  it("sums up each scroll as it ends", () => {
+    const sums: string[] = [];
+    let now = 1_000;
+    let next: ((t: number) => void) | null = null;
+    const meter = createHitchMeter({
+      now: () => now,
+      raf: (cb) => {
+        next = cb;
+      },
+      mark: () => {},
+      summary: (l) => sums.push(l),
+    });
+    const frame = (ms: number) => {
+      now += ms;
+      const cb = next;
+      next = null;
+      cb?.(now);
+    };
+    const scroll = (each: number, n: number) => {
+      meter.scrolled("home");
+      frame(each); // baseline
+      for (let i = 0; i < n; i++) {
+        meter.scrolled("home");
+        frame(each);
+      }
+      expect(sums).toEqual(seen);
+      while (meter.measuring()) frame(each);
+    };
+    const seen: string[] = [];
+    scroll(20, 49); // 49 frames, then 26 more until 500 ms have passed
+    expect(sums).toEqual(["scroll home 1.5s · 75 frames · beat 20ms · longest 20ms · hitches 0"]);
+    seen.push(...sums);
+    scroll(40, 10); // counted on its own
+    expect(sums).toHaveLength(2);
+    expect(sums[1]).toMatch(/^scroll home 0\.9s · 23 frames · beat 40ms · longest 40ms · hitches \d+$/);
+  });
+
   it("stops 500 ms after the last scroll", () => {
     const r = rig();
     r.meter.scrolled("home");

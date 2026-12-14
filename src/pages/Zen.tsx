@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { checkDrawnSoon, fullViewportHeight, useViewport, useViewportTrackRef } from "../lib/useViewportHeight";
 import { noteScreen } from "../lib/drawnLine";
+import { kbMark } from "../lib/kbDiag";
 import { returnFixOn } from "../lib/returnFix";
 import { WorkspaceAvatar } from "../zen/WorkspaceAvatar";
 import { GroupChatAvatar } from "../zen/GroupChatAvatar";
@@ -377,6 +378,9 @@ export function Zen() {
   useEffect(() => {
     const was = shown.current;
     shown.current = { wantThread, homeChatOpen };
+    // Where a chat's visit falls among the log's scroll lines.
+    if (was.wantThread !== wantThread) kbMark(wantThread ? "chat opened" : "chat closed");
+    if (was.homeChatOpen !== homeChatOpen) kbMark(homeChatOpen ? "home chat opened" : "home chat closed");
     if (was.wantThread !== wantThread || was.homeChatOpen !== homeChatOpen) checkDrawnSoon();
   }, [wantThread, homeChatOpen]);
   useEffect(() => () => noteScreen(null), []);
