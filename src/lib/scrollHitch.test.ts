@@ -136,12 +136,12 @@ describe("scroll hitch meter", () => {
       while (meter.measuring()) frame(each);
     };
     const seen: string[] = [];
-    scroll(20, 49); // 49 frames, then 26 more until 500 ms have passed
-    expect(sums).toEqual(["scroll home 1.5s · 75 frames · beat 20ms · longest 20ms · hitches 0"]);
+    scroll(20, 49); // the last scroll is at frame 48; 26 more pass 500 ms
+    expect(sums).toEqual(["scroll home 1.5s · 74 frames · beat 20ms · longest 20ms · hitches 0"]);
     seen.push(...sums);
     scroll(40, 10); // counted on its own
     expect(sums).toHaveLength(2);
-    expect(sums[1]).toMatch(/^scroll home 0\.9s · 23 frames · beat 40ms · longest 40ms · hitches \d+$/);
+    expect(sums[1]).toMatch(/^scroll home 0\.9s · 22 frames · beat 40ms · longest 40ms · hitches \d+$/);
   });
 
   it("stops 500 ms after the last scroll", () => {
