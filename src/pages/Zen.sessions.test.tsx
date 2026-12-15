@@ -992,10 +992,13 @@ describe("Zen Sessions drawer", () => {
     fireEvent.click(codex);
     expect(codex.textContent).toContain("Starting Codex");
     expect(within(drawer).getAllByTestId("sessions-llm").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
-    expect(spawnSidecarSession).toHaveBeenCalledWith(expect.anything(), "/ws", "2", "2", {
-      command: "codex",
-      args: ["--yolo"],
-    });
+    // The sidecar list is read first (any failure: the old picking).
+    await waitFor(() =>
+      expect(spawnSidecarSession).toHaveBeenCalledWith(expect.anything(), "/ws", "2", "2", {
+        command: "codex",
+        args: ["--yolo"],
+      })
+    );
     await act(async () => {
       release();
     });

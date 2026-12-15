@@ -3434,7 +3434,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (canSidecar(llm.harness)) {
       const r = await get().openSidecar(baseId, {
         launch,
-        harness: llm.harness,
+        harness: llm.harness ?? undefined,
         existingAddrs,
         fromDrawer: true,
       });
