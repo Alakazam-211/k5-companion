@@ -29,6 +29,7 @@ import {
   sidecarsFromSessions,
   type OverlaySidecar,
   type RememberedSidecar,
+  type SidecarLaunch,
 } from "./sidecarRows";
 import type { StubAgent } from "./stubData";
 import { APP_NAME } from "../lib/brand";
@@ -217,6 +218,17 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
     const parent = mapped.find((m) => m.path === side.path);
     mapped.push(overlaySidecarAgent(side, parent, false));
   }
+  // A live sidecar's session says nothing of its harness: the launch it
+  // was started with (a Codex sidecar) comes from what this phone remembered.
+  const launchByAddr = new Map<string, SidecarLaunch>(
+    input.remembered.filter((r) => r.launch).map((r) => [r.addr.trim(), r.launch!])
+  );
+  if (launchByAddr.size) {
+    mapped = mapped.map((a) => {
+      const launch = a.launch ? null : launchByAddr.get((a.addr || "").trim());
+      return launch && sidecarSuffix(a.addr || "") ? { ...a, launch } : a;
+    });
+  }
   const remember: RememberedSidecar[] = mapped
       .filter((a) => (a.addr || "").includes("/") && (a.path || "").trim())
       .map((a) => ({
@@ -224,6 +236,7 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
         path: (a.path || "").trim(),
         name: a.name,
         chatTitle: a.chatTitle || sidecarSuffix(a.addr || ""),
+        ...(a.launch ? { launch: a.launch } : {}),
       }));
   const agents: StubAgent[] = [...groups, ...mapped];
   return {
@@ -234,6 +247,37 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
     remember,
     notices,
   };
+}
+
+/** A rebuilt list keeps what the phone already knew of a sidecar row
+ *  (same row id) that the server's reads do not say: the PTY it spawned
+ *  (`terminalId`) and the harness it runs (`launch`). Such a PTY that the
+ *  session list still holds (`liveTerminalIds`) marks the row live. */
+export function keepSidecarHostFields(
+  next: StubAgent[],
+  prev: StubAgent[],
+  liveTerminalIds: Set<string>
+): StubAgent[] {
+  const byId = new Map<string, StubAgent>(
+    prev
+      .filter((a) => sidecarSuffix(a.addr || "") && (a.terminalId || a.launch))
+      .map((a) => [a.id, a])
+  );
+  if (byId.size === 0) return next;
+  return next.map((a) => {
+    const old = byId.get(a.id);
+    if (!old || (old.addr || "").trim() !== (a.addr || "").trim()) return a;
+    const terminalId = a.terminalId || (old.terminalId || "").trim() || null;
+    const launch = a.launch ?? old.launch ?? null;
+    if (terminalId === (a.terminalId ?? null) && launch === (a.launch ?? null)) return a;
+    const live = !!terminalId && liveTerminalIds.has(terminalId);
+    return {
+      ...a,
+      terminalId,
+      ...(launch ? { launch } : {}),
+      ...(live ? { hostLive: true } : {}),
+    };
+  });
 }
 
 /** A project group as a chat row (`kind: "group"`). */

@@ -43,7 +43,7 @@ import {
   setTabTitle,
   spawnSidecarSession,
 } from "../api/client";
-import { SIDECAR_STORAGE_KEY } from "./sidecarRows";
+import { SIDECAR_STORAGE_KEY, readRememberedSidecars, rememberSidecar } from "./sidecarRows";
 import {
   fetchProjectGroupMessages,
   fetchProjectGroupResources,
@@ -1718,6 +1718,112 @@ describe("sidecar rows come from the session list, not invented / 1", () => {
       expect(await store.ensureMainHost(row)).toEqual({ ok: true, terminalId: null });
     }
     expect(ensureCanonicalSession).not.toHaveBeenCalled();
+  });
+
+  describe("a Codex sidecar stays Codex", () => {
+    const CODEX = { command: "codex", args: ["--yolo"] };
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    function serverLists() {
+      vi.mocked(getAgentList).mockResolvedValue({
+        ok: true,
+        data: {
+          ok: true,
+          agents: [{ name: "k2", path: "/ws", enabled: true, live: true, mode: "custom" }],
+        },
+      });
+      vi.mocked(getCliProjectsList).mockResolvedValue({
+        ok: true,
+        data: [{ name: "k2", handle: "k2", path: "/ws" }],
+      });
+    }
+    function mainRow() {
+      return {
+        id: "/ws",
+        name: "k2",
+        initial: "K",
+        path: "/ws",
+        addr: "k2",
+        joinMiss: null,
+        kind: "agent" as const,
+      };
+    }
+
+    it("openSidecar keeps the spawn's PTY id and launch through the list rebuild", async () => {
+      useZenStore.setState({ agentSource: "live", agents: [mainRow()] });
+      serverLists();
+      vi.mocked(spawnSidecarSession).mockResolvedValue({
+        ok: true,
+        data: { sessionId: "codex-tid", agentName: "1" },
+      });
+      // The server lists the Codex PTY, but not under the sidecar's name.
+      vi.mocked(getAllSessions).mockResolvedValue({
+        ok: true,
+        data: [{ cwd: "/ws", agentName: "tab-x", terminalId: "codex-tid", isMainChat: false }] as never,
+      });
+      const r = await useZenStore.getState().openSidecar("/ws", { launch: CODEX });
+      await flush();
+      expect(r).toMatchObject({ ok: true, addr: "k2/1" });
+      const side = useZenStore.getState().agents.find((a) => a.addr === "k2/1");
+      expect(side).toMatchObject({ terminalId: "codex-tid", launch: CODEX, hostLive: true });
+      // Opening it found its own PTY: no second host.
+      expect(spawnSidecarSession).toHaveBeenCalledTimes(1);
+      expect(spawnSidecarSession).toHaveBeenCalledWith(expect.anything(), "/ws", "1", "1", CODEX);
+      expect(readRememberedSidecars("s1").find((x) => x.addr === "k2/1")?.launch).toEqual(CODEX);
+    });
+
+    it("a wake with no live PTY respawns Codex, not Claude", async () => {
+      useZenStore.setState({
+        agents: [
+          mainRow(),
+          {
+            id: "/ws#k2/1",
+            name: "k2",
+            initial: "K",
+            path: "/ws",
+            addr: "k2/1",
+            chatTitle: "1",
+            joinMiss: null,
+            kind: "agent",
+            terminalId: "gone-tid",
+            launch: CODEX,
+            hostLive: false,
+          },
+        ],
+      });
+      vi.mocked(getAllSessions).mockResolvedValue({ ok: true, data: [] });
+      vi.mocked(spawnSidecarSession).mockResolvedValue({
+        ok: true,
+        data: { sessionId: "codex-2", agentName: "1" },
+      });
+      const r = await useZenStore.getState().ensureSidecarHost({
+        path: "/ws",
+        addr: "k2/1",
+        chatTitle: "1",
+        terminalId: "gone-tid",
+      });
+      expect(spawnSidecarSession).toHaveBeenCalledWith(expect.anything(), "/ws", "1", "1", CODEX);
+      expect(r).toEqual({ ok: true, terminalId: "codex-2" });
+    });
+
+    it("after an app restart the remembered launch is respawned", async () => {
+      rememberSidecar("s1", { addr: "k2/1", path: "/ws", name: "k2", chatTitle: "1", launch: CODEX });
+      useZenStore.setState({ agents: [] });
+      serverLists();
+      vi.mocked(getAllSessions).mockResolvedValue({ ok: true, data: [] });
+      await useZenStore.getState().hydrateAgents();
+      const side = useZenStore.getState().agents.find((a) => a.addr === "k2/1");
+      expect(side).toMatchObject({ hostLive: false, launch: CODEX });
+      // The list rebuild writes the launch back.
+      expect(readRememberedSidecars("s1").find((x) => x.addr === "k2/1")?.launch).toEqual(CODEX);
+      vi.mocked(spawnSidecarSession).mockResolvedValue({
+        ok: true,
+        data: { sessionId: "codex-3", agentName: "1" },
+      });
+      // A caller that passes only the address still gets Codex.
+      useZenStore.setState({ agents: [] });
+      await useZenStore.getState().ensureSidecarHost({ path: "/ws", addr: "k2/1", chatTitle: "1" });
+      expect(spawnSidecarSession).toHaveBeenCalledWith(expect.anything(), "/ws", "1", "1", CODEX);
+    });
   });
 });
 

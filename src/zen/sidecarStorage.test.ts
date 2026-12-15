@@ -6,8 +6,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   SIDECAR_STORAGE_KEY,
   forgetRememberedSidecars,
+  parseSidecarLaunch,
   readRememberedSidecars,
   rememberSidecar,
+  rememberedSidecarLaunch,
   sidecarStorageKey,
 } from "./sidecarRows";
 import {
@@ -60,6 +62,52 @@ describe("remembered sidecars per server", () => {
     rememberSidecar("", ROW);
     expect(readRememberedSidecars("")).toEqual([]);
     expect(localStorage.length).toBe(0);
+  });
+});
+
+describe("remembered sidecar launch", () => {
+  const CODEX = { command: "codex", args: ["--yolo"] };
+
+  it("round-trips a launch", () => {
+    rememberSidecar("A", { ...ROW, launch: CODEX });
+    expect(readRememberedSidecars("A")[0]).toEqual({ ...ROW, launch: CODEX });
+    expect(rememberedSidecarLaunch("A", "k2/1")).toEqual(CODEX);
+  });
+
+  it("an entry saved without a launch still loads", () => {
+    localStorage.setItem(sidecarStorageKey("A"), JSON.stringify([ROW]));
+    expect(readRememberedSidecars("A")).toEqual([ROW]);
+    expect(rememberedSidecarLaunch("A", "k2/1")).toBeNull();
+  });
+
+  it("an invalid stored launch is ignored, the entry kept", () => {
+    const bad = [
+      { command: 7, args: [] },
+      { command: "", args: [] },
+      { command: "codex", args: ["ok", 3] },
+      { command: "codex", args: "--yolo" },
+      "codex",
+    ];
+    localStorage.setItem(
+      sidecarStorageKey("A"),
+      JSON.stringify(bad.map((launch, i) => ({ ...ROW, addr: `k2/${i + 1}`, launch })))
+    );
+    const rows = readRememberedSidecars("A");
+    expect(rows).toHaveLength(bad.length);
+    for (const r of rows) expect(r.launch).toBeUndefined();
+  });
+
+  it("re-remembering without a launch (a rename) keeps the stored one", () => {
+    rememberSidecar("A", { ...ROW, launch: CODEX });
+    rememberSidecar("A", { ...ROW, chatTitle: "Renamed" });
+    expect(readRememberedSidecars("A")[0]).toEqual({ ...ROW, chatTitle: "Renamed", launch: CODEX });
+  });
+
+  it("parseSidecarLaunch takes strings only", () => {
+    expect(parseSidecarLaunch({ command: " codex ", args: ["a"] })).toEqual({ command: "codex", args: ["a"] });
+    expect(parseSidecarLaunch({ command: "codex" })).toEqual({ command: "codex", args: [] });
+    expect(parseSidecarLaunch({ command: "codex", args: [null] })).toBeNull();
+    expect(parseSidecarLaunch(null)).toBeNull();
   });
 });
 

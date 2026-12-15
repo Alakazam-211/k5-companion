@@ -75,7 +75,12 @@ import {
 import { onServerForget, useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
 import { sidecarRowId } from "./agentRow";
-import { buildServerRows, groupAgentRow, overlaySidecarAgent } from "./serverRows";
+import {
+  buildServerRows,
+  groupAgentRow,
+  keepSidecarHostFields,
+  overlaySidecarAgent,
+} from "./serverRows";
 import { queueServerAvatars } from "../lib/avatarCache";
 import { noteServerEvent } from "../lib/netStats";
 import { dropListCache, readListCache, writeListCache } from "./listCache";
@@ -123,8 +128,11 @@ import { getFileCategory, isBinaryPreviewCategory } from "./files/fileCategory";
 import {
   nextSidecarAddr,
   forgetRememberedSidecars,
+  parseCompanionSessions,
+  parseSidecarLaunch,
   readRememberedSidecars,
   rememberSidecar,
+  rememberedSidecarLaunch,
   matchSidecarSession,
   sidecarLiveLabel,
   sidecarRenameTarget,
@@ -1978,7 +1986,15 @@ export const useZenStore = create<ZenState>((set, get) => ({
         return;
       }
       writeRememberedSidecars(scope.id, built.remember);
-      const { agents, serverProjects, chatSessions, notices } = built;
+      const { serverProjects, chatSessions, notices } = built;
+      // A sidecar this phone just spawned keeps its PTY id and harness
+      // even when the session list does not name it (an older server).
+      const liveIds = new Set(
+        (rSessions.ok ? parseCompanionSessions(rSessions.data) ?? [] : [])
+          .map((x) => (typeof x.terminalId === "string" ? x.terminalId.trim() : ""))
+          .filter(Boolean)
+      );
+      const agents = keepSidecarHostFields(built.agents, get().agents, liveIds);
       pinMem.get(scope.id).gen += 1; // this read supersedes any refresh already out
       set({
         agentSource: "live",
@@ -3181,13 +3197,23 @@ export const useZenStore = create<ZenState>((set, get) => ({
     const listed = await getAllSessions(scope);
     const sessions =
       listed.ok && Array.isArray(listed.data) ? listed.data : [];
+    const known = get().agents.find(
+      (a) => (a.addr || "").trim() === addr && (a.path || "").trim() === path
+    );
     // A plain tab's `ws/N` Thread is not keyed by its agentName: trust
     // the row's own PTY while it is live, never spawn a second host.
-    const existing = terminalIdForAgent({ path, addr, terminalId: row.terminalId }, sessions);
+    const own = (row.terminalId || "").trim() || (known?.terminalId || "").trim() || null;
+    const existing = terminalIdForAgent({ path, addr, terminalId: own }, sessions);
     if (existing) return { ok: true, terminalId: existing };
     const label = (row.chatTitle || suffix).trim() || suffix;
-    const spawned = row.launch
-      ? await spawnSidecarSession(scope, path, suffix, label, row.launch)
+    // Respawn the harness the sidecar was started with (a Codex sidecar
+    // stays Codex). Nothing known: a desktop sidecar, which is Claude.
+    const launch =
+      parseSidecarLaunch(row.launch) ??
+      parseSidecarLaunch(known?.launch) ??
+      rememberedSidecarLaunch(scope.id, addr);
+    const spawned = launch
+      ? await spawnSidecarSession(scope, path, suffix, label, launch)
       : await spawnSidecarSession(scope, path, suffix, label);
     if (!spawned.ok) {
       return {
@@ -3201,6 +3227,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       path,
       name: "",
       chatTitle: label,
+      ...(launch ? { launch } : {}),
     });
     const again = await getAllSessions(scope);
     const next = again.ok && Array.isArray(again.data) ? again.data : [];
@@ -3211,7 +3238,12 @@ export const useZenStore = create<ZenState>((set, get) => ({
     set({
       agents: get().agents.map((a) =>
         (a.addr || "").trim() === addr
-          ? { ...a, hostLive: true, terminalId: terminalId || a.terminalId }
+          ? {
+              ...a,
+              hostLive: true,
+              terminalId: terminalId || a.terminalId,
+              ...(launch && !a.launch ? { launch } : {}),
+            }
           : a
       ),
     });
@@ -3269,6 +3301,11 @@ export const useZenStore = create<ZenState>((set, get) => ({
     const sidecarAddr = serverName.includes("/")
       ? serverName
       : `${addr.split("/")[0]}/${serverName}`;
+    // Keep the PTY this spawn made and what it runs: a later wake finds
+    // it (or respawns the same harness) even when the session list does
+    // not name it.
+    const sessionId = (spawned.data?.sessionId || "").trim();
+    const launch = parseSidecarLaunch(opts?.launch);
     const placeholder: StubAgent = {
       id: sidecarRowId(path, sidecarAddr),
       name: base.name,
@@ -3283,12 +3320,15 @@ export const useZenStore = create<ZenState>((set, get) => ({
       live: base.live,
       color: base.color,
       iconUrl: base.iconUrl,
+      ...(sessionId ? { terminalId: sessionId } : {}),
+      ...(launch ? { launch } : {}),
     };
     rememberSidecar(zenId(), {
       addr: sidecarAddr,
       path,
       name: base.name,
       chatTitle: placeholder.chatTitle || sidecarSuffix(sidecarAddr),
+      ...(launch ? { launch } : {}),
     });
     set({
       agents: [
