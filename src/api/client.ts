@@ -432,7 +432,9 @@ export const spawnSidecarSession = (scope: ServerScope,
     args: ["--dangerously-skip-permissions"],
   }
 ) =>
-  request<{ sessionId: string; agentName: string; reused?: boolean }>(scope, "/cli/sessions/v2/spawn",
+  // `address` (`handle/suffix`): newer servers only; older ones answer
+  // `agentName` alone.
+  request<{ sessionId: string; agentName: string; address?: string; reused?: boolean }>(scope, "/cli/sessions/v2/spawn",
     {
       agent_name: agentName,
       cwd,

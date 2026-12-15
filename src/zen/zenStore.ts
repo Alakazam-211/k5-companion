@@ -133,6 +133,7 @@ import {
   readRememberedSidecars,
   rememberSidecar,
   rememberedSidecarLaunch,
+  sidecarAddrFromSpawn,
   matchSidecarSession,
   sidecarLiveLabel,
   sidecarRenameTarget,
@@ -3297,10 +3298,9 @@ export const useZenStore = create<ZenState>((set, get) => ({
         error: spawned.error || "Could not start a separate chat",
       };
     }
-    const serverName = (spawned.data?.agentName || "").trim() || suffix;
-    const sidecarAddr = serverName.includes("/")
-      ? serverName
-      : `${addr.split("/")[0]}/${serverName}`;
+    // From here on only the server's answer names this sidecar: never the
+    // suffix the phone asked for (the server may give another).
+    const sidecarAddr = sidecarAddrFromSpawn(addr, suffix, spawned.data);
     // Keep the PTY this spawn made and what it runs: a later wake finds
     // it (or respawns the same harness) even when the session list does
     // not name it.
@@ -3314,7 +3314,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       addr: sidecarAddr,
       joinMiss: null,
       kind: "agent",
-      chatTitle: sidecarSuffix(sidecarAddr) || serverName,
+      chatTitle: sidecarSuffix(sidecarAddr) || sidecarAddr,
       mode: base.mode,
       enabled: base.enabled,
       live: base.live,

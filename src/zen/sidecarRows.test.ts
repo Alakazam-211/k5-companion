@@ -6,6 +6,7 @@ import {
   nextSidecarAddr,
   parseCompanionSessions,
   sidecarLiveLabel,
+  sidecarAddrFromSpawn,
   sidecarRenameTarget,
   sidecarSuffix,
   sidecarsFromSessions,
@@ -147,6 +148,28 @@ describe("parseCompanionSessions", () => {
     ]);
     expect(parseCompanionSessions({ ok: true })).toBeNull();
     expect(parseCompanionSessions(null)).toBeNull();
+  });
+});
+
+describe("sidecarAddrFromSpawn", () => {
+  it("uses the server's agentName, not the suffix asked for", () => {
+    expect(sidecarAddrFromSpawn("k2", "1", { agentName: "3" })).toBe("k2/3");
+    expect(sidecarAddrFromSpawn("k2", "1", { agentName: "k2/3" })).toBe("k2/3");
+  });
+
+  it("prefers a handle/suffix address when the server sends one", () => {
+    expect(sidecarAddrFromSpawn("k2", "1", { agentName: "1", address: "k2/4" })).toBe("k2/4");
+  });
+
+  it("ignores an address that is not handle/suffix", () => {
+    for (const address of ["", "k2", "k2/", "/4", "k2/4/5", "k2/tab-x", 7]) {
+      expect(sidecarAddrFromSpawn("k2", "1", { agentName: "3", address })).toBe("k2/3");
+    }
+  });
+
+  it("falls back to the asked suffix only when the answer names nothing", () => {
+    expect(sidecarAddrFromSpawn("k2", "1", { agentName: "" })).toBe("k2/1");
+    expect(sidecarAddrFromSpawn("k2", "1", undefined)).toBe("k2/1");
   });
 });
 

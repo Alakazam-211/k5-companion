@@ -1771,6 +1771,35 @@ describe("sidecar rows come from the session list, not invented / 1", () => {
       expect(readRememberedSidecars("s1").find((x) => x.addr === "k2/1")?.launch).toEqual(CODEX);
     });
 
+    it("the server's answer names the sidecar, not the suffix the phone asked for", async () => {
+      useZenStore.setState({ agentSource: "live", agents: [mainRow()] });
+      serverLists();
+      vi.mocked(spawnSidecarSession).mockResolvedValue({
+        ok: true,
+        data: { sessionId: "codex-tid", agentName: "k2/3" },
+      });
+      vi.mocked(getAllSessions).mockResolvedValue({ ok: true, data: [] });
+      const r = await useZenStore.getState().openSidecar("/ws", { launch: CODEX });
+      await flush();
+      expect(r).toMatchObject({ ok: true, addr: "k2/3" });
+      expect(vi.mocked(spawnSidecarSession).mock.calls[0].slice(1)).toEqual(["/ws", "1", "1", CODEX]);
+      const s = useZenStore.getState();
+      expect(s.agents.some((a) => a.addr === "k2/1")).toBe(false);
+      const side = s.agents.find((a) => a.addr === "k2/3");
+      expect(side).toMatchObject({ id: "/ws#k2/3", chatTitle: "3", launch: CODEX });
+      expect(s.agentId).toBe("/ws#k2/3");
+      const remembered = readRememberedSidecars("s1");
+      expect(remembered.map((x) => x.addr)).toEqual(["k2/3"]);
+      expect(remembered[0]).toMatchObject({ chatTitle: "3", launch: CODEX });
+      // A later wake (no live PTY) uses k2/3 and Codex.
+      await useZenStore.getState().ensureSidecarHost(side!);
+      const calls = vi.mocked(spawnSidecarSession).mock.calls;
+      expect(calls.length).toBeGreaterThan(1);
+      for (const call of calls.slice(1)) {
+        expect(call.slice(1)).toEqual(["/ws", "3", "3", CODEX]);
+      }
+    });
+
     it("a wake with no live PTY respawns Codex, not Claude", async () => {
       useZenStore.setState({
         agents: [

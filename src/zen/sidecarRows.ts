@@ -54,6 +54,23 @@ export function nextSidecarAddr(baseAddr: string, existingAddrs: string[]): stri
   return `${handle}/${n}`;
 }
 
+/** The sidecar's address as the spawn answered it: `address` when the
+ *  server sends a `<handle>/<suffix>` one (newer servers), else its
+ *  `agentName` (with the workspace handle added when it has none), and
+ *  the suffix the phone asked for only when the answer names neither. */
+export function sidecarAddrFromSpawn(
+  baseAddr: string,
+  asked: string,
+  data: { agentName?: unknown; address?: unknown } | null | undefined
+): string {
+  const handle = (baseAddr || "").trim().split("/")[0];
+  const address = typeof data?.address === "string" ? data.address.trim() : "";
+  const parts = address.split("/");
+  if (parts.length === 2 && parts[0] && isOverlaySidecarSuffix(parts[1])) return address;
+  const name = (typeof data?.agentName === "string" ? data.agentName.trim() : "") || asked;
+  return name.includes("/") ? name : `${handle}/${name}`;
+}
+
 export function sidecarSuffix(addr: string): string {
   const parts = (addr || "").split("/");
   return parts.slice(1).join("/");
