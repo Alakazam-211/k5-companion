@@ -10,20 +10,8 @@ import { wireHomeChatCalls } from "./zen/homeChat/wireCalls";
 import { wireAccessLive } from "./zen/accessLive";
 import { installAndroidBack } from "./lib/androidBack";
 import { initKbDragRecorder } from "./lib/kbDragRecorder";
-import { initKbDiag, kbMark } from "./lib/kbDiag";
-import { initScrollHitch } from "./lib/scrollHitch";
+import { initKbDiag } from "./lib/kbDiag";
 import { initPulsePause } from "./lib/pulsePause";
-import { useZenStore } from "./zen/zenStore";
-import { useTurnMarks } from "./zen/turnMarks";
-import { useUnreadStore } from "./zen/unreadStore";
-import { pool } from "./zen/multi/pool";
-import { useServersStore } from "./stores/servers";
-import { useHomesStore } from "./zen/homes";
-import { useHomeChatRowsStore } from "./zen/homeChat/homeChatRowsStore";
-import { useRemoteRows } from "./zen/multi/remoteRows";
-import { useAgentPictures } from "./zen/agentPictureStore";
-import { healthStore } from "./zen/multi/serverHealth";
-import { initLightBlur } from "./lib/lightBlur";
 import { phoneVoiceEngine } from "./zen/voice/sewVoice";
 import { setPhoneVoiceEngine } from "./zen/voice/voiceCall";
 import { resyncVoiceCall } from "./zen/voice/VoiceRooms";
@@ -85,27 +73,6 @@ initKbDiag();
 // The working pulse rests while an agent list scrolls (its ring under
 // the glass chips repaints their blur every frame).
 initPulsePause();
-// Diagnostics: what ran during a hitch while an agent list scrolls, in
-// the same keyboard log (temporary; lib/scrollHitch.ts).
-initScrollHitch({
-  mark: kbMark,
-  stores: {
-    zen: useZenStore,
-    turnMarks: useTurnMarks,
-    unread: useUnreadStore,
-    // The other stores the lists read: shown on a hitch line when they wrote.
-    pool: pool.store,
-    servers: useServersStore,
-    homes: useHomesStore,
-    homeChat: useHomeChatRowsStore,
-    remoteRows: useRemoteRows,
-    pictures: useAgentPictures,
-    health: healthStore,
-  },
-});
-
-// Diagnostics → Light blur (A/B, off by default: one pref read).
-initLightBlur();
 
 // Voice rooms: this build's call engine (Sew's native plugin on iOS).
 const voiceEngine = phoneVoiceEngine();

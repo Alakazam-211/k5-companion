@@ -148,57 +148,9 @@ function supportsCondition(condition: string): boolean {
  *  with the hold off lifts it here with no other change. */
 export { HOLD_APPLE_NATIVE };
 
-/** Temporary (Server settings → Diagnostics → Apple's own squircles): lift
- *  the hold on this phone, to do that check. Goes with HOLD_APPLE_NATIVE. */
-export const APPLE_NATIVE_KEY = "k2.debug.corner-apple-native";
-
-export function readAppleNativeOn(): boolean {
-  try {
-    return localStorage.getItem(APPLE_NATIVE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function writeAppleNativeOn(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(APPLE_NATIVE_KEY, "1");
-    else localStorage.removeItem(APPLE_NATIVE_KEY);
-  } catch {
-    /* this session only */
-  }
-}
-
-/** Apple's engine, with a corner-shape of its own that is held back. */
-export function appleNativeAvailable(): boolean {
-  return HOLD_APPLE_NATIVE && supportsCondition(nativeCondition(false)) && !supportsCondition(nativeCondition(true));
-}
-
-export function nativeCorners(appleOn = readAppleNativeOn()): boolean {
-  return supportsCondition(nativeCondition(HOLD_APPLE_NATIVE && !appleOn));
-}
-
-/** Temporary (Server settings → Diagnostics → Squircle corners): what an
- *  iPhone without corner-shape draws, the true curve or, to compare, Plain
- *  (`simple`). Goes when the owner has approved every shape. */
-export type CurveChoice = "simple" | "curve";
-export const CORNER_CURVE_KEY = "k2.debug.corner-curve";
-
-export function readCurveChoice(): CurveChoice {
-  try {
-    return localStorage.getItem(CORNER_CURVE_KEY) === "simple" ? "simple" : "curve";
-  } catch {
-    return "curve";
-  }
-}
-
-export function writeCurveChoice(choice: CurveChoice): void {
-  try {
-    if (choice === "curve") localStorage.removeItem(CORNER_CURVE_KEY);
-    else localStorage.setItem(CORNER_CURVE_KEY, choice);
-  } catch {
-    /* this session only */
-  }
+/** The engine draws corner-shape itself and it isn't held back. */
+export function nativeCorners(): boolean {
+  return supportsCondition(nativeCondition(HOLD_APPLE_NATIVE));
 }
 
 /** clip-path: shape() with every form the curve uses (iOS 18.4): the shared
@@ -211,10 +163,10 @@ export function curveAvailable(): boolean {
 /** In order: native corner-shape wherever the engine has it (desktop's gate:
  *  the function the tokens use) and isn't held back; the true curve where it
  *  has clip-path: shape(); Plain. Older iPhones stay on the last two for
- *  good. (Diagnostics can put Plain in the curve's place.) */
-export function squircleEngine(appleOn = readAppleNativeOn(), choice = readCurveChoice()): SquircleEngine {
-  if (nativeCorners(appleOn)) return "native";
-  return choice !== "simple" && curveAvailable() ? "curve" : "plain";
+ *  good. */
+export function squircleEngine(): SquircleEngine {
+  if (nativeCorners()) return "native";
+  return curveAvailable() ? "curve" : "plain";
 }
 
 /** Stamp a corner shape on <html> (or `root`): `data-corners`, and under

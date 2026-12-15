@@ -644,10 +644,6 @@ Live `backdrop-filter` is the most expensive thing on screen while the
 list scrolls under it. The chat header and the composer footer each stack
 four masked blur layers. Keep the count fixed, don't animate the blur
 radius, and keep blurs off the rows themselves (glass tiles have no blur).
-Diagnostics → **Light blur** (`k2.debug.lightBlur`, the `k2-light-blur`
-class on `<html>`, off by default) drops each stack to two layers, about
-4px with the long soft reach and about 16px for the dense band. It is
-there to A/B on a device that still drops frames.
 
 ### Benchmarks as tests
 

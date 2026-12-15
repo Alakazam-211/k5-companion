@@ -10,7 +10,6 @@ import { onServerForget } from "../stores/servers";
 import { openSocket } from "../lib/netStats";
 import { STABLE_OPEN_MS } from "../lib/reconnect";
 import { socketRefused } from "../api/serverRole";
-import { noteHitchFrame } from "../lib/scrollHitch";
 
 // App-level live events: WS
 // `/cli/sessions/events?path=&token=` (empty path = every app-level
@@ -265,7 +264,6 @@ function dialHub(hub: Hub): WebSocket | "failed" | null {
     } catch {
       return;
     }
-    noteHitchFrame(frame);
     // K2 0.46.17: one re-read of this login's access per burst.
     if (isAccessChangedFrame(frame)) noteAccessChanged(hub.key);
     if (frame && typeof frame === "object" && (frame as { kind?: unknown }).kind === "hello") {

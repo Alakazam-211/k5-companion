@@ -1,5 +1,5 @@
-// "A list is scrolling" (the agent lists' scroller, ChatsList's
-// `data-hitch-list`), and work held until it stops.
+// "A list is scrolling" (the agent lists' scroller in ChatsList), and
+// work held until it stops.
 //
 // A list re-render that lands while the list scrolls is drawn inside the
 // very scroll frame, and a busy agent's activity used to re-render both

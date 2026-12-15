@@ -1,81 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { AppleNativeCornersRow, CornerCurveRow } from "./CornerDiagnostics";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ThemesPage } from "./ThemesPage";
 import { useCornerStore } from "../theme/cornerStore";
 import { CORNER_SHAPE_KEY } from "../theme/corners";
-import { cssEngine } from "../test/cssEngine";
 
 beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
-  useCornerStore.setState({ shape: "round", appleNativeOn: false, curve: "curve", engine: "plain", saveFailed: false });
+  useCornerStore.setState({ shape: "round", engine: "plain", saveFailed: false });
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-});
-
-describe("Diagnostics → Apple's own squircles (temporary)", () => {
-  it("Apple's own squircles: only on an iPhone that has them; the switch draws with them and back", () => {
-    const { rerender } = render(<AppleNativeCornersRow />);
-    expect(screen.queryByTestId("server-settings-corner-apple-native")).toBeNull();
-    vi.stubGlobal("CSS", cssEngine(["corner-shape", "clip-path"], true));
-    act(() => useCornerStore.getState().setShape("squircle"));
-    expect(useCornerStore.getState().engine).not.toBe("native");
-    rerender(<AppleNativeCornersRow />);
-    act(() => useCornerStore.getState().setAppleNativeOn(true));
-    expect(screen.getByTestId("server-settings-corner-apple-native")).toBeTruthy();
-    expect(document.documentElement.getAttribute("data-corner-engine")).toBe("native");
-    act(() => useCornerStore.getState().setAppleNativeOn(false));
-    expect(document.documentElement.getAttribute("data-corner-engine")).toBe("plain");
-  });
-});
-
-describe("Diagnostics → Squircle corners (temporary)", () => {
-  const root = document.documentElement;
-  const now = () => screen.getByTestId("corner-curve-now").textContent ?? "";
-  const shapes = () => vi.stubGlobal("CSS", cssEngine(["clip-path"]));
-
-  it("Simple | True curve: changes it live and says which is on; not on the Themes page", () => {
-    shapes();
-    act(() => useCornerStore.getState().setShape("squircle"));
-    render(<CornerCurveRow />);
-    expect(now()).toContain("On now: True curve.");
-    expect(root.getAttribute("data-corner-curve")).toBe("1.6");
-    fireEvent.click(screen.getByTestId("corner-curve-simple"));
-    expect(now()).toContain("On now: Simple.");
-    expect(root.hasAttribute("data-corner-curve")).toBe(false);
-    expect(root.getAttribute("data-corner-engine")).toBe("plain");
-    fireEvent.click(screen.getByTestId("corner-curve-curve"));
-    expect(root.getAttribute("data-corner-curve")).toBe("1.6");
-    cleanup();
-    render(<ThemesPage onBack={() => {}} />);
-    expect(screen.queryByTestId("server-settings-corner-curve")).toBeNull();
-  });
-
-  it("on Round it says to pick Squircle first, and does nothing", () => {
-    shapes();
-    act(() => useCornerStore.getState().setShape("round"));
-    render(<CornerCurveRow />);
-    expect(now()).toBe("Pick Squircle first.");
-    fireEvent.click(screen.getByTestId("corner-curve-simple"));
-    expect(useCornerStore.getState().curve).toBe("curve");
-    expect(root.hasAttribute("data-corner-curve")).toBe(false);
-  });
-
-  it("without clip-path: shape() only Simple is there; with corner-shape the row isn't", () => {
-    vi.stubGlobal("CSS", { supports: () => false });
-    act(() => useCornerStore.getState().setShape("squircle"));
-    render(<CornerCurveRow />);
-    expect(now()).toContain("On now: Simple. True curve needs iOS 18.4.");
-    expect(screen.getByTestId("corner-curve-simple").getAttribute("aria-checked")).toBe("true");
-    cleanup();
-    vi.stubGlobal("CSS", { supports: () => true });
-    render(<CornerCurveRow />);
-    expect(screen.queryByTestId("server-settings-corner-curve")).toBeNull();
-  });
 });
 
 describe("Settings → Themes → Corner shape", () => {

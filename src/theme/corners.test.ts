@@ -5,26 +5,20 @@ import {
   applyCorners,
   CORNER_COMP_SQUIRCLE,
   CORNER_CURVE_ATTR,
-  CORNER_CURVE_KEY,
   CORNER_ENGINE_ATTR,
   CORNER_K,
   CORNER_PLAIN,
   CORNER_SHAPE_KEY,
   CORNERS_ATTR,
   HOLD_APPLE_NATIVE,
-  APPLE_NATIVE_KEY,
-  appleNativeAvailable,
-  writeAppleNativeOn,
   parseCornerShape,
   RADIUS_BASE_PX,
   RADIUS_ROLES,
   readCornerShape,
-  readCurveChoice,
   roleByName,
   rolePx,
   squircleEngine,
   writeCornerShape,
-  writeCurveChoice,
 } from "./corners";
 import { cssEngine } from "../test/cssEngine";
 
@@ -239,23 +233,17 @@ describe("Apple's own corner-shape (iOS 27.3)", () => {
     expect(squircleEngine()).toBe("curve");
   });
 
-  it("the Diagnostics switch lifts the hold on this phone, and only where the engine can", () => {
+  it("guard: an iPhone with corner-shape never stamps the native engine", () => {
     iphone();
-    expect(appleNativeAvailable()).toBe(true);
-    writeAppleNativeOn(true);
-    expect(squircleEngine()).toBe("native");
-    writeAppleNativeOn(false);
-    expect(localStorage.getItem(APPLE_NATIVE_KEY)).toBeNull();
-    expect(squircleEngine()).toBe("curve");
-    vi.stubGlobal("CSS", cssEngine([], true));
-    expect(appleNativeAvailable()).toBe(false);
-    expect(squircleEngine(true)).toBe("plain");
+    localStorage.setItem("k2.debug.corner-apple-native", "1");
+    applyCorners("squircle");
+    expect(html().getAttribute(CORNER_ENGINE_ATTR)).toBe("plain");
+    expect(html().getAttribute(CORNER_CURVE_ATTR)).toBe("1.6");
   });
 
-  it("guard: Android's Chromium still draws its own, and has no switch", () => {
+  it("guard: Android's Chromium still draws its own", () => {
     vi.stubGlobal("CSS", cssEngine(NEW));
     expect(squircleEngine()).toBe("native");
-    expect(appleNativeAvailable()).toBe(false);
   });
 });
 
@@ -288,17 +276,13 @@ describe("the true curve (clip-path: shape())", () => {
     }
   });
 
-  it("used where shape() is, unless Simple is picked; without shape() it is Plain", () => {
+  it("used where shape() is, even with an old Simple pick saved; without shape() it is Plain", () => {
     shapes();
     expect(squircleEngine()).toBe("curve");
-    writeCurveChoice("simple");
-    expect(squircleEngine()).toBe("plain");
+    localStorage.setItem("k2.debug.corner-curve", "simple");
+    expect(squircleEngine()).toBe("curve");
     vi.stubGlobal("CSS", { supports: () => false });
     expect(squircleEngine()).toBe("plain");
-    writeCurveChoice("curve");
-    expect(localStorage.getItem(CORNER_CURVE_KEY)).toBeNull();
-    localStorage.setItem(CORNER_CURVE_KEY, "oval");
-    expect(readCurveChoice()).toBe("curve");
   });
 });
 

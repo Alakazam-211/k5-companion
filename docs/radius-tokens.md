@@ -70,7 +70,7 @@ The last command writes the generated style sheets again (`curve.css`, `cornerFi
 Settings → Themes → Corner shape. Round is the default and today's look. The choice is per device, under desktop's key `k2.choice.glass.corner-shape`.
 `src/theme/corners.ts` stamps `data-corners="round|squircle"` on `<html>`, and under Squircle also `data-corner-engine`:
 
-- **`native`:** the engine has `corner-shape` (Android's Chromium). iOS gets it in 27.3, but `HOLD_APPLE_NATIVE` in the shared file keeps it off there until Squircle has been checked on a 27.3 iPhone; a version of that file with it off turns it on. (Server settings → Diagnostics → Apple's own squircles lifts it on one phone.) Every element with a role gets `corner-shape: superellipse(var(--corner-k))`, as on desktop.
+- **`native`:** the engine has `corner-shape` (Android's Chromium). iOS gets it in 27.3, but `HOLD_APPLE_NATIVE` in the shared file keeps it off there until Squircle has been checked on a 27.3 iPhone; a version of that file with it off turns it on. Every element with a role gets `corner-shape: superellipse(var(--corner-k))`, as on desktop.
 - **`curve`:** every other engine with `clip-path: shape()` (iOS 18.4). It is `plain` (the attribute says so) plus `data-corner-curve="1.6"`, so anything it can't draw is Plain's. See "The true curve" below.
 - **`plain`:** the rest, so iPhones before iOS 18.4. `border-radius` alone, at 0.723 (`CORNER_PLAIN`, `--corner-fit-plain`) of the squircle's radius. That round corner stays within 0.0104 r of the curve: 0.25px at r 24. Borders, shadows, focus rings, blur and clipping work as in Round.
   - A pill needs 0.723 of half its height, and CSS can't read a height. An inline `height` or `minHeight` is matched from a list in corners.css (a test checks the list). Where the content fixes the height instead, say it: `["--k2-pill-h" as string]: "33px"`. A pill that is always one line takes the class `k2-pill-line`, with its vertical padding and borders as `--k2-pill-pad` (2px if unsaid); that uses the `lh` unit, so before iOS 16.4 it stays a capsule. Any other pill, one that can wrap above all, stays a full capsule.
@@ -95,6 +95,5 @@ When you add or change a rounded thing:
 - A button that is only a frame for a picture (nothing of its own painted) has `data-corner-bare`: the cut would take the picture's shadow off.
 - A menu scrolls inside its glass, in a child.
 - A tile has `overflow: hidden` only if its content paints its corners.
-- **Temporary:** Server settings → Diagnostics → Squircle corners switches between Simple (`plain`) and True curve. It goes, with `CurveChoice` and its key in `corners.ts`, once the owner has approved every shape; the curve stays.
 
 Opt an element out with `data-corner-skip`. The glass pieces in a chat's header (`[data-glass-shape]`) are left out of these rules too: they merge into one drawn shape, and `src/zen/glassMerge.ts` draws it with the same curve, on every engine. The terminal and the call kit (`.sew-kit`) have their own corners.

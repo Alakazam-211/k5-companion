@@ -1,6 +1,5 @@
 import { memo, type ReactNode } from "react";
 import { connectServer } from "../lib/revive";
-import { useHitchProbe } from "../lib/scrollHitch";
 import { useServersStore } from "../stores/servers";
 import { activityForRow, activityWord } from "./agentActivity";
 import { turnMarkForRow, useTurnMarks, type TurnMark } from "./turnMarks";
@@ -241,7 +240,6 @@ function HomeListBody({
    *  parent's renders skip this list until the chat closes (see below). */
   behindChat?: boolean;
 }) {
-  useHitchProbe("HomeList");
   const source = useListField("agentSource");
   const activity = useListField("activity");
   const chatSessions = useListField("chatSessions");

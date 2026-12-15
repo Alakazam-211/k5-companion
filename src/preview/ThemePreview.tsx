@@ -87,7 +87,7 @@ useCornerStore.setState({ shape: corners });
 const asked = params.get("engine");
 const engine = asked === "plain" || asked === "native" || asked === "curve" ? asked : squircleEngine();
 applyCorners(corners, undefined, engine);
-useCornerStore.setState({ engine, curve: engine === "plain" ? "simple" : "curve" });
+useCornerStore.setState({ engine });
 
 seedStores(screen);
 if (screen === "thread") seedDraft(params.get("draft") ?? undefined);

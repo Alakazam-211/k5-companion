@@ -6,7 +6,6 @@ import {
   useViewportTrackRef,
 } from "../lib/useViewportHeight";
 import { keyboardColumnHeight, useKeyboardFlip } from "../kit/mobileChat/useKeyboardFlip";
-import { useHitchProbe, useHitchWhy } from "../lib/scrollHitch";
 import { noteListScroll, settleListScroll } from "../lib/listScroll";
 import { useFeedbackStore } from "../stores/feedback";
 import { ticketsAriaLabel, ticketsBadge } from "../api/feedbackPure";
@@ -289,7 +288,6 @@ const NO_PROJECTS: ServerProject[] = [];
 const PIN_SHIFT_TRANSITION = "transform 220ms cubic-bezier(.2,.8,.2,1)";
 
 export function ChatsList() {
-  useHitchProbe("ChatsList");
   const zenScreen = useZenStore((s) => s.screen);
   // Behind an open chat the list stays mounted but hidden: it follows the
   // viewport only once the keyboard settles, not every step of it.
@@ -1533,83 +1531,6 @@ export function ChatsList() {
     );
   };
 
-  // Diagnostics (scroll hitch log): which of these changed when the list
-  // re-rendered during a scroll. Temporary, with lib/scrollHitch.
-  useHitchWhy({
-    zenScreen,
-    containerHeight,
-    viewportTop,
-    viewportMotion,
-    viewportInteractive,
-    agents,
-    source,
-    agentError,
-    lastAtByKey,
-    previewByKey,
-    activity,
-    chatSessions,
-    turnMarks,
-    pinnedIds,
-    serverProjects,
-    pinError,
-    focus,
-    focusGroupsEnabled,
-    hiddenSidecarAddrs,
-    recentOn,
-    recentSent,
-    headerPx,
-    rearrangeTab,
-    ghost,
-    hot,
-    pinMenu,
-    rowMenu: rowHold.menu,
-    groupPick,
-    groupToast,
-    groupMenu,
-    q,
-    settings,
-    tickets,
-    projectsOpen,
-    deepTicket,
-    newWorkspace,
-    newRowPath,
-    serversSheet,
-    servers,
-    activeServerId,
-    recovery,
-    ticketCounts,
-    multiEntries: multi.entries,
-    multiMerged: multi.merged,
-    multiByServer: multi.byServer,
-    multiLoads: multi.loads,
-    multiPlaceholders: multi.placeholders,
-    remoteIcons,
-    showVoice,
-    inCall,
-    voiceOpen,
-    consentAsked,
-    tab,
-    moreMenu,
-    homes,
-    homeSelectedId,
-    homeMenu,
-    addAgent,
-    homeMove,
-    addServerFor,
-    homeSync,
-    homeSyncNotice,
-    boxIds,
-    tokens,
-    chatOffered,
-    roomElsewhere,
-    unreadServers,
-    unreadAddrs,
-    groupsSheet,
-    homeGridSizes,
-    groupPeek,
-    activeDownHealth,
-  });
-
   if (servers.length === 0) return <OverlayAddServer />;
 
   // Which servers the list shows; bottom left, beside Search (owner
@@ -1966,8 +1887,6 @@ export function ChatsList() {
           touchAction: ghost ? "none" : undefined,
         }}
         data-testid="chats-list"
-        // Diagnostics: the scroll hitch log (lib/scrollHitch) names the list.
-        data-hitch-list={onGardens ? "gardens" : onHome ? "home" : "agents"}
         onScroll={(e) => {
           // Activity marks wait for the list to be still (lib/listScroll).
           noteListScroll();
