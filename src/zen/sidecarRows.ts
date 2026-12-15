@@ -54,21 +54,58 @@ export function nextSidecarAddr(baseAddr: string, existingAddrs: string[]): stri
   return `${handle}/${n}`;
 }
 
-/** The sidecar's address as the spawn answered it: `address` when the
- *  server sends a `<handle>/<suffix>` one (newer servers), else its
- *  `agentName` (with the workspace handle added when it has none), and
- *  the suffix the phone asked for only when the answer names neither. */
+/** `v` when it is a sidecar address (`handle/N`), else null. */
+export function validSidecarAddress(v: unknown): string | null {
+  const address = typeof v === "string" ? v.trim() : "";
+  const parts = address.split("/");
+  return parts.length === 2 && parts[0] && isOverlaySidecarSuffix(parts[1]) ? address : null;
+}
+
+/** The sidecar's address as the spawn answered it. A server that answers
+ *  `address` (`byAddress`, its `sidecarSpawnAddress` key): that, as-is, or
+ *  null when it is missing or malformed (never built from its `agentName`,
+ *  the PTY's `tab-…` key). An older server: its `agentName` (the workspace
+ *  handle added when it has none), and the suffix the phone asked for only
+ *  when the answer names nothing. */
 export function sidecarAddrFromSpawn(
   baseAddr: string,
   asked: string,
-  data: { agentName?: unknown; address?: unknown } | null | undefined
-): string {
+  data: { agentName?: unknown; address?: unknown } | null | undefined,
+  byAddress = false
+): string | null {
+  if (byAddress) return validSidecarAddress(data?.address);
   const handle = (baseAddr || "").trim().split("/")[0];
-  const address = typeof data?.address === "string" ? data.address.trim() : "";
-  const parts = address.split("/");
-  if (parts.length === 2 && parts[0] && isOverlaySidecarSuffix(parts[1])) return address;
   const name = (typeof data?.agentName === "string" ? data.agentName.trim() : "") || asked;
   return name.includes("/") ? name : `${handle}/${name}`;
+}
+
+/** One row of `GET /cli/sidecar/list`, as far as the phone reads it. */
+export type ListedSidecar = {
+  address: string;
+  state: "live" | "asleep" | null;
+  harness: string | null;
+  sessionId: string | null;
+};
+
+/** `GET /cli/sidecar/list`'s sidecars, rows without a valid address
+ *  dropped; null when the answer is not that shape. */
+export function parseSidecarList(data: unknown): ListedSidecar[] | null {
+  const rows = (data as { sidecars?: unknown } | null)?.sidecars;
+  if (!Array.isArray(rows)) return null;
+  const out: ListedSidecar[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const r = row as Record<string, unknown>;
+    const address = validSidecarAddress(r.address);
+    if (!address) continue;
+    out.push({
+      address,
+      state: r.state === "live" || r.state === "asleep" ? r.state : null,
+      harness: asText(r.harness) || null,
+      sessionId: asText(r.sessionId) || null,
+    });
+  }
+  return out;
 }
 
 export function sidecarSuffix(addr: string): string {

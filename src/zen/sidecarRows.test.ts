@@ -6,6 +6,7 @@ import {
   nextSidecarAddr,
   parseCompanionSessions,
   sidecarLiveLabel,
+  parseSidecarList,
   sidecarAddrFromSpawn,
   sidecarRenameTarget,
   sidecarSuffix,
@@ -157,19 +158,47 @@ describe("sidecarAddrFromSpawn", () => {
     expect(sidecarAddrFromSpawn("k2", "1", { agentName: "k2/3" })).toBe("k2/3");
   });
 
-  it("prefers a handle/suffix address when the server sends one", () => {
-    expect(sidecarAddrFromSpawn("k2", "1", { agentName: "1", address: "k2/4" })).toBe("k2/4");
+  it("an older server (no sidecarSpawnAddress) never reads address", () => {
+    expect(sidecarAddrFromSpawn("k2", "1", { agentName: "3", address: "k2/4" })).toBe("k2/3");
   });
 
-  it("ignores an address that is not handle/suffix", () => {
-    for (const address of ["", "k2", "k2/", "/4", "k2/4/5", "k2/tab-x", 7]) {
-      expect(sidecarAddrFromSpawn("k2", "1", { agentName: "3", address })).toBe("k2/3");
+  it("with sidecarSpawnAddress the address is used as-is, never agentName", () => {
+    expect(sidecarAddrFromSpawn("k2", "1", { agentName: "tab-pg", address: "k2/39" }, true)).toBe("k2/39");
+  });
+
+  it("with sidecarSpawnAddress a missing or malformed address is null", () => {
+    for (const address of [undefined, "", "k2", "k2/", "/4", "k2/4/5", "k2/tab-x", 7]) {
+      expect(sidecarAddrFromSpawn("k2", "1", { agentName: "tab-pg", address }, true)).toBeNull();
     }
   });
 
   it("falls back to the asked suffix only when the answer names nothing", () => {
     expect(sidecarAddrFromSpawn("k2", "1", { agentName: "" })).toBe("k2/1");
     expect(sidecarAddrFromSpawn("k2", "1", undefined)).toBe("k2/1");
+  });
+});
+
+describe("parseSidecarList", () => {
+  it("reads address, state, harness and sessionId, dropping rows without an address", () => {
+    expect(
+      parseSidecarList({
+        ok: true,
+        sidecars: [
+          { address: "k2/1", handle: "1", harness: "codex", state: "asleep", sessionId: null },
+          { address: "k2/2", harness: 5, state: "weird", sessionId: "pty-2" },
+          { address: null, state: "asleep" },
+          "junk",
+        ],
+      })
+    ).toEqual([
+      { address: "k2/1", state: "asleep", harness: "codex", sessionId: null },
+      { address: "k2/2", state: null, harness: null, sessionId: "pty-2" },
+    ]);
+  });
+
+  it("is null for an answer of another shape", () => {
+    expect(parseSidecarList({ ok: true })).toBeNull();
+    expect(parseSidecarList(null)).toBeNull();
   });
 });
 

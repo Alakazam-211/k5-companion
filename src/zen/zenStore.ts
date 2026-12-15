@@ -34,6 +34,7 @@ import {
   setSessionLabel,
   setTabTitle,
   spawnSidecarSession,
+  getSidecarList,
   ensureCanonicalSession,
   spawnTabSession,
   spawnShellTab,
@@ -55,6 +56,7 @@ import {
   projectChatPagingSupported,
   scopeFor,
   serverMemory,
+  sidecarSpawnAddressSupported,
   type ServerScope,
   FEATURE_POST_IDEMPOTENCY,
 } from "../api/scope";
@@ -134,6 +136,9 @@ import {
   rememberSidecar,
   rememberedSidecarLaunch,
   sidecarAddrFromSpawn,
+  parseSidecarList,
+  type ListedSidecar,
+  type SidecarLaunch,
   matchSidecarSession,
   sidecarLiveLabel,
   sidecarRenameTarget,
@@ -141,7 +146,7 @@ import {
   writeRememberedSidecars,
   type OverlaySidecar,
 } from "./sidecarRows";
-import { isConversationAddr } from "./sessionHistory";
+import { isConversationAddr, launchForHarness } from "./sessionHistory";
 import {
   CARD_DISMISS_REASON_MAX,
   cardOpen,
@@ -235,6 +240,8 @@ export type LoadEarlierResult = "loaded" | "failed" | "skipped";
 
 export type OpenSidecarOpts = {
   launch?: { command: string; args: string[] };
+  /** The preset's harness (`codex`), when known. */
+  harness?: string;
   existingAddrs?: string[];
   fromDrawer?: boolean;
 };
@@ -1088,6 +1095,55 @@ useServersStore.subscribe((st, prev) => {
  *  it with the scope they captured. */
 function zenId(): string {
   return zenScope().id;
+}
+
+/** `path`'s sidecars on `scope` (live and asleep), or null when unknown:
+ *  an older server's 404 or any failure. Never throws. */
+async function listWorkspaceSidecars(
+  scope: ServerScope,
+  path: string
+): Promise<ListedSidecar[] | null> {
+  try {
+    const r = await getSidecarList(scope, path);
+    return r?.ok ? parseSidecarList(r.data) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type SidecarSpawn =
+  | { ok: true; address: string; sessionId: string | null }
+  | { ok: false; error: string };
+
+/** Start a new sidecar `handle/<asked>` in `path` running `launch`, and
+ *  say the address the SERVER gave it (never the one asked for). The one
+ *  place a sidecar is created, so a dedicated route can replace the
+ *  spawn here alone. `harness` is for that route; unused today. */
+async function spawnSidecarFor(
+  scope: ServerScope,
+  path: string,
+  baseAddr: string,
+  asked: string,
+  launch: SidecarLaunch | undefined,
+  _harness?: string
+): Promise<SidecarSpawn> {
+  const spawned = await spawnSidecarSession(scope, path, asked, asked, launch);
+  if (!spawned.ok) {
+    return { ok: false, error: spawned.error || "Could not start a separate chat" };
+  }
+  const address = sidecarAddrFromSpawn(
+    baseAddr,
+    asked,
+    spawned.data,
+    sidecarSpawnAddressSupported(scope)
+  );
+  if (!address) {
+    return {
+      ok: false,
+      error: `${productNameOf(scope)} started the chat but did not say its address`,
+    };
+  }
+  return { ok: true, address, sessionId: (spawned.data?.sessionId || "").trim() || null };
 }
 
 function errorText(e: unknown, fallback: string): string {
@@ -3206,13 +3262,30 @@ export const useZenStore = create<ZenState>((set, get) => ({
     const own = (row.terminalId || "").trim() || (known?.terminalId || "").trim() || null;
     const existing = terminalIdForAgent({ path, addr, terminalId: own }, sessions);
     if (existing) return { ok: true, terminalId: existing };
+    // Newer servers key a sidecar's PTY `tab-…`, not by its suffix: the
+    // server's sidecar list says which session is this address's.
+    const entry = (await listWorkspaceSidecars(scope, path))?.find((x) => x.address === addr);
+    const listedLive =
+      entry?.sessionId && sessions.some((x) => x.terminalId === entry.sessionId)
+        ? entry.sessionId
+        : null;
+    if (listedLive) {
+      set({
+        agents: get().agents.map((a) =>
+          (a.addr || "").trim() === addr ? { ...a, hostLive: true, terminalId: listedLive } : a
+        ),
+      });
+      return { ok: true, terminalId: listedLive };
+    }
     const label = (row.chatTitle || suffix).trim() || suffix;
     // Respawn the harness the sidecar was started with (a Codex sidecar
-    // stays Codex). Nothing known: a desktop sidecar, which is Claude.
+    // stays Codex): the row's, then the remembered one, then the server's
+    // list's harness. Nothing known: a desktop sidecar, which is Claude.
     const launch =
       parseSidecarLaunch(row.launch) ??
       parseSidecarLaunch(known?.launch) ??
-      rememberedSidecarLaunch(scope.id, addr);
+      rememberedSidecarLaunch(scope.id, addr) ??
+      launchForHarness(entry?.harness, null);
     const spawned = launch
       ? await spawnSidecarSession(scope, path, suffix, label, launch)
       : await spawnSidecarSession(scope, path, suffix, label);
@@ -3282,30 +3355,35 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (!path) {
       return { ok: false, error: "No workspace path to start a separate chat" };
     }
+    const scope = zenScope();
+    // Sleeping sidecars hold their numbers too (unknown on older servers).
+    const listed = await listWorkspaceSidecars(scope, path);
     const next = nextSidecarAddr(addr, [
       ...get()
         .agents.map((a) => (a.addr || "").trim())
         .filter(Boolean),
       ...get().hiddenSidecarAddrs,
       ...(opts?.existingAddrs ?? []),
+      ...(listed ?? []).map((x) => x.address),
     ]);
     if (!next) return { ok: false, error: "Could not pick a sidecar address" };
-    const suffix = sidecarSuffix(next);
-    const spawned = await spawnSidecarSession(zenScope(), path, suffix, suffix, opts?.launch);
-    if (!spawned.ok) {
-      return {
-        ok: false,
-        error: spawned.error || "Could not start a separate chat",
-      };
-    }
+    const launch = parseSidecarLaunch(opts?.launch);
+    const spawned = await spawnSidecarFor(
+      scope,
+      path,
+      addr,
+      sidecarSuffix(next),
+      opts?.launch,
+      opts?.harness
+    );
+    if (!spawned.ok) return { ok: false, error: spawned.error };
     // From here on only the server's answer names this sidecar: never the
     // suffix the phone asked for (the server may give another).
-    const sidecarAddr = sidecarAddrFromSpawn(addr, suffix, spawned.data);
+    const sidecarAddr = spawned.address;
     // Keep the PTY this spawn made and what it runs: a later wake finds
     // it (or respawns the same harness) even when the session list does
     // not name it.
-    const sessionId = (spawned.data?.sessionId || "").trim();
-    const launch = parseSidecarLaunch(opts?.launch);
+    const sessionId = spawned.sessionId;
     const placeholder: StubAgent = {
       id: sidecarRowId(path, sidecarAddr),
       name: base.name,
@@ -3323,7 +3401,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       ...(sessionId ? { terminalId: sessionId } : {}),
       ...(launch ? { launch } : {}),
     };
-    rememberSidecar(zenId(), {
+    rememberSidecar(scope.id, {
       addr: sidecarAddr,
       path,
       name: base.name,
@@ -3354,7 +3432,12 @@ export const useZenStore = create<ZenState>((set, get) => ({
   spawnLlmSession: async (baseId, llm, existingAddrs = []) => {
     const launch = { command: llm.command, args: llm.args };
     if (canSidecar(llm.harness)) {
-      const r = await get().openSidecar(baseId, { launch, existingAddrs, fromDrawer: true });
+      const r = await get().openSidecar(baseId, {
+        launch,
+        harness: llm.harness,
+        existingAddrs,
+        fromDrawer: true,
+      });
       return r.ok
         ? { ok: true, kind: "chat", addr: r.addr || "" }
         : { ok: false, error: r.error || `Could not start ${llm.name}` };
