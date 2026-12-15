@@ -432,7 +432,9 @@ export const spawnSidecarSession = (scope: ServerScope,
     args: ["--dangerously-skip-permissions"],
   }
 ) =>
-  request<{ sessionId: string; agentName: string; reused?: boolean }>(scope, "/cli/sessions/v2/spawn",
+  // `address` (`handle/N`): servers listing `sidecarSpawnAddress` only;
+  // their `agentName` is then the PTY key (`tab-…`), not the suffix.
+  request<{ sessionId: string; agentName: string; address?: string; reused?: boolean }>(scope, "/cli/sessions/v2/spawn",
     {
       agent_name: agentName,
       cwd,
@@ -442,6 +444,13 @@ export const spawnSidecarSession = (scope: ServerScope,
     },
     { method: "POST" }
   );
+
+/** `GET /cli/sidecar/list?workspace=<path>`: the workspace's sidecars,
+ *  live and asleep (`{sidecars: [{address, state, harness, sessionId, …}]}`).
+ *  The daemon takes a workspace id, path or handle. Callers treat any
+ *  failure (an older server's 404 included) as "unknown". */
+export const getSidecarList = (scope: ServerScope, workspace: string) =>
+  request<unknown>(scope, "/cli/sidecar/list", { workspace });
 
 /** A new plain tab running `launch` (`agent_name: tab-<uuid>`). For
  *  presets the daemon cannot host as an overlay sidecar (no `ws/N`). */

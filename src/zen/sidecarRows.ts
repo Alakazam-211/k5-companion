@@ -54,6 +54,60 @@ export function nextSidecarAddr(baseAddr: string, existingAddrs: string[]): stri
   return `${handle}/${n}`;
 }
 
+/** `v` when it is a sidecar address (`handle/N`), else null. */
+export function validSidecarAddress(v: unknown): string | null {
+  const address = typeof v === "string" ? v.trim() : "";
+  const parts = address.split("/");
+  return parts.length === 2 && parts[0] && isOverlaySidecarSuffix(parts[1]) ? address : null;
+}
+
+/** The sidecar's address as the spawn answered it. A server that answers
+ *  `address` (`byAddress`, its `sidecarSpawnAddress` key): that, as-is, or
+ *  null when it is missing or malformed (never built from its `agentName`,
+ *  the PTY's `tab-…` key). An older server: its `agentName` (the workspace
+ *  handle added when it has none), and the suffix the phone asked for only
+ *  when the answer names nothing. */
+export function sidecarAddrFromSpawn(
+  baseAddr: string,
+  asked: string,
+  data: { agentName?: unknown; address?: unknown } | null | undefined,
+  byAddress = false
+): string | null {
+  if (byAddress) return validSidecarAddress(data?.address);
+  const handle = (baseAddr || "").trim().split("/")[0];
+  const name = (typeof data?.agentName === "string" ? data.agentName.trim() : "") || asked;
+  return name.includes("/") ? name : `${handle}/${name}`;
+}
+
+/** One row of `GET /cli/sidecar/list`, as far as the phone reads it. */
+export type ListedSidecar = {
+  address: string;
+  state: "live" | "asleep" | null;
+  harness: string | null;
+  sessionId: string | null;
+};
+
+/** `GET /cli/sidecar/list`'s sidecars, rows without a valid address
+ *  dropped; null when the answer is not that shape. */
+export function parseSidecarList(data: unknown): ListedSidecar[] | null {
+  const rows = (data as { sidecars?: unknown } | null)?.sidecars;
+  if (!Array.isArray(rows)) return null;
+  const out: ListedSidecar[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const r = row as Record<string, unknown>;
+    const address = validSidecarAddress(r.address);
+    if (!address) continue;
+    out.push({
+      address,
+      state: r.state === "live" || r.state === "asleep" ? r.state : null,
+      harness: asText(r.harness) || null,
+      sessionId: asText(r.sessionId) || null,
+    });
+  }
+  return out;
+}
+
 export function sidecarSuffix(addr: string): string {
   const parts = (addr || "").split("/");
   return parts.slice(1).join("/");
@@ -153,11 +207,29 @@ export function sidecarStorageKey(serverId: string): string {
   return `${SIDECAR_STORAGE_KEY}.${serverId}`;
 }
 
+/** The command a sidecar's host PTY runs (`claude …`, `codex …`). */
+export type SidecarLaunch = { command: string; args: string[] };
+
+/** A stored or passed launch, or null when it is not one: a non-empty
+ *  command and string args only (missing args = none). */
+export function parseSidecarLaunch(v: unknown): SidecarLaunch | null {
+  if (!v || typeof v !== "object") return null;
+  const raw = v as { command?: unknown; args?: unknown };
+  const command = typeof raw.command === "string" ? raw.command.trim() : "";
+  if (!command) return null;
+  if (raw.args === undefined) return { command, args: [] };
+  if (!Array.isArray(raw.args) || !raw.args.every((a) => typeof a === "string")) return null;
+  return { command, args: [...(raw.args as string[])] };
+}
+
 export type RememberedSidecar = {
   addr: string;
   path: string;
   name: string;
   chatTitle: string;
+  /** What the host PTY was started with (a Codex sidecar). Absent on
+   *  entries saved before it was kept, and for desktop (Claude) sidecars. */
+  launch?: SidecarLaunch;
 };
 
 function parseRemembered(raw: string | null): RememberedSidecar[] {
@@ -172,11 +244,13 @@ function parseRemembered(raw: string | null): RememberedSidecar[] {
     const path = typeof row.path === "string" ? row.path.trim() : "";
     if (!addr || !path) continue;
     if (!isOverlaySidecarSuffix(sidecarSuffix(addr))) continue;
+    const launch = parseSidecarLaunch(row.launch);
     out.push({
       addr,
       path,
       name: typeof row.name === "string" ? row.name : "",
       chatTitle: typeof row.chatTitle === "string" ? row.chatTitle : sidecarSuffix(addr),
+      ...(launch ? { launch } : {}),
     });
   }
   return out;
@@ -226,20 +300,33 @@ export function forgetRememberedSidecars(serverId: string): void {
   }
 }
 
+/** Remember `row`. Without a launch of its own it keeps the one already
+ *  remembered for that addr (a rename must not forget a Codex host). */
 export function rememberSidecar(serverId: string, row: RememberedSidecar): void {
   const addr = (row.addr || "").trim();
   const path = (row.path || "").trim();
   if (!serverId || !addr || !path || !isOverlaySidecarSuffix(sidecarSuffix(addr))) return;
+  const before = readRememberedSidecars(serverId, { adoptLegacy: true });
+  const launch =
+    parseSidecarLaunch(row.launch) ?? before.find((r) => r.addr === addr)?.launch ?? null;
   const next = [
     {
       addr,
       path,
       name: (row.name || "").trim(),
       chatTitle: (row.chatTitle || sidecarSuffix(addr)).trim(),
+      ...(launch ? { launch } : {}),
     },
-    ...readRememberedSidecars(serverId, { adoptLegacy: true }).filter((r) => r.addr !== addr),
+    ...before.filter((r) => r.addr !== addr),
   ];
   writeRememberedSidecars(serverId, next);
+}
+
+/** The launch remembered for `addr` on `serverId`, or null. */
+export function rememberedSidecarLaunch(serverId: string, addr: string): SidecarLaunch | null {
+  const want = (addr || "").trim();
+  if (!serverId || !want) return null;
+  return readRememberedSidecars(serverId).find((r) => r.addr === want)?.launch ?? null;
 }
 
 /** Overlay extra chats persist after the Mac tab closes. Parent main
@@ -359,6 +446,7 @@ export function extrasFromRemembered(
       path: parent.path,
       name: parent.name,
       chatTitle: (r.chatTitle || sidecarSuffix(addr)).trim() || sidecarSuffix(addr),
+      ...(r.launch ? { launch: r.launch } : {}),
     });
   }
   return out;

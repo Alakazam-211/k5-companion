@@ -67,6 +67,22 @@ export const FEATURE_AGENT_ACCESS_SIGNED_ON = "agent-access-signed-on-v1" as con
  *  computer, as before (zen/postalCard). */
 export const FEATURE_POSTAL = "postal" as const;
 
+/** K2: `POST /cli/sessions/v2/spawn` answers a sidecar's full `address`
+ *  (`handle/N`); its `agentName` is then the PTY's own key (`tab-…`), not
+ *  the suffix. Absent → the address comes from `agentName`, as before
+ *  (zenStore `spawnSidecarFor`). */
+export const FEATURE_SIDECAR_SPAWN_ADDRESS = "sidecarSpawnAddress" as const;
+
+/** Does `scope`'s server answer a sidecar spawn with its `address`?
+ *  Unknown → false. */
+export function sidecarSpawnAddressSupported(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports(FEATURE_SIDECAR_SPAWN_ADDRESS);
+  } catch {
+    return false;
+  }
+}
+
 /** Every key the daemon reports in `/boot-status` `features` (K2 0.45.5,
  *  `boot_status.rs` `features()`). Phone consumers today:
  *    - `daemon-activity` — `GET /cli/activity/snapshot` + `thread/activity`
@@ -242,6 +258,9 @@ export const DAEMON_FEATURES = [
   // absent → Allow is refused `postal_code_needed` and the card says to
   // set it up on a computer.
   FEATURE_POSTAL,
+  // K2: a sidecar spawn's answer carries its `address`. Read by zenStore's
+  // openSidecar (`spawnSidecarFor`); absent → built from `agentName`.
+  FEATURE_SIDECAR_SPAWN_ADDRESS,
   // K2: where a Thread message is on its way to the agent (`doc.delivery`
   // `{state, since}`: held at a prompt, in the inbox, failed). Read by the
   // Thread's status line (zen/deliveryState); absent → the receipts alone.
