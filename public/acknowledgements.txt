@@ -1789,6 +1789,11 @@ aho-corasick 1.1.4 (crate): Unlicense OR MIT
 alloc-no-stdlib 2.0.4 (crate): BSD-3-Clause
 alloc-stdlib 0.2.2 (crate): BSD-3-Clause
 android_system_properties 0.1.5 (crate): MIT/Apache-2.0
+androidx.activity:activity-ktx 1.10.1 (android): Apache-2.0
+androidx.appcompat:appcompat 1.7.1 (android): Apache-2.0
+androidx.biometric:biometric 1.1.0 (android): Apache-2.0
+androidx.core:core-ktx 1.12.0 (android): Apache-2.0
+androidx.webkit:webkit 1.14.0 (android): Apache-2.0
 anyhow 1.0.102 (crate): MIT OR Apache-2.0
 anymap3 1.1.0 (crate): BlueOak-1.0.0 OR MIT OR Apache-2.0
 argparse 1.0.10 (npm): MIT
@@ -1850,6 +1855,8 @@ cipher 0.4.4 (crate): MIT OR Apache-2.0
 cipher 0.5.2 (crate): MIT OR Apache-2.0
 cmake 0.1.58 (crate): MIT OR Apache-2.0
 cmov 0.5.4 (crate): Apache-2.0 OR MIT
+com.google.android.material:material 1.12.0 (android): Apache-2.0
+com.google.firebase:firebase-messaging 24.1.0 (android): Apache-2.0
 combine 4.6.7 (crate): MIT
 comma-separated-tokens 2.0.3 (npm): MIT
 commander 7.2.0 (npm): MIT
@@ -2533,7 +2540,14 @@ Packages whose license is declared but ship no license file
 
 The full text of each license named here appears elsewhere on this page.
 
+androidx.activity:activity-ktx 1.10.1: Apache-2.0, source: https://maven.google.com
+androidx.appcompat:appcompat 1.7.1: Apache-2.0, source: https://maven.google.com
+androidx.biometric:biometric 1.1.0: Apache-2.0, source: https://maven.google.com
+androidx.core:core-ktx 1.12.0: Apache-2.0, source: https://maven.google.com
+androidx.webkit:webkit 1.14.0: Apache-2.0, source: https://maven.google.com
 asn1-rs-impl 0.2.0: MIT/Apache-2.0 (taken under Apache-2.0), Pierre Chifflier <chifflier@wzdftpd.net>, source: https://github.com/rusticata/asn1-rs.git
+com.google.android.material:material 1.12.0: Apache-2.0, source: https://maven.google.com
+com.google.firebase:firebase-messaging 24.1.0: Apache-2.0, source: https://maven.google.com
 crc-catalog 2.5.0: MIT OR Apache-2.0 (taken under Apache-2.0), Akhil Velagapudi <akhilvelagapudi@gmail.com>, source: https://github.com/akhilles/crc-catalog.git
 dasp_sample 0.11.0: MIT OR Apache-2.0 (taken under Apache-2.0), mitchmindtree <mitchell.nordine@gmail.com>, source: https://github.com/rustaudio/sample.git
 dispatch2 0.3.1: Zlib OR Apache-2.0 OR MIT (taken under Apache-2.0), Mads Marquart <mads@marquart.dk>, Mary <mary@mary.zone>, source: https://github.com/madsmtm/objc2

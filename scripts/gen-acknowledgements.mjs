@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes public/acknowledgements.txt, the notices the app shows in Settings →
-// Acknowledgements: every npm and Rust package in the iOS and Android builds
+// Acknowledgements: every npm, Rust and Android package in the iOS and Android builds
 // with the licence files from the package itself, plus the assets bundled
 // by hand. Run with: npm run gen:notices (release.sh runs it too).
 //
@@ -120,7 +120,41 @@ function rustPackages() {
   return out;
 }
 
-const pkgs = [...npmPackages(), ...rustPackages()]
+// Android libraries from Google's Maven, as the app and the k2-push plugin
+// declare them (implementation lines only; build tools and tests are not
+// shipped). Their AARs carry no licence file, so they list under "declared
+// but ship no license file" and the Apache-2.0 text elsewhere covers them.
+// A library from a group not listed here fails the run until its licence
+// is checked and added.
+const ANDROID_GRADLE = ["src-tauri/gen/android/app/build.gradle.kts", "src-tauri/tauri-plugin-k2-push/android/build.gradle.kts"];
+const ANDROID_LICENSES = [
+  [/^androidx\./, "Apache-2.0"],
+  [/^com\.google\.android\.material$/, "Apache-2.0"],
+  [/^com\.google\.firebase$/, "Apache-2.0"],
+];
+const newerVersion = (a, b) => {
+  const pa = a.split(/[.-]/).map(Number), pb = b.split(/[.-]/).map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? a : b;
+  return a;
+};
+function androidPackages() {
+  const found = new Map();
+  for (const f of ANDROID_GRADLE) {
+    for (const [, group, artifact, version] of read(join(ROOT, f)).matchAll(/^\s*implementation\("([^:"]+):([^:"]+):([^:"]+)"\)/gm)) {
+      const name = `${group}:${artifact}`;
+      // Gradle resolves one version per library: the highest asked for.
+      const seen = found.get(name);
+      found.set(name, { group, version: seen ? newerVersion(seen.version, version) : version });
+    }
+  }
+  return [...found].map(([name, { group, version }]) => {
+    const license = ANDROID_LICENSES.find(([re]) => re.test(group))?.[1];
+    if (!license) refuse(name, "an Android library whose licence isn't checked yet: add its group to ANDROID_LICENSES");
+    return { kind: "android", name, version, license, files: [], repository: "https://maven.google.com" };
+  });
+}
+
+const pkgs = [...npmPackages(), ...rustPackages(), ...androidPackages()]
   .map((p) => (p.files.length ? p : { ...p, files: upstreamFiles(p.name, p.version) }))
   .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version) || a.kind.localeCompare(b.kind));
 
