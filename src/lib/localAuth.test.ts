@@ -43,4 +43,14 @@ describe("confirmWithDevice", () => {
     expect(deviceCheckText("unavailable")).toBe("This phone needs Face ID or a passcode to change permissions.");
     expect(deviceCheckText("cancelled")).toBe("Not changed: Face ID was canceled.");
   });
+
+  it("no Face ID words on Android", () => {
+    vi.stubGlobal("document", { documentElement: { classList: { contains: (c: string) => c === "platform-android" } } });
+    try {
+      expect(deviceCheckText("unavailable")).toBe("This phone needs a screen lock to change permissions.");
+      for (const code of ["cancelled", "failed"] as const) expect(deviceCheckText(code)).not.toMatch(/Face ID/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

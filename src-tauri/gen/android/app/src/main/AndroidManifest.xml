@@ -23,6 +23,29 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+
+            <!-- Pair links (src/lib/pairLinks.ts; K2PushPlugin keeps them
+                 for the page). Only /pair: every other link stays in the
+                 browser, as on iOS. The https ones open the app once
+                 k2.dev and k5.dev serve /.well-known/assetlinks.json: a
+                 *.zone host is checked on the zone itself, and covers
+                 <label>.app.<zone>. Hosts match lib/hostedZones.ts. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="k2companion" android:host="pair" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="*.k2.dev" />
+                <data android:host="*.k5.dev" />
+                <data android:path="/pair" />
+                <data android:path="/pair/" />
+            </intent-filter>
         </activity>
 
         <!-- The small icon FCM uses when it shows a notification itself

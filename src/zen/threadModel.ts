@@ -336,8 +336,8 @@ export function cardFallback(m: ThreadMessage): boolean {
   return true;
 }
 
-const TZ = "America/Denver";
-
+// Times read in the phone's own time zone. (The `mountain…` names are from
+// when they were fixed to Mountain Time.)
 function asDate(at: number): Date {
   return new Date(at > 1e12 ? at : at * 1000);
 }
@@ -352,9 +352,19 @@ let shortDateFmt: Intl.DateTimeFormat | null = null;
 let weekdayFmt: Intl.DateTimeFormat | null = null;
 let numericDateFmt: Intl.DateTimeFormat | null = null;
 
+// A formatter keeps the time zone it was built in. When the phone's offset
+// changes while the app runs (a flight), build them again.
+let fmtOffset: number | null = null;
+function keepFormattersLocal(): void {
+  const offset = new Date().getTimezoneOffset();
+  if (offset === fmtOffset) return;
+  fmtOffset = offset;
+  dayKeyFmt = timeFmt = shortDateFmt = weekdayFmt = numericDateFmt = null;
+}
+
 function mountainDayKey(d: Date): string {
+  keepFormattersLocal();
   dayKeyFmt ??= new Intl.DateTimeFormat("en-CA", {
-    timeZone: TZ,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -362,14 +372,15 @@ function mountainDayKey(d: Date): string {
   return dayKeyFmt.format(d);
 }
 
-/** Today's Mountain Time date (`2026-12-12`): a cache key for list times
+/** Today's date on this phone (`2026-12-12`): a cache key for list times
  *  ("3:04 PM" becomes "Yesterday" when it changes). */
 export function mountainTodayKey(): string {
   return mountainDayKey(new Date());
 }
 
 function mountainClock(d: Date): string {
-  timeFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+  keepFormattersLocal();
+  timeFmt ??= new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
   return timeFmt.format(d);
 }
 
@@ -383,13 +394,13 @@ export function mountainTime(at: number | null): string {
   const yesterday = mountainDayKey(new Date(Date.now() - 86400000));
   if (key === today) return time;
   if (key === yesterday) return `Yesterday ${time}`;
-  shortDateFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+  shortDateFmt ??= new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
   const date = shortDateFmt.format(d);
   return `${date} ${time}`;
 }
 
 /** Chats-list when: today = time, yesterday = Yesterday, this week =
- *  weekday, older = numeric date. Mountain Time. Empty if no at. */
+ *  weekday, older = numeric date. Empty if no at. */
 export function mountainListWhen(at: number | null): string {
   if (at == null || !Number.isFinite(at)) return "";
   const d = asDate(at);
@@ -402,12 +413,11 @@ export function mountainListWhen(at: number | null): string {
   for (let i = 2; i <= 6; i++) {
     const k = mountainDayKey(new Date(Date.now() - i * 86400000));
     if (key === k) {
-      weekdayFmt ??= new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" });
+      weekdayFmt ??= new Intl.DateTimeFormat("en-US", { weekday: "short" });
       return weekdayFmt.format(d);
     }
   }
   numericDateFmt ??= new Intl.DateTimeFormat("en-US", {
-    timeZone: TZ,
     month: "numeric",
     day: "numeric",
     year: "2-digit",

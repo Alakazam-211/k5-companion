@@ -2367,14 +2367,25 @@ fn voice_call_log(_app: tauri::AppHandle) -> String {
 }
 
 /// Pair links that opened the app and the page has not taken yet (oldest
-/// first; each is handed over once). Empty off iOS.
+/// first; each is handed over once). Android's wait in the k2-push plugin
+/// (`takeOpenUrls`). Empty on desktop.
 #[tauri::command]
-fn take_open_urls() -> Vec<String> {
+async fn take_open_urls(_app: tauri::AppHandle) -> Vec<String> {
     #[cfg(target_os = "ios")]
     {
         ios_links::take()
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_k2_push::K2PushExt;
+        _app.k2_push()
+            .native_async("takeOpenUrls", serde_json::json!({}))
+            .await
+            .ok()
+            .and_then(|v| serde_json::from_value(v.get("urls")?.clone()).ok())
+            .unwrap_or_default()
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
         Vec::new()
     }

@@ -99,4 +99,3 @@ export function decideRefusal(text: string | null | undefined): { text: string; 
 /** The confirm and the device check's words. */
 export const acceptTitle = (whatChanges: string) => `Accept ${whatChanges.replace(/\.\s*$/, "")}?`;
 export const acceptReason = (workspace: string) => `Accept a Postal friend for ${workspace}`;
-export const DEVICE_UNAVAILABLE_TEXT = "This phone needs Face ID or a passcode to do this.";

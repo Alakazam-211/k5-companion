@@ -27,7 +27,7 @@ describe("threadModel", () => {
     expect(isOwnerAuthored("skin-test-a", "bob", "k2so-companion-qa")).toBe(false);
   });
 
-  it("formats Mountain Time from unix seconds", () => {
+  it("formats the time from unix seconds", () => {
     const s = mountainTime(1759198521);
     expect(s).toMatch(/\d{1,2}:\d{2}\s?(AM|PM)/i);
   });

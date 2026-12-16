@@ -21,12 +21,15 @@ import android.content.Intent
 import android.os.Build
 import android.webkit.WebView
 import androidx.core.app.NotificationManagerCompat
+import androidx.fragment.app.FragmentActivity
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.google.firebase.FirebaseApp
@@ -47,6 +50,11 @@ private val TAP_KEYS = listOf(
   "principal", "badgeKey"
 )
 
+@InvokeArg
+internal class LocalAuthArgs {
+  var reason: String = ""
+}
+
 @TauriPlugin(
   permissions = [
     Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = PUSH_PERMISSION_ALIAS)
@@ -56,6 +64,9 @@ class K2PushPlugin(private val activity: Activity) : Plugin(activity) {
   companion object {
     @Volatile private var instance: K2PushPlugin? = null
     @Volatile private var pendingTap: JSObject? = null
+
+    /** Links that opened the app and the page has not taken yet. */
+    private val pendingUrls = LinkedHashSet<String>()
 
     /** Called by K2FirebaseMessagingService.onNewToken (only ever fires
      *  once Firebase is live, i.e. post-activation). */
@@ -81,14 +92,23 @@ class K2PushPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  private var page: WebView? = null
+
   override fun load(webView: WebView) {
     instance = this
+    page = webView
+    keepLink(activity.intent)
     // Cold-start tap: the tray notification's content intent launched the
     // activity with the data keys as extras. Buffer for getLaunchTap().
     tapFromIntent(activity.intent)?.let { pendingTap = it }
   }
 
   override fun onNewIntent(intent: Intent) {
+    if (keepLink(intent)) {
+      // src/lib/pairLinks.ts takes it now, or on return to the foreground.
+      page?.evaluateJavascript("window.dispatchEvent(new Event('k2-open-url'))", null)
+      return
+    }
     val tap = tapFromIntent(intent) ?: return
     pendingTap = tap
     try {
@@ -158,6 +178,40 @@ class K2PushPlugin(private val activity: Activity) : Plugin(activity) {
     val res = JSObject()
     res.put("tap", tap ?: JSONObject.NULL)
     invoke.resolve(res)
+  }
+
+  /** Links that opened the app (the manifest's pair links), oldest first;
+   *  each is handed over once. Rust: `take_open_urls`. */
+  @Command
+  fun takeOpenUrls(invoke: Invoke) {
+    val urls = JSArray()
+    synchronized(pendingUrls) {
+      pendingUrls.forEach { urls.put(it) }
+      pendingUrls.clear()
+    }
+    val res = JSObject()
+    res.put("urls", urls)
+    invoke.resolve(res)
+  }
+
+  /** `{reason}` → `{ok, code}`; see K2LocalAuth. Never rejects. */
+  @Command
+  fun localAuth(invoke: Invoke) {
+    val answer = { code: String ->
+      val res = JSObject()
+      res.put("ok", code == "ok")
+      res.put("code", code)
+      invoke.resolve(res)
+    }
+    val host = activity as? FragmentActivity ?: return answer("unavailable")
+    val reason = invoke.parseArgs(LocalAuthArgs::class.java).reason
+    host.runOnUiThread {
+      try {
+        K2LocalAuth.check(host, reason, answer)
+      } catch (_: Throwable) {
+        answer("failed")
+      }
+    }
   }
 
   /** iOS-only feature (Communication Notifications avatar cache). The
@@ -262,6 +316,16 @@ class K2PushPlugin(private val activity: Activity) : Plugin(activity) {
     val res = JSObject()
     res.put("granted", granted)
     invoke.resolve(res)
+  }
+
+  /** Keep the link this intent opens. Not one replayed when the app is
+   *  reopened from Recents: that link was already handled. */
+  private fun keepLink(intent: Intent?): Boolean {
+    if (intent?.action != Intent.ACTION_VIEW) return false
+    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+    val url = intent.dataString ?: return false
+    synchronized(pendingUrls) { pendingUrls.add(url) }
+    return true
   }
 
   private fun tapFromIntent(intent: Intent?): JSObject? {

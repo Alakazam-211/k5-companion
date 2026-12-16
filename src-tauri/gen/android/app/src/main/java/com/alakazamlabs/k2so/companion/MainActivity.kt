@@ -1,16 +1,25 @@
 package com.alakazamlabs.k2so.companion
 
+import android.content.ClipData
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import java.io.File
+import java.util.UUID
+import kotlin.concurrent.thread
 
 class MainActivity : TauriActivity() {
   // Bottom system-bar inset in CSS px. Android's WebView reports
@@ -97,5 +106,92 @@ class MainActivity : TauriActivity() {
       ViewCompat.onApplyWindowInsets(v, insets)
     }
     ViewCompat.requestApplyInsets(content)
+  }
+
+  // Picked files (every <input type=file>) reach the page as our own copies.
+  // Samsung's photo picker can change a photo's modified time as it is first
+  // opened; the WebView then refuses that File for good (NotReadableError,
+  // "Could not read …"). A copy in our cache never changes under it.
+  @Deprecated("Deprecated in Java")
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    val picked = if (resultCode == RESULT_OK) pickedUris(data) else emptyList()
+    if (picked.isEmpty()) {
+      @Suppress("DEPRECATION")
+      super.onActivityResult(requestCode, resultCode, data)
+      return
+    }
+    thread(name = "k2-picked-copy") {
+      dropOldPicks()
+      val uris = picked.map { ownCopy(it) ?: it }
+      val copies = Intent().apply {
+        this.data = uris[0]
+        if (uris.size > 1) {
+          clipData = ClipData.newRawUri(null, uris[0]).also { clip ->
+            uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+          }
+        }
+      }
+      runOnUiThread { deliverResult(requestCode, resultCode, copies) }
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun deliverResult(requestCode: Int, resultCode: Int, data: Intent) {
+    super.onActivityResult(requestCode, resultCode, data)
+  }
+
+  private fun pickedUris(data: Intent?): List<Uri> {
+    val clip = data?.clipData
+    val uris = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data?.data)
+    return if (uris.all { it.scheme == "content" }) uris else emptyList()
+  }
+
+  private val picksDir get() = File(cacheDir, "picked")
+
+  /** The page reads a pick at once, so an hour-old copy is done with. */
+  private fun dropOldPicks() {
+    val cutoff = System.currentTimeMillis() - 60 * 60 * 1000
+    picksDir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.deleteRecursively() }
+  }
+
+  /** Null = hand over the original: it couldn't be copied, or it is past
+   *  what the app uploads (50 MB), which the page says from its size. */
+  private fun ownCopy(uri: Uri): Uri? {
+    val dir = File(picksDir, UUID.randomUUID().toString())
+    return try {
+      var name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        ?.let { File(it).name }.orEmpty().ifEmpty { "file" }
+      // The copy's type is read from its extension.
+      if (File(name).extension.isEmpty()) {
+        MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri))?.let { name += ".$it" }
+      }
+      dir.mkdirs()
+      val file = File(dir, name)
+      val whole = contentResolver.openInputStream(uri)!!.use { from ->
+        file.outputStream().use { to ->
+          val buf = ByteArray(64 * 1024)
+          var total = 0L
+          while (true) {
+            val n = from.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > MAX_COPY_BYTES) break
+            to.write(buf, 0, n)
+          }
+          total <= MAX_COPY_BYTES
+        }
+      }
+      if (whole) return FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+      dir.deleteRecursively()
+      null
+    } catch (_: Exception) {
+      dir.deleteRecursively()
+      null
+    }
+  }
+
+  private companion object {
+    const val MAX_COPY_BYTES = 64L * 1024 * 1024
   }
 }

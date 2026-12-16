@@ -3,10 +3,9 @@ import { mountainListWhen, mountainTime } from "./threadModel";
 
 // The list times use cached formatters; these are the original versions
 // (a new formatter per call), kept here to prove the text is unchanged.
-const TZ = "America/Denver";
 const asDate = (at: number) => new Date(at > 1e12 ? at : at * 1000);
 const dayKey = (d: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 function refListWhen(at: number | null): string {
   if (at == null || !Number.isFinite(at)) return "";
@@ -14,32 +13,32 @@ function refListWhen(at: number | null): string {
   if (Number.isNaN(d.getTime())) return "";
   const key = dayKey(d);
   if (key === dayKey(new Date())) {
-    return d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+    return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   }
   if (key === dayKey(new Date(Date.now() - 86400000))) return "Yesterday";
   for (let i = 2; i <= 6; i++) {
     if (key === dayKey(new Date(Date.now() - i * 86400000))) {
-      return d.toLocaleDateString("en-US", { timeZone: TZ, weekday: "short" });
+      return d.toLocaleDateString("en-US", { weekday: "short" });
     }
   }
-  return d.toLocaleDateString("en-US", { timeZone: TZ, month: "numeric", day: "numeric", year: "2-digit" });
+  return d.toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "2-digit" });
 }
 
 function refTime(at: number | null): string {
   if (at == null || !Number.isFinite(at)) return "";
   const d = asDate(at);
   if (Number.isNaN(d.getTime())) return "";
-  const time = d.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const key = dayKey(d);
   if (key === dayKey(new Date())) return time;
   if (key === dayKey(new Date(Date.now() - 86400000))) return `Yesterday ${time}`;
-  const date = d.toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   return `${date} ${time}`;
 }
 
 const HOUR = 3_600_000;
 
-/** "Now" values: an ordinary day, around midnight Mountain, both DST
+/** "Now" values: an ordinary day, around midnight, both DST
  *  changes (2026-03-08, 2026-11-01), New Year. */
 const NOWS = [
   "2026-12-12T19:30:00Z",
@@ -91,14 +90,14 @@ describe("list times with cached formatters", () => {
 
   it("covers every shape: time, Yesterday, weekday, numeric date", () => {
     vi.useFakeTimers();
-    vi.setSystemTime(Date.parse("2026-12-12T19:30:00Z")); // Sat 12:30 MST
-    expect(mountainListWhen(Date.parse("2026-12-12T16:05:00Z"))).toBe("9:05 AM");
-    expect(mountainListWhen(Date.parse("2026-12-11T16:05:00Z"))).toBe("Yesterday");
-    expect(mountainListWhen(Date.parse("2026-12-08T16:05:00Z"))).toBe("Tue");
-    expect(mountainListWhen(Date.parse("2026-12-01T16:05:00Z"))).toBe("12/1/26");
-    expect(mountainListWhen(Date.parse("2025-07-04T16:05:00Z"))).toBe("7/4/25");
-    expect(mountainTime(Date.parse("2026-12-11T16:05:00Z"))).toBe("Yesterday 9:05 AM");
-    expect(mountainTime(Date.parse("2026-12-01T16:05:00Z"))).toBe("Dec 1 9:05 AM");
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 30)); // a Saturday, this machine's time
+    expect(mountainListWhen(+new Date(2026, 11, 12, 9, 5))).toBe("9:05 AM");
+    expect(mountainListWhen(+new Date(2026, 11, 11, 9, 5))).toBe("Yesterday");
+    expect(mountainListWhen(+new Date(2026, 11, 8, 9, 5))).toBe("Tue");
+    expect(mountainListWhen(+new Date(2026, 11, 1, 9, 5))).toBe("12/1/26");
+    expect(mountainListWhen(+new Date(2025, 6, 4, 9, 5))).toBe("7/4/25");
+    expect(mountainTime(+new Date(2026, 11, 11, 9, 5))).toBe("Yesterday 9:05 AM");
+    expect(mountainTime(+new Date(2026, 11, 1, 9, 5))).toBe("Dec 1 9:05 AM");
   });
 
   it("empty for no time or a bad one", () => {

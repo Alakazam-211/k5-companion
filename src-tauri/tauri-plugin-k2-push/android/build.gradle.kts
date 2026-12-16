@@ -35,6 +35,8 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
+    // K2LocalAuth: fingerprint / face with the screen lock as the fallback.
+    implementation("androidx.biometric:biometric:1.1.0")
 
     // DORMANT-FIRST: the FCM SDK compiles in WITHOUT the google-services
     // gradle plugin or a google-services.json. Until the app ships those

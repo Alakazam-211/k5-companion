@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ServerScope } from "../api/scope";
 import { scopedFetch } from "../api/scopedFetch";
-import { confirmWithDevice, deviceCheckText } from "../lib/localAuth";
+import { confirmWithDevice, deviceCheckText, deviceUnavailableText } from "../lib/localAuth";
 import { CARD_BUTTON_QUIET, CARD_HIT_MIN } from "./cardTiers";
 import {
   CODE_LENGTH,
   CODE_LOAD_FAILED,
-  DEVICE_UNAVAILABLE_TEXT,
   POSTAL_CODE_ROUTE,
   POSTAL_DECIDE_ROUTE,
   YOUR_CODE_LINE,
@@ -109,7 +108,7 @@ export function PostalCodeBox({
     if (check !== "ok") {
       setBusy(false);
       setConfirming(false);
-      setError(check === "unavailable" ? DEVICE_UNAVAILABLE_TEXT : deviceCheckText(check));
+      setError(check === "unavailable" ? deviceUnavailableText("do this") : deviceCheckText(check));
       return;
     }
     try {

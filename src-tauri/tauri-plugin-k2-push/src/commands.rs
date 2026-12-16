@@ -243,17 +243,17 @@ pub(crate) async fn approver_keys<R: Runtime>(
         .await
 }
 
-/// Face ID with the passcode as the fallback, before the phone turns an
+/// Face ID with the passcode as the fallback (Android: fingerprint or face
+/// with the PIN, pattern or password), before the phone turns an
 /// agent's permission off: `{reason}` → `{ok, code}` (`ok`, `cancelled`,
-/// `unavailable`, `failed`). iOS only; anywhere else, or if the native
-/// side errors, `unavailable` (the caller then doesn't write).
+/// `unavailable`, `failed`). On desktop, or if the native side errors, `unavailable` (the caller then doesn't write).
 #[command]
 pub(crate) async fn local_auth<R: Runtime>(
     app: AppHandle<R>,
     reason: String,
 ) -> Result<serde_json::Value> {
     let unavailable = serde_json::json!({ "ok": false, "code": "unavailable" });
-    #[cfg(target_os = "ios")]
+    #[cfg(mobile)]
     {
         return Ok(app
             .k2_push()
@@ -261,7 +261,7 @@ pub(crate) async fn local_auth<R: Runtime>(
             .await
             .unwrap_or(unavailable));
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(mobile))]
     {
         let _ = (app, reason);
         Ok(unavailable)

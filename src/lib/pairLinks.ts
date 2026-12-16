@@ -10,7 +10,8 @@ import { isIosWebView } from "./nativePicker";
 //   links    `https://<label>.<zone>/pair#<code>` (universal link; zones in
 //            lib/hostedZones) and
 //            `k2companion://pair?server=<host>#<code>` (the /pair page's
-//            Open button) wait natively (lib.rs `ios_links`) until taken
+//            Open button) wait natively (iOS: lib.rs `ios_links`; Android:
+//            K2PushPlugin.kt) until taken
 //            here: at start, on `k2-open-url`, and on return to the
 //            foreground. A link only ever opens the pairing confirm; it
 //            never pairs by itself (K2's security review).
@@ -64,6 +65,8 @@ export function watchPairLinks(): void {
   };
   drain();
   void listen("k2-open-url", drain).catch(() => {});
+  // Android's plugin says it on the window.
+  window.addEventListener("k2-open-url", drain);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") drain();
   });
