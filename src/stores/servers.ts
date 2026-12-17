@@ -10,7 +10,21 @@ import {
 import { loginErrorFromStatus } from "../lib/loginError";
 import { tryHostKey } from "../lib/hostKey";
 import { ADDRESS_EXAMPLE_ERROR, ZONE_SITE_ERROR, k5UnreachableHint } from "../lib/hostCopy";
-import { isHostedZoneSite } from "../lib/hostedZones";
+import { isHostedHost, isHostedZoneSite } from "../lib/hostedZones";
+import { isInexactPartnerName, partnerHostParts } from "../lib/partnerZones";
+import {
+  checkOffListHost,
+  LOGIN_AS_DEVICE_FEATURE,
+  loginDevice,
+  PARTNER_ADDRESS_ERROR,
+  postPartnerLogin,
+  resolvePartnerSignIn,
+  mfaMustRestart,
+  SIGN_IN_CHECK_UNREACHABLE,
+  verifyPartnerMfa,
+  type MfaChallenge,
+  type PartnerLoginResult,
+} from "../lib/partnerSignIn";
 import { cliAuthHeaders } from "../api/cliAuth";
 import { noteServerRole, roleFromWhoami } from "../api/serverRole";
 import { syncSecureTokens, syncVoiceHosts } from "../lib/secureTokens";
@@ -540,22 +554,82 @@ export type LoginResult =
       webOff?: true;
       /** The HTTP status when the server answered (none for no answer). */
       status?: number;
-    };
+      /** A lock's wait (a partner server's 423). */
+      retryAfterSecs?: number;
+    }
+  /** A partner server asks for a second step (lib/partnerSignIn): a code,
+   *  sent to the same edge with `verifyPartnerMfa`. No session yet. */
+  | { ok: false; kind: "mfa"; error: string; status: number; mfa: MfaChallenge };
 
 /**
- * `POST /cli/auth/login {username,password}` against a server. Rides
- * `withNetRetry` so a dead pooled WKWebView socket (thrown network error)
- * is evicted and immediately retried — the desktop's proven login-retry
- * idiom. Does NOT touch the store; callers commit the token.
+ * `POST /cli/auth/login {username,password}` against a server. Does NOT
+ * touch the store; callers commit the token. Every login call site comes
+ * through here. Token-bearing traffic stays on `server.url`.
  *
- * Hosted apex `https://<label>.k2.dev` POSTs through
- * `https://<label>.app.k2.dev` (desktop `loginUrlFor`). Token-bearing
- * traffic stays on `server.url`.
+ *   - Hosted zones (lib/hostedZones): today's path. A hosted apex
+ *     `https://<label>.<zone>` POSTs through `https://<label>.app.<zone>`
+ *     (desktop `loginUrlFor`), riding `withNetRetry` so a dead pooled
+ *     WKWebView socket is evicted and retried.
+ *   - A partner server (lib/partnerZones, lib/partnerSignIn): its
+ *     `/boot-status` is read, its advertised edge checked, then ONE POST
+ *     to that edge, never retried, or nothing at all.
+ *   - Any other name under a partner zone: nothing is sent.
+ *   - A host on no list: its `/boot-status` first (no credentials, no
+ *     redirects). Unreadable: nothing is sent. It advertises `signIn`
+ *     (another brand's server): refused, nothing is sent. Else today's
+ *     direct sign-in.
  */
 export async function loginToServer(
   server: Pick<ServerEntry, "url" | "username">,
   password: string
 ): Promise<LoginResult> {
+  const base = server.url.trim().replace(/\/+$/, "");
+  // Hosted zones (k2.dev, k5.dev): today's path, unchanged.
+  if (!isHostedHost(base)) {
+    // A partner server (lib/partnerZones): its own advertised edge, or
+    // nothing at all.
+    if (partnerHostParts(base)) return loginToPartner(base, server.username, password);
+    // Any other name under a partner zone: never sent anything.
+    if (isInexactPartnerName(base)) return { ok: false, kind: "not-found", error: PARTNER_ADDRESS_ERROR };
+    // A host on no list: today's direct sign-in, only once its
+    // `/boot-status` reads (no credentials, no redirects) and shows no
+    // other brand's sign-in.
+    const check = await checkOffListHost(base);
+    if (check.kind === "unreachable") return { ok: false, kind: "network", error: SIGN_IN_CHECK_UNREACHABLE };
+    if (check.kind === "refused") return { ok: false, kind: "forbidden", error: check.reason };
+  }
+  return loginDirect(server, password);
+}
+
+/** A partner server's sign-in (lib/partnerSignIn): read its `/boot-status`,
+ *  check its edge, then ONE POST there (never retried here, never the
+ *  hosted retry). The token is for `base` alone; nothing else of ours is
+ *  sent. */
+async function loginToPartner(base: string, username: string, password: string): Promise<PartnerLoginResult> {
+  const plan = await resolvePartnerSignIn(base);
+  if (plan.kind === "unreachable") return { ok: false, kind: "network", error: SIGN_IN_CHECK_UNREACHABLE };
+  if (plan.kind === "refused") return { ok: false, kind: "forbidden", error: plan.reason };
+  if (plan.kind !== "edge") return { ok: false, kind: "not-found", error: PARTNER_ADDRESS_ERROR };
+  let device: { id: string; name: string } | null = null;
+  if (plan.signInFeatures.includes(LOGIN_AS_DEVICE_FEATURE)) {
+    try {
+      const { phoneDevice } = await import("../zen/phoneDevice");
+      device = loginDevice(await phoneDevice());
+    } catch {
+      device = null;
+    }
+  }
+  return postPartnerLogin(plan, username, password, device);
+}
+
+/** A partner server's second step: the code, to the same edge. */
+export async function verifyMfaCode(challenge: MfaChallenge, code: string): Promise<LoginResult> {
+  return verifyPartnerMfa(challenge, code);
+}
+
+/** Today's password sign-in: a hosted apex through its zone's edge, any
+ *  other host to itself. */
+async function loginDirect(server: Pick<ServerEntry, "url" | "username">, password: string): Promise<LoginResult> {
   const url = loginUrlFor(server.url);
   const viaEdge = k2DevApexLabel(server.url) !== null;
   let answered: number | null = null;
@@ -631,13 +705,15 @@ export async function loginAndSaveServer(input: {
 }): Promise<
   | { ok: true; id: string }
   /** `k2Host`: a k5.dev address that couldn't be reached; the same
-   *  box's k2.dev address, offered to fill in (lib/hostCopy). */
-  | { ok: false; error: string; mustChange?: PendingPasswordChange; k2Host?: string }
+   *  box's k2.dev address, offered to fill in (lib/hostCopy). `mfa`: a
+   *  partner server asks for a code (`verifyMfaAndSave`). */
+  | { ok: false; error: string; mustChange?: PendingPasswordChange; k2Host?: string; mfa?: PendingMfa }
 > {
   const url = normalizeServerUrl(input.url);
   const username = input.username.trim();
   if (!tryHostKey(url)) return { ok: false, error: ADDRESS_EXAMPLE_ERROR };
   if (isHostedZoneSite(url)) return { ok: false, error: ZONE_SITE_ERROR };
+  if (isInexactPartnerName(url)) return { ok: false, error: PARTNER_ADDRESS_ERROR };
 
   const before = useServersStore.getState();
   let id = input.id;
@@ -651,6 +727,52 @@ export async function loginAndSaveServer(input: {
   }
 
   const result = await loginToServer({ url, username }, input.password);
+  if (!result.ok && result.kind === "mfa") {
+    // A partner server's second step: nothing is saved until the code.
+    return {
+      ok: false,
+      error: "",
+      mfa: { id: id ?? null, url, username, nickname: input.nickname.trim(), activate: input.activate, challenge: result.mfa },
+    };
+  }
+  return saveLoginResult(result, { id, url, username, nickname: input.nickname, activate: input.activate });
+}
+
+/** A partner sign-in waiting for its second step: where it would be saved
+ *  and the challenge. Memory only, never persisted. */
+export interface PendingMfa {
+  id: string | null;
+  url: string;
+  username: string;
+  nickname: string;
+  activate?: boolean;
+  challenge: MfaChallenge;
+}
+
+/**
+ * The second step of a partner sign-in: the code, ONE POST to the same
+ * edge, then the same save as `loginAndSaveServer`. `restart`: the
+ * challenge is gone (timed out, or too many wrong codes); sign in again
+ * with the password.
+ */
+export async function verifyMfaAndSave(
+  pending: PendingMfa,
+  code: string
+): Promise<{ ok: true; id: string } | { ok: false; error: string; mustChange?: PendingPasswordChange; restart?: true }> {
+  const result = await verifyMfaCode(pending.challenge, code);
+  if (!result.ok && result.kind !== "mfa" && mfaMustRestart(result)) return { ok: false, error: result.error, restart: true };
+  const saved = await saveLoginResult(result, pending);
+  return saved.ok ? saved : { ok: false, error: saved.error, ...(saved.mustChange ? { mustChange: saved.mustChange } : {}) };
+}
+
+/** A login's answer saved: a temporary password waits for the new one, a
+ *  session is committed, a refusal says why. */
+async function saveLoginResult(
+  result: LoginResult,
+  at: { id?: string | null; url: string; username: string; nickname: string; activate?: boolean }
+): Promise<{ ok: true; id: string } | { ok: false; error: string; mustChange?: PendingPasswordChange; k2Host?: string }> {
+  const { url, username } = at;
+  const id = at.id ?? undefined;
   if (!result.ok) {
     // A k5.dev name that isn't there yet (no answer, or 503): say so.
     const k5 = k5UnreachableHint(url, result.status ?? null);
@@ -663,16 +785,16 @@ export async function loginAndSaveServer(input: {
     return {
       ok: false,
       error: "",
-      mustChange: { id: id ?? null, url, username, nickname: input.nickname.trim(), token: result.token },
+      mustChange: { id: id ?? null, url, username, nickname: at.nickname.trim(), token: result.token },
     };
   }
   return commitPasswordSession({
     id,
-    nickname: input.nickname,
+    nickname: at.nickname,
     url,
     username,
     token: result.token,
-    activate: input.activate,
+    activate: at.activate,
   });
 }
 

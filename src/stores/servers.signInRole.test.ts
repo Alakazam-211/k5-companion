@@ -59,7 +59,7 @@ describe("sign-in reads whoami before anything else", () => {
         if (s.tokens[id] !== prev.tokens[id]) atToken.push({ paths: paths(), role: serverRole(id) });
       }
     });
-    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.example", username: "Alice", password: "pw", rememberPassword: false });
+    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.dev", username: "Alice", password: "pw", rememberPassword: false });
     off();
     expect(r.ok).toBe(true);
     expect(paths()).toEqual(["/cli/auth/login", "/cli/auth/whoami"]);
@@ -74,7 +74,7 @@ describe("sign-in reads whoami before anything else", () => {
 
   it("a Voice & Chat only sign-in sends zero refused requests", async () => {
     box("t2", { username: "alice", role: "voice_chat", voiceChatOnly: true });
-    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.example", username: "alice", password: "pw", rememberPassword: false });
+    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.dev", username: "alice", password: "pw", rememberPassword: false });
     expect(r.ok).toBe(true);
     const id = r.ok ? r.id : "";
     expect(isVoiceChat(id, "alice")).toBe(true);
@@ -91,7 +91,7 @@ describe("sign-in reads whoami before anything else", () => {
 
   it("voiceChatOnly alone is enough", async () => {
     box("t3", { username: "alice", voiceChatOnly: true });
-    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.example", username: "alice", password: "pw", rememberPassword: false });
+    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.dev", username: "alice", password: "pw", rememberPassword: false });
     expect(r.ok && serverRole(r.id)).toBe("voice_chat");
   });
 
@@ -112,7 +112,7 @@ describe("sign-in reads whoami before anything else", () => {
     fetchMock.mockImplementation(async (url: string) =>
       new URL(String(url)).pathname === "/cli/auth/login" ? json({ token: "t4" }) : json({ error: "x" }, 500)
     );
-    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.example", username: "Bob", password: "pw", rememberPassword: false });
+    const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.dev", username: "Bob", password: "pw", rememberPassword: false });
     expect(r.ok).toBe(true);
     expect(r.ok && serverRole(r.id)).toBeNull();
     expect(useServersStore.getState().servers[0].username).toBe("bob");

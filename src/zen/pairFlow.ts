@@ -5,23 +5,14 @@
 //   switch  a password session → pair-code {password} → pair → commit,
 //           which logs the old session out after its push unregister
 
-import { requestPairCode, pairDevice, phoneName } from "../api/pairing";
+import { requestPairCode, pairDevice } from "../api/pairing";
 import { scopeFor } from "../api/scope";
-import { getDeviceId } from "../lib/push";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { commitPairedSession, useServersStore } from "../stores/servers";
+import { phoneDevice } from "./phoneDevice";
 
-/** This install's device for the pairing body: the push deviceId (stable
- *  per install; re-pairing the same install ends its earlier session). */
-async function thisDevice(): Promise<{ id: string; name: string }> {
-  let id = "";
-  try {
-    id = await getDeviceId();
-  } catch {
-    id = globalThis.crypto?.randomUUID?.() ?? `d-${Date.now().toString(36)}`;
-  }
-  return { id, name: phoneName() };
-}
+/** This install's device for the pairing body (zen/phoneDevice). */
+const thisDevice = phoneDevice;
 
 export type PairOutcome =
   | { ok: true; id: string; username: string; serverName?: string | null }

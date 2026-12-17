@@ -44,6 +44,7 @@ import {
 } from "../api/changePassword";
 import { bootInfoFor, clearMustChange, productNameForServer } from "../api/scope";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
+import { isPartnerHost } from "../lib/partnerZones";
 import { commitPasswordSession, loginToServer, revokeSession } from "../stores/servers";
 import { pool } from "./multi/pool";
 
@@ -146,6 +147,9 @@ export async function setNewPassword(input: SetNewPasswordInput): Promise<SetPas
  *  second miss. */
 async function changedBefore(input: SetNewPasswordInput): Promise<SetPasswordOutcome | null> {
   if (!input.maybeChanged) return null;
+  // A partner server takes one password POST per tap, never a guess on
+  // the side (lib/partnerSignIn): the person signs in again instead.
+  if (isPartnerHost(input.target.url)) return null;
   const { target, sessions, newPassword } = input;
   const after = await loginToServer({ url: target.url, username: target.username }, newPassword);
   if (!after.ok) return null;
@@ -303,7 +307,7 @@ async function signInWithNew(
   const login = await loginToServer({ url: target.url, username: target.username }, newPassword);
   sessions.forget();
   if (!login.ok) {
-    if (pairOnWebOff && login.webOff) {
+    if (pairOnWebOff && login.kind !== "mfa" && login.webOff) {
       if (target.serverId) clearMustChange(target.serverId);
       return { ok: false, field: "pair", error: pairNextText(productNameForServer(target.serverId)) };
     }
