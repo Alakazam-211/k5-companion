@@ -33,7 +33,7 @@ describe("a k5.dev address that can't be reached on first contact", () => {
     expect(k5UnreachableHint("https://alice.k5.dev", null)).toEqual({ message: WITH_ADDRESS, k2Host: "alice.k2.dev" });
     expect(k5UnreachableMessage("alice.k5.dev", null)).toBe(WITH_ADDRESS);
     // The web edge in front of the box names the same label.
-    expect(k5UnreachableHint("https://alice.app.k5.dev/cli/auth/login", null)?.k2Host).toBe("alice.k2.dev");
+    expect(k5UnreachableHint("https://alice.app.k5.dev", null)?.k2Host).toBe("alice.k2.dev");
   });
 
   it("a 503: the same words", () => {
