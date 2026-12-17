@@ -36,6 +36,13 @@ describe("a k5.dev address that can't be reached on first contact", () => {
     expect(k5UnreachableHint("https://alice.app.k5.dev", null)?.k2Host).toBe("alice.k2.dev");
   });
 
+  it("the phone itself offline: no answer keeps the usual words", () => {
+    expect(k5UnreachableHint("https://alice.k5.dev", null, false)).toBeNull();
+    expect(k5UnreachableHint("https://alice.k5.dev", null, true)?.k2Host).toBe("alice.k2.dev");
+    // A 503 is an answer, so the phone is online whatever it thinks.
+    expect(k5UnreachableHint("https://alice.k5.dev", 503, false)?.k2Host).toBe("alice.k2.dev");
+  });
+
   it("a 503: the same words", () => {
     expect(k5UnreachableHint("https://alice.k5.dev", 503)).toEqual({ message: WITH_ADDRESS, k2Host: "alice.k2.dev" });
   });

@@ -39,16 +39,25 @@ export interface K5UnreachableHint {
  * came at all (DNS, TLS, connect, timeout). Only a host in the k5.dev zone
  * with no answer or a 503 gets them; anything else is null and keeps its
  * own words. Words only: no token ever moves from one name to the other.
+ * `online`: false when the phone itself has no network; then a missing
+ * answer isn't the server's fault and the usual words stay.
  */
 export function k5UnreachableHint(
   hostOrUrl: string | null | undefined,
-  status: number | null
+  status: number | null,
+  online: boolean = phoneOnline()
 ): K5UnreachableHint | null {
   if (status !== null && status !== 503) return null;
+  if (status === null && !online) return null;
   if (hostedZoneOf(hostOrUrl) !== NEW_ZONE) return null;
   const named = hostedLabelOf(hostOrUrl) ?? appEdgeLabelOf(hostOrUrl);
   const k2Host = named ? `${named.label}.${OLD_ZONE}` : null;
   return { message: k2Host ? `${K5_UNREACHABLE_TEXT} Try ${k2Host}.` : K5_UNREACHABLE_TEXT, k2Host };
+}
+
+/** False only when the webview knows the phone has no network. */
+function phoneOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
 /** `k5UnreachableHint`'s words alone, or null. */
