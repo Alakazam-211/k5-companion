@@ -754,6 +754,21 @@ describe("ZenTerminal", () => {
     expect(document.activeElement).toBe(screen.getByTestId("terminal-composer-input"));
   });
 
+  it("the mode toggle shows the mode a tap switches to", () => {
+    renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
+    const toDirect = screen.getByRole("button", { name: "Switch to direct typing" });
+    // Message field up: the terminal prompt glyph, no keyboard picture.
+    expect(toDirect.textContent).toContain(">_");
+    expect(toDirect.querySelector("svg")).toBeNull();
+    fireEvent.click(toDirect);
+    const toSafe = screen.getByRole("button", { name: "Switch to safe send" });
+    // Direct typing: the keyboard picture.
+    expect(toSafe.textContent).not.toContain(">_");
+    expect(toSafe.querySelector("svg")).not.toBeNull();
+    // The mode is kept per terminal across tests: put it back.
+    fireEvent.click(toSafe);
+  });
+
   it("switching send mode keeps a closed keyboard closed", () => {
     renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
     fireEvent.click(screen.getByRole("button", { name: "Switch to direct typing" }));

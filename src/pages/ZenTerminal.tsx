@@ -629,7 +629,10 @@ export function ZenTerminal() {
                   className="flex items-center justify-center shrink-0 zen-glass zen-glass-pill"
                   style={PILL}
                 >
-                  {sendMode === "direct" ? (
+                  {/* The icon names the mode a tap switches TO: the
+                      terminal prompt while the message field is up, the
+                      keyboard while direct typing is. */}
+                  {sendMode === "safe" ? (
                     <span aria-hidden="true" className="text-[12px] font-semibold leading-none">
                       &gt;_
                     </span>
