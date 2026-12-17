@@ -1,10 +1,12 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import {
   hostLabel,
   isPairedServer,
   loginAndSaveServer,
   normalizeServerUrl,
   useServersStore,
+  verifyMfaAndSave,
+  type PendingMfa,
 } from "../stores/servers";
 import type { PairLink } from "../lib/pairLinks";
 import { mustChangeHeld } from "../api/scope";
@@ -17,6 +19,8 @@ import { EyeIcon, EyeOffIcon } from "./PasswordEye";
 import { SetPasswordStep } from "./SetPasswordStep";
 import { EXAMPLE_HOST, otherAddressButtonText } from "../lib/hostCopy";
 import type { SetPasswordTarget } from "./setPasswordFlow";
+import { usePartnerSignInLine } from "./usePartnerSignInLine";
+import { MFA_PROMPT, SIGN_IN_CHECK_UNREACHABLE } from "../lib/partnerSignIn";
 
 /** "Set your new password" in this sheet: after a sign-in that answered
  *  `mustChangePassword` (`minted`, the temporary password just typed), or
@@ -111,14 +115,29 @@ export function OverlayAddServer({
   // by pairing (web access off): the Pairing code tab, filled with the
   // address, says so.
   const [pairNext, setPairNext] = useState<{ url: string; notice: string } | null>(null);
+  // A partner server's second step (lib/partnerSignIn): the code.
+  const [mfa, setMfa] = useState<PendingMfa | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  // A partner server: "Signing in to <host> (<product>)" before the
+  // password can be typed; the field stays shut until then.
+  const [partner, recheckPartner] = usePartnerSignInLine(serverUrl);
+  const partnerHost = partner.kind === "none" ? null : partner.host;
+  const passwordShut = partner.kind !== "none" && partner.kind !== "ready";
+  // A password typed for another address never carries over to a partner
+  // server's form, nor one typed for a partner server to another address.
+  const lastPartnerHost = useRef(partnerHost);
+  useEffect(() => {
+    if (lastPartnerHost.current !== partnerHost) setPassword("");
+    lastPartnerHost.current = partnerHost;
+  }, [partnerHost]);
   const canCancel = Boolean(onCancel) && (pairPhase === "idle" || pairPhase === "password");
-  const hideTabs = pairPhase === "done" || pairPhase === "password" || rotation !== null;
+  const hideTabs = pairPhase === "done" || pairPhase === "password" || rotation !== null || mfa !== null;
   // Android Back = Cancel. Without one (no server saved yet) there is
   // nothing to go back to, so Back falls through.
   useBackHandler(Boolean(onCancel) && pairPhase !== "busy", () =>
     pairPhase === "done" ? onSaved?.() : onCancel?.()
   );
-  const isValid = serverUrl.length > 0 && username.length > 0 && password.length > 0;
+  const isValid = serverUrl.length > 0 && username.length > 0 && password.length > 0 && !passwordShut;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -135,6 +154,13 @@ export function OverlayAddServer({
       rememberPassword: false,
       activate,
     });
+    if (!result.ok && result.mfa) {
+      // A partner server asks for a code before anything is saved.
+      setBusy(false);
+      setMfaCode("");
+      setMfa(result.mfa);
+      return;
+    }
     if (!result.ok && result.mustChange) {
       // A temporary password: choose a new one before anything is saved.
       const m = result.mustChange;
@@ -153,6 +179,43 @@ export function OverlayAddServer({
       return;
     }
     // Still "Connecting..." while the server list reloads, until the overlay closes.
+    try {
+      await done(result.id);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** The second step: one POST per tap, to the same edge. */
+  const onVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!mfa || busy || !mfaCode.trim()) return;
+    setBusy(true);
+    setError(null);
+    const result = await verifyMfaAndSave(mfa, mfaCode);
+    if (!result.ok && result.mustChange) {
+      const m = result.mustChange;
+      setBusy(false);
+      setMfa(null);
+      setRotation({
+        target: { serverId: m.id, url: m.url, username: m.username, nickname: m.nickname, activate },
+        minted: m.token,
+        held: null,
+      });
+      return;
+    }
+    if (!result.ok) {
+      setBusy(false);
+      setError(result.error);
+      if (result.restart) {
+        // The challenge is gone: sign in again with the password.
+        setMfa(null);
+        setMfaCode("");
+        setPassword("");
+      }
+      return;
+    }
+    setMfa(null);
     try {
       await done(result.id);
     } finally {
@@ -290,6 +353,59 @@ export function OverlayAddServer({
             }}
           />
         </div>
+      ) : mfa ? (
+        <form
+          className="flex-1 min-h-0 overflow-y-auto px-6 pb-8 flex flex-col gap-4"
+          onSubmit={(e) => void onVerify(e)}
+          data-testid="add-server-mfa"
+        >
+          <h2 className="text-[17px] font-semibold text-center">Two-step sign-in</h2>
+          <p className="text-[13px] text-center" style={{ color: "var(--color-text-muted)" }}>
+            {MFA_PROMPT}
+          </p>
+          <input
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value)}
+            placeholder="Code"
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="one-time-code"
+            spellCheck={false}
+            className="k2-tile"
+            data-radius="pill"
+            style={field}
+            data-testid="add-server-mfa-code"
+          />
+          {error ? (
+            <p className="text-[13px] text-center" style={{ color: "var(--color-status-error-text)" }} data-testid="add-server-error">
+              {error}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={busy || !mfaCode.trim()}
+            className="w-full font-semibold k2-filled-button"
+            data-radius="pill"
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", opacity: busy || !mfaCode.trim() ? 0.4 : 1 }}
+            data-testid="add-server-mfa-verify"
+          >
+            {busy ? "Checking..." : "Verify"}
+          </button>
+          <button
+            type="button"
+            className="w-full text-[17px]"
+            style={{ minHeight: 44, color: "var(--color-text-muted)" }}
+            disabled={busy}
+            onClick={() => {
+              setMfa(null);
+              setMfaCode("");
+              setPassword("");
+              setError(null);
+            }}
+          >
+            Back
+          </button>
+        </form>
       ) : mode === "pair" ? (
         <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-8">
           <PairForm
@@ -343,6 +459,34 @@ export function OverlayAddServer({
             style={field}
           />
         </label>
+        {partner.kind === "ready" ? (
+          <p className="text-[13px] text-center font-semibold" role="status" data-testid="add-server-signing-in">
+            {partner.line}
+          </p>
+        ) : partner.kind === "checking" ? (
+          <p className="text-[13px] text-center" style={{ color: "var(--color-text-muted)" }} role="status" data-testid="add-server-partner-checking">
+            Checking {partner.host}…
+          </p>
+        ) : partner.kind === "refused" ? (
+          <p className="text-[13px] text-center" style={{ color: "var(--color-status-error-text)" }} data-testid="add-server-partner-refused">
+            {partner.reason}
+          </p>
+        ) : partner.kind === "unreachable" ? (
+          <div className="flex flex-col gap-2" data-testid="add-server-partner-unreachable">
+            <p className="text-[13px] text-center" style={{ color: "var(--color-status-error-text)" }}>
+              {SIGN_IN_CHECK_UNREACHABLE}
+            </p>
+            <button
+              type="button"
+              className="w-full font-semibold k2-tile"
+              data-radius="pill"
+              style={{ minHeight: 40, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
+              onClick={recheckPartner}
+            >
+              Check again
+            </button>
+          </div>
+        ) : null}
         <label className="flex flex-col gap-1.5">
           <span className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-text-muted)" }}>
             Password
@@ -353,6 +497,8 @@ export function OverlayAddServer({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password"
+              disabled={passwordShut}
+              data-testid="add-server-password"
               autoCapitalize="off"
               autoCorrect="off"
               autoComplete="off"
