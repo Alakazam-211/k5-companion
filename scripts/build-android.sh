@@ -32,6 +32,12 @@ cd "$PROJECT_DIR"
 
 [ -f "$PROJECT_DIR/.env.local" ] && source "$PROJECT_DIR/.env.local"
 
+# Partner zones (src/lib/partnerZones.ts), the same rule as release.sh:
+# unset stops the release build; an empty value builds with none. Prints
+# "set" or "empty" only, never the value.
+source "$SCRIPT_DIR/partner-zones-env.sh"
+require_partner_zones_env || exit 1
+
 ANDROID_ICONS="$PROJECT_DIR/src-tauri/icons/android"
 GEN_RES="$PROJECT_DIR/src-tauri/gen/android/app/src/main/res"
 

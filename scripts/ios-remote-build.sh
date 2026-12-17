@@ -18,7 +18,9 @@ set -euo pipefail
 # crates.io, GitHub: Sew's dfn3 release, XcodeGen's release, git deps).
 #
 # Env: VOICE_CRYPTO=1 skips the ring/rustls guard (the voice build; see
-# release.sh "Export compliance").
+# release.sh "Export compliance"). VITE_K2_SERVED_ZONES: the partner zones
+# (a vault secret, or empty for none; release.sh sets one or the other).
+# Unset: the build stops (scripts/partner-zones-env.sh). Never printed.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -56,6 +58,10 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   export PATH="$XG_HOME/xcodegen/bin:$PATH"
 fi
 xcodegen --version
+
+step "Partner zones"
+source "$ROOT/scripts/partner-zones-env.sh"
+require_partner_zones_env || exit 3
 
 step "npm ci"
 npm ci --no-audit --no-fund --loglevel=error

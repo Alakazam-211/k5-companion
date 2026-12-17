@@ -47,6 +47,13 @@ set -euo pipefail
 #   but locally only: no `git push` of the branch or the tag. The closing
 #   banner prints the push commands to run once the commit is reviewed.
 #   The guards above still apply: they check where the commit will land.
+# VITE_K2_SERVED_ZONES: the partner zones built into the app (partner
+#   sign-in, src/lib/partnerZones.ts), in the gitignored .env.local or the
+#   environment. Unset: the release stops (scripts/partner-zones-env.sh).
+#   Set but empty: the release goes on with no partner zones. Never
+#   printed. --remote-build with zones set sends them only as a vault
+#   secret: K2_SERVED_ZONES_SECRET=<vault secret name> (the job then runs
+#   without --cache, which a secret job can't have).
 # VOICE_CRYPTO=1: the voice build. See "Export compliance" in Step 2.
 #   EXPORT_COMPLIANCE_CODE=<code> adds the code App Store Connect issues
 #   once encryption documentation is approved (see there).
@@ -80,6 +87,11 @@ if [ -z "$NO_UPLOAD" ]; then
   API_ISSUER="${ASC_API_ISSUER:?Set ASC_API_ISSUER (App Store Connect Issuer ID)}"
   API_KEY_PATH="$HOME/private_keys/AuthKey_${API_KEY}.p8"
 fi
+
+# Partner zones (src/lib/partnerZones.ts): fail closed when unset; an empty
+# value builds with none. Prints "set" or "empty" only, never the value.
+source "$SCRIPT_DIR/partner-zones-env.sh"
+require_partner_zones_env || exit 1
 
 # Files that contain version numbers
 TAURI_CONF="$PROJECT_DIR/src-tauri/tauri.conf.json"
@@ -187,6 +199,13 @@ else
   if [ -z "${K2_IOS_BUILD_NODE:-}" ]; then
     echo "Error: --remote-build needs K2_IOS_BUILD_NODE=<k2 compute Mac node> (there is no default)."
     echo "  e.g. K2_IOS_BUILD_NODE=<node> $0 $ORIG_ARGS   (or drop --remote-build to build here)"
+    exit 1
+  fi
+  # Partner zones reach the node only as a vault secret, never on the
+  # command line or in the sent tree (.env.local is gitignored).
+  if [ "$(partner_zones_state)" = "set" ] && [ -z "${K2_SERVED_ZONES_SECRET:-}" ]; then
+    echo "Error: VITE_K2_SERVED_ZONES is set, so --remote-build needs K2_SERVED_ZONES_SECRET=<vault secret name> holding the same value."
+    echo "  (or set VITE_K2_SERVED_ZONES to an empty value for a build with no partner zones)"
     exit 1
   fi
 fi
@@ -311,8 +330,18 @@ remote_build() {
   # front for this node with the same job id, so the wait and fetch below
   # follow the final run. --cache ios-tools keeps the pinned xcodegen (the script
   # fetches it: not a --needs tool on Macs yet) between builds.
+  # Partner zones (src/lib/partnerZones.ts): with zones, the vault secret
+  # becomes the job's VITE_K2_SERVED_ZONES (names only in the job's plan;
+  # a secret job has no --cache, so xcodegen is fetched again); without,
+  # an empty value (no partner zones) and the tools cache as before.
+  if [ "$(partner_zones_state)" = "set" ]; then
+    set -- --secret "${K2_SERVED_ZONES_SECRET:?}=VITE_K2_SERVED_ZONES"
+  else
+    set -- --cache ios-tools --env "VITE_K2_SERVED_ZONES="
+  fi
   job_json="$(k2 compute run "$node" --dirty --detach --json \
-    --mem 8G --cpus 7 --needs node@22 --cache ios-tools --stall-timeout off --timeout 90m \
+    --mem 8G --cpus 7 --needs node@22 --stall-timeout off --timeout 90m \
+    "$@" \
     --tag "ios-build:${VERSION}-${BUILD_NUMBER}" \
     ${K2_IOS_QUEUE_TIMEOUT:+--queue-timeout "$K2_IOS_QUEUE_TIMEOUT"} \
     --artifact k2-ios-build.tgz --artifact k2-ios-build.log \
