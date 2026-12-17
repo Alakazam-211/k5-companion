@@ -42,6 +42,7 @@ import { deviceKeepRequired } from "../lib/ownerKeep";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { hostedApexOf } from "../lib/loginUrl";
 import { appEdgeLabelOf, isHostedHost, isHostedZoneSite, webEdgeHost } from "../lib/hostedZones";
+import { k5UnreachableHint } from "../lib/hostCopy";
 import type { ServerScope } from "./scope";
 import { DEFAULT_PRODUCT_NAME, productForVersion } from "../lib/serverBrand";
 import { scopedFetch } from "./scopedFetch";
@@ -199,13 +200,35 @@ function connectError(err: unknown): string {
   return `Could not connect: ${err instanceof Error ? err.message : "unknown error"}`;
 }
 
+/** A k5.dev address that failed on first contact (`status` null: no HTTP
+ *  answer): its own words and the k2.dev address to try, else null. */
+function k5Unreachable(serverUrl: string, status: number | null): { error: string; k2Host?: string } | null {
+  const hint = k5UnreachableHint(serverUrl, status);
+  if (!hint) return null;
+  return hint.k2Host ? { error: hint.message, k2Host: hint.k2Host } : { error: hint.message };
+}
+
+/** `k2Host`: a k5.dev address that couldn't be reached; the same box's
+ *  k2.dev address, offered to fill in (lib/hostCopy `k5UnreachableHint`). */
+type NetworkFailure = { ok: false; kind: "network"; error: string; k2Host?: string };
+
+/** No HTTP answer at all (DNS, TLS, connect, timeout). */
+function noAnswer(serverUrl: string, err: unknown): NetworkFailure {
+  return { ok: false, kind: "network", ...(k5Unreachable(serverUrl, null) ?? { error: connectError(err) }) };
+}
+
+/** An HTTP answer none of the known cases matched. */
+function otherAnswer(serverUrl: string, status: number, fallback: string): NetworkFailure {
+  return { ok: false, kind: "network", ...(k5Unreachable(serverUrl, status) ?? { error: fallback }) };
+}
+
 export type PairCheck =
   | { ok: true; user: string; host: string | null; expiresInSecs: number | null }
   /** `unchecked`: the server has no check route (an early 0.46.4 build);
    *  the confirm shows the host only. */
   /** `must-change`: the login has a temporary password (409
    *  `password_change_required`); it sets its own first. */
-  | ({ ok: false; kind: "code" | "unchecked" | "network" | "refused" | "must-change"; error: string } & MustChangeDetail);
+  | ({ ok: false; kind: "code" | "unchecked" | "network" | "refused" | "must-change"; error: string; k2Host?: string } & MustChangeDetail);
 
 /** The words for a code whose login must set its own password first. */
 export const MUST_CHANGE_TEXT = "This login has a temporary password. Set your own password first.";
@@ -243,8 +266,13 @@ function mustChangeOf(text: string): { ok: false; kind: "must-change"; error: st
 
 /** Who a code pairs as, without using it up. */
 export async function checkPairCode(serverUrl: string, code: string): Promise<PairCheck> {
+  let r: Awaited<ReturnType<typeof postPairing>>;
   try {
-    const r = await postPairing(pairUrlFor(serverUrl, "/cli/auth/device/pair/check"), { code });
+    r = await postPairing(pairUrlFor(serverUrl, "/cli/auth/device/pair/check"), { code });
+  } catch (err) {
+    return noAnswer(serverUrl, err);
+  }
+  try {
     if (r.ok) {
       const j = JSON.parse(r.text) as Record<string, unknown>;
       const user = typeof j.user === "string" ? j.user : "";
@@ -261,7 +289,7 @@ export async function checkPairCode(serverUrl: string, code: string): Promise<Pa
     if (r.status === 429) return { ok: false, kind: "refused", error: RATE_TEXT };
     if (isEdgeNotFound(r.status, r.text)) return { ok: false, kind: "network", error: unreachableText(serverUrl) };
     if (r.status === 404 || r.status === 405) return { ok: false, kind: "unchecked", error: "" };
-    return { ok: false, kind: "network", error: apiErrorText(r.text, `Could not check the code (HTTP ${r.status})`) };
+    return otherAnswer(serverUrl, r.status, apiErrorText(r.text, `Could not check the code (HTTP ${r.status})`));
   } catch (err) {
     return { ok: false, kind: "network", error: connectError(err) };
   }
@@ -279,7 +307,7 @@ export type PairResult =
       /** K2 0.46.6+: the computer's friendly name; null before. */
       serverName: string | null;
     }
-  | ({ ok: false; kind: "code" | "network" | "refused" | "must-change"; error: string } & MustChangeDetail);
+  | ({ ok: false; kind: "code" | "network" | "refused" | "must-change"; error: string; k2Host?: string } & MustChangeDetail);
 
 /** Pair this phone with `code`. Does not touch the store. */
 export async function pairDevice(
@@ -287,8 +315,13 @@ export async function pairDevice(
   code: string,
   device: { id: string; name: string }
 ): Promise<PairResult> {
+  let r: Awaited<ReturnType<typeof postPairing>>;
   try {
-    const r = await postPairing(pairUrlFor(serverUrl), { code, device: { id: device.id, name: device.name.slice(0, 80) } });
+    r = await postPairing(pairUrlFor(serverUrl), { code, device: { id: device.id, name: device.name.slice(0, 80) } });
+  } catch (err) {
+    return noAnswer(serverUrl, err);
+  }
+  try {
     if (!r.ok) {
       const code = pairErrorCode(r.text);
       if (r.status === 401 || code === "pair_code_invalid") return { ok: false, kind: "code", error: CODE_TEXT };
@@ -296,7 +329,7 @@ export async function pairDevice(
       if (r.status === 429) return { ok: false, kind: "refused", error: RATE_TEXT };
       if (isEdgeNotFound(r.status, r.text)) return { ok: false, kind: "network", error: unreachableText(serverUrl) };
       if (r.status === 404 || isPrePairingDaemon(r.status, r.text)) return { ok: false, kind: "refused", error: oldServerText() };
-      return { ok: false, kind: "network", error: apiErrorText(r.text, `Pairing failed (HTTP ${r.status})`) };
+      return otherAnswer(serverUrl, r.status, apiErrorText(r.text, `Pairing failed (HTTP ${r.status})`));
     }
     const j = JSON.parse(r.text) as Record<string, unknown>;
     const token = typeof j.token === "string" ? j.token : "";

@@ -26,8 +26,9 @@ async function thisDevice(): Promise<{ id: string; name: string }> {
 export type PairOutcome =
   | { ok: true; id: string; username: string; serverName?: string | null }
   /** `mustChange`: the login has a temporary password to replace first
-   *  (K2 0.46.16 names the login and the ticket route). */
-  | { ok: false; error: string; mustChange?: boolean; user?: string; ticketPath?: string };
+   *  (K2 0.46.16 names the login and the ticket route). `k2Host`: a k5.dev
+   *  address that couldn't be reached; its k2.dev address to offer. */
+  | { ok: false; error: string; mustChange?: boolean; user?: string; ticketPath?: string; k2Host?: string };
 
 /** Where a pairing is, for the progress list: the server's answer, signing
  *  the replaced session out (only when there is one), saving this phone. */
@@ -46,7 +47,7 @@ export async function pairServer(input: {
   input.onStep?.("pair");
   const r = await pairDevice(input.serverUrl, input.code, await thisDevice());
   if (!r.ok) {
-    if (r.kind !== "must-change") return { ok: false, error: r.error };
+    if (r.kind !== "must-change") return { ok: false, error: r.error, ...(r.k2Host ? { k2Host: r.k2Host } : {}) };
     return {
       ok: false,
       error: r.error,

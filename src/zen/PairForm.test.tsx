@@ -6,9 +6,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const { check, pair } = vi.hoisted(() => ({ check: vi.fn(), pair: vi.fn() }));
+const { check, pair, login } = vi.hoisted(() => ({ check: vi.fn(), pair: vi.fn(), login: vi.fn() }));
 vi.mock("../api/pairing", async (orig) => ({ ...(await orig<typeof import("../api/pairing")>()), checkPairCode: check }));
 vi.mock("./pairFlow", () => ({ pairServer: pair, switchToPairing: vi.fn() }));
+vi.mock("../stores/servers", async (orig) => ({
+  ...(await orig<typeof import("../stores/servers")>()),
+  loginAndSaveServer: login,
+}));
 
 import { useServersStore } from "../stores/servers";
 import { OverlayAddServer } from "./OverlayAddServer";
@@ -20,6 +24,7 @@ const flush = () => act(async () => {});
 beforeEach(() => {
   check.mockReset();
   pair.mockReset();
+  login.mockReset();
   useServersStore.setState({ servers: [], tokens: {}, activeServerId: null, recovery: {} });
 });
 afterEach(() => cleanup());
@@ -150,6 +155,42 @@ describe("pairing", () => {
     await flush();
     expect(screen.getByTestId("pair-error").textContent).toBe("That code didn't work.");
     expect(screen.queryByTestId("pair-confirm")).toBeNull();
+  });
+
+  it("a k5.dev pair link that can't be reached offers the k2.dev address and keeps the code", async () => {
+    const words = "Can't reach this server at its k5.dev address. It may be offline or not on K5 yet. Try alice.k2.dev.";
+    check.mockResolvedValueOnce({ ok: false, kind: "network", error: words, k2Host: "alice.k2.dev" });
+    render(<OverlayAddServer pairLink={{ serverUrl: "https://alice.k5.dev", code: CODE }} onCancel={() => {}} />);
+    await flush();
+    expect(screen.getByTestId("pair-error").textContent).toBe(words);
+    fireEvent.click(screen.getByTestId("pair-use-k2"));
+    expect((screen.getByTestId("pair-server") as HTMLInputElement).value).toBe("alice.k2.dev");
+    expect((screen.getByTestId("pair-code") as HTMLInputElement).value).toBe(CODE);
+    expect(screen.queryByTestId("pair-error")).toBeNull();
+    // Only the field changed: nothing was sent until Continue.
+    expect(check).toHaveBeenCalledTimes(1);
+    check.mockResolvedValueOnce({ ok: true, user: "alice", host: "alice.k2.dev", expiresInSecs: 500 });
+    fireEvent.click(screen.getByTestId("pair-continue"));
+    await flush();
+    expect(check).toHaveBeenLastCalledWith("https://alice.k2.dev", CODE);
+    expect(screen.getByTestId("pair-confirm-host").textContent).toBe("alice.k2.dev");
+  });
+
+  it("password sign-in to an unreachable k5.dev name offers the k2.dev address", async () => {
+    const words = "Can't reach this server at its k5.dev address. It may be offline or not on K5 yet. Try alice.k2.dev.";
+    login.mockResolvedValueOnce({ ok: false, error: words, k2Host: "alice.k2.dev" });
+    render(<OverlayAddServer onCancel={() => {}} />);
+    fireEvent.click(screen.getByTestId("add-server-mode-password"));
+    fireEvent.change(screen.getByPlaceholderText("your-name.k5.dev"), { target: { value: "alice.k5.dev" } });
+    fireEvent.change(screen.getByPlaceholderText("Username"), { target: { value: "alice" } });
+    fireEvent.change(screen.getByPlaceholderText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByText("Connect & save"));
+    await flush();
+    expect(screen.getByTestId("add-server-error").textContent).toBe(words);
+    fireEvent.click(screen.getByTestId("add-server-use-k2"));
+    expect((screen.getByPlaceholderText("your-name.k5.dev") as HTMLInputElement).value).toBe("alice.k2.dev");
+    expect(screen.queryByTestId("add-server-error")).toBeNull();
+    expect(login).toHaveBeenCalledTimes(1);
   });
 
   it("a paired server's sign-in opens on Pair again", () => {

@@ -15,7 +15,7 @@ import { CONNECT_NAME } from "../lib/brand";
 import { pool } from "./multi/pool";
 import { EyeIcon, EyeOffIcon } from "./PasswordEye";
 import { SetPasswordStep } from "./SetPasswordStep";
-import { EXAMPLE_HOST } from "../lib/hostCopy";
+import { EXAMPLE_HOST, otherAddressButtonText } from "../lib/hostCopy";
 import type { SetPasswordTarget } from "./setPasswordFlow";
 
 /** "Set your new password" in this sheet: after a sign-in that answered
@@ -90,6 +90,9 @@ export function OverlayAddServer({
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A k5.dev address that couldn't be reached: its k2.dev address, offered
+  // as a button that only fills the field (the sign-in is still fresh).
+  const [k2Host, setK2Host] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   // K2 0.46.4 pairing: a paired server's way back is a new code, never a
   // password; a password server can switch to pairing here too.
@@ -122,6 +125,7 @@ export function OverlayAddServer({
     if (!isValid || busy) return;
     setBusy(true);
     setError(null);
+    setK2Host(null);
     const result = await loginAndSaveServer({
       id: editing?.id,
       nickname,
@@ -145,6 +149,7 @@ export function OverlayAddServer({
     if (!result.ok) {
       setBusy(false);
       setError(result.error);
+      setK2Host(result.k2Host ?? null);
       return;
     }
     // Still "Connecting..." while the server list reloads, until the overlay closes.
@@ -311,7 +316,10 @@ export function OverlayAddServer({
           </span>
           <input
             value={serverUrl}
-            onChange={(e) => setServerUrl(e.target.value)}
+            onChange={(e) => {
+              setServerUrl(e.target.value);
+              setK2Host(null);
+            }}
             placeholder={EXAMPLE_HOST}
             autoCapitalize="off"
             autoCorrect="off"
@@ -379,9 +387,26 @@ export function OverlayAddServer({
           />
         </label>
         {error ? (
-          <p className="text-[13px] text-center" style={{ color: "var(--color-status-error-text)" }}>
+          <p className="text-[13px] text-center" style={{ color: "var(--color-status-error-text)" }} data-testid="add-server-error">
             {error}
           </p>
+        ) : null}
+        {error && k2Host ? (
+          <button
+            type="button"
+            className="w-full font-semibold k2-tile"
+            data-radius="pill"
+            style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
+            disabled={busy}
+            onClick={() => {
+              setServerUrl(k2Host);
+              setK2Host(null);
+              setError(null);
+            }}
+            data-testid="add-server-use-k2"
+          >
+            {otherAddressButtonText(k2Host)}
+          </button>
         ) : null}
         <button
           type="submit"

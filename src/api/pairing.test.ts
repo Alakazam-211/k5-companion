@@ -112,6 +112,41 @@ describe("pairing requests (final contract, K2 m_5ClOC889BH)", () => {
     expect(await checkPairCode("https://riley.k2.dev", CODE)).toMatchObject({ ok: false, kind: "unchecked" });
   });
 
+  it("a k5.dev address with no answer or a 503: the k5.dev words and the k2.dev address", async () => {
+    const words = "Can't reach this server at its k5.dev address. It may be offline or not on K5 yet. Try alice.k2.dev.";
+    fetchMock.mockReset();
+    fetchMock.mockRejectedValueOnce(new Error("TLS handshake failed"));
+    expect(await checkPairCode("https://alice.k5.dev", CODE)).toEqual({
+      ok: false,
+      kind: "network",
+      error: words,
+      k2Host: "alice.k2.dev",
+    });
+    fetchMock.mockResolvedValueOnce(res(503, "Service Unavailable"));
+    expect(await pairDevice("https://alice.k5.dev", CODE, { id: "d", name: "iPhone" })).toEqual({
+      ok: false,
+      kind: "network",
+      error: words,
+      k2Host: "alice.k2.dev",
+    });
+    // Only the k5.dev name: a k2.dev 503 or failure keeps today's words.
+    fetchMock.mockResolvedValueOnce(res(503, "Service Unavailable"));
+    expect(await checkPairCode("https://alice.k2.dev", CODE)).toEqual({
+      ok: false,
+      kind: "network",
+      error: "Could not check the code (HTTP 503)",
+    });
+    fetchMock.mockRejectedValueOnce(new Error("TLS handshake failed"));
+    expect(await pairDevice("https://alice.k2.dev", CODE, { id: "d", name: "iPhone" })).toEqual({
+      ok: false,
+      kind: "network",
+      error: "Could not connect: TLS handshake failed",
+    });
+    // A wrong code on the k5.dev name is still a wrong code.
+    fetchMock.mockResolvedValueOnce(res(401, { ok: false, error: { code: "pair_code_invalid" } }));
+    expect(await checkPairCode("https://alice.k5.dev", CODE)).toMatchObject({ ok: false, kind: "code" });
+  });
+
   it("an address the edge doesn't know is unreachable, not an old server", async () => {
     fetchMock.mockReset();
     fetchMock.mockResolvedValueOnce(res(404, EDGE_404));

@@ -226,6 +226,29 @@ describe("one box under k2.dev and k5.dev: two saved servers, two sign-ins", () 
   });
 });
 
+describe("a k5.dev name that can't be reached yet", () => {
+  const words = "Can't reach this server at its k5.dev address. It may be offline or not on K5 yet. Try alice.k2.dev.";
+  const input = { nickname: "", username: "u", password: "pw", rememberPassword: false };
+
+  it("no answer (TLS) or a 503: the k5.dev words and the k2.dev address; nothing saved", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("TLS handshake failed"));
+    expect(await loginAndSaveServer({ ...input, url: "alice.k5.dev" })).toEqual({ ok: false, error: words, k2Host: "alice.k2.dev" });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, text: async () => "Service Unavailable", headers: { get: () => null } });
+    expect(await loginAndSaveServer({ ...input, url: "alice.k5.dev" })).toEqual({ ok: false, error: words, k2Host: "alice.k2.dev" });
+    expect(useServersStore.getState().servers).toEqual([]);
+  });
+
+  it("a 401 there, or a 503 on k2.dev, keeps today's words", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 401, text: async () => "{}", headers: { get: () => null } });
+    const r401 = await loginAndSaveServer({ ...input, url: "alice.k5.dev" });
+    expect(r401.ok).toBe(false);
+    expect(r401).not.toHaveProperty("k2Host");
+    expect(r401.ok ? "" : r401.error).toMatch(/^Wrong username or password/);
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, text: async () => "Service Unavailable", headers: { get: () => null } });
+    expect(await loginAndSaveServer({ ...input, url: "alice.k2.dev" })).toEqual({ ok: false, error: "Login failed (HTTP 503)" });
+  });
+});
+
 describe("a hosted zone's own site is never a server", () => {
   it("https://k5.dev (and app./www., either zone) is refused before any request", async () => {
     for (const url of ["https://k5.dev", "k5.dev", "https://k2.dev/", "app.k5.dev", "www.k2.dev"]) {

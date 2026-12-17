@@ -140,6 +140,16 @@ export function isHostedHost(hostOrUrl: string | null | undefined): boolean {
   return hostedZones().some((z) => host === z || host.endsWith(`.${z}`));
 }
 
+/** The hosted zone a name is under (or equal to): an apex, the web edge,
+ *  a nested name or the zone itself. A hostname, host key or URL of any
+ *  scheme; a port is ignored. Null for any other host. */
+export function hostedZoneOf(hostOrUrl: string | null | undefined): string | null {
+  if (!hostOrUrl) return null;
+  const host = hostnameOfAny(hostOrUrl);
+  if (!host) return null;
+  return hostedZones().find((z) => host === z || host.endsWith(`.${z}`)) ?? null;
+}
+
 /** A zone's own site, never a box: the zone apex (`k5.dev`) or a reserved
  *  name under it (`app.k5.dev`, `www.k5.dev`). Refused as a server address
  *  (typed, pasted or from a pair link). */

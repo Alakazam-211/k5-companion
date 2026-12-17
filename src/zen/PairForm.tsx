@@ -3,7 +3,7 @@ import { checkPairCode, isHostedServer, normalizePairCode, parsePairText, phoneN
 import { qrScannerAvailable, scanQr } from "../lib/pairLinks";
 import { duplicateServer, hostLabel, normalizeServerUrl, useServersStore } from "../stores/servers";
 import { tryHostKey } from "../lib/hostKey";
-import { EXAMPLE_HOST, NOT_HOSTED_PAIR_WARNING, ZONE_SITE_ERROR } from "../lib/hostCopy";
+import { EXAMPLE_HOST, NOT_HOSTED_PAIR_WARNING, ZONE_SITE_ERROR, otherAddressButtonText } from "../lib/hostCopy";
 import { isHostedZoneSite } from "../lib/hostedZones";
 import { pairServer, type PairStep } from "./pairFlow";
 import { SetPasswordStep } from "./SetPasswordStep";
@@ -61,6 +61,9 @@ export function PairForm({
   const [codeHost, setCodeHost] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A k5.dev address that couldn't be reached: its k2.dev address, offered
+  // as a button that only fills the field and keeps the code.
+  const [k2Host, setK2Host] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(initialNotice);
   // K2 0.46.16: the ticket route the must-change 409 named.
   const [ticketPath, setTicketPath] = useState<string | null>(null);
@@ -113,11 +116,13 @@ export function PairForm({
       setCode(text);
     }
     setError(null);
+    setK2Host(null);
   };
 
   const check = async (forUrl: string, forCode: string) => {
     setBusy(true);
     setError(null);
+    setK2Host(null);
     const r = await checkPairCode(forUrl, forCode);
     setBusy(false);
     if (!r.ok && r.kind === "must-change") {
@@ -126,6 +131,7 @@ export function PairForm({
     }
     if (!r.ok && r.kind !== "unchecked") {
       setError(r.error);
+      setK2Host(r.k2Host ?? null);
       return;
     }
     setLogin(r.ok ? r.user : null);
@@ -145,6 +151,7 @@ export function PairForm({
 
   const onContinue = () => {
     if (!isValid || busy || !normalized) return;
+    setK2Host(null);
     if (isHostedZoneSite(url)) {
       setError(ZONE_SITE_ERROR);
       return;
@@ -159,6 +166,7 @@ export function PairForm({
 
   const onScan = async () => {
     setError(null);
+    setK2Host(null);
     const r = await scanQr();
     if (r.kind === "denied") {
       setError(`The camera is off for ${APP_NAME}. Turn it on in ${appSettingsPath()}, or type the code.`);
@@ -184,6 +192,7 @@ export function PairForm({
     if (!normalized || busy) return;
     setBusy(true);
     setError(null);
+    setK2Host(null);
     setProgress("pair");
     onPhase?.("busy");
     const r = await pairServer({
@@ -201,6 +210,7 @@ export function PairForm({
         return;
       }
       setError(r.error);
+      setK2Host(r.k2Host ?? null);
       onPhase?.("idle");
       return;
     }
@@ -216,6 +226,31 @@ export function PairForm({
     setStep("done");
     onPhase?.("done");
   };
+
+  /** Put the k2.dev address in the field, keep the code, and go back to
+   *  the first step; the person taps Continue (nothing is sent here). */
+  const fillK2Host = (host: string) => {
+    setServerUrl(host);
+    setK2Host(null);
+    setError(null);
+    setLogin(null);
+    setCodeHost(null);
+    setStep("enter");
+  };
+  const k2HostButton = (host: string | null) =>
+    error && host ? (
+      <button
+        type="button"
+        className="w-full font-semibold k2-tile"
+        data-radius="pill"
+        style={{ minHeight: 44, borderRadius: "var(--radius-pill)", color: "var(--color-text-primary)" }}
+        disabled={busy}
+        onClick={() => fillK2Host(host)}
+        data-testid="pair-use-k2"
+      >
+        {otherAddressButtonText(host)}
+      </button>
+    ) : null;
 
   const field: CSSProperties = {
     width: "100%",
@@ -402,6 +437,7 @@ export function PairForm({
             {error}
           </p>
         ) : null}
+        {k2HostButton(k2Host)}
         <button
           type="button"
           className="w-full font-semibold k2-filled-button"
@@ -421,6 +457,7 @@ export function PairForm({
           onClick={() => {
             setStep("enter");
             setError(null);
+            setK2Host(null);
           }}
         >
           Back
@@ -478,6 +515,7 @@ export function PairForm({
           onChange={(e) => {
             setServerUrl(e.target.value);
             setError(null);
+            setK2Host(null);
           }}
           placeholder={EXAMPLE_HOST}
           autoCapitalize="off"
@@ -493,6 +531,7 @@ export function PairForm({
           {error}
         </p>
       ) : null}
+      {k2HostButton(k2Host)}
       <button
         type="submit"
         disabled={!isValid || busy}

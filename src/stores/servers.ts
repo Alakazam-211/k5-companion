@@ -9,7 +9,7 @@ import {
 } from "../lib/loginUrl";
 import { loginErrorFromStatus } from "../lib/loginError";
 import { tryHostKey } from "../lib/hostKey";
-import { ADDRESS_EXAMPLE_ERROR, ZONE_SITE_ERROR } from "../lib/hostCopy";
+import { ADDRESS_EXAMPLE_ERROR, ZONE_SITE_ERROR, k5UnreachableHint } from "../lib/hostCopy";
 import { isHostedZoneSite } from "../lib/hostedZones";
 import { cliAuthHeaders } from "../api/cliAuth";
 import { noteServerRole, roleFromWhoami } from "../api/serverRole";
@@ -558,6 +558,7 @@ export async function loginToServer(
 ): Promise<LoginResult> {
   const url = loginUrlFor(server.url);
   const viaEdge = k2DevApexLabel(server.url) !== null;
+  let answered: number | null = null;
   try {
     const res = await withNetRetry(() =>
       Promise.race([
@@ -574,6 +575,7 @@ export async function loginToServer(
       ])
     );
     if (!res.ok) {
+      answered = res.status;
       const bodyText = await res.text();
       const fail = loginErrorFromStatus(
         res.status,
@@ -585,14 +587,21 @@ export async function loginToServer(
       if (fail) return { ok: false, ...fail, status: res.status };
       return { ok: false, kind: "network", error: `Login failed (HTTP ${res.status})`, status: res.status };
     }
+    answered = res.status;
     const data = (await res.json()) as { token?: string; mustChangePassword?: unknown };
     if (!data?.token) {
-      return { ok: false, kind: "network", error: "Login response missing token" };
+      return { ok: false, kind: "network", error: "Login response missing token", status: res.status };
     }
     return { ok: true, token: data.token, mustChangePassword: data.mustChangePassword === true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown error";
-    return { ok: false, kind: "network", error: `Could not connect: ${msg}` };
+    // `status` stays off only when no HTTP answer came at all.
+    return {
+      ok: false,
+      kind: "network",
+      error: `Could not connect: ${msg}`,
+      ...(answered !== null ? { status: answered } : {}),
+    };
   }
 }
 
@@ -621,7 +630,9 @@ export async function loginAndSaveServer(input: {
   activate?: boolean;
 }): Promise<
   | { ok: true; id: string }
-  | { ok: false; error: string; mustChange?: PendingPasswordChange }
+  /** `k2Host`: a k5.dev address that couldn't be reached; the same
+   *  box's k2.dev address, offered to fill in (lib/hostCopy). */
+  | { ok: false; error: string; mustChange?: PendingPasswordChange; k2Host?: string }
 > {
   const url = normalizeServerUrl(input.url);
   const username = input.username.trim();
@@ -640,7 +651,12 @@ export async function loginAndSaveServer(input: {
   }
 
   const result = await loginToServer({ url, username }, input.password);
-  if (!result.ok) return { ok: false, error: result.error };
+  if (!result.ok) {
+    // A k5.dev name that isn't there yet (no answer, or 503): say so.
+    const k5 = k5UnreachableHint(url, result.status ?? null);
+    if (k5) return { ok: false, error: k5.message, ...(k5.k2Host ? { k2Host: k5.k2Host } : {}) };
+    return { ok: false, error: result.error };
+  }
   if (result.mustChangePassword) {
     // A temporary password: nothing is saved until the new one is set
     // (zen/setPasswordFlow.ts commits through commitPasswordSession).
