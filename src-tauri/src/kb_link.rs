@@ -167,6 +167,25 @@ pub enum WalkMode {
     Reset,
 }
 
+/// Size slack (pt) when telling whether content overflows its view.
+pub const OVERFLOW_EPS: f64 = 1.0;
+
+/// A scroll view that scrolls only sideways (a strip of keys or chips
+/// over the keyboard): its content is wider than it, never taller. The
+/// apply walk leaves these without interactive dismiss. UIKit's
+/// interactive dismiss follows the finger's height, not the scroll's
+/// direction, and a strip sits in the dismiss zone right above the
+/// keyboard (inside `keyboardDismissPadding`), so with it a sideways
+/// scroll there drags the keyboard down and closes it. A vertical list is
+/// untouched, as is a view that can't scroll at all. Non-finite sizes
+/// (a view mid-teardown) are not sideways-only.
+pub fn sideways_only(content_w: f64, content_h: f64, bounds_w: f64, bounds_h: f64) -> bool {
+    if ![content_w, content_h, bounds_w, bounds_h].iter().all(|v| v.is_finite()) {
+        return false;
+    }
+    content_w > bounds_w + OVERFLOW_EPS && content_h <= bounds_h + OVERFLOW_EPS
+}
+
 /// `n` = scroll views changed by the walk, `seen` = scroll views found.
 pub fn walk_line(mode: WalkMode, n: usize, seen: usize) -> String {
     format!(
@@ -273,6 +292,24 @@ mod tests {
         );
         assert_eq!(walk_line(WalkMode::Apply, 3, 3), "kb dismiss apply n=3 seen=3");
         assert_eq!(walk_line(WalkMode::Reset, 2, 3), "kb dismiss reset n=2 seen=3");
+    }
+
+    #[test]
+    fn a_sideways_strip_is_left_out_of_interactive_dismiss() {
+        // A key strip: 900pt of keys in a 390 × 36 view.
+        assert!(sideways_only(900.0, 36.0, 390.0, 36.0));
+        // Sub-point rounding of the height still counts as not scrolling.
+        assert!(sideways_only(900.0, 36.5, 390.0, 36.0));
+        // A chat list (scrolls down) keeps interactive dismiss, even when
+        // something in it is also wider.
+        assert!(!sideways_only(390.0, 4_000.0, 390.0, 600.0));
+        assert!(!sideways_only(900.0, 4_000.0, 390.0, 600.0));
+        // Fits both ways (nothing to scroll): unchanged.
+        assert!(!sideways_only(390.0, 600.0, 390.0, 600.0));
+        assert!(!sideways_only(390.5, 36.0, 390.0, 36.0));
+        // A torn-down view's junk sizes: unchanged.
+        assert!(!sideways_only(f64::NAN, 36.0, 390.0, 36.0));
+        assert!(!sideways_only(900.0, 36.0, f64::INFINITY, 36.0));
     }
 
     #[test]

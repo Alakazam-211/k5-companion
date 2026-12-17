@@ -517,7 +517,11 @@ mod ios_keyboard {
     // Idle by default: nothing runs while the keyboard just sits there.
     // While the keyboard is up (DidShow walks the scroll views; a DidHide
     // that is not coming back walks them again to undo it all) every
-    // child scroll view's panGestureRecognizer gets a target; a pan
+    // child scroll view's panGestureRecognizer gets a target (except a
+    // strip that scrolls only sideways, like the terminal's key row right
+    // over the keyboard: UIKit's dismiss follows the finger's height
+    // whatever way the view scrolls, so there a sideways scroll would
+    // drag the keyboard down and close it; the walk leaves it plain); a pan
     // that BEGINS while the keyboard is up starts a CADisplayLink sampler.
     // It reads the keyboard's top each frame but posts only when the
     // keyboard has left its rest: the first EARLY_SAMPLES frames of the
@@ -780,6 +784,9 @@ mod ios_keyboard {
             if is_scroll {
                 counts.1 += 1;
                 let changed = match mode {
+                    // A sideways-only strip (the terminal's key row) gets
+                    // none of it: a sideways scroll is not a dismiss.
+                    WalkMode::Apply if scrolls_sideways_only(view) => reset_dismiss(view),
                     WalkMode::Apply => apply_dismiss(view),
                     WalkMode::Reset => reset_dismiss(view),
                 };
@@ -797,6 +804,14 @@ mod ios_keyboard {
             let sv: *mut AnyObject = msg_send![subviews, objectAtIndex: i];
             walk_scroll_views(sv, top, scroll_class, mode, depth + 1, budget, counts);
         }
+    }
+
+    /// The scroll view's content is wider than it and never taller
+    /// (`kb_link::sideways_only`): a strip that scrolls only sideways.
+    unsafe fn scrolls_sideways_only(view: *mut AnyObject) -> bool {
+        let content: CGSize = msg_send![view, contentSize];
+        let b: CGRect = msg_send![view, bounds];
+        crate::kb_link::sideways_only(content.width, content.height, b.size.width, b.size.height)
     }
 
     /// Interactive dismiss, the pan target and the padding on one scroll
