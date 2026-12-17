@@ -33,7 +33,15 @@
 // Security (K2's review): any page can fire a pair link at any server, so
 // the phone always shows the host and the login and asks first, never
 // silently replaces a saved server, and warns on a host outside the hosted
-// zones (`lib/hostedZones`).
+// zones (`lib/hostedZones`) and the built-in partner zones
+// (`lib/partnerZones`). Before a code is sent (`pairHostKind`):
+//   hosted   any name under a hosted zone: as always, no warning;
+//   partner  exactly `https://<label>.<partner zone>`: no warning, and the
+//            code goes to that host itself (pairing needs no edge);
+//   other    any other host (LAN, self-hosted): the warning first;
+//   refused  a zone's own site, or any other name under a partner zone
+//            (nested, the edge, http, a port): nothing is sent.
+// Whole labels and whole zones only, never "ends with".
 
 import { netFetch as tauriFetch } from "../lib/netStats";
 import { withNetRetry } from "../lib/netRetry";
@@ -43,6 +51,8 @@ import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassw
 import { hostedApexOf } from "../lib/loginUrl";
 import { appEdgeLabelOf, isHostedHost, isHostedZoneSite, webEdgeHost } from "../lib/hostedZones";
 import { k5UnreachableHint } from "../lib/hostCopy";
+import { isInexactPartnerName, partnerHostParts } from "../lib/partnerZones";
+import { PARTNER_ADDRESS_ERROR } from "../lib/partnerSignIn";
 import type { ServerScope } from "./scope";
 import { DEFAULT_PRODUCT_NAME, productForVersion } from "../lib/serverBrand";
 import { scopedFetch } from "./scopedFetch";
@@ -106,8 +116,7 @@ export function pairUrlFor(serverUrl: string, path = "/cli/auth/device/pair"): s
   return apex ? `https://${webEdgeHost(apex.label, apex.zone)}${path}` : `${base}${path}`;
 }
 
-/** A hosted address (any name under a hosted zone, `lib/hostedZones`). Anything
- *  else gets a warning before pairing. */
+/** A hosted address (any name under a hosted zone, `lib/hostedZones`). */
 export function isHostedServer(serverUrl: string): boolean {
   try {
     return isHostedHost(new URL(serverUrl).hostname);
@@ -115,6 +124,23 @@ export function isHostedServer(serverUrl: string): boolean {
     return false;
   }
 }
+
+/** What a pairing host is, before any code is sent (see the top). */
+export function pairHostKind(serverUrl: string): "hosted" | "partner" | "other" | "refused" {
+  if (isHostedZoneSite(serverUrl) || isInexactPartnerName(serverUrl)) return "refused";
+  if (isHostedServer(serverUrl)) return "hosted";
+  if (partnerHostParts(serverUrl.trim().replace(/\/+$/, ""))) return "partner";
+  return "other";
+}
+
+/** Pairs with no warning: a hosted address or an exact partner host.
+ *  Anything else gets a warning before pairing. */
+export function pairsWithoutWarning(serverUrl: string): boolean {
+  const kind = pairHostKind(serverUrl);
+  return kind === "hosted" || kind === "partner";
+}
+
+const REFUSED_HOST = { ok: false as const, kind: "refused" as const, error: PARTNER_ADDRESS_ERROR };
 
 /** A device session ended (lapsed or revoked): pair again. Not a phone
  *  the owner must keep (`owner_keep_required`): that session stands. */
@@ -266,6 +292,7 @@ function mustChangeOf(text: string): { ok: false; kind: "must-change"; error: st
 
 /** Who a code pairs as, without using it up. */
 export async function checkPairCode(serverUrl: string, code: string): Promise<PairCheck> {
+  if (pairHostKind(serverUrl) === "refused") return REFUSED_HOST;
   let r: Awaited<ReturnType<typeof postPairing>>;
   try {
     r = await postPairing(pairUrlFor(serverUrl, "/cli/auth/device/pair/check"), { code });
@@ -315,6 +342,7 @@ export async function pairDevice(
   code: string,
   device: { id: string; name: string }
 ): Promise<PairResult> {
+  if (pairHostKind(serverUrl) === "refused") return REFUSED_HOST;
   let r: Awaited<ReturnType<typeof postPairing>>;
   try {
     r = await postPairing(pairUrlFor(serverUrl), { code, device: { id: device.id, name: device.name.slice(0, 80) } });

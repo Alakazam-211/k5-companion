@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { checkPairCode, isHostedServer, normalizePairCode, parsePairText, phoneName } from "../api/pairing";
+import { checkPairCode, normalizePairCode, pairsWithoutWarning, parsePairText, phoneName } from "../api/pairing";
 import { qrScannerAvailable, scanQr } from "../lib/pairLinks";
 import { duplicateServer, hostLabel, normalizeServerUrl, useServersStore } from "../stores/servers";
 import { tryHostKey } from "../lib/hostKey";
@@ -408,7 +408,7 @@ export function PairForm({
             </span>
           </div>
         </div>
-        {!isHostedServer(url) ? (
+        {!pairsWithoutWarning(url) ? (
           <p className="text-[13px]" style={{ color: "var(--color-status-warn-text)" }} data-testid="pair-warn-host">
             {NOT_HOSTED_PAIR_WARNING}
           </p>
