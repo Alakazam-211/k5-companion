@@ -60,6 +60,22 @@ function phoneOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine !== false;
 }
 
+/** The phone itself has no network. */
+export const OFFLINE_TEXT = "You're offline. Check your connection and try again.";
+
+/**
+ * The words for a request that got no HTTP answer at all: offline when the
+ * phone has no network, else "Could not connect: <reason>". The reason is
+ * the error's message, or the text itself when the native HTTP layer
+ * rejects with a plain string.
+ */
+export function connectFailureText(err: unknown, online: boolean = phoneOnline()): string {
+  if (!online) return OFFLINE_TEXT;
+  const reason =
+    err instanceof Error ? err.message : typeof err === "string" && err.trim() ? err.trim() : "unknown error";
+  return `Could not connect: ${reason}`;
+}
+
 /** `k5UnreachableHint`'s words alone, or null. */
 export function k5UnreachableMessage(hostOrUrl: string | null | undefined, status: number | null): string | null {
   return k5UnreachableHint(hostOrUrl, status)?.message ?? null;

@@ -50,7 +50,7 @@ import { deviceKeepRequired } from "../lib/ownerKeep";
 import { saysPasswordChangeRequired, TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { hostedApexOf } from "../lib/loginUrl";
 import { appEdgeLabelOf, isHostedHost, isHostedZoneSite, webEdgeHost } from "../lib/hostedZones";
-import { k5UnreachableHint } from "../lib/hostCopy";
+import { connectFailureText, k5UnreachableHint } from "../lib/hostCopy";
 import { isInexactPartnerName, partnerHostParts } from "../lib/partnerZones";
 import { PARTNER_ADDRESS_ERROR } from "../lib/partnerSignIn";
 import type { ServerScope } from "./scope";
@@ -223,7 +223,7 @@ async function postPairing(url: string, body: unknown): Promise<{ status: number
 }
 
 function connectError(err: unknown): string {
-  return `Could not connect: ${err instanceof Error ? err.message : "unknown error"}`;
+  return connectFailureText(err);
 }
 
 /** A k5.dev address that failed on first contact (`status` null: no HTTP

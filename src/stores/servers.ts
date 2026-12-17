@@ -9,7 +9,7 @@ import {
 } from "../lib/loginUrl";
 import { loginErrorFromStatus } from "../lib/loginError";
 import { tryHostKey } from "../lib/hostKey";
-import { ADDRESS_EXAMPLE_ERROR, ZONE_SITE_ERROR, k5UnreachableHint } from "../lib/hostCopy";
+import { ADDRESS_EXAMPLE_ERROR, ZONE_SITE_ERROR, connectFailureText, k5UnreachableHint } from "../lib/hostCopy";
 import { isHostedHost, isHostedZoneSite } from "../lib/hostedZones";
 import { isInexactPartnerName, partnerHostParts } from "../lib/partnerZones";
 import {
@@ -668,12 +668,13 @@ async function loginDirect(server: Pick<ServerEntry, "url" | "username">, passwo
     }
     return { ok: true, token: data.token, mustChangePassword: data.mustChangePassword === true };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Unknown error";
-    // `status` stays off only when no HTTP answer came at all.
+    // `status` stays off only when no HTTP answer came at all; then the
+    // words say so (offline, or the connect failure's reason).
+    const msg = err instanceof Error ? err.message : typeof err === "string" && err.trim() ? err.trim() : "Unknown error";
     return {
       ok: false,
       kind: "network",
-      error: `Could not connect: ${msg}`,
+      error: answered !== null ? `Could not connect: ${msg}` : connectFailureText(err),
       ...(answered !== null ? { status: answered } : {}),
     };
   }

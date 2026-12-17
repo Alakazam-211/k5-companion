@@ -3,6 +3,8 @@ import {
   ADDRESS_EXAMPLE_ERROR,
   EXAMPLE_HOST,
   K5_UNREACHABLE_TEXT,
+  OFFLINE_TEXT,
+  connectFailureText,
   NOT_HOSTED_PAIR_WARNING,
   ZONE_SITE_ERROR,
   k5UnreachableHint,
@@ -75,5 +77,20 @@ describe("a k5.dev address that can't be reached on first contact", () => {
 
   it("the button names the k2.dev address", () => {
     expect(otherAddressButtonText("alice.k2.dev")).toBe("Use alice.k2.dev");
+  });
+});
+
+describe("a request with no HTTP answer", () => {
+  it("offline: says so, whatever the error", () => {
+    expect(OFFLINE_TEXT).toBe("You're offline. Check your connection and try again.");
+    expect(connectFailureText(new Error("TLS handshake failed"), false)).toBe(OFFLINE_TEXT);
+    expect(connectFailureText("error sending request", false)).toBe(OFFLINE_TEXT);
+  });
+
+  it("online: the reason, from an Error or a plain string", () => {
+    expect(connectFailureText(new Error("TLS handshake failed"), true)).toBe("Could not connect: TLS handshake failed");
+    expect(connectFailureText("  error sending request ", true)).toBe("Could not connect: error sending request");
+    expect(connectFailureText("", true)).toBe("Could not connect: unknown error");
+    expect(connectFailureText({ code: 7 }, true)).toBe("Could not connect: unknown error");
   });
 });
