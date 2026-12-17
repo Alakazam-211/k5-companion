@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AccessoryBar, ZEN_HIDE_PILL_WIDTH, ZEN_STRIP_END_PAD } from "./AccessoryBar";
 import { TERMINAL_ACCESSORY_KEYS } from "../lib/terminalKeys";
+import { NO_SWIPE_BACK_SELECTOR } from "../lib/useSwipeBack";
 
 afterEach(cleanup);
 
@@ -111,6 +112,70 @@ describe("AccessoryBar zen variant", () => {
     rerender(<AccessoryBar variant="zen" onKey={() => {}} keyboardOpen onShowKeyboard={onShow} />);
     expect(screen.queryByRole("button", { name: "Show keyboard" })).toBeNull();
     expect(screen.getByRole("button", { name: "Hide keyboard" })).not.toBeNull();
+  });
+});
+
+describe("AccessoryBar: scrolling the strip keeps the keyboard up", () => {
+  const setup = () => {
+    const onKey = vi.fn();
+    render(
+      <>
+        <input data-testid="capture" />
+        <AccessoryBar variant="zen" onKey={onKey} />
+      </>
+    );
+    const capture = screen.getByTestId("capture") as HTMLInputElement;
+    capture.focus();
+    const bar = screen.getByRole("toolbar", { name: "Terminal keys" });
+    return { onKey, capture, bar, row: bar.parentElement as HTMLElement };
+  };
+
+  it("a press in a gap, the padding or under the blur never takes focus", () => {
+    const { capture, bar, row } = setup();
+    for (const el of [bar, row]) {
+      // false = default prevented: WebKit moves no focus for it.
+      expect(fireEvent.pointerDown(el)).toBe(false);
+      expect(fireEvent.mouseDown(el)).toBe(false);
+    }
+    expect(document.activeElement).toBe(capture);
+    // Native horizontal scrolling stays on (touch-action decides it).
+    expect(bar.style.overflowX).toBe("auto");
+    expect(bar.style.touchAction).not.toBe("none");
+    for (const key of Array.from(bar.querySelectorAll("button"))) {
+      expect(key.style.touchAction).toBe("pan-x");
+    }
+  });
+
+  it("never arms the left-edge swipe-back: a sideways control keeps its drag", () => {
+    const { bar } = setup();
+    for (const key of Array.from(bar.querySelectorAll("button"))) {
+      expect(key.closest(NO_SWIPE_BACK_SELECTOR)).toBe(bar);
+    }
+  });
+
+  it("a pan across keys sends nothing and keeps focus; a tap still sends", () => {
+    const { onKey, capture, bar } = setup();
+    const blur = vi.spyOn(capture, "blur");
+    const esc = bar.querySelector('[data-k2-key="escape"]') as HTMLElement;
+    const at = (x: number) => ({ touches: [{ clientX: x, clientY: 10 }], changedTouches: [{ clientX: x, clientY: 10 }] });
+    // WebKit cancels the pointer when the scroll starts; no click follows.
+    expect(fireEvent.pointerDown(esc, { pointerId: 1, clientX: 200, clientY: 10 })).toBe(false);
+    fireEvent.touchStart(esc, at(200));
+    fireEvent.pointerMove(esc, { pointerId: 1, clientX: 180, clientY: 12 });
+    fireEvent.touchMove(esc, at(180));
+    fireEvent.pointerCancel(esc, { pointerId: 1 });
+    fireEvent.touchMove(esc, at(60));
+    fireEvent.touchEnd(esc, { touches: [], changedTouches: [{ clientX: 60, clientY: 14 }] });
+    expect(onKey).not.toHaveBeenCalled();
+    expect(blur).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(capture);
+    // A quick tap on the same key sends it, focus unmoved.
+    expect(fireEvent.pointerDown(esc)).toBe(false);
+    expect(fireEvent.mouseDown(esc)).toBe(false);
+    fireEvent.click(esc);
+    expect(onKey).toHaveBeenCalledWith("\x1b", undefined);
+    expect(blur).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(capture);
   });
 });
 

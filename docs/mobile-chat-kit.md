@@ -122,6 +122,15 @@ transitions (no keyboard timing from the shell).
   disabled top-level one), and `keyboardDismissPadding` (iOS 17+) = the
   composer's height (`ios_keyboard_dismiss_padding`), so the drag starts
   at the composer's top like iMessage.
+- **Except a strip that scrolls only sideways** (content wider than the
+  view, never taller: a row of keys or chips over the keyboard,
+  `kb_link::sideways_only`). UIKit's dismiss follows the finger's height,
+  not the scroll's direction, and such a strip sits inside the dismiss
+  zone, so a sideways scroll there would drag the keyboard down and close
+  it. The walk leaves those plain. A key strip should also carry
+  `data-no-swipe-back` and preventDefault `pointerdown`/`mousedown` on
+  itself, not only on its keys (the terminal's `AccessoryBar`), so neither
+  the edge swipe nor a press between keys blurs the field.
 - **The insight:** while the finger drags the list into the keyboard, the
   list scrolls natively in the UI process, the same frame as the keyboard,
   1:1 with the finger. So at the moment the keyboard starts to follow the

@@ -22,7 +22,19 @@ import type { LiveLocalEdit } from "../lib/liveInputText";
 //     click after a scroll gesture, so brushing past ^C while
 //     scrolling the strip can never interrupt the PTY.
 // pointerdown/mousedown are preventDefaulted so a key tap never steals
-// focus from the hidden capture (the keyboard must stay up).
+// focus from the hidden capture (the keyboard must stay up). The strip
+// itself does the same (`keepFocus`), so a touch in a gap between keys,
+// in its padding or under the blur by the pill doesn't blur the capture
+// either. That never stops the native scroll: only touch-action decides
+// scrolling, and the keys have done this since T4.
+//
+// Scrolling the strip sideways keeps the keyboard up:
+//   • it never arms the left-edge swipe-back (`data-no-swipe-back`): a
+//     sideways control keeps its own drag, even from the screen's edge,
+//     and that swipe would blur the capture as the page started to move;
+//   • the iOS shell leaves a sideways-only scroller out of interactive
+//     keyboard dismiss (src-tauri lib.rs, `kb_link::sideways_only`), so
+//     a pan along the strip, right over the keyboard, can't drag it shut.
 //
 // Sticky Ctrl (when the owner passes onCtrlArmedChange): a `Ctrl` key
 // after Esc. A tap arms it (accent fill, aria-pressed) — no holding on a
@@ -94,6 +106,13 @@ const ZEN_HIDE_PILL_GAP = 6;
 export const ZEN_STRIP_END_PAD = ZEN_HIDE_PILL_WIDTH + ZEN_HIDE_PILL_GAP;
 // The blur zone covers the pill and reaches this far left over the keys.
 const ZEN_BLUR_REACH = 48;
+
+/** A press here never moves focus (the keyboard stays up); scrolling
+ *  is untouched (touch-action decides it, not pointerdown). */
+const keepFocus = {
+  onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
+  onPointerDown: (e: React.PointerEvent) => e.preventDefault(),
+};
 
 /** Dismiss the iOS keyboard: blur whatever owns focus (the hidden
  *  live capture in Direct mode). */
@@ -257,8 +276,10 @@ export function AccessoryBar({
   const toolbar = (
     <div
       data-k2="accessory-bar"
+      data-no-swipe-back=""
       role="toolbar"
       aria-label="Terminal keys"
+      {...keepFocus}
       className={
         zen ? "flex gap-1.5 py-0.5 -ml-3 pl-3 flex-1 min-w-0" : "flex gap-1.5 pb-2 -mx-4 px-4"
       }
@@ -316,7 +337,7 @@ export function AccessoryBar({
   // takes touches. The row itself has no fill, border or shadow — only
   // the pills are glass.
   return (
-    <div data-k2="accessory-row" className="relative flex items-center pb-1">
+    <div data-k2="accessory-row" className="relative flex items-center pb-1" {...keepFocus}>
       {toolbar}
       <div
         data-k2="hide-keyboard-blur"

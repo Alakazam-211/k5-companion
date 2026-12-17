@@ -777,6 +777,54 @@ describe("ZenTerminal", () => {
     expect(document.activeElement).not.toBe(screen.getByTestId("terminal-composer-input"));
   });
 
+  it("direct mode: scrolling the key strip sideways keeps the keyboard up", () => {
+    renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
+    fireEvent.click(screen.getByRole("button", { name: "Switch to direct typing" }));
+    const capture = screen.getByLabelText("Terminal keyboard input") as HTMLInputElement;
+    act(() => capture.focus());
+    expect(document.activeElement).toBe(capture);
+    const blur = vi.spyOn(HTMLElement.prototype, "blur");
+    const page = screen.getByTestId("zen-terminal");
+    const bar = screen.getByRole("toolbar", { name: "Terminal keys" });
+    const key = (id: string) => bar.querySelector(`[data-k2-key="${id}"]`) as HTMLElement;
+    const at = (x: number, y: number) => ({
+      touches: [{ clientX: x, clientY: y }],
+      changedTouches: [{ clientX: x, clientY: y }],
+    });
+    // One sideways pan the way WebKit delivers it: the pointer is
+    // cancelled once the strip starts scrolling, and no click follows.
+    const pan = (el: HTMLElement, from: number, to: number) => {
+      const y = 700;
+      fireEvent.pointerDown(el, { pointerId: 1, clientX: from, clientY: y });
+      fireEvent.touchStart(el, at(from, y));
+      const mid = from + (to - from) / 4;
+      fireEvent.pointerMove(el, { pointerId: 1, clientX: mid, clientY: y + 2 });
+      fireEvent.touchMove(el, at(mid, y + 2));
+      fireEvent.pointerCancel(el, { pointerId: 1 });
+      fireEvent.touchMove(el, at(to, y + 6));
+      act(() => {
+        fireEvent.touchEnd(el, { touches: [], changedTouches: [{ clientX: to, clientY: y + 6 }] });
+      });
+    };
+    try {
+      // Back toward the strip's start, from a key at the screen's left
+      // edge (where the swipe-back arms).
+      pan(key("paste"), 12, 160);
+      // On to the keys further along, from the middle.
+      pan(key("tab"), 300, 80);
+      expect(blur).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(capture);
+      // The page never followed the finger, and it is still the terminal.
+      expect(page.style.transform).toBe("");
+      expect(screen.getByTestId("zen-terminal")).toBe(page);
+      expect(screen.queryByTestId("loc")).toBeNull();
+    } finally {
+      blur.mockRestore();
+      // The mode is kept per terminal across tests: put it back.
+      fireEvent.click(screen.getByRole("button", { name: "Switch to safe send" }));
+    }
+  });
+
   it("direct mode: accessory keys are glass pills, no casing around the row", () => {
     renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
     fireEvent.click(screen.getByRole("button", { name: "Switch to direct typing" }));
