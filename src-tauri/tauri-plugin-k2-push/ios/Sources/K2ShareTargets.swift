@@ -152,15 +152,17 @@ public enum K2ShareTargets {
     try? FileManager.default.removeItem(at: url)
   }
 
-  /// The saved server whose address is `<subdomain>.<domain>` (a push names
-  /// only its tunnel label), from the snapshot. Nil when none or several.
-  public static func serverId(subdomain: String, in snap: Snapshot? = readSnapshot()) -> String? {
+  /// The saved server whose address has the push's tunnel label (a push
+  /// names only its label), from the snapshot. `labelOf` reads a saved
+  /// server's label: only hosted apex hosts have one (the NSE passes
+  /// K2HostedZones.hostedLabel), so a partner's or any other host is never
+  /// matched by its label. Nil when none or several.
+  public static func serverId(
+    subdomain: String, in snap: Snapshot? = readSnapshot(), labelOf: (String) -> String?
+  ) -> String? {
     let sub = subdomain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     guard !sub.isEmpty, let snap = snap else { return nil }
-    let hits = snap.servers.filter { s in
-      guard let host = URL(string: s.url)?.host?.lowercased() else { return false }
-      return host.split(separator: ".").first.map(String.init) == sub && host.contains(".")
-    }
+    let hits = snap.servers.filter { labelOf($0.url) == sub }
     return hits.count == 1 ? hits[0].id : nil
   }
 

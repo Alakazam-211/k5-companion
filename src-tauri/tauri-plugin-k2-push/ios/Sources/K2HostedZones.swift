@@ -10,6 +10,13 @@ import Foundation
 // on it. A zone with labels of its own (a partner's) must not be added as
 // one more line: it needs its own list and matching keyed by zone too.
 //
+// Partner zones (other brands' servers) are never in this file and never in
+// Swift source: any host that isn't a hosted apex is label-unmatchable
+// here, so a push never picks a partner server by its label, and a push
+// whose `fqdn` names its own label under a zone that isn't hosted names no
+// server at all (`fqdnOffHosted`). Same rule as the webview's
+// `pushFqdnOffHosted`.
+//
 // One box can answer under the same label in two zones. Those names are
 // separate saved servers with separate tokens: the label is used here only
 // to pick which saved server a push is about. Foundation only, so the macOS
@@ -58,6 +65,31 @@ enum K2HostedZones {
     return h
   }
 
+  /// A push's `fqdn` that is its own `subdomain` label under a zone that is
+  /// NOT hosted (another brand's, with labels of its own): that label is no
+  /// hosted box's, so the push names no saved server by host.
+  static func fqdnOffHosted(_ v: Any?, subdomain: String, zones: [String] = K2HostedZones.zones) -> Bool {
+    guard !subdomain.isEmpty, var h = (v as? String)?.trimmingCharacters(in: .whitespaces).lowercased() else {
+      return false
+    }
+    if h.hasSuffix(".") { h.removeLast() }
+    guard !h.isEmpty, h.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-" || $0 == ".") }),
+      let dot = h.firstIndex(of: "."), String(h[..<dot]) == subdomain
+    else { return false }
+    let zone = String(h[h.index(after: dot)...])
+    let parts = zone.split(separator: ".", omittingEmptySubsequences: false)
+    guard parts.count >= 2, !parts.contains(where: { $0.isEmpty }) else { return false }
+    return !zones.contains { h == $0 || h.hasSuffix(".\($0)") }
+  }
+
+  /// The label of a saved server's URL when it is a hosted apex; nil for
+  /// any other host (a partner's, a custom domain, an IP): never matched
+  /// by a push's label.
+  static func hostedLabel(ofURL url: String, zones: [String] = K2HostedZones.zones) -> String? {
+    guard let host = URL(string: url)?.host else { return nil }
+    return label(ofHost: host, zones: zones)
+  }
+
   private static func hostOf(_ url: String) -> String {
     URL(string: url)?.host?.lowercased() ?? ""
   }
@@ -71,7 +103,7 @@ enum K2HostedZones {
   static func callServer(for info: [AnyHashable: Any], hosts: [String: String], zones: [String] = K2HostedZones.zones) -> String? {
     if let id = info["k2ServerId"] as? String, hosts[id] != nil { return id }
     let sub = ((info["subdomain"] as? String) ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-    guard !sub.isEmpty else { return nil }
+    guard !sub.isEmpty, !fqdnOffHosted(info["fqdn"], subdomain: sub, zones: zones) else { return nil }
     var hits: [String: String] = [:]
     if let fqdn = fqdn(info["fqdn"], subdomain: sub, zones: zones) {
       hits = hosts.filter { hostOf($0.value) == fqdn }

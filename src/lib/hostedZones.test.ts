@@ -10,6 +10,7 @@ import {
   isHostedZoneSite,
   pickAliasedServer,
   pushFqdn,
+  pushFqdnOffHosted,
   sameHostedBox,
   serversForPush,
   webEdgeHost,
@@ -238,5 +239,38 @@ describe("sealedPushServer: a sealed push names its saved server, or none", () =
     expect(sealedPushServer({ k2ServerId: "s1", k2KeyId: "k1" }, known)).toBe("s1");
     expect(sealedPushServer({ k2ServerId: "gone", k2KeyId: "k1" }, known)).toBeNull();
     expect(sealedPushServer({ k2KeyId: "k1" }, known)).toBeNull();
+  });
+});
+
+// Partner zones (lib/partnerZones) have labels of their own: no rule here
+// ever matches a partner host by its label. Example zone only.
+describe("partner hosts are never label-matched", () => {
+  const HOSTED = { id: "h", url: "https://acme.k5.dev", username: "u" };
+  const PARTNER = { id: "p", url: "https://acme.partner.example", username: "u" };
+  const PARTNER2 = { id: "q", url: "https://acme.box.other.example", username: "u" };
+
+  it("a push's subdomain picks hosted servers only", () => {
+    expect(serversForPush([HOSTED, PARTNER, PARTNER2], { subdomain: "acme" })).toEqual([HOSTED]);
+    expect(serversForPush([PARTNER, PARTNER2], { subdomain: "acme" })).toEqual([]);
+  });
+
+  it("a push whose fqdn is its label under a zone that isn't hosted names nothing", () => {
+    expect(pushFqdnOffHosted("acme.partner.example", "acme")).toBe(true);
+    expect(pushFqdnOffHosted("ACME.partner.example.", "acme")).toBe(true);
+    for (const no of ["acme.k5.dev", "acme.app.k2.dev", "bob.partner.example", "acme.example", "acme..example", "corp.example.com", "acme.partner.example:443"]) {
+      expect(pushFqdnOffHosted(no, "acme"), no).toBe(false);
+    }
+    expect(pushFqdnOffHosted("acme.partner.example", "")).toBe(false);
+    expect(pushFqdnOffHosted(7, "acme")).toBe(false);
+    expect(serversForPush([HOSTED, PARTNER], { subdomain: "acme", fqdn: "acme.partner.example" })).toEqual([]);
+  });
+
+  it("never one box with a partner host, never an alias pick", () => {
+    expect(sameHostedBox("acme.k5.dev", "acme.partner.example")).toBe(false);
+    expect(sameHostedBox("acme.partner.example", "acme.box.other.example")).toBe(false);
+    expect(pickAliasedServer([HOSTED, PARTNER])).toBeNull();
+    expect(pickAliasedServer([PARTNER, PARTNER2])).toBeNull();
+    expect(hostedLabelOf("https://acme.partner.example")).toBeNull();
+    expect(appEdgeLabelOf("https://acme.app.partner.example")).toBeNull();
   });
 });

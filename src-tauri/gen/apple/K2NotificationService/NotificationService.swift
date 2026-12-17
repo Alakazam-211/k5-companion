@@ -670,13 +670,16 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   /// The saved server a push is for (the share sheet's conversation ids):
-  /// the key that opened it, else the saved server with the push's tunnel
-  /// label (the app's share snapshot). Nil when not known.
+  /// the key that opened it, else the saved hosted server with the push's
+  /// tunnel label (the app's share snapshot). Never a partner's or any
+  /// other non-hosted host by label, and nothing for a push whose `fqdn`
+  /// is its label under a zone that isn't hosted. Nil when not known.
   static func savedServerId(_ info: [AnyHashable: Any]) -> String? {
     let saved = string(info, "k2ServerId")
     if !saved.isEmpty { return saved }
-    let sub = string(info, "subdomain")
-    return sub.isEmpty ? nil : K2ShareTargets.serverId(subdomain: sub)
+    let sub = string(info, "subdomain").lowercased()
+    guard !sub.isEmpty, !K2HostedZones.fqdnOffHosted(info["fqdn"], subdomain: sub) else { return nil }
+    return K2ShareTargets.serverId(subdomain: sub, labelOf: { K2HostedZones.hostedLabel(ofURL: $0) })
   }
 
   private static func string(_ info: [AnyHashable: Any], _ key: String) -> String {

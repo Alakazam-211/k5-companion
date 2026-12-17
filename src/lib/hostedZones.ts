@@ -25,6 +25,12 @@
 // avatar caches. Showing one box once is done by its `/boot-status`
 // serverId (zen/homeServerIds), never by the label.
 //
+// Partner zones (lib/partnerZones) are a separate list, never read here:
+// a partner host is never `hostedLabelOf`, so no rule in this file ever
+// matches a partner server by its label. A push whose `fqdn` names its
+// own label under a zone that isn't hosted (`pushFqdnOffHosted`) names no
+// hosted server either.
+//
 // Which hosts count as hosted comes from HOSTED_ZONES only. A server's own
 // `/boot-status` `hostedZones` is never read for that, and its own address
 // is its `publicHost`.
@@ -195,6 +201,24 @@ export function pushFqdn(fqdn: unknown, subdomain?: string | null): string | nul
   return apex && apex.label === sub ? `${apex.label}.${apex.zone}` : null;
 }
 
+/** A push whose `fqdn` is its own `subdomain` label under a zone that is
+ *  NOT hosted (another brand's: a partner zone has labels of its own). That
+ *  label is not a hosted box's, so the push names no hosted server, and a
+ *  partner server is never picked by label: it goes nowhere (a sealed push
+ *  still names its server by this phone's own id). */
+export function pushFqdnOffHosted(fqdn: unknown, subdomain?: string | null): boolean {
+  if (typeof fqdn !== "string") return false;
+  const sub = (subdomain ?? "").trim().toLowerCase();
+  if (!sub) return false;
+  const h = fqdn.trim().toLowerCase().replace(/\.$/, "");
+  if (!/^[a-z0-9.-]+$/.test(h)) return false;
+  const dot = h.indexOf(".");
+  if (dot <= 0 || h.slice(0, dot) !== sub) return false;
+  const zone = h.slice(dot + 1);
+  if (!zone.includes(".") || zone.split(".").some((l) => !l)) return false;
+  return hostedZoneOf(h) === null;
+}
+
 function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase();
@@ -232,8 +256,11 @@ export function sealedPushServer(
  *   - No subdomain: none (an fqdn alone names nothing).
  *   - `fqdn` valid (`pushFqdn`: the subdomain's own label in a hosted
  *     zone): servers saved at exactly that host, if any.
+ *   - `fqdn` is the subdomain's label under a zone that isn't hosted
+ *     (`pushFqdnOffHosted`): none.
  *   - Otherwise: servers whose host is `<subdomain>.<zone>` in any hosted
- *     zone. Never a server on another label or a non-hosted host.
+ *     zone. Never a server on another label or a non-hosted host (a
+ *     partner server is never picked by its label).
  * Several hits (one box saved under both zones, or two logins) are
  * narrowed by the caller: badgeKey, instanceId, then `pickAliasedServer`.
  */
@@ -243,6 +270,7 @@ export function serversForPush<T extends { url: string }>(
 ): T[] {
   const sub = typeof push.subdomain === "string" ? push.subdomain.trim().toLowerCase() : "";
   if (!sub) return [];
+  if (pushFqdnOffHosted(push.fqdn, sub)) return [];
   const fqdn = pushFqdn(push.fqdn, sub);
   if (fqdn) {
     const exact = servers.filter((s) => tryHostKey(s.url) === fqdn);

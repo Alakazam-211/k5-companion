@@ -234,12 +234,14 @@ describe("matchTapServer across hosted zones (fqdn, cross-zone aliases)", () => 
     expect(matchTapServer({ kind: "thread", fqdn: "other.k5.dev" }, [R_K2, OTHER_Z2])).toBeNull();
   });
 
-  it("a junk fqdn (or one naming another label) falls back to the subdomain", () => {
+  it("a junk fqdn (or one naming another label) falls back to the subdomain; one in another zone names nothing", () => {
     for (const fqdn of ["not a host", "dana.k5.dev:443", "https://x.k5.dev", "other.k5.dev", "dana"]) {
       expect(matchTapServer({ ...TAP, fqdn }, [R_Z2, OTHER_Z2])?.id, fqdn).toBe("rz");
     }
-    // A valid fqdn in an unknown zone names no saved server: the subdomain.
-    expect(matchTapServer({ ...TAP, fqdn: "dana.zone3.test" }, [R_K2, OTHER_Z2])?.id).toBe("rk");
+    // A valid fqdn naming its own label in a zone that isn't hosted is that
+    // label in another namespace (a partner zone has labels of its own):
+    // it names no hosted server, so the tap opens nothing.
+    expect(matchTapServer({ ...TAP, fqdn: "dana.zone3.test" }, [R_K2, OTHER_Z2])).toBeNull();
   });
 
   it("a foreign fqdn (custom domain, IP, web edge, another label) lands on the push's own box or nowhere", () => {
@@ -279,5 +281,24 @@ describe("matchTapServer across hosted zones (fqdn, cross-zone aliases)", () => 
     expect(matchTapServer(TAP, [srv("o2", "https://dana.k2.dev", "dana"), srv("m2", "https://dana.k2.dev", "carol"), R_Z2], { activeServerId: null })).toBeNull();
     // The badgeKey still picks the login.
     expect(matchTapServer({ ...TAP, badgeKey: "bkB" }, [R_K2, member], { badgeKeys: { mz: "bkB" } })?.id).toBe("mz");
+  });
+});
+
+// A partner server (another brand's zone, lib/partnerZones) has labels of
+// its own: a push is never matched to it by label, and a push whose fqdn
+// is its label under a zone that isn't hosted names no hosted server.
+// Example zone only (partner.example).
+describe("matchTapServer never picks a partner server by label", () => {
+  const PARTNER = srv("p1", "https://riley.partner.example", "riley");
+  it("a label match lands on the hosted box, never the partner host", () => {
+    expect(matchTapServer({ ...THREAD, subdomain: "riley" }, [PARTNER, R_OWNER], {})?.id).toBe("o1");
+    expect(matchTapServer({ ...THREAD, subdomain: "riley" }, [PARTNER], {})).toBeNull();
+    // Not even when its learned badgeKey is the push's: the label step
+    // never reaches it.
+    expect(matchTapServer({ ...THREAD, subdomain: "riley", badgeKey: "bkP" }, [PARTNER], { badgeKeys: { p1: "bkP" } })).toBeNull();
+  });
+
+  it("a push naming its label under a partner zone opens nothing", () => {
+    expect(matchTapServer({ ...THREAD, subdomain: "riley", fqdn: "riley.partner.example" }, [PARTNER, R_OWNER], {})).toBeNull();
   });
 });

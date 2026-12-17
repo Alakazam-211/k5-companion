@@ -44,6 +44,26 @@ check(K2HostedZones.callServer(for: ["subdomain": "alice", "badgeKey": "x"], hos
 check(K2HostedZones.callServer(for: ["subdomain": "alice", "fqdn": "alice.k5.dev"], hosts: both) == "b", "exact fqdn picks the zone")
 check(K2HostedZones.callServer(for: ["subdomain": "alice", "k2ServerId": "b"], hosts: both) == "b", "k2ServerId wins")
 
+// A partner's (any non-hosted) host is never matched by label, and a push
+// whose fqdn is its label under a zone that isn't hosted names nothing.
+let mixed = ["a": "https://alice.k5.dev", "p": "https://alice.partner.example"]
+check(K2HostedZones.callServer(for: ["subdomain": "alice"], hosts: mixed) == "a", "label never picks the partner host")
+check(K2HostedZones.callServer(for: ["subdomain": "alice", "fqdn": "alice.partner.example"], hosts: mixed) == nil,
+  "off-hosted fqdn names nothing")
+check(K2HostedZones.callServer(for: ["subdomain": "alice"], hosts: ["p": "https://alice.partner.example"]) == nil,
+  "partner host alone: no label match")
+check(K2HostedZones.callServer(for: ["subdomain": "alice", "k2ServerId": "p"], hosts: mixed) == "p", "sealed id still names it")
+check(K2HostedZones.fqdnOffHosted("alice.partner.example", subdomain: "alice"), "off-hosted: partner zone")
+check(K2HostedZones.fqdnOffHosted("Alice.Partner.Example.", subdomain: "alice"), "off-hosted: any case, trailing dot")
+for notOff in ["alice.k5.dev", "alice.app.k2.dev", "bob.partner.example", "alice.example", "alice..example", "corp.example.com"] {
+  check(!K2HostedZones.fqdnOffHosted(notOff, subdomain: "alice"), "not off-hosted: \(notOff)")
+}
+check(!K2HostedZones.fqdnOffHosted("alice.partner.example", subdomain: ""), "off-hosted needs a subdomain")
+check(K2HostedZones.hostedLabel(ofURL: "https://alice.k5.dev") == "alice", "hosted label of URL")
+for other in ["https://alice.partner.example", "https://alice.example.com", "https://10.0.0.5", "https://alice.app.k5.dev"] {
+  check(K2HostedZones.hostedLabel(ofURL: other) == nil, "no hosted label: \(other)")
+}
+
 // Sealed data never sets the relay's or the phone's keys.
 let shaped = K2HostedZones.sealedData([
   "fqdn": "corp.example.com", "subdomain": "corp", "k2ServerId": "c", "addr": "k2/agent", "seq": NSNumber(value: 4),
