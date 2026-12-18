@@ -144,6 +144,8 @@ import {
   type HeaderMoreItem,
 } from "./HeaderMoreMenu";
 import { useBackHandler } from "../lib/androidBack";
+import { useOnExternalOpen } from "./externalOpen";
+import { clearForExternalOpen } from "./pushReturn";
 import { refreshAllServers } from "./multi/recovery";
 import { entryDown, useHealth } from "./multi/serverHealth";
 import { usePullState, usePullToRefresh, type PullStore } from "./usePullToRefresh";
@@ -461,6 +463,7 @@ export function ChatsList() {
   }, []);
   useEffect(() => {
     if (!ticketParam) return;
+    clearForExternalOpen();
     // An open chat hides this list (and the overlay inside it).
     if (useZenStore.getState().screen === "thread") useZenStore.getState().closeChat();
     useZenStore.getState().setProjectsOpen(false);
@@ -579,6 +582,26 @@ export function ChatsList() {
     rowHold.close();
     closeMenu();
   };
+  // A notification opened another chat over this list: Back lands on the
+  // list that holds it, not on a sheet or a search left here. The sheets
+  // you type into (New workspace, a server's sign-in) stay.
+  useOnExternalOpen((e) => {
+    if (e.sameChat) return;
+    setQ("");
+    setSettings(false);
+    closeTickets();
+    setAddAgent(false);
+    setHomeMove(null);
+    setGroupPick(null);
+    setGroupMenu(false);
+    setHomeMenu(false);
+    setMoreMenu(false);
+    setRearrangeTab(null);
+    rowHold.close();
+    closeMenu();
+    useGroupsSheet.getState().close();
+    if (e.tab) setTabState(e.tab);
+  });
   // Owner 2026-10: the nickname pill opens the Servers sheet on both tabs
   // (no menu). Agents shows the active server, so the pill names it with
   // its status dot; picking in Servers switches it. With the flag on, Home

@@ -35,7 +35,6 @@ vi.mock("../api/client", () => ({
   serverHasFeature: vi.fn(),
 }));
 vi.mock("../zen/pushReturn", () => ({
-  currentRoute: () => ({ path: "/zen" }),
   prepareThreadTap: vi.fn(() => () => {}),
   openHomeChatFromTap: vi.fn(),
 }));

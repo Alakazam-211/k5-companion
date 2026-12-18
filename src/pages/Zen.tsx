@@ -58,7 +58,8 @@ import { OverlayAddServer } from "../zen/OverlayAddServer";
 import { PairLinkHost } from "../zen/PairLinkHost";
 import { HomeChatHost } from "../zen/homeChat/HomeChatHost";
 import { useHomeChatStore } from "../zen/homeChat/homeChatStore";
-import { returnFromPage, threadPageKey } from "../zen/pushReturn";
+import { useOnExternalOpen } from "../zen/externalOpen";
+import { clearForExternalOpen } from "../zen/pushReturn";
 import { UsagePage } from "../zen/UsagePage";
 import { pool } from "../zen/multi/pool";
 import { FileIcon, SearchIcon, TerminalIcon } from "../zen/icons";
@@ -286,6 +287,15 @@ export function Zen() {
     setIconOpen(false);
     setDrawerOpen(false);
   }, [agentId]);
+  // A notification opens a chat (this one or another): what covers the
+  // chat here goes away.
+  useOnExternalOpen(() => {
+    closeSessions();
+    setIconOpen(false);
+    setDrawerOpen(false);
+    setRenameOpen(false);
+    setUsageServerId(null);
+  });
   const openDrawer = () => {
     if (filesPaneOpen) dismissFiles();
     setSessionsOpen(false);
@@ -413,6 +423,7 @@ export function Zen() {
   // (navigate from an effect: the router ignores one during mount layout.)
   useEffect(() => {
     if (!projectParam) return;
+    clearForExternalOpen();
     useZenStore.getState().setProjectsOpen(true);
     setParams(
       (prev) => {
@@ -499,14 +510,10 @@ export function Zen() {
   }, [screen, ignoreThreadQuery, threadParam, addrParam, setParams]);
 
   const backToChats = () => {
-    // A Thread a notification tap opened goes back to the page under the
-    // tap (a chat, another Thread, a terminal), else to the list.
-    const page = threadPageKey(zen.id, agent?.addr || openAddr);
     // closeChat is zustand-sync and would re-render with the query still
     // holding the thread column (empty name, em dash). Dismiss first.
     flushSync(() => setIgnoreThreadQuery(true));
     closeChat();
-    if (returnFromPage(page, navigate) === "navigated") return;
     if ((threadParam || "").trim() || addrParam || serverRef) {
       skipHydrateOnClear.current = true;
       setParams(

@@ -181,22 +181,8 @@ export function zenTerminalReturn(
   drawerOrigin: string | null,
   serverId?: string | null
 ): ZenTerminalReturn | null {
-  if (!terminalId) return null;
-  const back = zenThreadReturn(row, drawerOrigin, serverId);
-  return back ? { ...back, terminalId } : null;
-}
-
-/** The same way back to a Thread when no terminal is involved
- *  (`terminalId` ""): a notification tap that replaces the Thread on
- *  screen comes back to it through `/zen?addr=` + `{ zenReturn }`. */
-export function zenThreadReturn(
-  row: ReturnRow | null | undefined,
-  drawerOrigin: string | null,
-  serverId?: string | null
-): ZenTerminalReturn | null {
-  const terminalId = "";
   const addr = (row?.addr || "").trim();
-  if (!row || !addr) return null;
+  if (!row || !addr || !terminalId) return null;
   const path = (row.path || "").trim();
   const origin = drawerOrigin && drawerOrigin !== row.id ? drawerOrigin : null;
   const side: OverlaySidecar | null =

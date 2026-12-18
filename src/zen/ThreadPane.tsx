@@ -192,6 +192,7 @@ import { fetchLinkPreview } from "../api/linkPreview";
 import { FEATURE_LINK_PREVIEW, firstHttpUrl, sendIntent, type ComposerPreview } from "../api/linkPreviewPure";
 import { FEATURE_THREAD_IMAGES, attachmentOpenable, isImageAttachment } from "../api/threadAttachmentPure";
 import { AttachmentSheet, type OpenAttachment } from "./AttachmentSheet";
+import { useOnExternalOpen } from "./externalOpen";
 import { AttachChips } from "./AttachChips";
 import { addAttachments, agentAttachUpload, uploadAttachments, type AttachLimits } from "./attachFlow";
 import { createFoldHost, FoldContext, MessageFold, type FoldHost } from "./MessageFold";
@@ -1805,6 +1806,7 @@ export function ThreadPane({
     [roomScope, threadAddr, conversationId]
   );
   const [openFile, setOpenFile] = useState<OpenAttachment | null>(null);
+  useOnExternalOpen(() => setOpenFile(null));
   useEffect(() => {
     setOpenFile(null);
   }, [agentId, zenServer]);

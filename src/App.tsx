@@ -15,7 +15,10 @@ import { zenProjectPath, zenTerminalPath, zenTicketPath } from "./zen/terminalJu
 import { startHomesSync } from "./zen/homesSync";
 import { startStashSync } from "./zen/stash/stashSync";
 import { installNetStats } from "./lib/netStats";
+import { useOnExternalOpen } from "./zen/externalOpen";
+import { externalNavigate } from "./zen/pushReturn";
 import { useCallScreen } from "./zen/voice/callScreen";
+import { useVoiceCall } from "./zen/voice/voiceCall";
 import { CallTile } from "./zen/voice/callTile";
 import { VoiceRoomsOverlay } from "./zen/voice/VoiceRooms";
 import { DmCallLayer } from "./zen/calls/DmCallLayer";
@@ -56,7 +59,7 @@ function PushBridge() {
   const navigate = useNavigate();
   useEffect(() => {
     let cleanup: (() => void) | undefined;
-    void attachPushNavigation((path, opts) => navigate(path, opts)).then((c) => {
+    void attachPushNavigation(externalNavigate(navigate)).then((c) => {
       cleanup = c;
     });
     // Register on every signed-in server now, and again on each login.
@@ -108,6 +111,11 @@ function VoiceMiniTile() {
  *  terminal or Gardens included. */
 function VoiceCallScreen() {
   const open = useCallScreen((s) => s.open);
+  // A notification opened a chat: the call goes on in its tile. Not while a
+  // recording notice waits for an answer.
+  useOnExternalOpen(() => {
+    if (!useVoiceCall.getState().consent) useCallScreen.getState().setOpen(false);
+  });
   if (!open) return null;
   return createPortal(
     // zen-font: the app's chosen font (Settings), as on /zen; a portal is

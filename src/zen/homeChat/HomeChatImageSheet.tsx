@@ -12,6 +12,7 @@ import type { HomeChatAttachment } from "../../api/homeChatPure";
 import { downloadHomeChatFile, homeChatFilePath } from "../../api/homeChatFiles";
 import { useBackHandler } from "../../lib/androidBack";
 import { useSwipeBack } from "../../lib/useSwipeBack";
+import { useOnExternalOpen } from "../externalOpen";
 import { FileIcon } from "../fileIcons/EntryIcon";
 import { MiddleEllipsis } from "../MiddleEllipsis";
 import { FileBytesSourceContext, type FileBytesLoader } from "../files/bytesSource";
@@ -32,6 +33,8 @@ export function HomeChatImageSheet({ open, onClose }: { open: OpenHomeChatImage;
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const swipeRef = useSwipeBack(onClose);
+  // A notification for this chat: show the chat.
+  useOnExternalOpen(onClose);
   useBackHandler(true, onClose);
   const held = useRef<Uint8Array | null>(null);
   const loader = useMemo<FileBytesLoader>(

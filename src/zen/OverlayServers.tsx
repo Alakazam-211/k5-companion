@@ -15,6 +15,7 @@ import { serverBellStatus, useNotifyPrefsStore } from "../stores/notifyPrefs";
 import { BellIcon, useNotifyPrefsLive } from "./NotifyBell";
 import { useBackHandler } from "../lib/androidBack";
 import { useSwipeBack } from "../lib/useSwipeBack";
+import { useOnExternalOpen } from "./externalOpen";
 import { CogIcon, GaugeIcon } from "./icons";
 import { UsagePage } from "./UsagePage";
 import { ServerSettingsPage } from "./ServerSettingsPage";
@@ -225,6 +226,11 @@ export function OverlayServers({ onClose }: { onClose: () => void }) {
   // settings, Usage) is over it. The add / edit form goes back by Cancel.
   const formOpen = adding || editingId !== null;
   const swipeRef = useSwipeBack(onClose, { enabled: () => !formOpen && onTop() });
+  // A notification opened a chat over this: Back is the list (ChatsList).
+  // A half-filled form stays.
+  useOnExternalOpen((e) => {
+    if (!e.sameChat && !formOpen) onClose();
+  });
   const [headerRef, headerPx] = useMeasuredHeight(
     SERVERS_HEADER_PX + (activeServerId ? SERVERS_PINNED_PX : 0)
   );

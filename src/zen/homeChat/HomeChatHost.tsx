@@ -11,7 +11,6 @@ import { fullViewportHeight, useViewport, useViewportTrackRef } from "../../lib/
 import { keyboardColumnHeight } from "../../kit/mobileChat/useKeyboardFlip";
 import { PaneErrorBoundary } from "../PaneErrorBoundary";
 import { closeHomeChat, useHomeChatCallHooks, useHomeChatStore } from "./homeChatStore";
-import { homeChatPageKey, returnFromPage } from "../pushReturn";
 import { HomeChatView } from "./HomeChatView";
 import type { HomeChatTarget } from "./homeChatModel";
 
@@ -28,13 +27,9 @@ export function HomeChatHost() {
 }
 
 function HomeChatScreen({ target }: { target: HomeChatTarget }) {
-  // Back closes the chat. One a notification tap opened over another
-  // chat, or from a page outside Zen, goes back there (pushReturn).
-  const back = useCallback(() => {
-    const was = useHomeChatStore.getState().open;
-    closeHomeChat();
-    if (was) returnFromPage(homeChatPageKey(was));
-  }, []);
+  // Back closes the chat: what is under it shows (Home, when a
+  // notification opened it; pushReturn).
+  const back = useCallback(() => closeHomeChat(), []);
   // Android Back = the header's Back; menus and sheets open later and
   // register on top. The swipe, too, only while nothing sits over it.
   const onTop = useBackHandler(true, back);

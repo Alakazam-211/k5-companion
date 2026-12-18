@@ -36,13 +36,12 @@ vi.mock("../api/client", () => ({
   FEATURE_THREAD_PUSH: "thread-push-v1",
   getBootStatus: vi.fn(),
 }));
-// The way back from a tapped Thread (zen/pushReturn has its own tests).
+// The list under a tapped Thread (zen/pushReturn has its own tests).
 const tapBack = vi.hoisted(() => {
   const settle = vi.fn();
   return { settle, prepare: vi.fn((..._a: unknown[]) => settle) };
 });
 vi.mock("../zen/pushReturn", () => ({
-  currentRoute: () => ({ path: "/zen" }),
   prepareThreadTap: tapBack.prepare,
   openHomeChatFromTap: vi.fn(),
 }));
@@ -136,25 +135,24 @@ beforeEach(() => {
 describe("a Voice & Chat only conversation's push (voice-chat-push-v1)", () => {
   const VC = { ...THREAD, addr: "vc:demo:alice", conversationId: "vc:p-1:alice", seq: "7" };
 
-  it("in the app: opens that shared agent's Thread, the way back keyed on it", async () => {
+  it("in the app: opens that shared agent's Thread, its list keyed on it", async () => {
     noteBootStatus("s2", { phase: "ready", features: ["voice-chat-push-v1", "voice-chat-role-v1"] });
     vi.mocked(connectServer).mockResolvedValue("still-valid");
     tapBack.prepare.mockClear();
     const navigate = vi.fn();
-    const here = { path: "/zen" };
-    await routeTap(VC, navigate, { here });
-    expect(tapBack.prepare).toHaveBeenCalledWith("s2", "demo", navigate, here);
+    await routeTap(VC, navigate);
+    expect(tapBack.prepare).toHaveBeenCalledWith("s2", "demo");
     expect(navigate).toHaveBeenCalledWith("/zen?addr=demo&seq=7");
     __resetScopesForTests();
   });
 
-  it("a cold start opens it too (no way back)", async () => {
+  it("a cold start opens it too", async () => {
     noteBootStatus("s2", { phase: "ready", features: ["voice-chat-push-v1"] });
     vi.mocked(connectServer).mockResolvedValue("still-valid");
     tapBack.prepare.mockClear();
     const navigate = vi.fn();
     await routeTap(VC, navigate, { cold: true });
-    expect(tapBack.prepare).not.toHaveBeenCalled();
+    expect(tapBack.prepare).toHaveBeenCalledWith("s2", "demo");
     expect(navigate).toHaveBeenCalledWith("/zen?addr=demo&seq=7");
     __resetScopesForTests();
   });
@@ -357,26 +355,32 @@ describe("routeTap", () => {
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/zen?addr=k2%2Freviewer&seq=418"));
   });
 
-  it("in the app: the way back is read before the server switch and set right before the Thread opens", async () => {
+  it("the open chat is read before the server switch, and the list put under the Thread right before it opens", async () => {
     vi.mocked(connectServer).mockResolvedValue("still-valid");
     tapBack.prepare.mockClear();
     tapBack.settle.mockClear();
     const navigate = vi.fn();
-    const here = { path: "/zen/terminal/t1", state: { agent: { agentId: "a1", name: "Builder" } } };
-    await routeTap(THREAD, navigate, { here });
-    expect(tapBack.prepare).toHaveBeenCalledWith("s2", "k2/reviewer", navigate, here);
+    await routeTap(THREAD, navigate);
+    expect(tapBack.prepare).toHaveBeenCalledWith("s2", "k2/reviewer");
     expect(tapBack.prepare.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(connectServer).mock.invocationCallOrder[0]);
     expect(tapBack.settle).toHaveBeenCalledTimes(1);
     expect(tapBack.settle.mock.invocationCallOrder[0]).toBeLessThan(navigate.mock.invocationCallOrder[0]);
     expect(navigate).toHaveBeenCalledWith("/zen?addr=k2%2Freviewer&seq=418");
   });
 
-  it("a cold start leaves no way back (Back is Home)", async () => {
+  it("a server that can't be switched to: the list stays as it was", async () => {
+    vi.mocked(connectServer).mockResolvedValue("signin-required");
+    tapBack.settle.mockClear();
+    await routeTap(THREAD, vi.fn());
+    expect(tapBack.settle).not.toHaveBeenCalled();
+  });
+
+  it("a cold start puts its list under it too", async () => {
     vi.mocked(connectServer).mockResolvedValue("still-valid");
-    tapBack.prepare.mockClear();
+    tapBack.settle.mockClear();
     const navigate = vi.fn();
     await routeTap(THREAD, navigate, { cold: true });
-    expect(tapBack.prepare).not.toHaveBeenCalled();
+    expect(tapBack.settle).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith("/zen?addr=k2%2Freviewer&seq=418");
   });
 

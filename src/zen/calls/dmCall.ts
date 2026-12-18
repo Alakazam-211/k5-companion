@@ -667,11 +667,13 @@ export function noteCallPush(data: CallPushData, known: (id: string) => boolean)
 /** A call notification's tap or button. `resolve` finds the saved server
  *  the push names (push.ts `resolveTapServer`) when the sealed push's own
  *  key doesn't. Accept joins `{dm}`; a decline the native side couldn't
- *  send goes here; a tap opens the DM. */
+ *  send goes here; a tap opens the DM (`open`: push.ts's, with Home under
+ *  it). */
 export async function routeCallTap(
   tap: CallPushData,
   resolve: () => Promise<string | null>,
-  known: (id: string) => boolean
+  known: (id: string) => boolean,
+  open: (serverId: string, conv: string) => void = (s, c) => requestOpenHomeChat(s, c, "call-push")
 ): Promise<void> {
   const conv = tap.conversationId?.trim() ?? "";
   if (!isSewId(conv)) return;
@@ -694,7 +696,7 @@ export async function routeCallTap(
     }
     return;
   }
-  requestOpenHomeChat(serverId, conv, "call-push");
+  open(serverId, conv);
 }
 
 // ─── Answered in CallKit (VoIP ring) ───
