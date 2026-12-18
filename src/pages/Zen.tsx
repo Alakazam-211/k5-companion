@@ -326,7 +326,8 @@ export function Zen() {
       state: ctx ? { agent: ctx } : undefined,
     });
   };
-  /** The header's Terminal button (and a K2 notice's Open its terminal):
+  /** The header's Terminal button (and a K2 notice's Open its terminal,
+   *  and the Thread's Open terminal links while the agent needs you):
    *  this agent's live terminal, its host started first when it has none,
    *  else the Sessions drawer. */
   const openThreadTerminal = () => {

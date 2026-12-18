@@ -788,7 +788,8 @@ const ThreadRow = memo(function ThreadRow({
   /** This Thread's server lists `thread-system-notice-v1`: K2's own
    *  notices draw as system rows. */
   noticesOn?: boolean;
-  /** Where a notice's Open its terminal goes (stable per chat). */
+  /** Where a notice's Open its terminal goes, and the link under a message
+   *  held by a question (stable per chat). */
   terminal?: NoticeTerminal;
 }) {
   const notice = out ? null : drawnNotice(m, noticesOn);
@@ -955,6 +956,8 @@ const ThreadRow = memo(function ThreadRow({
         line={delivery}
         reason={delivery ? m.delivery?.reason : undefined}
         onResend={canResend ? () => onResend(m) : undefined}
+        onOpenTerminal={terminal?.open}
+        agentName={terminal?.name}
         status={out?.status ?? (m.failed ? "failed" : m.pending ? "sending" : "sent")}
         receipt={receipt}
       >
@@ -1209,7 +1212,8 @@ export function ThreadPane({
   /** A send in this room (the keep-alive's idle clock, MS24). */
   onComposerInput?: () => void;
   /** Opens this chat's agent's terminal (the header's Terminal button's
-   *  path), for a K2 notice's Open its terminal. Absent: no terminal here. */
+   *  path): a K2 notice's Open its terminal, and the Open terminal links
+   *  while the agent needs you. Absent: no terminal here. */
   onOpenTerminal?: () => void;
 } = {}) {
   const thread = useZenStore((s) => s.thread);
@@ -2988,13 +2992,15 @@ export function ThreadPane({
   const openTerminalRef = useRef(onOpenTerminal);
   openTerminalRef.current = onOpenTerminal;
   const hasTerminal = !!onOpenTerminal;
+  const terminalName = agent?.name || threadAddr || undefined;
   const noticeTerminal = useMemo<NoticeTerminal>(
     () => ({
       addr: threadAddr || "",
+      name: terminalName,
       open: hasTerminal ? () => openTerminalRef.current?.() : null,
       none: sharedRoom,
     }),
-    [threadAddr, hasTerminal, sharedRoom]
+    [threadAddr, terminalName, hasTerminal, sharedRoom]
   );
   const onStashOfferRow = useCallback((m: ThreadMessage) => handlers.current.onStashOffer(m), []);
   const onRestoreRow = useCallback((o: OutgoingMessage) => handlers.current.onRestore(o), []);
@@ -3730,6 +3736,8 @@ export function ThreadPane({
                   turn={turn}
                   onSpace={setDrawerSpace}
                   hidden={stashOpen}
+                  onOpenTerminal={onOpenTerminal}
+                  agentName={terminalName}
                 />
               ) : undefined
             }

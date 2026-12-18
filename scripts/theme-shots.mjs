@@ -69,6 +69,8 @@ const SCREENS = [
 // its way to the agent. `delivery-wrap` is the narrowest phone with large
 // text in the widest font.
 //   delivery-held|turn|reason|inbox|failed|mid|three|afterread|unknown|wrap
+// And the agent needs you: `needs-you` (the working strip and a held message,
+// each with Open terminal), `needs-you-open` (the strip expanded).
 const PALETTES = ["obsidian", "veil", "yellow"];
 const SCHEME = { obsidian: "dark", veil: "light", yellow: "dark" };
 
@@ -91,6 +93,9 @@ const concurrency = Number(arg("jobs", "4")) || 4;
 // --freeze: one fixed time and no CSS motion, so two runs (or two
 // checkouts) can be compared pixel for pixel.
 const freeze = process.argv.includes("--freeze");
+// --width: the phone's width in px (default 393; 320 is the narrowest). Set,
+// it is in the file's name.
+const width = Number(arg("width", "0")) || 0;
 // How long a screen may take to settle (ms): a cold dev server on a busy
 // machine needs more than the default.
 const readyTimeout = Number(arg("timeout", "20000")) || 20000;
@@ -171,12 +176,19 @@ function jobsFor() {
 
 function urlFor({ screen, palette, accent, corners }) {
   const delivery = screen.startsWith("delivery-") ? screen.slice("delivery-".length) : null;
-  const base = delivery || screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
+  const needsYou = screen === "needs-you" || screen === "needs-you-open";
+  const base = delivery || needsYou || screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
   const q = new URLSearchParams({ palette, screen: base });
   if (screen === "thread-jump") q.set("jump", "1");
   if (delivery) {
     q.set("delivery", delivery);
     q.set("draft", "");
+  }
+  if (needsYou) {
+    q.set("delivery", "held");
+    q.set("draft", "");
+    q.set("turn", "needs");
+    if (screen === "needs-you-open") q.set("open", "1");
   }
   if (delivery === "wrap") {
     q.set("text", "large");
@@ -192,11 +204,11 @@ function urlFor({ screen, palette, accent, corners }) {
 }
 
 const fileFor = ({ screen, palette, accent, corners }) =>
-  `${screen}__${palette}__${accent === "default" ? "default" : accent.replace(/^#/, "").toLowerCase()}${corners ? `__${corners}` : ""}.png`;
+  `${screen}__${palette}__${accent === "default" ? "default" : accent.replace(/^#/, "").toLowerCase()}${corners ? `__${corners}` : ""}${width ? `__${width}` : ""}.png`;
 
 async function shoot(browser, engine, job, dir) {
   const context = await browser.newContext({
-    viewport: { width: job.screen === "delivery-wrap" ? 320 : 393, height: job.screen === "delivery-wrap" ? 568 : 852 },
+    viewport: { width: width || (job.screen === "delivery-wrap" ? 320 : 393), height: job.screen === "delivery-wrap" ? 568 : 852 },
     deviceScaleFactor: 3,
     hasTouch: true,
     ...(engine === "chromium" ? { isMobile: true } : {}),

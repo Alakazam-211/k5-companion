@@ -187,14 +187,25 @@
   margin-inline-end: -1em;
 }
 /* "Not delivered · Retry" reads like "Not sent · Retry"; its 44px hit area
-   reaches up over its own (failed) bubble, barely into the next row. */
-.zen-delivery-retry {
+   reaches up over its own (failed) bubble, barely into the next row. Open
+   terminal, after "…has a question open", has the same. */
+.zen-delivery-retry,
+.zen-delivery-link {
   position: relative;
   z-index: 1;
   text-align: inherit;
   -webkit-tap-highlight-color: transparent;
 }
-.zen-delivery-retry::after {
+.zen-delivery-link {
+  color: var(--color-accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.zen-delivery-link:active {
+  opacity: 0.6;
+}
+.zen-delivery-retry::after,
+.zen-delivery-link::after {
   content: "";
   position: absolute;
   top: -20px;

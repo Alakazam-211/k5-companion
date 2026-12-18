@@ -38,16 +38,18 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   });
 };
 
-/** `turn=1`: the open Thread's agent is working, so the drawer is out. */
-const WORKING = new URLSearchParams(location.search).get("turn") === "1";
+/** `turn=1`: the open Thread's agent is working, so the drawer is out.
+ *  `turn=needs`: it is stopped at a permission prompt. */
+const TURN = new URLSearchParams(location.search).get("turn");
 function workingFrame(): string {
   const now = Date.now();
-  const activity = { turnId: "preview", state: "working", phase: "thinking", startedAt: now - 42_000, phaseSince: now - 9_000, serverNow: now, rev: 1, tally: { read: 3, cmd: 2 } };
+  const doing = TURN === "needs" ? { state: "needs-you", phase: "waiting", waitingOn: "permission", subagents: 1 } : { state: "working", phase: "thinking" };
+  const activity = { turnId: "preview", ...doing, startedAt: now - 42_000, phaseSince: now - 9_000, serverNow: now, rev: 1, tally: { read: 3, cmd: 2 } };
   return JSON.stringify({ collection: "activity", activity });
 }
 
 /** A socket that stays CONNECTING: no open, no close, no frames (but the
- *  Thread's one frame of `turn=1`). */
+ *  Thread's one frame of `turn=`). */
 class SilentSocket extends EventTarget {
   static readonly CONNECTING = 0;
   static readonly OPEN = 1;
@@ -69,7 +71,7 @@ class SilentSocket extends EventTarget {
   constructor(readonly url: string) {
     super();
     notePreviewRequest("socket", String(url));
-    if (WORKING && String(url).includes("/cli/overlay/events")) {
+    if ((TURN === "1" || TURN === "needs") && String(url).includes("/cli/overlay/events")) {
       window.setTimeout(() => this.onmessage?.(new MessageEvent("message", { data: workingFrame() })), 600);
     }
   }

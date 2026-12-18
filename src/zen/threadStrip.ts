@@ -7,9 +7,10 @@
 //           "Delivering…", "Stuck on a permission prompt"
 //   tally   "Read 3 files · ran 2 commands", subagents, background tasks
 //
-// "Working" is said at most once. A wait is stated as a fact, never as a
-// call to action (K2 never sends anyone to a terminal). An ended turn shows
-// nothing, except "Stopped" for a moment after an interrupt.
+// "Working" is said at most once. A wait is stated as a fact; the way to
+// its answer is the strip's own Open terminal link (ThreadWorkingStrip), not
+// words here. An ended turn shows nothing, except "Stopped" for a moment
+// after an interrupt.
 //
 // Port of desktop `SessionView/threadStrip.ts`. No Stop button on the phone
 // yet, so `stoppable` is not carried.
@@ -306,7 +307,7 @@ export function counterWidthPx(c: StripCounter, fontPx = 12): number {
   return w;
 }
 
-function countersWidth(list: StripCounter[], measure: (c: StripCounter) => number): number {
+export function stripCountersWidth(list: StripCounter[], measure: (c: StripCounter) => number): number {
   if (!list.length) return 0;
   return list.reduce((sum, c) => sum + measure(c), 0) + COUNTER_GAP_PX * (list.length - 1);
 }
@@ -323,7 +324,7 @@ export function fitStripCounters(
   measure: (c: StripCounter) => number = (c) => counterWidthPx(c)
 ): StripCounter[] {
   let list = counters.slice();
-  const fits = () => countersWidth(list, measure) <= budgetPx;
+  const fits = () => stripCountersWidth(list, measure) <= budgetPx;
   if (!Number.isFinite(budgetPx) || fits()) return list;
   list = list.map((c) => (c.key === "subagents" && c.count > 0 && c.done > 0 ? { ...c, done: 0 } : c));
   if (fits()) return list;
@@ -356,6 +357,8 @@ export type ThreadDrawerLine = {
   detail: {
     /** "Working · 1m 12s since your message". */
     head: string;
+    /** "Needs you · 1m 12s": the head beside the Open terminal link. */
+    headShort: string;
     /** The full step with its time in step, or null. */
     step: ThreadStripStep | null;
     /** "Read 3 files · searched 1 time · ran 2 commands · edited 1 file". */
@@ -386,6 +389,7 @@ export function threadDrawerLine(turn: ThreadTurn, now: number): ThreadDrawerLin
       clock,
       detail: {
         head: `Stopped after ${stripClock(turn.end.at - turn.startedAt)}`,
+        headShort: "Stopped",
         step: null,
         tally,
         children,
@@ -395,7 +399,7 @@ export function threadDrawerLine(turn: ThreadTurn, now: number): ThreadDrawerLin
     };
   }
   const serverNow = now + turn.skewMs;
-  const sinceMessage = `${stripClock(serverNow - turn.startedAt)} since your message`;
+  const elapsed = stripClock(serverNow - turn.startedAt);
   const replied =
     turn.phase === "children" && (turn.state === "working" || turn.state === "monitoring");
   let word: string;
@@ -422,7 +426,8 @@ export function threadDrawerLine(turn: ThreadTurn, now: number): ThreadDrawerLin
     counters: stripCounters(turn),
     clock: stripClockShort(serverNow - turn.startedAt),
     detail: {
-      head: `${word} · ${sinceMessage}`,
+      head: `${word} · ${elapsed} since your message`,
+      headShort: `${word} · ${elapsed}`,
       step: replied || view.tone === "unverifiable" ? null : view.step,
       tally,
       children,

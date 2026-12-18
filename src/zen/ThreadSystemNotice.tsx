@@ -84,6 +84,8 @@ const fold = (s: string): string => s.trim().toLowerCase();
 export type NoticeTerminal = {
   /** This chat's agent address (its Thread). */
   addr: string;
+  /** Its name, for an Open terminal link's spoken label. */
+  name?: string;
   /** Opens this chat's agent's terminal; null when this chat has none
    *  (a Voice & Chat only login, a project chat). */
   open: (() => void) | null;

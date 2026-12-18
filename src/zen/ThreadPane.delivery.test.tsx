@@ -49,7 +49,7 @@ const close = (seq: number, body: string, from = "bob", extra: Extra = {}) => wi
 const ON: DaemonFeature[] = ["thread-delivery-state-v1", "post-idempotency-v1", "thread-reply-to-v1", "thread-attachments-v1"];
 const scopeWith = (features: DaemonFeature[]) => setZenScope(fakeScope({ id: "s1", username: "bob", features }));
 
-function open(items: ThreadItem[], over: Record<string, unknown> = {}) {
+function open(items: ThreadItem[], over: Record<string, unknown> = {}, onOpenTerminal?: () => void) {
   useZenStore.setState({
     agentSource: "live",
     threadSource: "live",
@@ -67,7 +67,7 @@ function open(items: ThreadItem[], over: Record<string, unknown> = {}) {
     sendError: null,
     ...over,
   });
-  return render(<ThreadPane />);
+  return render(<ThreadPane onOpenTerminal={onOpenTerminal} />);
 }
 const frame = (i: ThreadItem) => act(() => useZenStore.getState().ingestThreadRaw(i));
 const rowOf = (text: string) =>
@@ -86,6 +86,45 @@ afterEach(() => {
   vi.mocked(postThread).mockReset();
   vi.mocked(getThread).mockReset();
   vi.useRealTimers();
+});
+
+describe("Open terminal on the line", () => {
+  const link = (text: string) => rowOf(text).querySelector('[data-testid="thread-delivery-open-terminal"]') as HTMLButtonElement | null;
+
+  it("after a question's words only, under anyone's message, and it opens the agent's terminal", () => {
+    const go = vi.fn();
+    const turn = { delivery: { state: "held_in_turn", since: SINCE } };
+    open(
+      [wire(1, "one", "bob", held), wire(2, "two", "bob", turn), wire(3, "three", "bob", inbox), wire(4, "four", "bob", failed), wire(5, "hers", "ana", held), wire(6, "six")],
+      {},
+      go
+    );
+    expect(lineOf("one")?.textContent).toBe(`${WAITING} · Open terminal`);
+    expect(link("one")?.getAttribute("aria-label")).toBe("Open terminal, aspen needs you");
+    expect(lineOf("two")?.textContent).toBe("Waiting: the agent is still working");
+    expect(lineOf("three")?.textContent).toBe("In the agent's inbox");
+    expect(lineOf("four")?.textContent).not.toContain("terminal");
+    expect(link("hers")).not.toBeNull();
+    expect(document.querySelectorAll('[data-testid="thread-delivery-open-terminal"]')).toHaveLength(2);
+    fireEvent.click(link("one")!);
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("a press leaves focus where it is, so the keyboard stays", () => {
+    open([wire(1, "one", "bob", held)], {}, vi.fn());
+    expect(fireEvent.mouseDown(link("one")!)).toBe(false);
+    expect(fireEvent.pointerDown(link("one")!)).toBe(false);
+  });
+
+  it("goes with the line; none where the chat has no terminal", () => {
+    open([wire(1, "one", "bob", held)], {}, vi.fn());
+    frame(wire(1, "one"));
+    expect(link("one")).toBeNull();
+    cleanup();
+    open([wire(1, "one", "bob", held)]);
+    expect(lineOf("one")?.textContent).toBe(WAITING);
+    expect(link("one")).toBeNull();
+  });
 });
 
 describe("the line", () => {

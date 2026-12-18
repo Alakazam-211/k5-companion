@@ -95,6 +95,15 @@ export function terminalIdForAgent(
   return onPath[0]?.terminalId ?? null;
 }
 
+/** The Thread's link to its agent's terminal while the agent needs you: on
+ *  the working strip, and after "…has a question open". */
+export const OPEN_TERMINAL = "Open terminal";
+
+/** That link, spoken: "Open terminal, alpha needs you". */
+export function openTerminalLabel(agentName: string | null | undefined): string {
+  return `${OPEN_TERMINAL}, ${(agentName || "").trim() || "the agent"} needs you`;
+}
+
 /** Zen terminal page (glass shell over the same TerminalView). */
 export function zenTerminalPath(terminalId: string): string {
   return `/zen/terminal/${encodeURIComponent(terminalId)}`;

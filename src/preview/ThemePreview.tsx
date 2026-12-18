@@ -16,7 +16,8 @@
 // `search=<words>` the Thread's search open, `unread=<n>` Back's count,
 // `sheet=<name>` one sheet or page over it, its fields filled (sheets.tsx),
 // `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the
-// working drawer out and `focus=1` focuses the composer; `many=1` has 40
+// working drawer out (`turn=needs`: the agent needs you; `open=1` expands
+// it) and `focus=1` focuses the composer; `many=1` has 40
 // rows and 100 messages (for timing); `chrome=0` hides the fake status bar and
 // home indicator. Open it at 393×852 (device mode) or use
 // scripts/theme-shots.mjs. `window.__previewReady` turns true once the
@@ -215,9 +216,13 @@ function Settle({ children }: { children: ReactNode }) {
           await new Promise((r) => window.setTimeout(r, 50));
           document.querySelector<HTMLElement>("[data-testid=menu-reply]")?.click();
         }
-        if (screen === "thread" && params.get("turn") === "1") {
-          // The drawer slides out (netStub.ts sends the turn).
-          await new Promise((r) => window.setTimeout(r, 700));
+        if (screen === "thread" && params.has("turn")) {
+          // The drawer slides out, once netStub.ts has sent the turn.
+          for (let i = 0; i < 100 && !document.querySelector("[data-testid=thread-working-strip]"); i++) {
+            await new Promise((r) => window.setTimeout(r, 100));
+          }
+          await new Promise((r) => window.setTimeout(r, 300));
+          if (params.get("open") === "1") document.querySelector<HTMLElement>("[data-testid=thread-strip-toggle]")?.click();
         }
         const words = params.get("search");
         if (screen === "thread" && words !== null) {

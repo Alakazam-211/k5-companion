@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { prefersReducedMotion } from "../kit/mobileChat";
 import { DELIVERY_WORDS, deliveryNews, deliverySnapshot, type DeliveryLine, type DeliverySnapshot } from "./deliveryState";
+import { OPEN_TERMINAL, openTerminalLabel } from "./terminalJump";
 import type { ThreadMessage } from "./threadModel";
 
 /** The receipt's own motion (chatBubbles.css). */
@@ -25,6 +26,8 @@ export function DeliveryStatus({
   line,
   reason,
   onResend,
+  onOpenTerminal,
+  agentName,
   status,
   receipt,
   children,
@@ -36,6 +39,11 @@ export function DeliveryStatus({
   reason?: string;
   /** "Not delivered" can be sent again. Absent: the words alone. */
   onResend?: () => void;
+  /** Opens the agent's terminal, where its question is: a link after
+   *  "…has a question open", and on no other line. Absent: the words alone. */
+  onOpenTerminal?: (() => void) | null;
+  /** The agent's name, for that link's spoken label. */
+  agentName?: string;
   status?: string;
   receipt?: string;
   children?: ReactNode;
@@ -103,7 +111,7 @@ export function DeliveryStatus({
     >
       {children}
       {shown ? (
-        <DeliveryWords key={shown} line={shown} reason={why.current} mine={mine} fresh={arrived.current === shown} onResend={leaving ? undefined : onResend} />
+        <DeliveryWords key={shown} line={shown} reason={why.current} mine={mine} fresh={arrived.current === shown} leaving={leaving != null} onResend={leaving ? undefined : onResend} onOpenTerminal={onOpenTerminal} agentName={agentName} />
       ) : null}
     </span>
   );
@@ -114,13 +122,20 @@ function DeliveryWords({
   reason,
   mine,
   fresh,
+  leaving,
   onResend,
+  onOpenTerminal,
+  agentName,
 }: {
   line: DeliveryLine;
   reason?: string;
   mine: boolean;
   fresh: boolean;
+  /** Sliding shut: drawn, but nothing to press. */
+  leaving: boolean;
   onResend?: () => void;
+  onOpenTerminal?: (() => void) | null;
+  agentName?: string;
 }) {
   const failed = line === "failed";
   return (
@@ -143,6 +158,24 @@ function DeliveryWords({
       ) : (
         DELIVERY_WORDS[line]
       )}
+      {line === "held_at_prompt" && onOpenTerminal ? (
+        <>
+          {" · "}
+          <button
+            type="button"
+            className="zen-delivery-link"
+            data-testid="thread-delivery-open-terminal"
+            aria-label={openTerminalLabel(agentName)}
+            disabled={leaving}
+            // The tap leaves focus, and the keyboard, alone.
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onOpenTerminal}
+          >
+            {OPEN_TERMINAL}
+          </button>
+        </>
+      ) : null}
       {reason ? <DeliveryReason text={reason} /> : null}
     </span>
   );

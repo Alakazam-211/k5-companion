@@ -11,6 +11,7 @@ import {
   counterWidthPx,
   estimateStripTextPx,
   fitStripCounters,
+  stripCountersWidth,
   threadDrawerLine,
   type StripCounter,
   type StripCounterKey,
@@ -30,6 +31,7 @@ import {
   type IconProps,
 } from "./icons";
 import type { ThreadTurn } from "./threadTurn";
+import { OPEN_TERMINAL, openTerminalLabel } from "./terminalJump";
 import { zenTextPx } from "./zenFont";
 import { prefersReducedMotion } from "../kit/mobileChat/sendFly";
 import "./threadDrawer.css";
@@ -39,7 +41,8 @@ import "./threadDrawer.css";
 // the agent works on your message, so it stays in view while you read
 // back. Collapsed it is one line (pulse · step · icon counters · clock);
 // a tap grows it upward to the full detail in words, another tap shrinks
-// it back. The choice is remembered per device. Nothing else is stored.
+// it back. While the agent needs you, an Open terminal link stands at the
+// line's end. The choice is remembered per device. Nothing else is stored.
 // It counts its own clock (1 Hz, from the daemon's `startedAt` /
 // `phaseSince`, corrected by `serverNow`), so the list does not re-render
 // every second. Words: `threadDrawerLine` / `threadStripView`.
@@ -238,11 +241,37 @@ function useStripNow(turn: ThreadTurn | null): number {
   return now;
 }
 
-/** Counter budget (px) for a collapsed tile `width` wide showing `clock`. */
-export function counterBudget(width: number, clock: string): number {
+/** Counter budget (px) for a collapsed tile `width` wide showing `clock`,
+ *  and the Open terminal link when it is there (`linked`). */
+export function counterBudget(width: number, clock: string, linked = false): number {
   if (!Number.isFinite(width) || width <= 0) return Infinity;
+  const link = linked ? 8 + estimateStripTextPx(OPEN_TERMINAL, LINK_FONT_PX) : 0;
   // px-3 both sides, the 8px pulse, three 8px gaps, the clock, the step's floor.
-  return width - 24 - 8 - 24 - estimateStripTextPx(clock, COUNTER_FONT_PX) - STEP_MIN_PX;
+  return width - 24 - 8 - 24 - estimateStripTextPx(clock, COUNTER_FONT_PX) - STEP_MIN_PX - link;
+}
+
+// ── Open terminal ───────────────────────────────────────────────────────
+// The agent's own tool is stopped at a permission prompt or a question: the
+// only thing that makes a turn `needs-you`, and it is answered in its
+// terminal. A card in the chat (permission, secret, choice, approval) is a
+// message: it never puts a turn in this state, so the link is never the
+// wrong way to one.
+
+const LINK_FONT_PX = 13;
+/** The link's hit area (px): the tile's 32 and the 12 of clear room the
+ *  composer's slot keeps above it. */
+export const STRIP_LINK_HIT_PX = 44;
+const LINK_ABOVE_PX = STRIP_LINK_HIT_PX - DRAWER_TILE_PX;
+const LINK_CLASS = "flex-none whitespace-nowrap font-semibold leading-[18px]";
+
+/** The link's room in a line of the tile. The link itself is drawn over it,
+ *  beside the toggle: a button can't hold a button. */
+function LinkRoom() {
+  return (
+    <span aria-hidden className={`${LINK_CLASS} invisible`} style={{ fontSize: zenTextPx(LINK_FONT_PX) }}>
+      {OPEN_TERMINAL}
+    </span>
+  );
 }
 
 type Phase = "hidden" | "in" | "out";
@@ -261,8 +290,16 @@ export function ThreadWorkingStrip({
   turn,
   onSpace,
   hidden = false,
+  onOpenTerminal,
+  agentName,
 }: {
   turn: ThreadTurn | null;
+  /** Opens this agent's terminal (the header's Terminal button's path):
+   *  a link on the line while the agent needs you. Absent: no terminal
+   *  here, no link. */
+  onOpenTerminal?: (() => void) | null;
+  /** The agent's name, for the link's spoken label. */
+  agentName?: string | null;
   /** Slid away while something else has the spot (the stash sheet);
    *  slides back when it clears. */
   hidden?: boolean;
@@ -377,9 +414,12 @@ export function ThreadWorkingStrip({
         : "k2-drawer-slide-in";
   const color = TONE[display.tone];
   const pulsing = display.tone === "working";
-  const counters = fitStripCounters(display.counters, counterBudget(width, display.clock), (c) =>
-    counterTagWidthPx(c)
-  );
+  const linked = display.tone === "needs-you" && !!onOpenTerminal;
+  const budget = counterBudget(width, display.clock, linked);
+  let counters = fitStripCounters(display.counters, budget, (c) => counterTagWidthPx(c));
+  // Beside the link even the kept counters go before the step's words do
+  // (the expanded detail has them all).
+  if (linked && stripCountersWidth(counters, (c) => counterTagWidthPx(c)) > budget) counters = [];
   const dot = (
     <span
       aria-hidden
@@ -405,6 +445,8 @@ export function ThreadWorkingStrip({
       data-leaving={phase === "out" ? "true" : undefined}
       data-expanded={expanded ? "true" : "false"}
       className={anim}
+      // The link stands on it.
+      style={linked ? { position: "relative" } : undefined}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && phase === "out") setPhase("hidden");
       }}
@@ -441,11 +483,12 @@ export function ThreadWorkingStrip({
                 {dot}
                 <span
                   data-testid="thread-strip-head"
-                  className="min-w-0 font-semibold break-words"
+                  className={`min-w-0 font-semibold ${linked ? "flex-1 truncate" : "break-words"}`}
                   style={{ color }}
                 >
-                  {d.head}
+                  {linked ? d.headShort : d.head}
                 </span>
+                {linked ? <LinkRoom /> : null}
               </span>
               {d.step ? (
                 <span
@@ -543,10 +586,34 @@ export function ThreadWorkingStrip({
               >
                 {display.clock}
               </span>
+              {linked ? <LinkRoom /> : null}
             </span>
           )}
         </span>
       </button>
+      {linked ? (
+        // At the tile's top right, so it keeps its place as the tile grows.
+        <button
+          type="button"
+          data-testid="thread-strip-open-terminal"
+          aria-label={openTerminalLabel(agentName)}
+          disabled={phase === "out"}
+          // As the toggle: the tap leaves focus, and the keyboard, alone.
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onOpenTerminal?.()}
+          className={`${LINK_CLASS} k2-drawer-link absolute right-0 flex items-center bg-transparent border-0 pl-2 pr-3 pb-0 pointer-events-auto`}
+          style={{
+            top: -LINK_ABOVE_PX,
+            height: STRIP_LINK_HIT_PX,
+            // Its words on the tile's first line, under the top rim.
+            paddingTop: LINK_ABOVE_PX + 1,
+            fontSize: zenTextPx(LINK_FONT_PX),
+          }}
+        >
+          {OPEN_TERMINAL}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -61,6 +61,14 @@
     transition: none;
   }
 }
+/* Open terminal, over the line's end while the agent needs you. */
+.k2-drawer-link {
+  color: var(--color-accent-text);
+  -webkit-tap-highlight-color: transparent;
+}
+.k2-drawer-link:active {
+  opacity: 0.6;
+}
 /* Running subagents: a braille spinner (desktop `.braille-spinner`,
    ⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏ at 80ms a frame). The glyphs stand in a column and the
    column steps up one line per frame: a transform, which WKWebView

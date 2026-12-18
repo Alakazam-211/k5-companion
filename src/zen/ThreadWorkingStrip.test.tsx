@@ -11,6 +11,7 @@ import {
   TAG_PAD_X_PX,
   SUPERSEDE_HOLD_MS,
   ThreadWorkingStrip,
+  counterBudget,
   counterTagWidthPx,
 } from "./ThreadWorkingStrip";
 import { counterWidthPx } from "./threadStrip";
@@ -552,5 +553,73 @@ describe("ThreadWorkingStrip across your sends", () => {
     const { rerender } = render(<ThreadWorkingStrip turn={null} />);
     rerender(<ThreadWorkingStrip turn={superseded()} />);
     expect(screen.queryByTestId("thread-working-strip")).toBeNull();
+  });
+});
+
+describe("Open terminal on the strip", () => {
+  const needs = (over: Partial<ThreadTurn> = {}) =>
+    turn({ state: "needs-you", phase: "waiting", waitingOn: "question", tally: { read: 3, search: 0, cmd: 2, edit: 0 }, ...over });
+  const link = () => screen.queryByTestId("thread-strip-open-terminal") as HTMLButtonElement | null;
+
+  it("shows while the agent needs you, collapsed and expanded, and names the agent", () => {
+    render(<ThreadWorkingStrip turn={needs()} onOpenTerminal={vi.fn()} agentName="alpha" />);
+    expect(link()?.textContent).toBe("Open terminal");
+    expect(link()?.getAttribute("aria-label")).toBe("Open terminal, alpha needs you");
+    expect(link()?.closest("[data-testid=thread-strip-toggle]")).toBeNull();
+    expect(screen.getByTestId("thread-strip-step-text").textContent).toBe("Stuck on a question");
+    fireEvent.click(screen.getByTestId("thread-strip-toggle"));
+    expect(screen.getByTestId("thread-strip-head").textContent).toBe("Needs you · 1m 12s");
+    expect(link()).not.toBeNull();
+  });
+
+  it("a permission prompt has it too", () => {
+    render(<ThreadWorkingStrip turn={needs({ waitingOn: "permission" })} onOpenTerminal={vi.fn()} />);
+    expect(link()?.getAttribute("aria-label")).toBe("Open terminal, the agent needs you");
+  });
+
+  it.each([
+    ["working", turn({ phase: "thinking" })],
+    ["a tool", busy()],
+    ["monitoring", turn({ state: "monitoring", phase: "children", background: 1 })],
+    ["no update", turn({ state: "unverifiable", phase: "stale" })],
+    ["stopped", turn({ state: "stopped", end: { reason: "interrupted", detail: null, at: T0 + 71_000 } })],
+  ])("never for %s", (_name, t) => {
+    render(<ThreadWorkingStrip turn={t} onOpenTerminal={vi.fn()} />);
+    expect(screen.getByTestId("thread-working-strip")).not.toBeNull();
+    expect(link()).toBeNull();
+  });
+
+  it("none without a terminal here, and the strip is then as it was", () => {
+    render(<ThreadWorkingStrip turn={needs()} />);
+    expect(link()).toBeNull();
+    fireEvent.click(screen.getByTestId("thread-strip-toggle"));
+    expect(screen.getByTestId("thread-strip-head").textContent).toBe("Needs you · 1m 12s since your message");
+  });
+
+  it("a tap opens the terminal and does not expand the strip, nor take focus", () => {
+    const go = vi.fn();
+    render(<ThreadWorkingStrip turn={needs()} onOpenTerminal={go} />);
+    expect(fireEvent.pointerDown(link()!)).toBe(false);
+    expect(fireEvent.mouseDown(link()!)).toBe(false);
+    fireEvent.click(link()!);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("thread-working-strip").getAttribute("data-expanded")).toBe("false");
+    fireEvent.click(screen.getByTestId("thread-strip-toggle"));
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("thread-working-strip").getAttribute("data-expanded")).toBe("true");
+  });
+
+  it("44px high over the 32px tile, and nothing to press while it slides away", () => {
+    const go = vi.fn();
+    const { rerender } = render(<ThreadWorkingStrip turn={needs()} onOpenTerminal={go} />);
+    expect(link()?.style.height).toBe("44px");
+    expect(link()?.style.top).toBe("-12px");
+    rerender(<ThreadWorkingStrip turn={null} onOpenTerminal={go} />);
+    expect(link()?.disabled).toBe(true);
+  });
+
+  it("the counters make room for it", () => {
+    expect(counterBudget(300, "1:12")).toBeGreaterThan(counterBudget(300, "1:12", true) + 80);
+    expect(counterBudget(0, "1:12", true)).toBe(Infinity);
   });
 });
