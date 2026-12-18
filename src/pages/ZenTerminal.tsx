@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useSyncExternalStore, type CSSProperties } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore, type CSSProperties, type FocusEvent } from "react";
 import { BackChevron } from "../zen/BackArrowButton";
 import { flushSync } from "react-dom";
 import { useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
@@ -44,6 +44,8 @@ import {
   type ZenTerminalAgent,
 } from "../zen/terminalJump";
 import { scopeFor, scopedKey } from "../api/scope";
+import { isVoiceChatScope } from "../api/serverRole";
+import { useTerminalMetaStore } from "../stores/terminalMeta";
 import { zenScope } from "../zen/zenScope";
 import { classifyTerminal, needsPresets, presetHarnessSet } from "../zen/terminalKind";
 import { parseActiveLlms } from "../zen/llmPresets";
@@ -246,14 +248,23 @@ export function ZenTerminal() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // Watch (default) is a size policy; Drive is an explicit tap, reset
-  // on session change (ChatSession rule).
+  // The page opens in Drive (the pencil: type, and the terminal takes this
+  // phone's size). The eye's tap is Watch for this open terminal, through
+  // reconnects and the background; another terminal, or this one opened
+  // again, starts in Drive.
   const [driveForId, setDriveForId] = useState(terminalId);
-  const [drive, setDrive] = useState(false);
+  const [wantDrive, setDrive] = useState(true);
   if (terminalId && driveForId !== terminalId) {
     setDriveForId(terminalId);
-    setDrive(false);
+    setDrive(true);
   }
+  // Watch while this connection can't drive: the server said so for this
+  // login on this terminal, or the login never types (Voice & Chat only).
+  const refused = useTerminalMetaStore((s) =>
+    terminalId ? s.meta[terminalId]?.capable === false : false
+  );
+  const canDrive = !refused && !isVoiceChatScope(termScope);
+  const drive = wantDrive && canDrive;
 
   // Drop this server's dead terminals from the saved modes. Keys are
   // scoped (`<serverId>|<terminalId>`): compare scoped keys, and keep
@@ -332,8 +343,17 @@ export function ZenTerminal() {
   // claim/resize is identical. One-way: never flips back to Watch.
   // Only state changes; the composer stays mounted and focused, so the
   // iOS keyboard still opens and the column re-sizes as usual.
+  // Not when the app comes back from the background: the field that had
+  // the focus gets a focus event again with no tap, and the eye must hold.
+  // Such a blur leaves the field as the active element.
+  const refocusRef = useRef(false);
+  const noteBlur = (e: FocusEvent<HTMLElement>) => {
+    refocusRef.current = document.activeElement === e.target;
+  };
   const claimOnComposerFocus = () => {
-    if (!drive) setDrive(true);
+    const returned = refocusRef.current;
+    refocusRef.current = false;
+    if (!drive && !returned) setDrive(true);
   };
 
   // Tapping the terminal itself while watching claims Drive the same
@@ -497,6 +517,10 @@ export function ZenTerminal() {
         ref={columnRef}
         className="relative flex flex-col min-h-0"
         data-testid="zen-terminal-column"
+        onBlur={noteBlur}
+        onPointerDownCapture={() => {
+          refocusRef.current = false;
+        }}
         style={{ height: keyboardColumnHeight(viewport, fullViewportHeight()), overflow: "hidden" }}
       >
         {/* Glass header with the Zen thread's progressive blur. In flow,
@@ -606,7 +630,8 @@ export function ZenTerminal() {
                   aria-label="Claimer — type and resize"
                   title="Claimer — type and resize"
                   onClick={() => setDrive(true)}
-                  className="zen-seg-btn flex items-center justify-center"
+                  disabled={!canDrive}
+                  className="zen-seg-btn flex items-center justify-center disabled:opacity-40"
                   data-selected={drive || undefined}
                   style={SEG_BTN}
                 >

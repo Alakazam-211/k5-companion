@@ -58,7 +58,7 @@ export interface ScaleLayoutInput {
   /** Resize hold-and-scale: an emitted resize whose frames haven't
    *  landed yet (active path only). */
   pendingResize: { cols: number; rows: number } | null
-  /** Override the passive/pinned scale floor. Phone Watch passes 0
+  /** Override the passive/pinned/hold scale floor. The phone passes 0
    *  so a 120-col desktop grid actually fits; omit to keep desktop
    *  floors (0.4 / 0.25). */
   minScale?: number
@@ -143,7 +143,7 @@ export function computeScaleLayout(input: ScaleLayoutInput): ScaleLayoutResult {
     pendingResize &&
     (snapCols !== pendingResize.cols || snapRows !== pendingResize.rows)
   ) {
-    return letterboxed(Math.max(fit, PASSIVE_SCALE_FLOOR), false)
+    return letterboxed(Math.max(fit, minScale ?? PASSIVE_SCALE_FLOOR), false)
   }
   return centered
 }

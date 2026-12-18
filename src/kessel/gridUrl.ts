@@ -7,7 +7,7 @@
 //     token) → `/companion/sessions/grid` with the `/companion/auth`
 //     token. Never put the Connect token on that route (PR0 401s it).
 //
-// Both attach Watch-default: send nothing that claims.
+// The dial itself claims nothing; Drive (the socket's `drive`) does.
 
 import { supportsK1Grid } from "./capabilities";
 

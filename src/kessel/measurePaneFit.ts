@@ -119,6 +119,9 @@ export function probeCellMetrics(
   document.body.appendChild(span)
   const rect = span.getBoundingClientRect()
   document.body.removeChild(span)
+  // Nothing laid out yet: unmeasured (0), never the clamped minimum below,
+  // which would pass for a real cell and fit a thousand columns.
+  if (!(rect.width > 0)) return { width: 0, height: 0 }
 
   if (!input.useWebgl) {
     return {

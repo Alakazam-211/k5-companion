@@ -42,8 +42,8 @@ import { openSocket } from "../lib/netStats";
 // JSON text. Client → `{action:"ack", version}` after a coalescer flush
 // once the daemon has proven it speaks k1.
 //
-// Watch-default: attach sends set_mode:viewer (Connect `/cli` owner
-// sockets start claimer). Drive later sends claimer + measured set_active.
+// Watch: attach sends set_mode:viewer (Connect `/cli` owner
+// sockets start claimer). Drive sends claimer + measured set_active.
 // Reconnect backoff: `500 * 2^min(n,4)` cap 5s (`lib/reconnect.ts`).
 //
 // Grid-only heal (PRD §6.3): forceGridResync — last painted snapshot

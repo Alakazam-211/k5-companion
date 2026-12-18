@@ -1,5 +1,6 @@
 // Phone Drive state machine (PRD D3 / PR4). Desktop `activeViewer.ts`
-// is focus/tab ambient — do not import it. Drive is an explicit tap.
+// is focus/tab ambient — do not import it. Drive is the page's pencil (on
+// when a terminal opens, off with a tap on the eye).
 //
 // Measure-first: `set_mode:claimer` may go out with no dims; `set_active`
 // only after `measurePaneFit(contentBoxSize)`. Never the VT 80×24

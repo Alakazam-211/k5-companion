@@ -26,8 +26,15 @@ export interface ClaimState {
    *  "claimer" — older daemons never send the event, and today's
    *  claim-on-open behavior is the claimer path. */
   mode: "viewer" | "claimer";
-  /** Claimer-capable per the daemon (mode event). */
+  /** Claimer-capable per the daemon. The FIRST mode event of a
+   *  connection decides (see `modeSeen`); a later one can only take it
+   *  away. Kept across a reopen until that connection's first mode. */
   capable: boolean;
+  /** This connection has had its first mode event: the attach handshake,
+   *  judged for THIS terminal. The acks to `set_mode` only judge the
+   *  login, so they say `capable:true` even to a login that may not type
+   *  into someone else's shell. */
+  modeSeen: boolean;
   /** We believe THIS device owns the ephemeral pin. */
   claimedByMe: boolean;
   /** Current pin as broadcast by the daemon; null = unpinned. */
@@ -39,6 +46,7 @@ export interface ClaimState {
 export const initialClaimState: ClaimState = {
   mode: "claimer",
   capable: true,
+  modeSeen: false,
   claimedByMe: false,
   pin: null,
   lastClaimSent: null,
@@ -61,9 +69,14 @@ export type ClaimEvent =
 export function reduceClaim(s: ClaimState, e: ClaimEvent): ClaimState {
   switch (e.type) {
     case "socket_open":
-      return { ...s, claimedByMe: false, pin: null, lastClaimSent: null };
+      return { ...s, modeSeen: false, claimedByMe: false, pin: null, lastClaimSent: null };
     case "mode": {
-      const next = { ...s, mode: e.mode, capable: e.capable };
+      const next = {
+        ...s,
+        mode: e.mode,
+        capable: s.modeSeen ? s.capable && e.capable : e.capable,
+        modeSeen: true,
+      };
       if (e.mode === "viewer") {
         next.claimedByMe = false;
         next.lastClaimSent = null;

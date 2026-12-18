@@ -15,7 +15,6 @@ import { chooseGridDial, type GridDial } from "../kessel/gridUrl";
 import {
   driveEnterFrames,
   driveLeaveFrames,
-  driveResizeFrames,
 } from "../kessel/driveMode";
 import { createFrameCoalescer, type FrameCoalescer } from "../lib/frameCoalescer";
 import { computeScaleLayout } from "../kessel/scaleLayout";
@@ -217,7 +216,9 @@ interface Props {
   // session's grid-WS (tears down + re-opens → new snapshot). Lets a parent
   // (ChatSession's reload button) recover a broken/stale stream.
   onReloadRef?: { current: (() => void) | null };
-  /** Explicit Drive (header tap). Default Watch — never auto-claimed. */
+  /** Drive: claim this terminal at this pane's measured size. May be true
+   *  from the first render (the page opens in Drive): the claim then goes
+   *  out when the socket opens, or once the pane can be measured. */
   drive?: boolean;
   /** Optional: a plain tap on the grid while watching (not Drive) — the
    *  same tap classification as everywhere else, so drags (scroll) and
@@ -300,6 +301,14 @@ export function TerminalView({
     claimRef.current = reduceClaim(claimRef.current, e);
     setClaimState(claimRef.current);
   }, []);
+  // Another terminal in the same view: nothing the last one's server said
+  // (pin, can't drive) holds for this one.
+  const [claimForId, setClaimForId] = useState(terminalId);
+  if (claimForId !== terminalId) {
+    setClaimForId(terminalId);
+    claimRef.current = initialClaimState;
+    setClaimState(initialClaimState);
+  }
 
   // Mirror mode/claim into the tiny store T3 consumes (input roles).
   useEffect(() => {
@@ -460,6 +469,7 @@ export function TerminalView({
   const actionsRef = useRef<{
     enterDrive: () => void;
     leaveDrive: () => void;
+    metricsChanged: () => void;
   } | null>(null);
   const prevDriveRef = useRef(drive);
   // Last measured phone fit (cols×rows) — the claim button's dims and
@@ -542,19 +552,29 @@ export function TerminalView({
   // Same font probe desktop uses. WebGL default uses the integer
   // device-grid path; a fatal remount re-probes the DOM metrics.
   useEffect(() => {
-    const probed = probeCellMetrics({
-      fontFamily: FONT_FAMILY,
-      fontSize: FONT_SIZE,
-      useWebgl: painterFatal === null,
-      dpr: window.devicePixelRatio || 1,
-      charTracking: 1,
-      lineHeightMultiplier: LINE_HEIGHT_MULT,
-      configLineHeightMultiplier: LINE_HEIGHT_MULT,
-    });
-    cellWRef.current = probed.width;
-    cellHRef.current = probed.height;
-    setCellW(probed.width);
-    setCellH(probed.height);
+    let raf = 0;
+    const probe = () => {
+      const probed = probeCellMetrics({
+        fontFamily: FONT_FAMILY,
+        fontSize: FONT_SIZE,
+        useWebgl: painterFatal === null,
+        dpr: window.devicePixelRatio || 1,
+        charTracking: 1,
+        lineHeightMultiplier: LINE_HEIGHT_MULT,
+        configLineHeightMultiplier: LINE_HEIGHT_MULT,
+      });
+      // Text not laid out yet: ask again next frame.
+      if (!(probed.width > 0)) {
+        raf = requestAnimationFrame(probe);
+        return;
+      }
+      cellWRef.current = probed.width;
+      cellHRef.current = probed.height;
+      setCellW(probed.width);
+      setCellH(probed.height);
+    };
+    probe();
+    return () => cancelAnimationFrame(raf);
   }, [painterFatal, fontEpoch]);
 
   // Probe: k1 + companion token → companion grid. Miss → Connect /cli Watch.
@@ -705,16 +725,12 @@ export function TerminalView({
           debugRef.current = `ws-delta dmg=${last.payload.damagedRows.length}`;
         }
         const hold = holdRef.current;
-        if (hold && live && !result.suppressRender) {
+        if (hold && live) {
           const atTarget = live.cols === hold.cols && live.rows === hold.rows;
-          if (atTarget) {
-            holdRef.current = null;
-            if (holdTimerRef.current) {
-              clearTimeout(holdTimerRef.current);
-              holdTimerRef.current = null;
-            }
-            setPendingResize(null);
-          }
+          if (atTarget && !result.suppressRender) clearHold();
+          // A hold taken before any frame (cold open, reconnect) times out
+          // from this first one, not from the claim.
+          else if (!holdTimerRef.current) armHoldTimer();
         }
         if (!result.suppressRender && live) {
           paintLive(live);
@@ -742,7 +758,8 @@ export function TerminalView({
         // ours (if any) and told the SURVIVORS — reset local ownership;
         // pin_initial on this connection restores pin truth if any.
         dispatchClaim({ type: "socket_open" });
-        // Reconnect while Driving: remasure this pane, then set_active.
+        // Open while Driving (cold or reconnect): measure this pane, then
+        // set_active.
         driveHooks.onSocketOpen();
       } else if (frame.event === "mode") {
         const p = frame.payload as ModePayload;
@@ -783,8 +800,6 @@ export function TerminalView({
 
     const gridSock = new GridSocket(scope, onFrame);
     const companionToken = api.companionTokenFor(scope);
-    // Drive is PR4 — omit so the socket flag stays false and SGR
-    // input is a no-op even if a handler calls sendInput.
     gridSock.connect(terminalId, {
       route: gridDial.route,
       attach: "watch",
@@ -820,62 +835,80 @@ export function TerminalView({
       setPendingResize(null);
     };
 
-    const startHold = (dims: { cols: number; rows: number }) => {
-      const live = liveRef.current;
-      if (live && live.cols === dims.cols && live.rows === dims.rows) return;
-      holdRef.current = dims;
-      setPendingResize(dims);
+    const armHoldTimer = () => {
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
       holdTimerRef.current = setTimeout(() => {
-        holdTimerRef.current = null;
-        holdRef.current = null;
-        setPendingResize(null);
+        clearHold();
+        // A blank the hold kept off screen is the truth now.
+        const live = liveRef.current;
+        if (live && live !== renderedRef.current) {
+          paintLive(live);
+          paintWebglRef.current(scrollPxRef.current, live);
+        }
       }, RESIZE_HOLD_TIMEOUT_MS);
     };
 
-    const applyMeasuredClaim = (dims: { cols: number; rows: number }, reassert = false) => {
+    /** `newSocket`: the frames on screen are from before this connection,
+     *  and the next one may be at another viewer's size (it had the slot
+     *  while we were away). Hold whatever the old dims, and let that next
+     *  frame start the timer, however long the link takes to bring it. */
+    const startHold = (dims: { cols: number; rows: number }, newSocket: boolean) => {
+      const live = newSocket ? null : liveRef.current;
+      if (live && live.cols === dims.cols && live.rows === dims.rows) return;
+      clearHold();
+      holdRef.current = dims;
+      setPendingResize(dims);
+      if (live) armHoldTimer();
+    };
+
+    // The claim is owed but the pane or the cell can't be measured yet.
+    // The ResizeObserver and the metrics effect pay it when they can.
+    let claimOwed = false;
+    let lastClaim: { cols: number; rows: number } | null = null;
+
+    const claimMeasured = (newSocket = false) => {
+      const dims = measureFit();
+      claimOwed = dims === null;
+      if (!dims) return;
       lastFitRef.current = dims;
       // Pinned-by-other: daemon clamps — keep Drive header, no size frames.
       if (pinnedByOther(claimRef.current)) return;
-      const frames = driveResizeFrames(dims);
-      if (frames.length === 0) return;
-      startHold(dims);
+      lastClaim = dims;
+      startHold(dims, newSocket);
+      // Not OPEN yet: the stored dims go out with the open, and
+      // onSocketOpen measures again. Nothing stale is queued.
       gridSock.noteClaim(dims.cols, dims.rows);
-      if (reassert) gridSock.reassertClaim();
-      else gridSock.sendFrames(frames);
+      gridSock.reassertClaim();
     };
 
-    const measureThen = (then: (dims: { cols: number; rows: number }) => void) => {
-      const dims = measureFit();
-      if (dims) {
-        then(dims);
-        return;
-      }
-      requestAnimationFrame(() => {
-        if (!driveRef.current) return;
-        const retry = measureFit();
-        if (retry) then(retry);
-      });
-    };
-
-    const queueDriveClaim = () => {
-      gridSock.setDrive(true);
-      // Reopen: remasure then reassert even at the same cols×rows so
-      // elect_on_detach cannot leave us Driving without the slot.
-      measureThen((dims) => applyMeasuredClaim(dims, true));
-    };
     driveHooks.onSocketOpen = () => {
-      if (driveRef.current) queueDriveClaim();
+      if (!driveRef.current) return;
+      gridSock.setDrive(true);
+      // Measure again and reassert even at the same cols×rows so
+      // elect_on_detach cannot leave us Driving without the slot.
+      claimMeasured(true);
     };
 
     const enterDrive = () => {
       gridSock.setDrive(true);
       // set_mode:claimer first; set_active only after a real measure.
       gridSock.sendFrames(driveEnterFrames(null));
-      measureThen((dims) => applyMeasuredClaim(dims, false));
+      claimMeasured();
+    };
+
+    // The cell was measured for the first time, or changed (the bundled
+    // font landed, the painter fell back to the DOM).
+    const metricsChanged = () => {
+      if (!driveRef.current) return;
+      const dims = measureFit();
+      if (!dims) return;
+      if (!claimOwed && lastClaim?.cols === dims.cols && lastClaim.rows === dims.rows) return;
+      claimMeasured();
     };
 
     const leaveDrive = () => {
+      claimOwed = false;
+      lastClaim = null;
       if (gridSock.driving) gridSock.sendFrames(driveLeaveFrames());
       gridSock.setDrive(false);
       clearHold();
@@ -889,7 +922,7 @@ export function TerminalView({
       lastFitRef.current = dims;
       if (!driveRef.current) return;
       gridSock.setDrive(true);
-      applyMeasuredClaim(dims, false);
+      claimMeasured();
     };
 
     // K4: one emit per keyboard/rotation transition — debounce to the
@@ -908,6 +941,8 @@ export function TerminalView({
     const onBoxChange = () => {
       const el = containerRef.current;
       if (el) setBox({ w: el.clientWidth, h: el.clientHeight });
+      // An owed claim doesn't wait out the debounce.
+      if (claimOwed && driveRef.current) claimMeasured();
       debouncedRefit();
     };
     const ro = new ResizeObserver(onBoxChange);
@@ -919,7 +954,7 @@ export function TerminalView({
     // RO tick still re-fits. Drive is the only path that emits resize.
     window.addEventListener("k2-viewport-resize", debouncedRefit);
 
-    actionsRef.current = { enterDrive, leaveDrive };
+    actionsRef.current = { enterDrive, leaveDrive, metricsChanged };
     rawInputRef.current = (text) => {
       if (!driveRef.current) return;
       gridSock.sendInput(text);
@@ -930,12 +965,18 @@ export function TerminalView({
     if (onInputRef) {
       onInputRef.current = (text: string) => gridSock.sendPtyBytes(text);
     }
-    // Already Driving (reload / remount): plant measured dims so OPEN
-    // flushes set_active. Do not enterDrive here — socket may not be OPEN.
+    // Already Driving (cold open, reload, remount): plant dims measured
+    // now, so OPEN flushes set_active. Not enterDrive: the socket is not
+    // OPEN. Unmeasurable: owed, and OPEN sends only set_mode:claimer.
     if (driveRef.current) {
       gridSock.setDrive(true);
-      const dims = lastFitRef.current ?? measureFit();
-      if (dims) gridSock.noteClaim(dims.cols, dims.rows);
+      const dims = measureFit();
+      if (dims) {
+        lastClaim = dims;
+        gridSock.noteClaim(dims.cols, dims.rows);
+      } else {
+        claimOwed = true;
+      }
     }
 
     // Reload is a grid-only heal: last snapshot stays on screen.
@@ -1000,6 +1041,11 @@ export function TerminalView({
     if (drive) actionsRef.current?.enterDrive();
     else actionsRef.current?.leaveDrive();
   }, [drive]);
+
+  // Cell metrics that land after the socket opened still get the claim out.
+  useEffect(() => {
+    actionsRef.current?.metricsChanged();
+  }, [cellW, cellH]);
 
   const handleReleaseTap = useCallback(() => {
     // Optimistic; the pin_changed {cleared:true} broadcast confirms.
@@ -1402,8 +1448,19 @@ export function TerminalView({
   prevDriveRef.current = drive;
 
   // Watch: scale-to-fit. Drive: 1:1 + hold-and-scale while the
-  // measured resize is in flight. Pinned-by-other still letterboxes.
-  const isActiveViewer = drive && !pinnedByOther(claimState);
+  // measured resize is in flight. Pinned-by-other still letterboxes, and
+  // so does a grid wider than this pane with no resize of ours coming
+  // (another viewer took the size, or the claim was refused): scaled, not
+  // cut off. Height alone never does that — the keyboard changes it.
+  const holding =
+    pendingResize !== null &&
+    (pendingResize.cols !== grid.cols || pendingResize.rows !== grid.viewportRows);
+  const tooWide = box.w > 0 && grid.cols * cellW > Math.max(0, box.w - PAINT_PAD);
+  const isActiveViewer =
+    drive &&
+    claimState.capable &&
+    !pinnedByOther(claimState) &&
+    (holding || !tooWide);
   const lineH = cellH || Math.ceil(FONT_SIZE * LINE_HEIGHT_MULT);
   const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
   const layout = computeScaleLayout({
@@ -1416,8 +1473,8 @@ export function TerminalView({
     isActiveViewer,
     pinned: claimState.pin !== null && !(claimState.claimedByMe && pendingResize !== null),
     pendingResize,
-    // Phone Watch must shrink to the pane. Desktop's 0.4 floor leaves
-    // a 120-col grid ~2× a phone-wide.
+    // The phone must shrink to the pane, in Watch and in a hold.
+    // Desktop's 0.4 floor leaves a 120-col grid ~2× a phone-wide.
     minScale: 0,
   });
   const originX = PAINT_PAD + layout.offsetX;

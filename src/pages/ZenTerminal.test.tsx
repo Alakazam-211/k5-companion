@@ -238,25 +238,39 @@ describe("ZenTerminal", () => {
     // No thread door in this header — Done is the only way out.
     expect(screen.queryByRole("button", { name: "Chat" })).toBeNull();
 
-    expect(termProps[termProps.length - 1]).toEqual({ terminalId: "t1", projectPath: "/ws/aspen", drive: false, hasTapWhileViewing: true });
+    expect(termProps[termProps.length - 1]).toEqual({ terminalId: "t1", projectPath: "/ws/aspen", drive: true, hasTapWhileViewing: true });
+  });
+
+  it("opens in Drive (the pencil), with nothing focused", () => {
+    renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
+    expect(
+      screen.getByRole("button", { name: "Claimer — type and resize" }).getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "Viewer — watch only" }).getAttribute("aria-pressed")
+    ).toBe("false");
+    // From the first render: never Watch first.
+    expect(termProps.every((p) => p.drive === true)).toBe(true);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("Viewer/Claimer switches drive on the same TerminalView", () => {
     renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
     const watch = screen.getByRole("button", { name: "Viewer — watch only" });
     const claim = screen.getByRole("button", { name: "Claimer — type and resize" });
+    fireEvent.click(watch);
     expect(watch.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("terminal-view").getAttribute("data-drive")).toBe("false");
     fireEvent.click(claim);
     expect(claim.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("terminal-view").getAttribute("data-drive")).toBe("true");
-    fireEvent.click(watch);
-    expect(screen.getByTestId("terminal-view").getAttribute("data-drive")).toBe("false");
   });
 
-  it("focusing the composer in view mode switches to Drive (pencil), keeping focus", () => {
+  it("focusing the composer in Watch switches to Drive (pencil), keeping focus", () => {
     renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
     const claim = screen.getByRole("button", { name: "Claimer — type and resize" });
     const input = screen.getByTestId("terminal-composer-input") as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole("button", { name: "Viewer — watch only" }));
     expect(claim.getAttribute("aria-pressed")).toBe("false");
     expect(termProps[termProps.length - 1].drive).toBe(false);
     act(() => input.focus());
@@ -292,6 +306,7 @@ describe("ZenTerminal", () => {
     };
     const setup = () => {
       renderAt({ pathname: zenTerminalPath("t1"), state: { agent: AGENT } });
+      fireEvent.click(screen.getByRole("button", { name: "Viewer — watch only" }));
       return {
         claim: screen.getByRole("button", { name: "Claimer — type and resize" }),
         watch: screen.getByRole("button", { name: "Viewer — watch only" }),
@@ -407,6 +422,7 @@ describe("ZenTerminal", () => {
     expect(watch.style.width).toBe(claim.style.width);
 
     // Toggling slides the thumb and moves the selection.
+    fireEvent.click(watch);
     expect(thumb.style.transform).toBe("translateX(0%)");
     expect(watch.hasAttribute("data-selected")).toBe(true);
     expect(claim.hasAttribute("data-selected")).toBe(false);
