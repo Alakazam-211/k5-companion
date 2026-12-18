@@ -39,9 +39,11 @@ import {
   noteShareSend,
   onShareSent,
   parseShareConversationId,
-  redonateWithPicture,
-  rememberShareTargets,
+  SHARE_SEED_RECENT_MS,
+  refreshKnownShareDonations,
+  refreshShareDonations,
   shareConversationId,
+  shareRefreshTarget,
   shareSentAt,
   withShareAvatars,
   writeShareSnapshot,
@@ -339,91 +341,121 @@ describe("share pictures", () => {
   });
 });
 
-describe("donating again when a picture lands", () => {
-  const atlas = () =>
-    buildShareSnapshot(inputs({ agents: [{ serverId: "s2", addr: "atlas", name: "Atlas", color: "#123456" }] })).conversations;
+describe("keeping the suggestions current (rename, new picture)", () => {
+  const NOW = 1_800_000_000_000;
+  const DAY = 24 * 60 * 60 * 1000;
 
-  /** A send from before (no donation: off iOS), then the app on iOS. */
-  function sentBefore(addr = "atlas") {
-    __setShareIosForTests(false);
-    noteShareSend({ kind: "agent", serverId: "s2", addr, name: "Atlas" }, 10);
-    __setShareIosForTests(true);
+  function snap(over: { atlasName?: string; atlasAt?: number | null } = {}) {
+    return buildShareSnapshot(
+      inputs({
+        now: NOW,
+        agents: [
+          { serverId: "s2", addr: "atlas", name: over.atlasName ?? "Atlas", color: "#123456", lastAt: over.atlasAt === undefined ? NOW - DAY : over.atlasAt },
+          { serverId: "s2", addr: "old", name: "Old", lastAt: NOW - SHARE_SEED_RECENT_MS - DAY },
+        ],
+        dms: [{ serverId: "s1", conv: "42", ext: "k2:connect:ana", name: "Ana", hasPicture: true, lastAt: NOW - 2 * DAY }],
+        channels: [{ serverId: "s1", conv: "7", name: "general", lastAt: NOW - DAY }],
+      })
+    ).conversations;
   }
 
-  it("donates a sent-to conversation again with its picture, once per rev", () => {
-    sentBefore();
-    rememberShareTargets(atlas());
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(true);
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
-    expect(donations()).toEqual([
-      { op: "donate", id: "s2|agent|atlas", title: "Atlas", avatarKey: "share|s2|agent|atlas", color: "#123456", initials: "A", ext: null },
-    ]);
-    // A new picture: once more.
-    expect(redonateWithPicture("s2|agent|atlas", "r2")).toBe(true);
-    expect(donations()).toHaveLength(2);
-  });
+  function refreshes() {
+    return core.invoke.mock.calls
+      .filter((c) => (c[1] as { op?: string } | undefined)?.op === "refresh")
+      .map((c) => (c[1] as { targets: Record<string, unknown>[] }).targets);
+  }
 
-  it("is remembered across launches for the same rev", () => {
-    sentBefore();
-    rememberShareTargets(atlas());
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(true);
-    // A relaunch: the in-memory guard is gone, the stored rev is not.
-    const sent = localStorage.getItem("k2.share.sent.v1");
-    const done = localStorage.getItem("k2.share.redonated.v1");
-    __resetShareTargetsForTests();
-    localStorage.setItem("k2.share.sent.v1", sent as string);
-    localStorage.setItem("k2.share.redonated.v1", done as string);
-    __setShareIosForTests(true);
-    rememberShareTargets(atlas());
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
-    expect(redonateWithPicture("s2|agent|atlas", "r2")).toBe(true);
-  });
-
-  it("never for a conversation not sent to, one not known, or off iOS", () => {
-    __setShareIosForTests(true);
-    rememberShareTargets(atlas());
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
-    expect(redonateWithPicture("s2|agent|atlas", "")).toBe(false);
-    sentBefore();
+  it("sends every conversation once, with how to donate one the native log doesn't know", () => {
     __setShareIosForTests(false);
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
-    // A relaunch whose snapshot doesn't hold it yet: nothing to name it by.
-    const sent = localStorage.getItem("k2.share.sent.v1");
-    __resetShareTargetsForTests();
-    localStorage.setItem("k2.share.sent.v1", sent as string);
+    noteShareSend({ kind: "agent", serverId: "s2", addr: "old", name: "Old" }, 10);
     __setShareIosForTests(true);
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
-    expect(donations()).toEqual([]);
+    expect(refreshShareDonations(snap(), NOW)).toBe(4);
+    const [targets] = refreshes();
+    const by = new Map(targets.map((t) => [t.id, t] as const));
+    // Recent: "in"; sent to from this phone: "out"; a channel is never "in";
+    // anything else only if the log already knows it.
+    expect(by.get("s2|agent|atlas")).toEqual({
+      id: "s2|agent|atlas",
+      title: "Atlas",
+      avatarKey: null,
+      color: "#123456",
+      initials: "A",
+      ext: null,
+      seed: "in",
+    });
+    expect(by.get("s2|agent|old")?.seed).toBe("out");
+    expect(by.get("s1|dm|42")).toMatchObject({ seed: "in", ext: "k2:connect:ana", avatarKey: "box|person:k2:connect:ana" });
+    expect(by.get("s1|channel|7")).not.toHaveProperty("seed");
   });
 
-  it("a send that already carried the picture isn't donated again for it; one without it is", async () => {
+  it("sends only what changed since: a renamed agent goes again, the rest don't", () => {
+    __setShareIosForTests(true);
+    refreshShareDonations(snap(), NOW);
+    expect(refreshShareDonations(snap(), NOW)).toBe(0);
+    expect(refreshShareDonations(snap({ atlasName: "Atlas Prime" }), NOW)).toBe(1);
+    const last = refreshes().at(-1) ?? [];
+    expect(last).toEqual([expect.objectContaining({ id: "s2|agent|atlas", title: "Atlas Prime", initials: "AP" })]);
+    expect(refreshes()).toHaveLength(2);
+  });
+
+  it("a new picture waits until it is in the native cache, then goes with its key", async () => {
     __setShareIosForTests(true);
     nativeCache();
+    refreshShareDonations(snap(), NOW);
+    await sharePicture("s2|agent|atlas", "r1", false);
+    const withPicture = withShareAvatars(
+      buildShareSnapshot(inputs({ now: NOW, agents: [{ serverId: "s2", addr: "atlas", name: "Atlas", color: "#123456", lastAt: NOW - DAY }] })),
+      { "s2|agent|atlas": "share|s2|agent|atlas" }
+    ).conversations;
+    // Queued, not landed: nothing yet (it would donate the old picture).
+    expect(refreshShareDonations(withPicture, NOW)).toBe(0);
+    await flushAvatarCache();
+    // Landed (sharePictures calls this): it goes, named by its share key.
+    expect(refreshKnownShareDonations(NOW)).toBe(1);
+    expect(refreshes().at(-1)).toEqual([expect.objectContaining({ id: "s2|agent|atlas", avatarKey: "share|s2|agent|atlas" })]);
+    // The same picture again: nothing.
     await sharePicture("s2|agent|atlas", "r1");
-    noteShareSend({ kind: "agent", serverId: "s2", addr: "atlas", name: "Atlas" }, 10);
-    expect(donations()[0].avatarKey).toBe("share|s2|agent|atlas");
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
-
-    // Before its picture is cached: the landing donates again.
-    noteShareSend({ kind: "agent", serverId: "s2", addr: "demo", name: "Demo" }, 11);
-    expect(donations()[1].avatarKey).toBeNull();
-    expect(redonateWithPicture("s2|agent|demo", "r1")).toBe(true);
-    expect(donations()[2].avatarKey).toBe("share|s2|agent|demo");
+    expect(refreshKnownShareDonations(NOW)).toBe(0);
+    // A newer picture under the same key: once more, after it lands.
+    await sharePicture("s2|agent|atlas", "r2", false);
+    expect(refreshKnownShareDonations(NOW)).toBe(0);
+    await flushAvatarCache();
+    expect(refreshKnownShareDonations(NOW)).toBe(1);
   });
 
-  it("a removed server forgets what it donated", async () => {
+  it("off iOS nothing is sent; a failed call is tried again with the next snapshot", async () => {
+    __setShareIosForTests(false);
+    expect(refreshShareDonations(snap(), NOW)).toBe(0);
+    expect(refreshes()).toEqual([]);
     __setShareIosForTests(true);
-    noteShareSend({ kind: "agent", serverId: "s2", addr: "atlas", name: "Atlas" }, 10);
-    await forgetShareServer("s2");
-    expect(redonateWithPicture("s2|agent|atlas", "r1")).toBe(false);
-  });
-
-  it("never throws, even when the plugin fails", () => {
-    __setShareIosForTests(true);
-    noteShareSend({ kind: "agent", serverId: "s2", addr: "atlas", name: "Atlas" }, 10);
     core.invoke.mockImplementation(async () => {
       throw new Error("no plugin");
     });
-    expect(() => redonateWithPicture("s2|agent|atlas", "r1")).not.toThrow();
+    expect(() => refreshShareDonations(snap(), NOW)).not.toThrow();
+    await new Promise((r) => setTimeout(r, 0));
+    core.invoke.mockImplementation(async () => ({ ok: true }));
+    expect(refreshShareDonations(snap(), NOW)).toBe(4);
+  });
+
+  it("a removed server's conversations are sent again if it comes back", async () => {
+    __setShareIosForTests(true);
+    refreshShareDonations(snap(), NOW);
+    await forgetShareServer("s2");
+    expect(refreshKnownShareDonations(NOW)).toBe(0);
+    expect(refreshShareDonations(snap(), NOW)).toBe(2);
+  });
+
+  it("tidies the old once-per-rev store away", () => {
+    localStorage.setItem("k2.share.redonated.v1", JSON.stringify({ "s2|agent|atlas": "r1" }));
+    __setShareIosForTests(true);
+    refreshShareDonations([], NOW);
+    expect(localStorage.getItem("k2.share.redonated.v1")).toBeNull();
+  });
+
+  it("a conversation without a name or a known id is left out", () => {
+    const [c] = snap();
+    expect(shareRefreshTarget({ ...c, title: "  " }, {}, NOW)).toBeNull();
+    expect(shareRefreshTarget({ ...c, id: "nope" }, {}, NOW)).toBeNull();
+    expect(shareRefreshTarget({ ...c, lastAt: null }, {}, NOW)).not.toHaveProperty("seed");
   });
 });

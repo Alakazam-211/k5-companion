@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // The share sheet's pictures: the ones the app draws (agent picture store,
 // person pictures), queued under share|<conversation id> on any server,
-// SVGs drawn as PNG first, and a landed picture donating again.
+// on the color drawn behind them, SVGs drawn as PNG first (an empty drawing
+// skipped), and a landed picture refreshing the suggestions.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const share = vi.hoisted(() => ({ redonate: vi.fn((..._a: unknown[]) => true) }));
+const share = vi.hoisted(() => ({ refresh: vi.fn((..._a: unknown[]) => 0) }));
 vi.mock("../lib/shareTargets", async (orig) => ({
   ...(await orig<typeof import("../lib/shareTargets")>()),
-  redonateWithPicture: share.redonate,
+  refreshKnownShareDonations: share.refresh,
 }));
 
 import {
@@ -21,10 +22,14 @@ import type { ShareAgentSource, ShareDmSource } from "../lib/shareTargets";
 import { useAgentPictures, type AgentPicture } from "./agentPictureStore";
 import { pictureKey, usePersonPictures } from "./homeChat/personPictures";
 import {
+  SHARE_PICTURE_BG,
   __resetSharePicturesForTests,
   heldShareAvatars,
+  isBlankPixels,
   queueSharePictures,
+  sharePictureBg,
   sharePictureItems,
+  sharePictureRev,
   sharePictureSources,
   startSharePictures,
 } from "./sharePictures";
@@ -58,7 +63,7 @@ const dm = (conv: string, ext: string, hasPicture: boolean): ShareDmSource => ({
 
 beforeEach(() => {
   calls = [];
-  share.redonate.mockClear();
+  share.refresh.mockClear();
   __resetSharePicturesForTests();
   nativeCache();
   useAgentPictures.setState({
@@ -94,12 +99,13 @@ describe("where the pictures come from", () => {
       ],
       dms: [dm("42", "k2:connect:ana", true), dm("43", "k2:connect:ana", false), dm("44", "k2:connect:bo", true)],
     });
+    const bg = SHARE_PICTURE_BG;
     expect(sources).toEqual([
-      { id: "s1|agent|inline", rev: "ir1", url: PNG },
-      { id: "s1|agent|byrev", rev: "ir2", url: JPG },
-      { id: "s1|agent|stored", rev: "ir4", url: PNG },
-      { id: "s1|agent|bare", rev: iconRevFallback(PNG2), url: PNG2 },
-      { id: "s1|dm|42", rev: "pr1", url: JPG },
+      { id: "s1|agent|inline", rev: "ir1", url: PNG, bg },
+      { id: "s1|agent|byrev", rev: "ir2", url: JPG, bg },
+      { id: "s1|agent|stored", rev: "ir4", url: PNG, bg },
+      { id: "s1|agent|bare", rev: iconRevFallback(PNG2), url: PNG2, bg },
+      { id: "s1|dm|42", rev: "pr1", url: JPG, bg },
     ]);
   });
 
@@ -112,12 +118,13 @@ describe("where the pictures come from", () => {
   });
 
   it("raster pictures go as they are, SVGs are drawn first, anything else is skipped", () => {
+    const bg = "#123456";
     const { ready, svg } = sharePictureItems([
-      { id: "S1|agent|A", rev: "r", url: PNG },
-      { id: "s1|agent|v", rev: "r", url: SVG },
-      { id: "s1|agent|x", rev: "r", url: "data:image/png" },
+      { id: "S1|agent|A", rev: "r", url: PNG, bg },
+      { id: "s1|agent|v", rev: "r", url: SVG, bg },
+      { id: "s1|agent|x", rev: "r", url: "data:image/png", bg },
     ]);
-    expect(ready).toEqual([{ key: "share|s1|agent|a", rev: "r", dataUrl: PNG }]);
+    expect(ready).toEqual([{ key: "share|s1|agent|a", rev: "r~#123456", dataUrl: PNG, bg }]);
     expect(svg.map((s) => s.id)).toEqual(["s1|agent|v"]);
   });
 });
@@ -155,7 +162,9 @@ describe("queueing and the keys conversations name", () => {
     expect(queueSharePictures(input, wanted, later)).toEqual({ "s1|agent|v": "share|s1|agent|v" });
     expect(rasterize).toHaveBeenCalledTimes(1);
     await flushAvatarCache();
-    expect(calls).toEqual([[{ key: "share|s1|agent|v", rev: iconRevFallback(SVG), dataUrl: DRAWN }]]);
+    expect(calls).toEqual([
+      [{ key: "share|s1|agent|v", rev: `${iconRevFallback(SVG)}~${SHARE_PICTURE_BG}`, dataUrl: DRAWN, bg: SHARE_PICTURE_BG }],
+    ]);
   });
 
   it("an SVG that won't draw is skipped quietly and not tried again", async () => {
@@ -175,13 +184,70 @@ describe("queueing and the keys conversations name", () => {
   });
 });
 
+describe("the color behind a picture", () => {
+  it("is the agent's or the person's color, else the app's gray; anything else isn't a color", () => {
+    const sources = sharePictureSources({
+      agents: [agent("a", { projectId: "P1", color: "#AA3300" }), agent("b", { projectId: "P2", color: "var(--x)" })],
+      dms: [{ ...dm("42", "k2:connect:ana", true), color: "#3a9e96" }],
+    });
+    expect(sources.map((s) => s.bg)).toEqual(["#aa3300", SHARE_PICTURE_BG, "#3a9e96"]);
+    expect(sharePictureBg("#abc")).toBe("#abc");
+    expect(sharePictureBg("#11223344")).toBe("#11223344");
+    expect(sharePictureBg("red")).toBe(SHARE_PICTURE_BG);
+    expect(sharePictureBg(null)).toBe(SHARE_PICTURE_BG);
+  });
+
+  it("is part of the cache rev, so a new color stores the picture again", async () => {
+    const input = (color: string) => ({ agents: [agent("a", { projectId: "P1", color })], dms: [] });
+    const wanted = new Set(["s1|agent|a"]);
+    queueSharePictures(input("#111111"), wanted);
+    await flushAvatarCache();
+    queueSharePictures(input("#111111"), wanted);
+    expect(__pendingAvatarKeysForTests()).toEqual([]);
+    queueSharePictures(input("#222222"), wanted);
+    await flushAvatarCache();
+    expect(calls.map((c) => c.map((it) => [it.rev, it.bg]))).toEqual([
+      [["ir1~#111111", "#111111"]],
+      [["ir1~#222222", "#222222"]],
+    ]);
+    expect(sharePictureRev({ rev: "ir1", bg: "#222222" })).toBe("ir1~#222222");
+  });
+});
+
+describe("an empty drawing", () => {
+  it("is every pixel clear; one visible pixel is a drawing", () => {
+    expect(isBlankPixels(new Uint8ClampedArray(16))).toBe(true);
+    const px = new Uint8ClampedArray(16);
+    px[11] = 1;
+    expect(isBlankPixels(px)).toBe(false);
+    // Color with no alpha is still clear.
+    expect(isBlankPixels(Uint8ClampedArray.from([255, 255, 255, 0]))).toBe(true);
+  });
+});
+
 describe("a picture landing", () => {
-  it("donates its conversation again with the rev that landed", async () => {
+  it("refreshes the share sheet's suggestions (its conversation may wait for it)", async () => {
     const stop = startSharePictures();
     queueSharePictures({ agents: [agent("Atlas", { projectId: "P1" })], dms: [] }, new Set(["s1|agent|Atlas"]));
     await flushAvatarCache();
-    // The key is lowercased; the conversation id keeps its case.
-    expect(share.redonate).toHaveBeenCalledWith("s1|agent|Atlas", "ir1");
+    expect(share.refresh).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("not for a picture that isn't a share picture", async () => {
+    __setAvatarCacheDepsForTests({
+      enabled: () => true,
+      availability: async () => ({ available: true, platform: "ios" }),
+      call: async () => ({ available: true }),
+      serverUrl: () => "https://box.k2.dev",
+      flushMs: 60_000,
+    });
+    // After the deps: setting them forgets the listeners.
+    const stop = startSharePictures();
+    const { queueAvatar } = await import("../lib/avatarCache");
+    queueAvatar("s1", "P1", PNG, "r1");
+    await flushAvatarCache();
+    expect(share.refresh).not.toHaveBeenCalled();
     stop();
   });
 });

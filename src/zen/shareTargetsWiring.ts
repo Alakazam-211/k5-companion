@@ -7,7 +7,7 @@ import {
   buildShareSnapshot,
   forgetShareServer,
   onShareSent,
-  rememberShareTargets,
+  refreshShareDonations,
   shareSentAt,
   withShareAvatars,
   writeShareSnapshot,
@@ -37,7 +37,9 @@ import { queueSharePictures, startSharePictures } from "./sharePictures";
 // multi-server rows, else the saved lists), and Home chat's DMs and
 // channels (the summary, the people list, the channel names). Rewritten a
 // moment after any of them changes (debounced), and after each send. Each
-// write also queues the conversations' pictures (zen/sharePictures.ts).
+// write also queues the conversations' pictures (zen/sharePictures.ts) and
+// refreshes the share sheet's suggestions whose name or picture changed (a
+// renamed agent, a new picture: lib/shareTargets `refreshShareDonations`).
 
 export const SHARE_SNAPSHOT_DELAY_MS = 2_000;
 
@@ -154,8 +156,9 @@ function writeShareNow(): void {
   // A picture drawn later (an SVG) writes the snapshot again.
   const avatars = queueSharePictures(input, wanted, () => scheduleShareSnapshot());
   const snap = withShareAvatars(plain, avatars);
-  rememberShareTargets(snap.conversations);
+  // The snapshot first: the notification extension reads its picture keys.
   void writeShareSnapshot(snap);
+  refreshShareDonations(snap.conversations);
 }
 
 /** Write the snapshot a moment from now (one write for a burst). */

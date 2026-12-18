@@ -9,11 +9,13 @@ vi.mock("./zenScope", async () => (await import("../test/zenScopeMock")).zenScop
 const share = vi.hoisted(() => ({
   writeShareSnapshot: vi.fn(async (..._a: unknown[]) => true),
   forgetShareServer: vi.fn(async (..._a: unknown[]) => {}),
+  refreshShareDonations: vi.fn((..._a: unknown[]) => 0),
 }));
 vi.mock("../lib/shareTargets", async (orig) => ({
   ...(await orig<typeof import("../lib/shareTargets")>()),
   writeShareSnapshot: share.writeShareSnapshot,
   forgetShareServer: share.forgetShareServer,
+  refreshShareDonations: share.refreshShareDonations,
 }));
 
 import { useServersStore, type ServerEntry } from "../stores/servers";
@@ -48,6 +50,7 @@ beforeEach(() => {
   __resetShareWiringForTests();
   share.writeShareSnapshot.mockClear();
   share.forgetShareServer.mockClear();
+  share.refreshShareDonations.mockClear();
   setZenScope(fakeScope({ id: "s1", username: "sam", label: "Box" }));
   useServersStore.setState({
     servers: [entry("s1", "https://box.k2.dev", "Box"), entry("s2", "https://out.k2.dev")],
@@ -126,6 +129,22 @@ describe("keeping it current", () => {
     expect(share.writeShareSnapshot).toHaveBeenCalledTimes(3);
     const third = share.writeShareSnapshot.mock.calls[2][0] as ShareSnapshot;
     expect(third.conversations[0].id).toBe("s1|agent|atlas");
+    stop();
+  });
+
+  it("a renamed agent rewrites the snapshot and refreshes the suggestions with the new name", async () => {
+    const stop = startShareTargets();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(share.refreshShareDonations).toHaveBeenCalledTimes(1);
+    const first = share.refreshShareDonations.mock.calls[0][0] as ShareSnapshot["conversations"];
+    expect(first).toBe((share.writeShareSnapshot.mock.calls[0][0] as ShareSnapshot).conversations);
+    expect(first.find((c) => c.id === "s1|agent|atlas")?.title).toBe("Atlas");
+
+    useZenStore.setState({ agents: AGENTS.map((a) => (a.id === "atlas" ? { ...a, name: "Atlas Prime" } : a)) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(share.refreshShareDonations).toHaveBeenCalledTimes(2);
+    const second = share.refreshShareDonations.mock.calls[1][0] as ShareSnapshot["conversations"];
+    expect(second.find((c) => c.id === "s1|agent|atlas")).toMatchObject({ title: "Atlas Prime", initials: "AP" });
     stop();
   });
 

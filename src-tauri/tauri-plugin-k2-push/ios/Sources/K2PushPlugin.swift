@@ -914,6 +914,9 @@ class K2PushPlugin: Plugin {
   /// `{op: "snapshot", json}` writes the share sheet's snapshot to the App
   /// Group; `{op: "donate", id, title, avatarKey?, color?, initials?, ext?}`
   /// donates one sent message for the share sheet's suggestions;
+  /// `{op: "refresh", targets: [{id, title, avatarKey?, color?, initials?,
+  /// ext?, seed?}]}` donates again each conversation iOS was told about
+  /// whose name or picture changed (K2ShareDonations `refresh`);
   /// `{op: "forget", server}` deletes a removed server's suggestions;
   /// `{op: "clear"}` deletes the snapshot and every suggestion.
   @objc public func shareOp(_ invoke: Invoke) {
@@ -939,6 +942,15 @@ class K2PushPlugin: Plugin {
         ext: args.ext)
       K2PushPlugin.shareQueue.async {
         K2ShareDonations.donateOutgoing(target) { ok in invoke.resolve(["ok": ok]) }
+      }
+    case "refresh":
+      let targets = (args.targets ?? []).map {
+        K2ShareDonations.Target(
+          id: $0.id, title: $0.title, avatarKey: $0.avatarKey, color: $0.color, initials: $0.initials, ext: $0.ext,
+          seed: $0.seed)
+      }
+      K2PushPlugin.shareQueue.async {
+        invoke.resolve(["ok": true, "donated": K2ShareDonations.refresh(targets)])
       }
     case "forget":
       K2ShareDonations.forget(server: args.server ?? "") { ok in invoke.resolve(["ok": ok]) }
@@ -1633,6 +1645,19 @@ private struct ShareOpArgs: Decodable {
   let ext: String?
   /// `forget`: the saved server id.
   let server: String?
+  /// `refresh`: the conversations as the app names them now.
+  let targets: [ShareTargetArg]?
+}
+
+private struct ShareTargetArg: Decodable {
+  let id: String
+  let title: String
+  let avatarKey: String?
+  let color: String?
+  let initials: String?
+  let ext: String?
+  /// "out" or "in": see K2ShareDonations `refresh`.
+  let seed: String?
 }
 
 private struct TokenOpArgs: Decodable {
@@ -1691,6 +1716,10 @@ private struct AvatarItemArg: Decodable {
   let key: String
   let rev: String
   let dataUrl: String
+  /// `#rrggbb` painted under the picture (the share sheet's pictures: the
+  /// color the app draws behind a picture that sees through). The app's
+  /// rev names it, so a new color is a new rev.
+  let bg: String?
 }
 
 /// Layout shared with the Notification Service Extension (keep in sync
@@ -1771,7 +1800,7 @@ enum K2AvatarStore {
       }
       guard let data = decodeDataUrl(item.dataUrl),
         let image = UIImage(data: data),
-        let png = squarePNG(image)
+        let png = squarePNG(image, background: item.bg.flatMap { K2ShareTargets.color(fromHex: $0) })
       else {
         out.failed += 1
         continue
@@ -1833,8 +1862,9 @@ enum K2AvatarStore {
     return payload.removingPercentEncoding?.data(using: .utf8)
   }
 
-  /// Aspect-fill into a `side`x`side` square at scale 1 (128 px).
-  static func squarePNG(_ image: UIImage) -> Data? {
+  /// Aspect-fill into a `side`x`side` square at scale 1 (128 px), over
+  /// `background` when given (else what sees through stays clear).
+  static func squarePNG(_ image: UIImage, background: UIColor? = nil) -> Data? {
     let size = image.size
     guard size.width > 0, size.height > 0 else { return nil }
     let format = UIGraphicsImageRendererFormat.default()
@@ -1846,6 +1876,10 @@ enum K2AvatarStore {
     let w = size.width * scale
     let h = size.height * scale
     return renderer.pngData { _ in
+      if let background = background {
+        background.setFill()
+        UIRectFill(CGRect(x: 0, y: 0, width: side, height: side))
+      }
       image.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
     }
   }

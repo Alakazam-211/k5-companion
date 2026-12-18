@@ -66,15 +66,22 @@ final class AvatarView: UIImageView {
 
   func show(_ c: K2ShareTargets.Conversation) {
     showing = c.id
-    let key = c.id as NSString
-    if let hit = Self.cache.object(forKey: key) {
-      image = hit
-      return
-    }
+    // Keyed by how it looks, not only who it is: the extension may stay
+    // alive across shares while the app renames a conversation or caches
+    // a new picture under the same key (a new rev).
     image = nil
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      guard let data = K2ShareTargets.picture(c, side: 96), let img = UIImage(data: data) else { return }
-      Self.cache.setObject(img, forKey: key)
+      let rev = c.avatarKey == nil ? "" : (K2ShareTargets.readAvatarIndex()?.rev(c.avatarKey) ?? "")
+      let key =
+        [c.id, c.title, c.avatarKey ?? "", rev, c.color ?? "", c.initials ?? ""].joined(separator: "\n") as NSString
+      let img: UIImage
+      if let hit = Self.cache.object(forKey: key) {
+        img = hit
+      } else {
+        guard let data = K2ShareTargets.picture(c, side: 96), let made = UIImage(data: data) else { return }
+        Self.cache.setObject(made, forKey: key)
+        img = made
+      }
       DispatchQueue.main.async {
         guard let self = self, self.showing == c.id else { return }
         self.image = img

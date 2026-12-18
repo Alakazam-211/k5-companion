@@ -132,6 +132,13 @@
 // When neither is known, the old ids stay (`thread:…`, `hc:…`). The
 // donation's `groupIdentifier` is the saved server id, so removing a
 // server deletes its suggestions.
+//
+// The picture: the one the app last chose for that conversation (the
+// snapshot's `avatarKey`, K2ShareTargets `snapshotPicture`: the share
+// sheet's own copy, on the color the app draws behind it), else this
+// file's subdomain key, else initials. Each donation under a shared id is
+// noted in the App Group's donation log (K2ShareTargets `noteDonated`), so
+// the app can donate it again when the name or picture changes.
 
 import Intents
 import UIKit
@@ -231,7 +238,7 @@ final class NotificationService: UNNotificationServiceExtension {
       self.original = base
       lock.unlock()
       Self.clearReplacedHomeChat(hc, keeping: request.identifier) {
-        guard let built = Self.homeChatIntent(for: hc, sealed: sealed) else {
+        guard let (built, note) = Self.homeChatDonation(for: hc, sealed: sealed) else {
           self.deliver(base)
           return
         }
@@ -248,7 +255,8 @@ final class NotificationService: UNNotificationServiceExtension {
         let interaction = INInteraction(intent: built, response: nil)
         interaction.direction = .incoming
         if let server = Self.savedServerId(hc.userInfo) { interaction.groupIdentifier = server }
-        interaction.donate { [weak self] _ in
+        interaction.donate { [weak self] error in
+          if error == nil { note?.record() }
           self?.deliver(updated)
         }
       }
@@ -264,7 +272,7 @@ final class NotificationService: UNNotificationServiceExtension {
     self.original = base
     lock.unlock()
 
-    guard let built = Self.communicationIntent(for: incoming, sealed: sealed) else {
+    guard let (built, note) = Self.communicationDonation(for: incoming, sealed: sealed) else {
       deliver(base)
       return
     }
@@ -282,7 +290,8 @@ final class NotificationService: UNNotificationServiceExtension {
     let interaction = INInteraction(intent: built, response: nil)
     interaction.direction = .incoming
     if let server = Self.savedServerId(incoming.userInfo) { interaction.groupIdentifier = server }
-    interaction.donate { [weak self] _ in
+    interaction.donate { [weak self] error in
+      if error == nil { note?.record() }
       // A failed donation still leaves a valid updated content.
       self?.deliver(updated)
     }
@@ -531,17 +540,36 @@ final class NotificationService: UNNotificationServiceExtension {
     }
   }
 
+  /// What a donation under a shared conversation id said: noted in the
+  /// App Group's donation log once iOS took it.
+  struct DonationNote {
+    let id: String
+    let title: String
+    /// The cached picture it carried (nil: initials).
+    let picture: Data?
+
+    func record() {
+      K2ShareTargets.noteDonated(id: id, title: title, picture: picture, incoming: true)
+    }
+  }
+
   /// The sender as a Communication notification (nil: leave it plain). A
   /// DM: the sender; a channel: the sender, in a group named "#channel".
   static func homeChatIntent(for content: UNNotificationContent, sealed: Bool) -> INSendMessageIntent? {
+    homeChatDonation(for: content, sealed: sealed)?.intent
+  }
+
+  static func homeChatDonation(
+    for content: UNNotificationContent, sealed: Bool
+  ) -> (intent: INSendMessageIntent, note: DonationNote?)? {
     let info = content.userInfo
     guard let thread = homeChatThreadId(info) else { return nil }
     var name = string(info, "senderName")
     let dm = string(info, "convKind") == "dm"
-    let conversation =
-      savedServerId(info).flatMap {
-        K2ShareTargets.conversationId(server: $0, kind: dm ? .dm : .channel, key: string(info, "conversationId"))
-      } ?? thread
+    let shareId = savedServerId(info).flatMap {
+      K2ShareTargets.conversationId(server: $0, kind: dm ? .dm : .channel, key: string(info, "conversationId"))
+    }
+    let conversation = shareId ?? thread
     if name.isEmpty && dm { name = content.title.trimmingCharacters(in: .whitespacesAndNewlines) }
     guard !name.isEmpty else { return nil }
     let ext = string(info, "senderExt")
@@ -552,7 +580,13 @@ final class NotificationService: UNNotificationServiceExtension {
     // their picture's rev), so initials, never one they removed. A rev that
     // differs from the cached one still uses the cache (stale beats initials).
     let removed = info["avatarRev"] != nil && string(info, "avatarRev").isEmpty
-    let picture = ext.isEmpty || removed ? nil : cachedAvatar(subdomain: string(info, "subdomain"), projectId: "person:" + ext)
+    // A DM: the app's picture for the conversation first (it is the
+    // sender's); a channel's conversation picture isn't the sender's.
+    let picture =
+      ext.isEmpty || removed
+      ? nil
+      : ((dm ? shareId.flatMap { K2ShareTargets.snapshotPicture($0) } : nil)
+        ?? cachedAvatar(subdomain: string(info, "subdomain"), projectId: "person:" + ext))
     let imageData = picture ?? initialsAvatar(title: name, colorHex: personColorHex(name))
     let image = imageData.map { INImage(imageData: $0) }
     let sender = INPerson(
@@ -593,7 +627,14 @@ final class NotificationService: UNNotificationServiceExtension {
     if let image = image {
       intent.setImage(image, forParameterNamed: \.sender)
     }
-    return intent
+    let note: DonationNote? = shareId.flatMap { id in
+      // A DM is the sender; a channel is named by its name, and its
+      // picture is initials (the sender's picture isn't the channel's).
+      dm
+        ? DonationNote(id: id, title: name, picture: picture)
+        : (channelName.isEmpty ? nil : DonationNote(id: id, title: channelName, picture: nil))
+    }
+    return (intent, note)
   }
 
   /// The app's person colours (homeChatModel.ts `PERSON_COLORS`, the
@@ -630,19 +671,27 @@ final class NotificationService: UNNotificationServiceExtension {
 
   /// nil = leave the notification as it is.
   static func communicationIntent(for content: UNNotificationContent, sealed: Bool = false) -> INSendMessageIntent? {
+    communicationDonation(for: content, sealed: sealed)?.intent
+  }
+
+  static func communicationDonation(
+    for content: UNNotificationContent, sealed: Bool = false
+  ) -> (intent: INSendMessageIntent, note: DonationNote?)? {
     let info = content.userInfo
     let title = content.title.trimmingCharacters(in: .whitespacesAndNewlines)
     let addr = string(info, "addr")
     guard !title.isEmpty, !addr.isEmpty else { return nil }
 
     let conversationId = string(info, "conversationId")
-    let conversation =
-      savedServerId(info).flatMap { K2ShareTargets.conversationId(server: $0, kind: .agent, key: addr) }
-      ?? "thread:" + (conversationId.isEmpty ? addr : conversationId)
+    let shareId = savedServerId(info).flatMap { K2ShareTargets.conversationId(server: $0, kind: .agent, key: addr) }
+    let conversation = shareId ?? "thread:" + (conversationId.isEmpty ? addr : conversationId)
 
-    let imageData =
-      cachedAvatar(subdomain: string(info, "subdomain"), projectId: string(info, "projectId"))
-      ?? initialsAvatar(title: title, colorHex: string(info, "agentColor"))
+    // The app's picture for this agent (its share copy) before the
+    // workspace key: it follows a new picture, and on any server.
+    let cached =
+      shareId.flatMap { K2ShareTargets.snapshotPicture($0) }
+      ?? cachedAvatar(subdomain: string(info, "subdomain"), projectId: string(info, "projectId"))
+    let imageData = cached ?? initialsAvatar(title: title, colorHex: string(info, "agentColor"))
     let image = imageData.map { INImage(imageData: $0) }
 
     let person = INPerson(
@@ -666,7 +715,9 @@ final class NotificationService: UNNotificationServiceExtension {
     if let image = image {
       intent.setImage(image, forParameterNamed: \.sender)
     }
-    return intent
+    // A sidecar's push (`<agent>/<session>`) isn't a share sheet target.
+    let note = shareId.flatMap { addr.contains("/") ? nil : DonationNote(id: $0, title: title, picture: cached) }
+    return (intent, note)
   }
 
   /// The saved server a push is for (the share sheet's conversation ids):

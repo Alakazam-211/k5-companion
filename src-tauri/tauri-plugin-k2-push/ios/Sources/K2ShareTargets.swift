@@ -168,28 +168,65 @@ public enum K2ShareTargets {
 
   // ── Pictures ─────────────────────────────────────────────────────────
 
-  private struct AvatarEntry: Decodable {
+  fileprivate struct AvatarEntry: Decodable {
     let file: String
+    let rev: String?
   }
 
-  private struct AvatarIndex: Decodable {
-    let entries: [String: AvatarEntry]
+  /// The app's `avatars/` cache index, read once for several lookups.
+  public struct AvatarIndex: Decodable {
+    fileprivate let entries: [String: AvatarEntry]
+
+    /// The rev an avatar key was cached under, or nil.
+    public func rev(_ key: String?) -> String? {
+      guard let key = K2ShareTargets.normalizedAvatarKey(key) else { return nil }
+      return entries[key]?.rev
+    }
   }
 
-  /// The cached picture for an avatar key (the app's `avatars/` cache), or nil.
-  public static func avatarPNG(key: String?) -> Data? {
-    guard let key = key?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !key.isEmpty,
-      let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId)
-    else { return nil }
-    let dir = container.appendingPathComponent("avatars", isDirectory: true)
-    guard let raw = try? Data(contentsOf: dir.appendingPathComponent("index.json")),
-      let index = try? JSONDecoder().decode(AvatarIndex.self, from: raw),
+  static func normalizedAvatarKey(_ key: String?) -> String? {
+    guard let k = key?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !k.isEmpty else { return nil }
+    return k
+  }
+
+  static func avatarsDirectory() -> URL? {
+    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId)?
+      .appendingPathComponent("avatars", isDirectory: true)
+  }
+
+  public static func readAvatarIndex() -> AvatarIndex? {
+    guard let dir = avatarsDirectory(), let raw = try? Data(contentsOf: dir.appendingPathComponent("index.json")) else {
+      return nil
+    }
+    return try? JSONDecoder().decode(AvatarIndex.self, from: raw)
+  }
+
+  /// The share sheet's key for a conversation's picture (the app's
+  /// `shareAvatarKey`): `share|<conversation id>`, lowercased.
+  public static func shareAvatarKey(_ conversationId: String) -> String {
+    "share|\(conversationId.trimmingCharacters(in: .whitespacesAndNewlines))".lowercased()
+  }
+
+  /// The cached picture for an avatar key (the app's `avatars/` cache), or
+  /// nil. `index`: one already read (several lookups), else it is read.
+  public static func avatarPNG(key: String?, index: AvatarIndex? = nil) -> Data? {
+    guard let key = normalizedAvatarKey(key), let dir = avatarsDirectory(),
+      let index = index ?? readAvatarIndex(),
       let entry = index.entries[key], !entry.file.isEmpty, !entry.file.contains("/"), !entry.file.hasPrefix(".")
     else { return nil }
     guard let data = try? Data(contentsOf: dir.appendingPathComponent(entry.file)), UIImage(data: data) != nil else {
       return nil
     }
     return data
+  }
+
+  /// The picture the app last chose for a conversation (its snapshot's
+  /// `avatarKey`), when the snapshot lists it and that picture is cached.
+  /// The notification extension uses it before its own key, so a push, the
+  /// share sheet and the Share extension show the same, newest picture.
+  public static func snapshotPicture(_ conversationId: String, in snap: Snapshot? = readSnapshot()) -> Data? {
+    guard let c = snap?.conversation(conversationId), c.avatarKey != nil else { return nil }
+    return avatarPNG(key: c.avatarKey)
   }
 
   /// One or two letters from a name.
@@ -225,6 +262,120 @@ public enum K2ShareTargets {
   /// The conversation's picture: the cached one, else its initials.
   public static func picture(_ c: Conversation, side: CGFloat = 128) -> Data? {
     avatarPNG(key: c.avatarKey) ?? initialsPNG(c.initials ?? initials(c.title), colorHex: c.color, side: side)
+  }
+
+  // ── What iOS was last told (donations) ───────────────────────────────
+  //
+  // iOS's share sheet shows a suggestion with the name and picture of the
+  // conversation's LAST donated interaction, so a rename or a new picture
+  // shows only after a newer donation. Every donation (the app's and
+  // K2Share's sends, the notification extension's received messages, the
+  // app's refreshes) is noted here, per conversation id: the name, a
+  // fingerprint of the cached picture (empty for initials) and whether it
+  // was sent or received. The app compares its current names and pictures
+  // with this log and donates again only what changed (K2ShareDonations
+  // `refresh`). `<App Group>/share/donated.json`, under a file lock (three
+  // processes write it). No message text.
+
+  public struct Donated: Codable, Equatable {
+    /// The name donated.
+    public var t: String
+    /// `pictureFingerprint` of the cached picture donated ("" initials).
+    public var p: String
+    /// "out" (sent) or "in" (received).
+    public var d: String
+    /// Seconds since 1970.
+    public var at: Double
+  }
+
+  public struct DonatedLog: Codable, Equatable {
+    public var v: Int
+    /// When the app's one-time refresh of donations made before this log
+    /// existed began (seconds since 1970; 0: none needed). It stays open
+    /// for `seedWindow`, so conversations whose pictures were still on their
+    /// way at the first refresh are still seeded.
+    public var seededAt: Double?
+    /// "Received" seeds donated so far (capped).
+    public var seededIn: Int?
+    public var entries: [String: Donated]
+  }
+
+  /// How long the one-time refresh stays open after it began.
+  public static let seedWindow: TimeInterval = 10 * 60
+
+  /// Conversations kept in the log (oldest donation goes first).
+  public static let donatedMax = 300
+
+  /// A stable fingerprint of picture bytes ("" for none). FNV-1a 64; only
+  /// a change detector.
+  public static func pictureFingerprint(_ data: Data?) -> String {
+    guard let data = data, !data.isEmpty else { return "" }
+    var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+    for byte in data {
+      hash ^= UInt64(byte)
+      hash = hash &* 0x0000_0100_0000_01b3
+    }
+    return String(format: "%016llx-%llx", hash, UInt64(data.count))
+  }
+
+  /// Read, change and write the log under a lock. Nil when there is no App
+  /// Group. Writes only when `body` changed it.
+  @discardableResult
+  public static func withDonatedLog<T>(_ body: (inout DonatedLog) -> T) -> T? {
+    guard let dir = directory() else { return nil }
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let fd = open(dir.appendingPathComponent("donated.lock").path, O_CREAT | O_RDWR, 0o600)
+    if fd >= 0 { flock(fd, LOCK_EX) }
+    defer {
+      if fd >= 0 {
+        flock(fd, LOCK_UN)
+        close(fd)
+      }
+    }
+    let url = dir.appendingPathComponent("donated.json")
+    let before =
+      (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(DonatedLog.self, from: $0) }
+      ?? DonatedLog(v: 1, seededAt: nil, seededIn: nil, entries: [:])
+    var log = before
+    let out = body(&log)
+    if log.entries.count > donatedMax {
+      let extra = log.entries.count - donatedMax
+      for (key, _) in log.entries.sorted(by: { $0.value.at < $1.value.at }).prefix(extra) {
+        log.entries[key] = nil
+      }
+    }
+    if log != before, let data = try? JSONEncoder().encode(log) {
+      try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    return out
+  }
+
+  /// One donation iOS took. `picture`: the cached picture it carried (nil:
+  /// initials). Ids that aren't ours are ignored.
+  public static func noteDonated(id: String, title: String, picture: Data?, incoming: Bool) {
+    let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard parse(id) != nil, !name.isEmpty else { return }
+    let fp = pictureFingerprint(picture)
+    withDonatedLog { log in
+      log.entries[id] = Donated(t: name, p: fp, d: incoming ? "in" : "out", at: Date().timeIntervalSince1970)
+    }
+  }
+
+  /// A removed server's conversations leave the log.
+  public static func forgetDonated(server: String) {
+    let prefix = server.trimmingCharacters(in: .whitespacesAndNewlines) + "|"
+    guard prefix.count > 1 else { return }
+    withDonatedLog { log in
+      for key in log.entries.keys where key.hasPrefix(prefix) { log.entries[key] = nil }
+    }
+  }
+
+  /// Every suggestion was deleted: nothing donated, nothing to refresh.
+  public static func clearDonated() {
+    withDonatedLog { log in
+      log.entries = [:]
+      log.seededAt = 0
+    }
   }
 
   /// `#RGB`, `#RRGGBB` or `#RRGGBBAA` (the `#` optional).

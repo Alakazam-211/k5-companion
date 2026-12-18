@@ -8,7 +8,7 @@ import {
   takenAvatarRev,
   type AvatarItem,
 } from "../lib/avatarCache";
-import { redonateWithPicture, shareConversationId, type ShareAgentSource, type ShareDmSource } from "../lib/shareTargets";
+import { refreshKnownShareDonations, shareConversationId, type ShareAgentSource, type ShareDmSource } from "../lib/shareTargets";
 import { projectPictureKey, shownIcon, useAgentPictures } from "./agentPictureStore";
 import { pictureKey, usePersonPictures } from "./homeChat/personPictures";
 
@@ -22,17 +22,40 @@ import { pictureKey, usePersonPictures } from "./homeChat/personPictures";
 //     list says they have one;
 //   - a channel: initials.
 //
+// Each is stored on the color the app draws behind it (the agent's or the
+// person's color, else the app's elevated gray): a picture that sees
+// through (a logo on a clear ground) would otherwise look empty in the
+// share sheet, on a background the app never puts it on. The color is
+// part of the cache rev, so a new color redraws it.
+//
 // UIImage can't read SVG, so an SVG picture is drawn on a canvas here and
-// sent as a PNG (once per picture rev per launch; a failure is skipped).
-// When a picture lands natively, a conversation the person sent to is
-// donated again with it (lib/shareTargets `redonateWithPicture`).
+// sent as a PNG (once per picture rev per launch; a failure is skipped). A
+// drawing that came out empty (WebKit may draw an SVG's own embedded images
+// only on a later frame) is tried once more, then skipped, never stored.
+// When a picture lands natively, the suggestions iOS shows are refreshed
+// (lib/shareTargets `refreshKnownShareDonations`).
 
 /** Side of an SVG picture drawn as PNG. */
 export const SHARE_PICTURE_SIDE = 256;
 /** An SVG that hasn't drawn by then is skipped. */
 export const SHARE_RASTER_TIMEOUT_MS = 5_000;
 
-export type SharePictureSource = { id: string; rev: string; url: string };
+/** Behind a picture with no color of its own: the app's elevated gray
+ *  (`--color-bg-elevated`, the Share extension's `ShareStyle.elevated`). */
+export const SHARE_PICTURE_BG = "#2c2c2e";
+
+export type SharePictureSource = { id: string; rev: string; url: string; bg: string };
+
+/** `#rgb`, `#rrggbb` or `#rrggbbaa`, lowercased, else the default. */
+export function sharePictureBg(color: string | null | undefined): string {
+  const c = (color ?? "").trim().toLowerCase();
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(c) ? c : SHARE_PICTURE_BG;
+}
+
+/** The cache rev of a share picture: its own rev and its color. */
+export function sharePictureRev(s: Pick<SharePictureSource, "rev" | "bg">): string {
+  return `${s.rev}~${s.bg}`;
+}
 
 function isImageDataUrl(v: unknown): v is string {
   return typeof v === "string" && /^data:image\//i.test(v.trim()) && v.includes(",");
@@ -70,15 +93,15 @@ export function sharePictureSources(
 ): SharePictureSource[] {
   const out: SharePictureSource[] = [];
   const seen = new Set<string>();
-  const add = (id: string | null, pic: { url: string; rev: string } | null) => {
+  const add = (id: string | null, pic: { url: string; rev: string } | null, color: string | null | undefined) => {
     if (!id || seen.has(id) || !pic) return;
     seen.add(id);
-    out.push({ id, rev: pic.rev, url: pic.url.trim() });
+    out.push({ id, rev: pic.rev, url: pic.url.trim(), bg: sharePictureBg(color) });
   };
   for (const a of input.agents) {
     try {
       const id = shareConversationId(a.serverId, "agent", a.addr);
-      if (id && (!wanted || wanted.has(id))) add(id, agentPicture(a));
+      if (id && (!wanted || wanted.has(id))) add(id, agentPicture(a), a.color);
     } catch {
       /* one row's picture; never the list */
     }
@@ -86,7 +109,7 @@ export function sharePictureSources(
   for (const d of input.dms) {
     try {
       const id = shareConversationId(d.serverId, "dm", d.conv);
-      if (id && (!wanted || wanted.has(id))) add(id, dmPicture(d));
+      if (id && (!wanted || wanted.has(id))) add(id, dmPicture(d), d.color);
     } catch {
       /* as above */
     }
@@ -103,7 +126,7 @@ export function sharePictureItems(sources: ReadonlyArray<SharePictureSource>): {
   const ready: AvatarItem[] = [];
   const svg: SharePictureSource[] = [];
   for (const s of sources) {
-    if (isCacheableIcon(s.url)) ready.push({ key: shareAvatarKey(s.id), rev: s.rev, dataUrl: s.url });
+    if (isCacheableIcon(s.url)) ready.push({ key: shareAvatarKey(s.id), rev: sharePictureRev(s), dataUrl: s.url, bg: s.bg });
     else if (isSvgDataUrl(s.url)) svg.push(s);
   }
   return { ready, svg };
@@ -120,8 +143,18 @@ export function heldShareAvatars(ids: Iterable<string>): Record<string, string> 
   return out;
 }
 
+/** Did a drawing come out empty (every pixel fully clear)? RGBA bytes. */
+export function isBlankPixels(rgba: ArrayLike<number>): boolean {
+  for (let i = 3; i < rgba.length; i += 4) if (rgba[i] !== 0) return false;
+  return true;
+}
+
+/** Wait before drawing an empty SVG drawing again. */
+export const SHARE_RASTER_RETRY_MS = 150;
+
 /** An SVG data URL drawn as a square PNG data URL (aspect-fill, as the
- *  native cache does), or null. Never throws. */
+ *  native cache does), or null: also when it draws empty twice. Never
+ *  throws. */
 export function rasterizeSvg(
   dataUrl: string,
   side = SHARE_PICTURE_SIDE,
@@ -139,7 +172,7 @@ export function rasterizeSvg(
     try {
       if (typeof document === "undefined" || typeof Image === "undefined") return finish(null);
       const img = new Image();
-      img.onload = () => {
+      const draw = (again: boolean) => {
         try {
           const canvas = document.createElement("canvas");
           canvas.width = side;
@@ -151,11 +184,21 @@ export function rasterizeSvg(
           const h = img.naturalHeight || side;
           const k = Math.max(side / w, side / h);
           ctx.drawImage(img, (side - w * k) / 2, (side - h * k) / 2, w * k, h * k);
+          if (isBlankPixels(ctx.getImageData(0, 0, side, side).data)) {
+            if (again) setTimeout(() => draw(false), SHARE_RASTER_RETRY_MS);
+            else finish(null);
+            return;
+          }
           const png = canvas.toDataURL("image/png");
           finish(isCacheableIcon(png) ? png : null);
         } catch {
           finish(null);
         }
+      };
+      img.onload = () => {
+        // Decoded first where the engine can (embedded images included).
+        const ready = typeof img.decode === "function" ? img.decode().catch(() => {}) : Promise.resolve();
+        void ready.then(() => draw(true));
       };
       img.onerror = () => finish(null);
       img.src = dataUrl;
@@ -190,9 +233,10 @@ export function queueSharePictures(
     const { ready, svg } = sharePictureItems(sources);
     for (const s of svg) {
       const key = shareAvatarKey(s.id);
-      const memo = `${key}\n${s.rev}`;
+      const rev = sharePictureRev(s);
+      const memo = `${key}\n${rev}`;
       const png = drawn.get(memo);
-      if (png) ready.push({ key, rev: s.rev, dataUrl: png });
+      if (png) ready.push({ key, rev, dataUrl: png, bg: s.bg });
       if (drawn.has(memo) || drawing.has(memo)) continue;
       drawing.add(memo);
       void deps
@@ -202,7 +246,7 @@ export function queueSharePictures(
           drawing.delete(memo);
           drawn.set(memo, out && isCacheableIcon(out) ? out : null);
           if (!out || !isCacheableIcon(out)) return;
-          queueShareAvatars([{ key, rev: s.rev, dataUrl: out }]);
+          queueShareAvatars([{ key, rev, dataUrl: out, bg: s.bg }]);
           try {
             later?.();
           } catch {
@@ -217,14 +261,11 @@ export function queueSharePictures(
   }
 }
 
-/** Donate a sent-to conversation again when its share picture lands;
- *  returns the stop. */
+/** Refresh the share sheet's suggestions when a share picture lands (its
+ *  conversation may wait for it); returns the stop. */
 export function startSharePictures(): () => void {
   return onAvatarsTaken((items) => {
-    for (const it of items) {
-      const id = convOfKey.get(it.key);
-      if (id) redonateWithPicture(id, it.rev);
-    }
+    if (items.some((it) => convOfKey.has(it.key))) refreshKnownShareDonations();
   });
 }
 

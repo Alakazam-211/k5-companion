@@ -32,12 +32,20 @@ import { hostedLabelOf } from "./hostedZones";
 //
 // The share sheet (lib/shareTargets.ts) puts its pictures in the same cache
 // under `share|<conversation id>` (`shareAvatarKey`), from the pictures the
-// app draws (zen/sharePictures.ts); no hosted subdomain needed.
+// app draws (zen/sharePictures.ts), on the color the app draws behind them
+// (`bg`); no hosted subdomain needed.
 //
 // Best-effort and quiet: coalesced on a short timer, no-op unless the
 // push plugin is available on iOS, and nothing here throws into callers.
 
-export type AvatarItem = { key: string; rev: string; dataUrl: string };
+export type AvatarItem = {
+  key: string;
+  rev: string;
+  dataUrl: string;
+  /** `#rrggbb` painted under the picture natively (share pictures: the
+   *  color the app draws behind one that sees through). Part of `rev`. */
+  bg?: string | null;
+};
 
 type CacheResult = {
   available: boolean;

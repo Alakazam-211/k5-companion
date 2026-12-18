@@ -14,7 +14,7 @@ sheet; the app doesn't open.
 | Snapshot | `src/lib/shareTargets.ts` (builder), `src/zen/shareTargetsWiring.ts` (stores → snapshot) | The app writes `<App Group>/share/targets.json` a moment after its lists change |
 | Donations | `noteShareSend` (app), `K2ShareDonations.swift` (native) | An outgoing `INSendMessageIntent` each time the person sends in a Thread, DM or channel |
 | Shared Swift | `tauri-plugin-k2-push/ios/Sources/K2ShareTargets.swift`, `K2ShareDonations.swift`, `K2SecureTokens.swift` | Compiled into the plugin, and into the extensions that need them (project.yml) |
-| Native command | `plugin:k2-push\|share_op` (iOS `shareOp`) | `snapshot`, `donate`, `forget`, `clear` |
+| Native command | `plugin:k2-push\|share_op` (iOS `shareOp`) | `snapshot`, `donate`, `refresh`, `forget`, `clear` |
 
 ## The conversation id
 
@@ -56,9 +56,43 @@ holds.
 
 Share pictures (`src/zen/sharePictures.ts`) are the ones the app draws: an
 agent's workspace picture from the agent picture store, a DM's person
-picture; channels use initials. An SVG is drawn as a 256px PNG first. When
-a sent-to conversation's picture first lands (or changes), its suggestion
-is donated again with it, once per picture rev.
+picture; channels use initials. Each is stored on the color the app draws
+behind it (the agent's or the person's color, else the app's gray,
+`#2c2c2e`), so a picture with a clear background doesn't look empty in the
+share sheet; the color is part of the cache rev. An SVG is drawn as a 256px
+PNG first; a drawing that comes out empty is tried once more, then skipped.
+
+## Keeping suggestions current
+
+iOS shows a suggestion with the name and picture of its last donated
+interaction. Without a newer donation, a renamed agent or a new picture
+keeps the old one there.
+
+- Every donation is noted in `<App Group>/share/donated.json` (under a file
+  lock): per conversation id, the name, a fingerprint of the cached picture
+  (empty for initials) and whether it was sent or received. The app's and
+  K2Share's sends note theirs (`K2ShareDonations`), and so does the
+  notification extension for received messages (`K2ShareTargets
+  noteDonated`).
+- After each snapshot write, and when a share picture lands, the app sends
+  the conversations whose look changed since it last sent them (name,
+  picture key, the rev cached under it, color) to `share_op` `refresh`. A
+  conversation whose new picture is still queued waits for it.
+- `refresh` donates again each conversation the log knows whose name or
+  picture fingerprint differs, the way it was last donated (sent: as the
+  app sends; received: the agent or person as the sender, no text). A
+  received channel message isn't redone (it names its sender). Old
+  interactions are not deleted first: that would also drop the history iOS
+  ranks suggestions by.
+- Once, in the 10 minutes after the first `refresh` since the log appeared,
+  conversations it doesn't know are donated too if the person sent there
+  from this phone ("out"), or, at most 20, agents and DMs active in the last
+  14 days ("in"): they may hold names from before the log. (A window, not a
+  single call: a conversation waiting for its picture joins a later call.)
+- The notification extension shows the picture the snapshot names for the
+  conversation (the share picture) before its own subdomain key, so a push,
+  the suggestion and the Share extension agree.
+- A removed server's entries leave the log (`forget`); `clear` empties it.
 
 Agents come from the Agents list (main agents only: no groups, no sidecar
 sessions). DMs and channels come from Home chat's summary, people and
