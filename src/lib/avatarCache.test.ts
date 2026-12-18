@@ -158,6 +158,22 @@ describe("queue + flush", () => {
     ]);
   });
 
+  it("a flush with nothing queued doesn't stop later flushes", async () => {
+    await flushAvatarCache();
+    queueServerAvatars("s1", rows({ id: "p1", iconUrl: PNG }));
+    await flushAvatarCache();
+    expect(calls).toHaveLength(1);
+    // A queued picture taken back (its sent rev again) before the timer:
+    // the timer's flush finds nothing, and the cache still works after.
+    queueServerAvatars("s1", rows({ id: "p1", iconUrl: JPG }));
+    queueServerAvatars("s1", rows({ id: "p1", iconUrl: PNG }));
+    expect(__pendingAvatarKeysForTests()).toEqual([]);
+    await tick();
+    queueServerAvatars("s1", rows({ id: "p2", iconUrl: PNG }));
+    await tick();
+    expect(calls.map((c) => c.map((i) => i.key))).toEqual([["alice|p1"], ["alice|p2"]]);
+  });
+
   it("does not resend an unchanged rev; a changed icon goes again", async () => {
     queueServerAvatars("s1", rows({ id: "p1", iconUrl: PNG }));
     await tick();

@@ -364,9 +364,12 @@ export function onAvatarsTaken(fn: (items: { key: string; rev: string }[]) => vo
  *  one run. Never throws. */
 export function flushAvatarCache(): Promise<void> {
   if (flushing) return flushing;
-  flushing = (async () => {
+  // Nothing to send: no run. (A run that ended without awaiting cleared
+  // `flushing` before it was set, and every later flush then returned that
+  // finished run: the cache stopped taking pictures for the session.)
+  if (!pending.size) return Promise.resolve();
+  const run = (async () => {
     try {
-      if (!pending.size) return;
       const avail = await deps.availability();
       if (!avail.available || avail.platform !== "ios") {
         disabled = true;
@@ -404,11 +407,13 @@ export function flushAvatarCache(): Promise<void> {
       }
     } catch (e) {
       console.warn("[avatars] flush skipped:", e);
-    } finally {
-      flushing = null;
     }
   })();
-  return flushing;
+  flushing = run;
+  void run.finally(() => {
+    if (flushing === run) flushing = null;
+  });
+  return run;
 }
 
 /** Tests only: swap the platform edges and forget all state. */

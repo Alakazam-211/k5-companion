@@ -365,6 +365,11 @@ describe("keeping the suggestions current (rename, new picture)", () => {
       .map((c) => (c[1] as { targets: Record<string, unknown>[] }).targets);
   }
 
+  function lastRefresh() {
+    const all = refreshes();
+    return all[all.length - 1] ?? [];
+  }
+
   it("sends every conversation once, with how to donate one the native log doesn't know", () => {
     __setShareIosForTests(false);
     noteShareSend({ kind: "agent", serverId: "s2", addr: "old", name: "Old" }, 10);
@@ -393,8 +398,7 @@ describe("keeping the suggestions current (rename, new picture)", () => {
     refreshShareDonations(snap(), NOW);
     expect(refreshShareDonations(snap(), NOW)).toBe(0);
     expect(refreshShareDonations(snap({ atlasName: "Atlas Prime" }), NOW)).toBe(1);
-    const last = refreshes().at(-1) ?? [];
-    expect(last).toEqual([expect.objectContaining({ id: "s2|agent|atlas", title: "Atlas Prime", initials: "AP" })]);
+    expect(lastRefresh()).toEqual([expect.objectContaining({ id: "s2|agent|atlas", title: "Atlas Prime", initials: "AP" })]);
     expect(refreshes()).toHaveLength(2);
   });
 
@@ -412,7 +416,7 @@ describe("keeping the suggestions current (rename, new picture)", () => {
     await flushAvatarCache();
     // Landed (sharePictures calls this): it goes, named by its share key.
     expect(refreshKnownShareDonations(NOW)).toBe(1);
-    expect(refreshes().at(-1)).toEqual([expect.objectContaining({ id: "s2|agent|atlas", avatarKey: "share|s2|agent|atlas" })]);
+    expect(lastRefresh()).toEqual([expect.objectContaining({ id: "s2|agent|atlas", avatarKey: "share|s2|agent|atlas" })]);
     // The same picture again: nothing.
     await sharePicture("s2|agent|atlas", "r1");
     expect(refreshKnownShareDonations(NOW)).toBe(0);
