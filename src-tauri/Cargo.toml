@@ -1,6 +1,6 @@
 [package]
 name = "k2so-companion"
-version = "5.0.2"
+version = "5.0.3"
 description = "Mobile companion for K2 agent orchestrator"
 authors = ["Alakazam Labs"]
 edition = "2021"
