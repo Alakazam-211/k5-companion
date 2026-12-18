@@ -220,6 +220,11 @@ interface Props {
    *  from the first render (the page opens in Drive): the claim then goes
    *  out when the socket opens, or once the pane can be measured. */
   drive?: boolean;
+  /** Has the person acted in this open of the terminal (typed, tapped a
+   *  key, the output, the message field or the pencil)? Until then a copy
+   *  made by a program in it (OSC 52) never replaces this phone's
+   *  clipboard, although the page already drives. */
+  personActedRef: { readonly current: boolean };
   /** Optional: a plain tap on the grid while watching (not Drive) — the
    *  same tap classification as everywhere else, so drags (scroll) and
    *  long-press selection never fire it. Called synchronously inside
@@ -245,6 +250,7 @@ export function TerminalView({
   onInputRef,
   onReloadRef,
   drive = false,
+  personActedRef,
   onTapWhileViewing,
   leaveLeftEdge = 0,
 }: Props) {
@@ -784,11 +790,13 @@ export function TerminalView({
         // OSC 52 copy from the child app (payload decoded + size-capped
         // daemon-side; read-back is never implemented). Apply only while
         // this connection may drive (claimer) — wezterm's attached-client
-        // model, so a phone passively viewing a desktop session never has
-        // its clipboard replaced. Dedupe against the last APPLIED value.
+        // model — and the person has acted here: opening a terminal drives
+        // by itself, and a phone that only looks on never has its
+        // clipboard replaced. Dedupe against the last APPLIED value.
         const text = clipboardTextFromPayload(frame.payload);
         if (
           claimRef.current.mode === "claimer" &&
+          personActedRef.current &&
           shouldApplyOsc52(lastOsc52Ref.current, text)
         ) {
           lastOsc52Ref.current = text;
@@ -1034,7 +1042,7 @@ export function TerminalView({
       // nobody left to render them.
       coalescer.clear();
     };
-  }, [terminalId, projectPath, dispatchClaim, applyClipboardText, gridDial, scope]);
+  }, [terminalId, projectPath, dispatchClaim, applyClipboardText, gridDial, scope, personActedRef]);
 
   // Header Watch/Drive — flip the live socket, do not reconnect.
   useEffect(() => {

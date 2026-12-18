@@ -15,6 +15,14 @@ vi.mock("../kessel/webgl/webglPainter", () => ({
     dispose: () => {},
   }),
 }));
+const copied = vi.hoisted(() => [] as string[]);
+vi.mock("../lib/clipboard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/clipboard")>()),
+  copyPlainText: vi.fn(async (text: string) => {
+    copied.push(text);
+    return "written" as const;
+  }),
+}));
 vi.mock("../api/sendMessage", () => ({ sendMessageToSession: vi.fn(async () => ({ ok: true })) }));
 vi.mock("../api/client", () => ({
   getCompanionCapabilities: vi.fn(async () => ({ ok: false, data: null })),
@@ -149,6 +157,7 @@ async function openPage(id = "t1") {
 beforeEach(() => {
   vi.useFakeTimers();
   MockWS.all = [];
+  copied.length = 0;
   __resetDialQueueForTests();
   observers.clear();
   box.w = 394;
@@ -452,5 +461,114 @@ describe("the eye", () => {
     expect(pressed(pencil())).toBe(true);
     open();
     expect(claims().length).toBeGreaterThan(0);
+  });
+});
+
+describe("a program's copy (OSC 52) and the phone's clipboard", () => {
+  let n = 0;
+  /** The program copies a fresh text; did the phone's clipboard take it? */
+  const taken = async () => {
+    const text = `copy ${++n}`;
+    recv("clipboard", { text });
+    await run(0);
+    return copied.includes(text);
+  };
+  const openDriving = async (id = "t1") => {
+    await openPage(id);
+    open();
+    recv("mode", { mode: "claimer", capable: true });
+    recv("mode", { mode: "claimer", capable: true });
+    recv("snapshot", snapshot(65, 50, 1));
+    await run(50);
+  };
+  const output = () =>
+    screen.getByTestId("zen-terminal-column").querySelector<HTMLElement>('[style*="scale("]')!;
+  const direct = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Switch to direct typing" }));
+    return screen.getByLabelText("Terminal keyboard input") as HTMLInputElement;
+  };
+  const safe = () => fireEvent.click(screen.getByRole("button", { name: "Switch to safe send" }));
+
+  it("is dropped until the person acts: opening, waiting and reconnecting aren't acting", async () => {
+    await openDriving();
+    expect(pressed(pencil())).toBe(true);
+    expect(await taken()).toBe(false);
+    const first = grid();
+    act(() => first.close());
+    await run(6000);
+    expect(grid()).not.toBe(first);
+    open();
+    recv("mode", { mode: "claimer", capable: true });
+    expect(await taken()).toBe(false);
+    // Nor is the app handing the field its focus back, or switching how to type.
+    const field = screen.getByTestId("terminal-composer-input");
+    act(() => field.focus());
+    direct();
+    safe();
+    expect(await taken()).toBe(false);
+    expect(copied).toEqual([]);
+  });
+
+  it.each([
+    ["a tap on the output", () => void fireEvent.click(output())],
+    ["a tap on the message field", () => void fireEvent.click(screen.getByTestId("terminal-composer-input"))],
+    [
+      "typing a message",
+      () => void fireEvent.change(screen.getByTestId("terminal-composer-input"), { target: { value: "h" } }),
+    ],
+    ["a tap on the pencil", () => void fireEvent.click(pencil())],
+  ])("is applied after %s", async (_name, doIt) => {
+    await openDriving();
+    expect(await taken()).toBe(false);
+    doIt();
+    expect(await taken()).toBe(true);
+    expect(copied).toHaveLength(1); // the earlier one stays dropped
+  });
+
+  it("is applied after typing straight into the terminal", async () => {
+    await openDriving();
+    const capture = direct();
+    expect(await taken()).toBe(false);
+    fireEvent.keyDown(capture, { key: "Enter" });
+    expect(grid().sent.slice(-1)).toEqual([{ action: "input", text: "\r" }]);
+    expect(await taken()).toBe(true);
+    safe();
+  });
+
+  it("is applied after a key on the strip", async () => {
+    await openDriving();
+    direct();
+    expect(await taken()).toBe(false);
+    const strip = screen.getByRole("toolbar", { name: "Terminal keys" });
+    fireEvent.click(strip.querySelector('[data-k2-key="tab"]')!);
+    expect(await taken()).toBe(true);
+    safe();
+  });
+
+  it("the eye drops copies again, until the person drives again", async () => {
+    await openDriving();
+    fireEvent.click(output());
+    expect(await taken()).toBe(true);
+    fireEvent.click(eye());
+    // Before the server has acknowledged the viewer mode, and after.
+    expect(await taken()).toBe(false);
+    recv("mode", { mode: "viewer", capable: true });
+    expect(await taken()).toBe(false);
+    fireEvent.click(pencil());
+    recv("mode", { mode: "claimer", capable: true });
+    expect(await taken()).toBe(true);
+  });
+
+  it("acting in one terminal doesn't count in the next", async () => {
+    await openDriving("t1");
+    fireEvent.click(output());
+    expect(await taken()).toBe(true);
+    act(() => go("t2"));
+    await run(20);
+    open();
+    recv("mode", { mode: "claimer", capable: true });
+    expect(await taken()).toBe(false);
+    fireEvent.click(pencil());
+    expect(await taken()).toBe(true);
   });
 });

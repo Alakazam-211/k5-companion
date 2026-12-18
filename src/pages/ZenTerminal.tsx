@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useSyncExternalStore, type CSSProperties, type FocusEvent } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore, type CSSProperties, type FocusEvent, type MouseEvent } from "react";
 import { BackChevron } from "../zen/BackArrowButton";
 import { flushSync } from "react-dom";
 import { useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
@@ -254,9 +254,14 @@ export function ZenTerminal() {
   // again, starts in Drive.
   const [driveForId, setDriveForId] = useState(terminalId);
   const [wantDrive, setDrive] = useState(true);
+  // The person has acted in this open of the terminal: only then may a
+  // program in it replace the phone's clipboard (TerminalView). Opening in
+  // Drive isn't acting. Back to false with the eye and another terminal.
+  const actedRef = useRef(false);
   if (terminalId && driveForId !== terminalId) {
     setDriveForId(terminalId);
     setDrive(true);
+    actedRef.current = false;
   }
   // Watch while this connection can't drive: the server said so for this
   // login on this terminal, or the login never types (Voice & Chat only).
@@ -362,9 +367,24 @@ export function ZenTerminal() {
   // the same touchend so iOS raises the keyboard on this tap; in safe
   // send there is no direct input, so it only claims (as in Drive).
   const claimOnTerminalTap = () => {
+    actedRef.current = true;
     if (drive) return;
     setDrive(true);
     if (sendMode === "direct") captureFocusRef.current?.();
+  };
+
+  // A tap on the output, the message field or the key strip is the person
+  // acting (a scroll or a long-press selection sends no click; the
+  // selection's Copy button is not the terminal's).
+  const noteActed = (e: MouseEvent<HTMLElement>) => {
+    const t = e.target;
+    if (!(t instanceof Element) || t.closest("[data-k2-copy-ui]")) return;
+    if (
+      terminalWrapperRef.current?.contains(t) ||
+      t.closest('textarea, [data-testid="zen-terminal-direct-bar"]')
+    ) {
+      actedRef.current = true;
+    }
   };
 
   const handleSend = () => {
@@ -518,6 +538,7 @@ export function ZenTerminal() {
         className="relative flex flex-col min-h-0"
         data-testid="zen-terminal-column"
         onBlur={noteBlur}
+        onClickCapture={noteActed}
         onPointerDownCapture={() => {
           refocusRef.current = false;
         }}
@@ -613,7 +634,10 @@ export function ZenTerminal() {
                   aria-pressed={!drive}
                   aria-label="Viewer — watch only"
                   title="Viewer — watch only"
-                  onClick={() => setDrive(false)}
+                  onClick={() => {
+                    actedRef.current = false;
+                    setDrive(false);
+                  }}
                   className="zen-seg-btn flex items-center justify-center"
                   data-selected={!drive || undefined}
                   style={SEG_BTN}
@@ -629,7 +653,10 @@ export function ZenTerminal() {
                   aria-pressed={drive}
                   aria-label="Claimer — type and resize"
                   title="Claimer — type and resize"
-                  onClick={() => setDrive(true)}
+                  onClick={() => {
+                    actedRef.current = true;
+                    setDrive(true);
+                  }}
                   disabled={!canDrive}
                   className="zen-seg-btn flex items-center justify-center disabled:opacity-40"
                   data-selected={drive || undefined}
@@ -709,6 +736,7 @@ export function ZenTerminal() {
             leaveLeftEdge={EDGE_ARM_PX}
             onReloadRef={reloadRef}
             drive={drive}
+            personActedRef={actedRef}
             onTapWhileViewing={claimOnTerminalTap}
           />
         </div>
@@ -720,7 +748,10 @@ export function ZenTerminal() {
             style={{ flexShrink: 0 }}
           >
             <TerminalDirectInput
-              send={(bytes) => sendInputRef.current?.(bytes)}
+              send={(bytes) => {
+                actedRef.current = true;
+                sendInputRef.current?.(bytes);
+              }}
               focusRef={captureFocusRef}
               sessionKey={terminalId}
             />
@@ -730,7 +761,10 @@ export function ZenTerminal() {
             variant="zen"
             testIdPrefix="terminal-composer"
             value={input}
-            onChange={setInput}
+            onChange={(text) => {
+              actedRef.current = true;
+              setInput(text);
+            }}
             onSend={handleSend}
             busy={sendBusy || uploading}
             onAttach={canAttach ? handleAttach : undefined}
