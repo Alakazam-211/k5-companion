@@ -428,6 +428,31 @@ class K2PushPlugin: Plugin {
     }
   }
 
+  /// → `{hour24}`: does the phone show 24-hour times (iOS Settings → General
+  /// → Date & Time)? The web view only sees the language and region. Null
+  /// when iOS doesn't say. Reads one setting; always resolves.
+  @objc public func phoneClock(_ invoke: Invoke) {
+    let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .autoupdatingCurrent)
+    let hour24: Any = format.flatMap(K2PushPlugin.isHour24) ?? NSNull()
+    invoke.resolve(["hour24": hour24])
+  }
+
+  /// "HH" is 24-hour, "h a" is not. The hour letter says it, outside the
+  /// quoted words ("HH 'h'" in French): the day half isn't always "a"
+  /// ("B h" in Hindi, "Bh時" in Chinese for Taiwan).
+  static func isHour24(_ format: String) -> Bool? {
+    var quoted = false
+    for c in format {
+      switch c {
+      case "'": quoted.toggle()
+      case "H" where !quoted, "k" where !quoted: return true
+      case "h" where !quoted, "K" where !quoted: return false
+      default: break
+      }
+    }
+    return nil
+  }
+
   // ── QR scanner (K2QrScanner.swift): "Pair with a code" ──────────────
 
   /// A full-screen camera that reads one QR → `{text, cancelled, denied}`.

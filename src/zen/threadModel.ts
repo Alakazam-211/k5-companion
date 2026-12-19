@@ -1,3 +1,4 @@
+import { toldClock24 } from "../lib/phoneClock";
 import type { ThreadDoc, ThreadItem } from "../api/client";
 import type { ProjectGroupMessage } from "../api/projectGroups";
 import { parseThreadAttachments, type ThreadAttachment } from "../api/threadAttachmentPure";
@@ -357,13 +358,17 @@ let shortDateFmt: Intl.DateTimeFormat | null = null;
 let weekdayFmt: Intl.DateTimeFormat | null = null;
 let numericDateFmt: Intl.DateTimeFormat | null = null;
 
-// A formatter keeps the time zone it was built in. When the phone's offset
-// changes while the app runs (a flight), build them again.
+// A formatter keeps the time zone and the clock it was built in. When the
+// phone's offset changes while the app runs (a flight), or its 24-Hour Time
+// switch, build them again.
 let fmtOffset: number | null = null;
+let fmtClock24: boolean | null = null;
 function keepFormattersLocal(): void {
   const offset = new Date().getTimezoneOffset();
-  if (offset === fmtOffset) return;
+  const clock24 = phoneClock24();
+  if (offset === fmtOffset && clock24 === fmtClock24) return;
   fmtOffset = offset;
+  fmtClock24 = clock24;
   dayKeyFmt = timeFmt = shortDateFmt = weekdayFmt = numericDateFmt = null;
 }
 
@@ -383,13 +388,21 @@ export function mountainTodayKey(): string {
   return mountainDayKey(new Date());
 }
 
-/** The phone's clock: 24-hour when its own language and region say so. The
- *  words around it stay English, like the rest of the app. */
-function phoneClock24(): boolean {
+/** 24-hour, going by the phone's language and region. Read once: building
+ *  a formatter is costly, and the web view's locale holds while it runs. */
+let localeClock24: boolean | null = null;
+function readLocaleClock24(): boolean {
   // `hourCycle` isn't in TypeScript's ES2020 types yet.
   const o = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions() as { hourCycle?: string };
   const cycle = o.hourCycle;
   return cycle === "h23" || cycle === "h24";
+}
+
+/** The phone's clock: 24-hour when the phone says so (its own switch,
+ *  lib/phoneClock), else when its language and region do. The words around
+ *  it stay English, like the rest of the app. */
+export function phoneClock24(): boolean {
+  return toldClock24() ?? (localeClock24 ??= readLocaleClock24());
 }
 
 function mountainClock(d: Date): string {
@@ -405,13 +418,14 @@ function mountainClock(d: Date): string {
 /** Tests only: build the formatters again (another clock or language). */
 export function __resetTimeFormattersForTests(): void {
   fmtOffset = null;
+  localeClock24 = null;
 }
 
-/** What the words of a time depend on besides the time: today's date and the
- *  phone's time zone. A memoized row takes it as a prop, so it draws again
- *  when the day turns and not before. */
+/** What the words of a time depend on besides the time: today's date, the
+ *  phone's time zone and its 12 or 24-hour clock. A memoized row takes it as
+ *  a prop, so it draws again when one of them changes and not before. */
 export function timeLookKey(): string {
-  return `${mountainTodayKey()} ${new Date().getTimezoneOffset()}`;
+  return `${mountainTodayKey()} ${new Date().getTimezoneOffset()} ${phoneClock24() ? "24" : "12"}`;
 }
 
 /** A time's two halves: the day ("" today, "Yesterday", "Dec 1") and the

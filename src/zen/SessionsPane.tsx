@@ -48,6 +48,7 @@ import {
 } from "./sidecarRows";
 import type { StubAgent } from "./stubData";
 import { mountainTime } from "./threadModel";
+import { usePhoneClock24 } from "./TimeText";
 import { posixNormalize } from "./workspacePath";
 import { useZenStore } from "./zenStore";
 import { useZenScope, zenScope } from "./zenScope";
@@ -139,6 +140,7 @@ const SUB = "truncate text-[12px] leading-4 text-[var(--color-text-muted)]";
 const LINE = "px-4 py-2 text-[13px] text-[var(--color-text-muted)]";
 
 function When({ at }: { at: number | null }) {
+  usePhoneClock24();
   const when = mountainTime(at);
   if (!when) return null;
   return (

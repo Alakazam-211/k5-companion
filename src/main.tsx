@@ -17,6 +17,7 @@ import { setPhoneVoiceEngine } from "./zen/voice/voiceCall";
 import { resyncVoiceCall } from "./zen/voice/VoiceRooms";
 import { HIDDEN, placeTile } from "./zen/voice/videoTile";
 import { onForegroundLater } from "./lib/foreground";
+import { initPhoneClock } from "./lib/phoneClock";
 import { installAndroidSystemBars } from "./lib/androidSystemBars";
 import { loadAgentPictures } from "./zen/agentPictures";
 
@@ -62,6 +63,9 @@ initTheme();
 initCorners();
 // Auto: follow the iPhone's light/dark as it changes.
 watchSystemScheme();
+// The phone's 12 or 24-hour clock: the last answer is already in use; ask
+// again, now and on every return.
+initPhoneClock();
 // Home (4.3.0): DM calls joined to the rows and the chat view.
 wireHomeChatCalls();
 // K2 0.46.17 `access_changed`: re-read this login's access on that server.

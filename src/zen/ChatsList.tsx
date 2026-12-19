@@ -50,6 +50,7 @@ import { activityMirrorSeq, isActivityChangedFrame } from "./activityLive";
 import { onServerSignal } from "../api/serverSignals";
 import { useRoomElsewhere, useZenScope } from "./zenScope";
 import { mountainListWhen } from "./threadModel";
+import { usePhoneClock24 } from "./TimeText";
 import { usePinDrag } from "./usePinDrag";
 import { useHoldMenu } from "./useHoldMenu";
 import { prefersReducedMotion, useRearrange } from "./useRearrange";
@@ -290,6 +291,7 @@ const NO_PROJECTS: ServerProject[] = [];
 const PIN_SHIFT_TRANSITION = "transform 220ms cubic-bezier(.2,.8,.2,1)";
 
 export function ChatsList() {
+  usePhoneClock24(); // the rows' times
   const zenScreen = useZenStore((s) => s.screen);
   // Behind an open chat the list stays mounted but hidden: it follows the
   // viewport only once the keyboard settles, not every step of it.

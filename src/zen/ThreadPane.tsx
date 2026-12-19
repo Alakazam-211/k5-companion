@@ -88,6 +88,7 @@ import { FEATURE_THREAD_SYSTEM_NOTICE, drawnNotice, type SystemNotice } from "./
 import { ThreadNoticeGroup } from "./ThreadNoticeGroup";
 import { LineWithWhen } from "./CardWhen";
 import { systemSpan, type SystemSpan } from "./systemWhen";
+import { usePhoneClock24 } from "./TimeText";
 import {
   foldNotices,
   groupSpans,
@@ -3112,6 +3113,7 @@ export function ThreadPane({
   // a shared agent's conversation never fold; their notices draw as today.
   const viewerLogin = roomScope.username();
   const foldOn = !groupId && !sharedRoom;
+  usePhoneClock24(); // the key below has it: draw again when it changes
   const day = timeLookKey();
   const noticeFold = useMemo(() => {
     const notices = thread.map((m) => (foldOn ? drawnNotice(m, noticesOn) : null));

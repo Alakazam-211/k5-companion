@@ -8,23 +8,15 @@ import {
 } from "../lib/badgeTotals";
 import { useServersStore } from "../stores/servers";
 import { e2eDiagnostics, type E2eDiagnostics } from "../lib/pushE2e";
+import { mountainTime } from "./threadModel";
+import { usePhoneClock24 } from "./TimeText";
 
 const MUTED = "var(--color-text-muted)";
 const HAIRLINE = "0.5px solid var(--color-wash-2)";
 
-/** "Oct 17, 3:04 PM"-style local time, or "Never". */
+/** "Oct 17 3:04 PM", as every other time in the app, or "Never". */
 export function formatLastReceived(ms: number | null): string {
-  if (ms === null) return "Never";
-  try {
-    return new Date(ms).toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  } catch {
-    return new Date(ms).toISOString();
-  }
+  return mountainTime(ms) || "Never";
 }
 
 /** Server settings → Notifications → "Diagnostics": how many badge pushes
@@ -41,6 +33,7 @@ export function BadgeDiagnosticsRow({ serverId }: { serverId: string }) {
   const [summary, setSummary] = useState<BadgeDiagnosticsSummary | null>(null);
   const [sealed, setSealed] = useState<E2eDiagnostics | null>(null);
   const [loading, setLoading] = useState(false);
+  usePhoneClock24();
 
   useEffect(() => {
     let live = true;

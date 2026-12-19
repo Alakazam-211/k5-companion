@@ -1,7 +1,7 @@
 // The times on K2's system lines (notices, groups of notices, settled
 // cards), worded like every other time in a Thread (`mountainTime`): "1:04
 // PM" today, "Yesterday 1:04 PM", "Dec 10 1:04 PM" before that, in the
-// phone's own time zone. Empty when the server sent no time.
+// phone's own time zone and 12 or 24-hour clock. Empty when the server sent no time.
 
 import { realTime } from "./cardTime";
 import { mountainParts, mountainTime } from "./threadModel";

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-phone-clock"
+description = "Enables the phone_clock command without any pre-configured scope."
+commands.allow = ["phone_clock"]
+
+[[permission]]
+identifier = "deny-phone-clock"
+description = "Denies the phone_clock command without any pre-configured scope."
+commands.deny = ["phone_clock"]

@@ -368,6 +368,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::approval_open,
             commands::approver_keys,
             commands::local_auth,
+            commands::phone_clock,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

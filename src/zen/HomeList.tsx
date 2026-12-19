@@ -15,7 +15,8 @@ import { roomBelowFloor } from "./multi/useMultiServerList";
 import type { RowActivity } from "./agentActivity";
 import { lastAtKeyFor } from "./lastAtFetch";
 import type { StubAgent } from "./stubData";
-import { mountainListWhen, mountainTodayKey } from "./threadModel";
+import { mountainListWhen, timeLookKey } from "./threadModel";
+import { usePhoneClock24 } from "./TimeText";
 import { useListField, useZenStore } from "./zenStore";
 import { useZenScope } from "./zenScope";
 import { rowUnreadFor, type RowRef } from "./unread";
@@ -257,6 +258,7 @@ function HomeListBody({
   const chatNotes = useHomeChatRowsStore((s) => s.rowNotes);
   const chatDeleted = useHomeChatRowsStore((s) => s.deleted);
   const tokens = useServersStore((s) => s.tokens);
+  usePhoneClock24(); // the rows' times
 
   const hold = useHoldMenu();
   const noScroll = { current: null as HTMLElement | null };
@@ -322,7 +324,7 @@ function HomeListBody({
     return { look, failure, action };
   };
 
-  const lookDay = mountainTodayKey();
+  const lookDay = timeLookKey();
   const lookOf = (v: ChatHomeView): ChatRowLook => {
     // Once per row per change: the same view, store state and day give
     // the same look (and the same object, so the row's memo holds).

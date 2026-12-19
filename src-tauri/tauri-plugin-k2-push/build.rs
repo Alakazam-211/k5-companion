@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "local_auth",
     "notification_op",
     "share_op",
+    "phone_clock",
     "register_listener",
     "remove_listener",
 ];

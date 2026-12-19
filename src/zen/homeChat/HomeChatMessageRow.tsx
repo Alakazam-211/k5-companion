@@ -35,6 +35,7 @@ import { ChatMentionsMine } from "../../components/chat/chatMentions";
 import { MESSAGE_HOLD_ATTR } from "../stash/useMessageHold";
 import { SENDING_OPACITY, useDeliverBrighten } from "../../kit/mobileChat/useDeliverBrighten";
 import { DELETED_TEXT, mountainTime } from "../threadModel";
+import { TimeText, usePhoneClock24 } from "../TimeText";
 import { bubbleBodyStyle } from "../ThreadPane";
 import { PhoneIcon } from "../icons";
 import { zenTextPx } from "../zenFont";
@@ -283,7 +284,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
           <span className="shrink-0" aria-hidden>
             •
           </span>
-          <span className="shrink-0">{mountainTime(m.createdAtMs)}</span>
+          <span className="shrink-0"><TimeText at={m.createdAtMs} /></span>
         </span>
       ) : null}
       {/* The bubble and its chips: what the hold menu lifts above the dim
@@ -345,7 +346,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
           ) : pending ? (
             send?.progress != null && send.progress < 1 ? `Sending… ${Math.floor(send.progress * 100)}%` : "Sending…"
           ) : (
-            mountainTime(m.createdAtMs)
+            <TimeText at={m.createdAtMs} />
           )}
           </span>
           {seen && !send ? <SeenMark line={seen} group={seenGroup} onOpen={onSeenOpen} /> : null}
@@ -362,6 +363,7 @@ export const HomeChatMessageRow = memo(function HomeChatMessageRow({
  *  The words are keyed, so each change fades in (150 ms). */
 function SeenMark({ line, group, onOpen }: { line: SeenLine; group: boolean; onOpen?: (line: SeenLine) => void }) {
   const [timeShown, setTimeShown] = useState(false);
+  usePhoneClock24();
   const at = !group ? (line.members[0]?.seenAtMs ?? null) : null;
   const time = timeShown && at != null ? mountainTime(at) : "";
   const text = time ? `${line.text} ${time}` : line.text;
@@ -433,7 +435,7 @@ export function HomeChatSeenSheet({
             >
               <span className="text-[15px] truncate min-w-0">{nameOf(s.memberId)}</span>
               <span className="text-[13px] shrink-0" style={{ color: "var(--color-text-muted)" }}>
-                {mountainTime(s.seenAtMs)}
+                <TimeText at={s.seenAtMs} />
               </span>
             </li>
           ))}
@@ -489,7 +491,7 @@ export const HomeChatCallLine = memo(function HomeChatCallLine({
       <span className="shrink-0" aria-hidden>
         ·
       </span>
-      <span className="shrink-0">{mountainTime(m.createdAtMs)}</span>
+      <span className="shrink-0"><TimeText at={m.createdAtMs} /></span>
       {line.callBack && onCallBack ? (
         <button
           type="button"

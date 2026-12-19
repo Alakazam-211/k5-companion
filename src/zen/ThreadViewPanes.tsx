@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ServerScope } from "../api/scope";
 import { scopedFetch } from "../api/scopedFetch";
-import { mountainTime } from "./threadModel";
+import { TimeText } from "./TimeText";
 import {
   blendChatter,
   CHATTER_HINT,
@@ -160,7 +160,7 @@ function ChatterRow({ item }: { item: ChatterItem }) {
           {item.to ? <span style={{ color: "var(--color-text-muted)", fontWeight: 400 }}> → {item.to}</span> : null}
         </span>
         <span className="shrink-0" style={{ color: "var(--color-text-muted)", fontSize: zenTextPx(11) }}>
-          {mountainTime(item.at)}
+          <TimeText at={item.at} />
         </span>
       </span>
       <span className="block" style={{ marginTop: 3, fontSize: zenTextPx(15), whiteSpace: open ? "pre-wrap" : undefined, wordBreak: "break-word" }}>
@@ -222,7 +222,7 @@ function HeartbeatRowView({ row }: { row: HeartbeatRow }) {
           <span className="truncate">Heartbeat · {row.source}</span>
         </span>
         <span className="shrink-0" style={{ color: "var(--color-text-muted)", fontSize: zenTextPx(11) }}>
-          {mountainTime(row.at)}
+          <TimeText at={row.at} />
         </span>
       </div>
       <div className="flex items-center" style={{ gap: 6, marginTop: 3, fontSize: zenTextPx(15) }}>

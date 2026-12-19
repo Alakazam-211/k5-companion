@@ -267,3 +267,22 @@ pub(crate) async fn local_auth<R: Runtime>(
         Ok(unavailable)
     }
 }
+
+/// The phone's own clock, for the times the page draws: `{hour24}`, true
+/// (24-hour), false (AM and PM) or null (unknown, and always on desktop).
+/// Reads one system setting and changes nothing.
+#[command]
+pub(crate) async fn phone_clock<R: Runtime>(app: AppHandle<R>) -> Result<serde_json::Value> {
+    #[cfg(mobile)]
+    {
+        return app
+            .k2_push()
+            .native_async("phoneClock", serde_json::json!({}))
+            .await;
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Ok(serde_json::json!({ "hour24": null }))
+    }
+}

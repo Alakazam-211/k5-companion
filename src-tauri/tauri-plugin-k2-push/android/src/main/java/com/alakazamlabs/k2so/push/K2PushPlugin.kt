@@ -19,6 +19,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
+import android.text.format.DateFormat
 import android.webkit.WebView
 import androidx.core.app.NotificationManagerCompat
 import androidx.fragment.app.FragmentActivity
@@ -212,6 +213,14 @@ class K2PushPlugin(private val activity: Activity) : Plugin(activity) {
         answer("failed")
       }
     }
+  }
+
+  /** → `{hour24}`: does the phone show 24-hour times (its own setting)? */
+  @Command
+  fun phoneClock(invoke: Invoke) {
+    val res = JSObject()
+    res.put("hour24", DateFormat.is24HourFormat(activity))
+    invoke.resolve(res)
   }
 
   /** iOS-only feature (Communication Notifications avatar cache). The

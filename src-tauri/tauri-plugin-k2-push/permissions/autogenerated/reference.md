@@ -4,7 +4,7 @@ Default permissions for the k2-push plugin: availability probe,
 permission request, token fetch, launch-tap read, the notification
 avatar cache (Communication Notifications), the app-icon badge
 totals and their delivery diagnostics, clearing read notifications, the composer's attach
-pickers (photo library, document picker), the pairing QR scanner, the native signed-approval screens (open a request by id; the Approver keys screen; neither takes bytes to sign nor returns a signature), the Face ID or passcode check before a permission is turned off (a yes or no only), the voice call's system UI, the Keychain copy of login tokens, the notification permission state and settings page, the share sheet's targets and suggestions, and the event listener
+pickers (photo library, document picker), the pairing QR scanner, the native signed-approval screens (open a request by id; the Approver keys screen; neither takes bytes to sign nor returns a signature), the Face ID or passcode check before a permission is turned off (a yes or no only), the voice call's system UI, the Keychain copy of login tokens, the notification permission state and settings page, the share sheet's targets and suggestions, the phone's 12 or 24-hour clock (read only), and the event listener
 plumbing for `tap`/`tokenRefresh`/`badgeTotals`.
 
 #### This default permission set includes the following:
@@ -30,6 +30,7 @@ plumbing for `tap`/`tokenRefresh`/`badgeTotals`.
 - `allow-local-auth`
 - `allow-notification-op`
 - `allow-share-op`
+- `allow-phone-clock`
 - `allow-register-listener`
 - `allow-remove-listener`
 
@@ -402,6 +403,32 @@ Enables the notification_op command without any pre-configured scope.
 <td>
 
 Denies the notification_op command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`k2-push:allow-phone-clock`
+
+</td>
+<td>
+
+Enables the phone_clock command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`k2-push:deny-phone-clock`
+
+</td>
+<td>
+
+Denies the phone_clock command without any pre-configured scope.
 
 </td>
 </tr>

@@ -27,12 +27,22 @@ vi.mock("../stores/notifyPrefs", () => ({
     { getState: () => ({ probe: async () => {} }) }
   ),
 }));
+/** What the phone says its clock is (null: it can't say). */
+const phone = vi.hoisted(() => ({ hour24: null as boolean | null }));
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  invoke: vi.fn(async (cmd: string) => {
+    if (cmd !== "plugin:k2-push|phone_clock") throw new Error(`no ${cmd}`);
+    return { hour24: phone.hour24 };
+  }),
+}));
 vi.mock("./systemWhen", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./systemWhen")>();
   return { ...actual, systemWhen: vi.fn(actual.systemWhen) };
 });
 
 import type { ThreadItem } from "../api/client";
+import { askPhoneClock } from "../lib/phoneClock";
 import { ThreadPane } from "./ThreadPane";
 import { useZenStore } from "./zenStore";
 import { __resetTimeFormattersForTests, normaliseThreadItem, type ThreadMessage } from "./threadModel";
@@ -281,5 +291,32 @@ describe("drawing", () => {
     vi.setSystemTime(new Date(2026, 11, 19, 0, 2));
     redraw(true);
     expect(drawn).not.toHaveBeenCalled();
+  });
+
+  it("the phone's 24-Hour Time switch draws each row once, every time in it", async () => {
+    const user = wire({ kind: "text", from: AGENT, body: "Shipped.", created_at: at(1, 13, 4) });
+    const three = [job(at(0, 13, 10), "a"), job(at(0, 13, 34), "b"), job(at(0, 14, 45), "c")];
+    const guest = notice(at(0, 9, 10), "K2: a guest joined.", { kind: "info", code: "app.test_guest_added" });
+    open([user, ...three, settled(denied, at(1, 13, 20)), guest]);
+    const page = () => (document.body.textContent ?? "").replace(/\u00a0/g, " ");
+    expect(page()).toContain("Yesterday 1:04 PM");
+    const drawn = vi.mocked(systemWhen);
+    try {
+      phone.hour24 = true;
+      await act(() => askPhoneClock());
+      expect(times()).toEqual(["09:10"]);
+      expect(screen.getByTestId("thread-notice-group-time").textContent).toBe("13:10 – 14:45");
+      expect(words("permission-state")).toEqual(["Denied by riley · Yesterday 13:20"]);
+      expect(page()).toContain("Yesterday 13:04");
+      expect(page()).not.toMatch(/\d (AM|PM)/);
+      // The same answer again draws nothing.
+      drawn.mockClear();
+      await act(() => askPhoneClock());
+      expect(drawn).not.toHaveBeenCalled();
+    } finally {
+      phone.hour24 = null;
+      await act(() => askPhoneClock());
+    }
+    expect(times()).toEqual(["9:10 AM"]);
   });
 });

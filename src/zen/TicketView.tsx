@@ -56,7 +56,7 @@ import {
 } from "./ZenHeaderBlur";
 import { zenTextPx } from "./zenFont";
 import { ticketsScope, useTicketsScope } from "./zenScope";
-import { mountainTime } from "./threadModel";
+import { TimeText } from "./TimeText";
 import { nearNewest, stickToNewest, type MessageAnchor } from "./threadScroll";
 import {
   flySourceOfField,
@@ -1565,7 +1565,7 @@ const TicketCommentRow = memo(function TicketCommentRow({
             •
           </span>
           <span className="shrink-0" data-testid="ticket-comment-time">
-            {mountainTime(at)}
+            <TimeText at={at} />
           </span>
         </span>
       ) : null}
@@ -1636,7 +1636,7 @@ const TicketCommentRow = memo(function TicketCommentRow({
             ) : out?.status === "sending" ? (
               "Sending…"
             ) : (
-              mountainTime(at)
+              <TimeText at={at} />
             )}
           </span>
         </span>

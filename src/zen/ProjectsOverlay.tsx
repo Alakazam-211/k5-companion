@@ -14,6 +14,7 @@ import {
 import { subscribeAppEvents } from "./ticketEvents";
 import { BackArrowButton } from "./BackArrowButton";
 import { mountainListWhen } from "./threadModel";
+import { usePhoneClock24 } from "./TimeText";
 import { underHeaderPadding, useMeasuredHeight, ZenHeaderBlur } from "./ZenHeaderBlur";
 import { useZenStore } from "./zenStore";
 import { useBackHandler } from "../lib/androidBack";
@@ -49,6 +50,7 @@ export function ProjectsOverlay({ onClose }: { onClose: () => void }) {
   // Zen's server (the list's: the active one). Project chats live there.
   const zen = useZenScope();
   const serverId = zen.id || null;
+  usePhoneClock24(); // the rows' times
   const agents = useZenStore((s) => s.agents);
   const lastAtByKey = useZenStore((s) => s.lastAtByKey);
   const previews = useZenStore((s) => s.groupPreviews);
