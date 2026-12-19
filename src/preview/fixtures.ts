@@ -284,7 +284,7 @@ export function settledCardsFixture(): ThreadMessage[] {
     permission(permissionApproved, clockAt(9, 15, 50), clockAt(9, 16, 5)),
     permission(permissionDenied, clockAt(1, 13, 0), clockAt(1, 13, 4)),
     permission(permissionExpired, clockAt(1, 13, 10), clockAt(0, 7, 10)),
-    choice(clockAt(1, 18, 0), "Ship the palette build?", { status: "answered", answer: "Ship it", answeredAt: clockAt(1, 18, 2) }),
+    choice(clockAt(1, 18, 0), "Ship the palette build?", { status: "answered", answer: "Ship it", answeredBy: { kind: "user", login: "beta" }, answeredAt: clockAt(1, 18, 2) }),
     choice(clockAt(0, 9, 0), "Ship the second build?", {
       status: "voided",
       closedAs: "dismissed",

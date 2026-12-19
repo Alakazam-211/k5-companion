@@ -245,6 +245,23 @@ describe("settled cards", () => {
     expect(screen.getAllByTestId("card-when")).toHaveLength(3);
   });
 
+  it("a question says who answered: a login, the signed-in person, the owner", () => {
+    const answered = (answeredBy: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+      wire({ kind: "choice", created_at: at(1, 8, 0), choice: { prompt: "Ship it?", options: ["Yes"], status: "answered", answer: "Yes", answeredBy, answeredAt: at(0, 9, 30), ...over } });
+    open([
+      answered({ kind: "user", login: "beta" }),
+      answered({ kind: "user", login: "bob" }),
+      answered({ kind: "owner", login: "owner" }),
+      answered({ kind: "user", login: "beta" }, { answeredAt: null }),
+    ]);
+    expect(words("choice-result")).toEqual([
+      "Answered by beta · 9:30 AM",
+      "Answered by You · 9:30 AM",
+      "Answered by the owner · 9:30 AM",
+      "Answered by beta",
+    ]);
+  });
+
   it("an answer with no time (an older server) reads as before", () => {
     open([wire({ kind: "choice", created_at: at(1, 8, 0), choice: { prompt: "Ship it?", options: ["Yes"], status: "answered", answer: "Yes" } })]);
     expect(words("choice-result")).toEqual(["Answered."]);

@@ -79,6 +79,12 @@ export function cardAuthorLabel(a: CardAuthor | null | undefined, username: stri
   return a.login;
 }
 
+/** An answered question's line: "Answered by beta"; without a name (an
+ *  older server), "Answered." */
+export function answeredCardLine(who: string | null): string {
+  return who ? `Answered by ${who}` : "Answered.";
+}
+
 /** "Dismissed by Bob: Shipped yesterday" / "Withdrawn by sales" (K2
  *  `closedCardLine`). */
 export function closedCardLine(closedAs: CardClosedAs, who: string | null, agent: string, reason?: string | null): string {

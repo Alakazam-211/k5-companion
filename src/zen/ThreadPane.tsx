@@ -71,6 +71,7 @@ import { FOOTER_BLUR_FADE_PX, ZenFooterBlur } from "./ZenHeaderBlur";
 import { StubMark } from "./StubMark";
 import {
   DELETED_TEXT,
+  answeredCardLine,
   cardAuthorLabel,
   cardFallback,
   cardOpen,
@@ -589,7 +590,10 @@ const Bubble = memo(function Bubble({
           {answered ? (
             // An action card says what the answer did (K2 0.46.3).
             <p className="mt-1 text-[12px] opacity-80" data-testid="choice-result">
-              <LineWithWhen words={choice.resultMessage || "Answered."} at={choice.settledAt} />
+              <LineWithWhen
+                words={choice.resultMessage || answeredCardLine(cardAuthorLabel(choice.closedBy, username))}
+                at={choice.settledAt}
+              />
             </p>
           ) : closedAs ? (
             <p
