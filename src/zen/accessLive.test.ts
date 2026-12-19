@@ -173,7 +173,8 @@ describe("close 4003", () => {
     const h = subscribeAppEvents(scope(), () => false, vi.fn());
     MockWS.instances[0].onopen?.();
     MockWS.instances[0].onclose?.({ code: 4003 });
-    await vi.advanceTimersByTimeAsync(10_000);
+    // Longer than any backoff, shorter than the 6 s an unanswered redial gets.
+    await vi.advanceTimersByTimeAsync(5_900);
     expect(MockWS.instances).toHaveLength(2);
     MockWS.instances[1].onopen?.();
     MockWS.instances[1].onclose?.({ code: 4003 });
@@ -190,7 +191,8 @@ describe("close 4003", () => {
     const h = subscribeAppEvents(scope(), () => false, vi.fn());
     MockWS.instances[0].onopen?.();
     MockWS.instances[0].onclose?.({ code: 4003 });
-    await vi.advanceTimersByTimeAsync(10_000);
+    // Longer than any backoff, shorter than the 6 s an unanswered redial gets.
+    await vi.advanceTimersByTimeAsync(5_900);
     expect(MockWS.instances).toHaveLength(2);
     expect(signals).not.toContainEqual(["host", "signin"]);
     h.stop();

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const hub = vi.hoisted(() => ({
   onFrame: null as ((f: unknown) => void) | null,
-  onOpen: null as ((id: string) => void) | null,
+  onOpen: null as ((id: string, missed?: boolean) => void) | null,
+  onUnanswered: null as ((id: string) => void) | null,
+  unanswered: false,
   sent: [] as unknown[],
   stopped: 0,
 }));
@@ -15,6 +17,11 @@ vi.mock("./ticketEvents", () => ({
     hub.onOpen = fn;
     return () => {};
   },
+  onHubUnanswered: (fn: (id: string) => void) => {
+    hub.onUnanswered = fn;
+    return () => {};
+  },
+  hubUnanswered: () => hub.unanswered,
   hubSend: (_id: string, frame: unknown) => {
     hub.sent.push(frame);
     return true;
@@ -45,6 +52,7 @@ beforeEach(() => {
   __resetNetStatsForTests();
   hub.sent = [];
   hub.stopped = 0;
+  hub.unanswered = false;
   overlay.connect.mockReset().mockReturnValue({ stop: vi.fn(), setViewing: vi.fn() });
 });
 afterEach(() => vi.useRealTimers());
@@ -81,6 +89,64 @@ describe("the open Thread on the hub (K2 0.46.8 hub-viewing-v1)", () => {
     // A restarted daemon: always read.
     ok({ rev: 2, convRev: 1, instanceId: "i2" });
     expect(onNeedCatchUp).toHaveBeenCalledTimes(2);
+  });
+
+  it("the hub's handshake goes unanswered: polls while on screen, until the hub opens", () => {
+    vi.useFakeTimers();
+    const { h, onNeedCatchUp } = open();
+    h.setViewing(true);
+    hub.unanswered = true;
+    hub.onUnanswered!("other");
+    vi.advanceTimersByTime(10_000);
+    expect(onNeedCatchUp).not.toHaveBeenCalled();
+    hub.onUnanswered!("s1");
+    vi.advanceTimersByTime(2_000);
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(1);
+    hub.onUnanswered!("s1"); // the next one keeps the poll's pace
+    vi.advanceTimersByTime(4_000);
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(2);
+    h.setViewing(false);
+    vi.advanceTimersByTime(60_000);
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(2);
+    h.setViewing(true); // still hanging: again
+    vi.advanceTimersByTime(2_000);
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(3);
+    hub.unanswered = false;
+    hub.onOpen!("s1", true);
+    vi.advanceTimersByTime(60_000);
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(3);
+    h.stop();
+  });
+
+  it("a chat opened while the hub hangs polls from the start, and stops with the chat", () => {
+    vi.useFakeTimers();
+    hub.unanswered = true;
+    const { h, onNeedCatchUp } = open();
+    h.setViewing(true);
+    vi.advanceTimersByTime(2_000);
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(1);
+    h.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("the first view on a hub that opened late reads once: messages came meanwhile", () => {
+    const { h, onNeedCatchUp } = open();
+    h.setViewing(true);
+    hub.onOpen!("s1", true);
+    expect(onNeedCatchUp).not.toHaveBeenCalled(); // once the view stands
+    ok();
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(1);
+    ok();
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("…also when that view is refused", () => {
+    const { h, onNeedCatchUp } = open();
+    h.setViewing(true);
+    hub.onOpen!("s1", true);
+    frame({ kind: "viewing_error", conversation_id: "c1", code: "forbidden" });
+    expect(onNeedCatchUp).toHaveBeenCalledTimes(1);
   });
 
   it("this chat's messages go in; a cut-short one reads instead; other chats are ignored", () => {

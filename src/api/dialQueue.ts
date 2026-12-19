@@ -8,8 +8,12 @@
 //   - 3 failed handshakes within 3 s back THAT server off for 8 s (its
 //     waiters sleep; other servers keep dialling);
 //   - for a non-grid socket a 4 s timeout only releases the slot: the
-//     socket is not closed and it is not a failure (MA26). A grid dial
-//     (`failOnTimeout`) counts its timeout as a failure, as desktop does.
+//     socket is not closed and it is not a failure (MA26). Its owner gives
+//     it up a little later (`api/handshakeLimit.ts`). A grid dial
+//     (`failOnTimeout`) counts its timeout as a failure, as desktop does;
+//   - a server that left a handshake unanswered is "silent" until one of
+//     its handshakes is answered: its dials keep to 2 at once but take none
+//     of the 4 shared slots, so hung servers never hold up the others.
 //
 // Every phone socket dials through here: the sessions/events hub
 // (`zen/ticketEvents.ts`), the overlay Thread socket (`zen/overlayEvents.ts`)
@@ -35,6 +39,8 @@ interface ServerDials {
   backoffUntil: number;
   recentFails: number[];
   wakeTimer: ReturnType<typeof setTimeout> | null;
+  /** Its last handshake to time out has not been followed by an answer. */
+  silent: boolean;
 }
 
 interface Waiter {
@@ -52,14 +58,17 @@ export interface DialTicket {
   cancel(): void;
 }
 
+/** Shared slots taken (a silent server's dials take none). */
 let total = 0;
+/** Ends a dial's hold on its slot without counting a failure. */
+const abandons = new WeakMap<object, () => void>();
 const servers = new Map<string, ServerDials>();
 const waiters: Waiter[] = [];
 
 function stateOf(key: string): ServerDials {
   let st = servers.get(key);
   if (!st) {
-    st = { inflight: 0, backoffUntil: 0, recentFails: [], wakeTimer: null };
+    st = { inflight: 0, backoffUntil: 0, recentFails: [], wakeTimer: null, silent: false };
     servers.set(key, st);
   }
   return st;
@@ -68,7 +77,7 @@ function stateOf(key: string): ServerDials {
 function hasRoom(key: string, now = Date.now()): boolean {
   const st = stateOf(key);
   if (st.backoffUntil > now) return false;
-  return st.inflight < MAX_DIALS_PER_SERVER && total < MAX_DIALS_TOTAL;
+  return st.inflight < MAX_DIALS_PER_SERVER && (st.silent || total < MAX_DIALS_TOTAL);
 }
 
 /** Record a failed handshake on `key`'s server (3 in 3 s → 8 s backoff). */
@@ -94,10 +103,10 @@ export function dialBackoffRemainingMs(key: string, now = Date.now()): number {
   return Math.max(0, stateOf(key).backoffUntil - now);
 }
 
-function release(key: string): void {
+function release(key: string, shared: boolean): void {
   const st = stateOf(key);
   st.inflight = Math.max(0, st.inflight - 1);
-  total = Math.max(0, total - 1);
+  if (shared) total = Math.max(0, total - 1);
   pump();
 }
 
@@ -121,7 +130,8 @@ function begin(
 ): void {
   const st = stateOf(key);
   st.inflight += 1;
-  total += 1;
+  const shared = !st.silent;
+  if (shared) total += 1;
   let ws: DialResult;
   try {
     ws = start();
@@ -130,13 +140,13 @@ function begin(
   }
   if (ws === "failed") {
     noteDialFailure(key);
-    release(key);
+    release(key, shared);
     return;
   }
   if (!ws || typeof (ws as WebSocket).addEventListener !== "function") {
     // Not dialled, or a socket double without events: the slot covered
     // construction only.
-    release(key);
+    release(key, shared);
     return;
   }
   const sock = ws;
@@ -148,14 +158,23 @@ function begin(
     sock.removeEventListener("open", onOpen);
     sock.removeEventListener("error", onFail);
     sock.removeEventListener("close", onFail);
+    abandons.delete(sock);
     if (failed) noteDialFailure(key);
-    release(key);
+    release(key, shared);
   };
-  const onOpen = () => settle(false);
-  const onFail = () => settle(true);
+  const onOpen = () => {
+    st.silent = false;
+    settle(false);
+  };
+  const onFail = () => {
+    st.silent = false;
+    settle(true);
+  };
+  abandons.set(sock, () => settle(false));
   const slow = (slowUntil.get(key) ?? 0) > Date.now();
   const timer = setTimeout(
     () => {
+      st.silent = true;
       if (failOnTimeout) slowUntil.set(key, Date.now() + SLOW_LINK_MEMORY_MS);
       settle(failOnTimeout);
     },
@@ -192,7 +211,14 @@ export function queueDial(
   };
 }
 
-/** Tests: handshakes in flight for one server (or all, with no key). */
+/** Its owner is closing `sock` itself, maybe mid-handshake: free its slot
+ *  now, and the `error` / `close` that follow are no failed handshake. */
+export function abandonDial(sock: object): void {
+  abandons.get(sock)?.();
+}
+
+/** Tests: handshakes in flight for one server (or, with no key, the shared
+ *  slots taken). */
 export function dialsInFlight(key?: string): number {
   return key === undefined ? total : stateOf(key).inflight;
 }

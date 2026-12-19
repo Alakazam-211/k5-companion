@@ -1,19 +1,18 @@
 import type { ThreadItem } from "../api/client";
 import { permissionCardsParam, type ServerScope } from "../api/scope";
 import { queueDial, type DialTicket } from "../api/dialQueue";
+import { createHandshakeLimit, dropSocket } from "../api/handshakeLimit";
 import { emitServerSignal, onServerSignal } from "../api/serverSignals";
 import { emitHomesFrame } from "../api/homesSync";
 import { emitStashFrame } from "../api/stashSync";
 import { inBackground, onAppLifecycle } from "../lib/appLifecycle";
 import { revive } from "../lib/revive";
+import { createFallbackPoll } from "./fallbackPoll";
 import { overlayEventsUrl } from "./threadLive";
 import { openSocket } from "../lib/netStats";
 import { jittered, STABLE_OPEN_MS } from "../lib/reconnect";
 
-export const OVERLAY_POLL_MS = 2000;
-/** Speed PRD A5: the poll that stands in for a socket that won't open
- *  backs off 2 → 4 → 8 s (it was ~1 request a second on a bad link). */
-export const OVERLAY_POLL_MAX_MS = 8000;
+export { OVERLAY_POLL_MAX_MS, OVERLAY_POLL_MS } from "./fallbackPoll";
 const SLOW_RETRY_MS = 60_000;
 /** Overlay reconnect backoff (MA14): 1 s doubling to 15 s. */
 export const OVERLAY_BACKOFF_BASE_MS = 1000;
@@ -46,8 +45,11 @@ export type OverlayLiveHandle = {
 };
 
 /** Skin live path: WS `/cli/overlay/events?conversation=`. Token query
- *  because WebSocket cannot set Authorization. After two handshake
- *  failures, poll GET every 2s and retry the socket once a minute.
+ *  because WebSocket cannot set Authorization. After two refused
+ *  handshakes, poll GET every 2s and retry the socket once a minute. A
+ *  handshake nobody answers is given up (api/handshakeLimit.ts): the poll
+ *  runs from the first one on and the socket is retried within 15 s. Any
+ *  open but the first try's catches up.
  *
  *  Multi-server (MS6/MA5): opened on `scope`; every reopen rebuilds its URL
  *  from that scope (fresh token), never from the active server. Dials go
@@ -75,7 +77,8 @@ export function connectOverlayEvents(opts: {
   /** When the current socket opened (0 = not open). */
   let openedAt = 0;
   let everOpened = false;
-  let pollTimer: ReturnType<typeof setTimeout> | null = null;
+  const limit = createHandshakeLimit("chat", opts.scope);
+  const poll = createFallbackPoll(() => opts.onNeedCatchUp());
   let wsTimer: ReturnType<typeof setTimeout> | null = null;
   let viewing = false;
   let viewTimer: ReturnType<typeof setInterval> | null = null;
@@ -120,25 +123,8 @@ export function connectOverlayEvents(opts: {
     }, VIEWING_REPEAT_MS);
   }
 
-  function stopPoll() {
-    if (pollTimer) {
-      clearTimeout(pollTimer);
-      pollTimer = null;
-    }
-  }
-
   function startPoll() {
-    if (stopped || pollTimer) return;
-    let delay = OVERLAY_POLL_MS;
-    const tick = () => {
-      if (stopped) return;
-      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
-        opts.onNeedCatchUp();
-      }
-      delay = Math.min(OVERLAY_POLL_MAX_MS, delay * 2);
-      pollTimer = setTimeout(tick, delay);
-    };
-    pollTimer = setTimeout(tick, delay);
+    if (!stopped) poll.start();
   }
 
   function schedule(delay: number) {
@@ -167,28 +153,16 @@ export function connectOverlayEvents(opts: {
     }
   }
 
-  function quiet(sock: WebSocket | null) {
-    if (!sock) return;
-    sock.onopen = null;
-    sock.onmessage = null;
-    sock.onclose = null;
-    sock.onerror = null;
-    try {
-      sock.close();
-    } catch {
-      /* */
-    }
-  }
-
   /** Close the socket and every timer; the handle stays usable. */
   function stopSocket() {
     dial?.cancel();
     dial = null;
     if (wsTimer) clearTimeout(wsTimer);
     wsTimer = null;
+    limit.reset();
     const sock = ws;
     ws = null;
-    quiet(sock);
+    dropSocket(sock);
   }
 
   function open() {
@@ -224,20 +198,30 @@ export function connectOverlayEvents(opts: {
     try {
       ws = openSocket("chat", url);
     } catch {
+      limit.failed();
       handshakeFails += 1;
       if (handshakeFails >= 2) startPoll();
       schedule(handshakeFails >= 2 ? SLOW_RETRY_MS : overlayBackoffMs(handshakeFails));
       return "failed";
     }
     const sock = ws;
+    // No answer in time: poll from now on, and try again soon. Nothing is
+    // said about the login, and it is no refused handshake (those slow the
+    // retry to once a minute).
+    limit.start(sock, (pauseMs) => {
+      if (stopped || ws !== sock) return;
+      ws = null;
+      startPoll();
+      schedule(pauseMs);
+    });
     sock.onopen = () => {
       if (stopped || ws !== sock) return;
       opened = true;
       openedAt = Date.now();
       handshakeFails = 0;
-      const catchUp = everOpened || !!pollTimer;
+      const catchUp = limit.opened() || poll.running();
       if (everOpened) emitServerSignal(opts.scope.id, "reopened");
-      stopPoll();
+      poll.stop();
       everOpened = true;
       if (catchUp) opts.onNeedCatchUp();
       // A (re)opened socket is a new viewer on the daemon: say so now.
@@ -265,6 +249,7 @@ export function connectOverlayEvents(opts: {
     sock.onclose = (e?: CloseEvent) => {
       if (stopped || ws !== sock) return;
       ws = null;
+      limit.closed();
       if (!opened) {
         handshakeFails += 1;
         if (handshakeFails >= 2) {
@@ -303,12 +288,13 @@ export function connectOverlayEvents(opts: {
       paused = true;
       stopViewTimer();
       stopSocket();
-      stopPoll();
+      poll.stop();
     } else if (paused) {
       paused = false;
       handshakeFails = 0;
       reconnectAttempt = 0;
-      // The reopen's onopen catches up (everOpened), like any reconnect.
+      limit.reset();
+      // The reopen's onopen catches up, like any reconnect.
       open();
     }
   });
@@ -322,6 +308,7 @@ export function connectOverlayEvents(opts: {
     wsTimer = null;
     handshakeFails = 0;
     reconnectAttempt = 0;
+    limit.reset();
     open();
   });
 
@@ -344,17 +331,8 @@ export function connectOverlayEvents(opts: {
       stopped = true;
       stopLifecycle();
       stopRecovered();
-      stopPoll();
-      dial?.cancel();
-      dial = null;
-      if (wsTimer) clearTimeout(wsTimer);
-      wsTimer = null;
-      try {
-        ws?.close();
-      } catch {
-        /* */
-      }
-      ws = null;
+      poll.stop();
+      stopSocket();
     },
   };
 }

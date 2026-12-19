@@ -2,7 +2,8 @@ import type { ThreadItem } from "../api/client";
 import type { ServerScope } from "../api/scope";
 import { noteServerEvent } from "../lib/netStats";
 import { connectOverlayEvents, type OverlayLiveHandle } from "./overlayEvents";
-import { hubSend, onHubOpen, subscribeAppEvents } from "./ticketEvents";
+import { createFallbackPoll } from "./fallbackPoll";
+import { hubSend, hubUnanswered, onHubOpen, onHubUnanswered, subscribeAppEvents } from "./ticketEvents";
 
 // The open Thread on the server's one hub socket (K2 0.46.8
 // `hub-viewing-v1`, agreed contract in the speed PRD): no overlay socket,
@@ -23,6 +24,10 @@ import { hubSend, onHubOpen, subscribeAppEvents } from "./ticketEvents";
 // current (`convRev` <= the rev we last had); seed the working strip from
 // `turn` (no /cli/thread/activity read). A refusal falls back to the
 // overlay socket for this chat.
+//
+// The hub's handshake goes unanswered (a half-dead tunnel): while this chat
+// is on screen it reads over HTTP (`fallbackPoll.ts`, as the overlay socket
+// does) until the hub opens, and the view that open gets catches up.
 //
 // Typing (K2 `thread-typing-v1`; the contract names the overlay socket):
 // sent on the hub as the overlay's frame plus this socket's view,
@@ -71,6 +76,13 @@ export function connectHubViewing(opts: {
   let stopped = false;
   let fallback: OverlayLiveHandle | null = null;
   let resend: ReturnType<typeof setInterval> | null = null;
+  /** The hub opened late: what came before this view has not been read. */
+  let owed = false;
+  const poll = createFallbackPoll(() => opts.onNeedCatchUp());
+  const syncPoll = () => {
+    if (!stopped && visible && !fallback && hubUnanswered(serverId)) poll.start();
+    else poll.stop();
+  };
   const key = () => `${serverId}|${conv}`;
 
   const short = () => conv.slice(0, 8);
@@ -121,10 +133,14 @@ export function connectHubViewing(opts: {
         const prev = marks.get(key());
         const current = !!prev && prev.instanceId === inst && convRev != null && convRev <= prev.rev;
         marks.set(key(), { instanceId: inst, rev });
-        // A first view (no mark) rides the open's own read; afterwards,
-        // read only when this chat moved past what we had.
-        if (prev && !current) opts.onNeedCatchUp();
-        const why = !prev ? "first" : current ? "current, no read" : inst !== prev.instanceId ? "new daemon, read" : "behind, read";
+        // A first view (no mark) rides the open's own read, unless the hub
+        // opened only on a later try; afterwards, read only when this chat
+        // moved past what we had.
+        const late = !prev && owed;
+        owed = false;
+        if (late || (prev && !current)) opts.onNeedCatchUp();
+        const first = late ? "first, late, read" : "first";
+        const why = !prev ? first : current ? "current, no read" : inst !== prev.instanceId ? "new daemon, read" : "behind, read";
         noteServerEvent(
           opts.scope,
           `viewing_ok ${short()} rev ${rev} convRev ${convRev ?? "?"}${typeof f.reason === "string" ? ` ${f.reason}` : ""} (${why})`
@@ -137,7 +153,9 @@ export function connectHubViewing(opts: {
         noteServerEvent(opts.scope, `viewing_error ${short()} ${String(f.code ?? "?")} (own socket)`);
         stopResend();
         fallback = connectOverlayEvents(opts);
+        syncPoll();
         if (visible) fallback.setViewing(true);
+        if (owed) opts.onNeedCatchUp();
         return;
       }
       case "thread_message": {
@@ -171,9 +189,14 @@ export function connectHubViewing(opts: {
     onFrame
   );
   // Every hub (re)open: the view is gone with the old socket; ask again.
-  const offOpen = onHubOpen((id) => {
+  const offOpen = onHubOpen((id, missed) => {
     if (id !== serverId || stopped || fallback) return;
+    if (missed) owed = true;
+    syncPoll();
     if (visible) send(true);
+  });
+  const offUnanswered = onHubUnanswered((id) => {
+    if (id === serverId) syncPoll();
   });
 
   return {
@@ -187,8 +210,10 @@ export function connectHubViewing(opts: {
       if (visible && !fallback) send(false);
       stopped = true;
       stopResend();
+      syncPoll();
       sub.stop();
       offOpen();
+      offUnanswered();
       fallback?.stop();
     },
     setViewing(on: boolean) {
@@ -207,6 +232,7 @@ export function connectHubViewing(opts: {
         send(false);
         stopResend();
       }
+      syncPoll();
     },
   };
 }

@@ -3,6 +3,7 @@ import { emitHomesFrame } from "../api/homesSync";
 import { emitStashFrame } from "../api/stashSync";
 import type { ServerScope } from "../api/scope";
 import { queueDial, type DialTicket } from "../api/dialQueue";
+import { createHandshakeLimit, dropSocket, type HandshakeLimit } from "../api/handshakeLimit";
 import { emitServerSignal, onServerSignal } from "../api/serverSignals";
 import { inBackground, onAppLifecycle } from "../lib/appLifecycle";
 import { checkAfterRevoked, isAccessChangedFrame, noteAccessChanged } from "../api/accessLive";
@@ -39,6 +40,9 @@ import { socketRefused } from "../api/serverRole";
 //     refetches; the room re-pulls its snapshots).
 //   - anything else: reconnect with backoff, 500 ms doubling to 5 s, each
 //     delay drawn from [ms/2, ms] (desktop `lib/backoff.ts`).
+// A handshake nobody answers is given up and retried within 15 s
+// (api/handshakeLimit.ts); the open chat riding this socket polls meanwhile
+// (`onHubUnanswered`). Any open but the first try's re-pulls.
 // A `hello` whose `instance_id` changed means the daemon restarted: full
 // refetch. `access_changed` (K2 0.46.17) asks for one re-read of this
 // login's access (api/accessLive.ts) and still reaches its subscribers.
@@ -87,7 +91,7 @@ type Hub = {
   attempt: number;
   /** When the current socket opened (0 = not open). */
   openedAt: number;
-  everOpened: boolean;
+  limit: HandshakeLimit;
   instanceId: string | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   dial: DialTicket | null;
@@ -100,14 +104,41 @@ type Hub = {
 
 const hubs = new Map<string, Hub>();
 
-/** Told on every hub open, first and re-open (hubViewing re-sends its view). */
-const openListeners = new Set<(serverId: string) => void>();
+/** Told on every hub open, first and re-open (hubViewing re-sends its
+ *  view). `missed`: an earlier try came before, so frames may be missing. */
+type OpenListener = (serverId: string, missed: boolean) => void;
+const openListeners = new Set<OpenListener>();
 
-export function onHubOpen(fn: (serverId: string) => void): () => void {
+export function onHubOpen(fn: OpenListener): () => void {
   openListeners.add(fn);
   return () => {
     openListeners.delete(fn);
   };
+}
+
+/** Told each time a hub's handshake was given up unanswered. */
+const unansweredListeners = new Set<(serverId: string) => void>();
+
+export function onHubUnanswered(fn: (serverId: string) => void): () => void {
+  unansweredListeners.add(fn);
+  return () => {
+    unansweredListeners.delete(fn);
+  };
+}
+
+/** This server's hub gave up a handshake and has not opened since. */
+export function hubUnanswered(serverId: string): boolean {
+  return (hubs.get(serverId)?.limit.unanswered() ?? 0) > 0;
+}
+
+function tellAll<A extends unknown[]>(listeners: Set<(...a: A) => void>, ...args: A) {
+  for (const fn of [...listeners]) {
+    try {
+      fn(...args);
+    } catch {
+      /* never breaks the hub */
+    }
+  }
 }
 
 /** Send a client frame on a server's hub; false unless it is open. */
@@ -148,34 +179,31 @@ function bumpAll(hub: Hub) {
 }
 
 /** Close the hub's socket quietly (its close must not reconnect). */
-function dropSocket(hub: Hub) {
+function stopSocket(hub: Hub) {
   hub.dial?.cancel();
   hub.dial = null;
   if (hub.retryTimer) clearTimeout(hub.retryTimer);
   hub.retryTimer = null;
+  hub.limit.reset();
   const ws = hub.ws;
   hub.ws = null;
-  if (!ws) return;
-  ws.onopen = null;
-  ws.onmessage = null;
-  ws.onclose = null;
-  ws.onerror = null;
-  try {
-    ws.close();
-  } catch {
-    /* */
-  }
+  dropSocket(ws);
 }
 
 function killHub(hub: Hub) {
   hub.dead = true;
   if (hubs.get(hub.key) === hub) hubs.delete(hub.key);
-  dropSocket(hub);
+  stopSocket(hub);
 }
 
 function schedule(hub: Hub, delay = eventsBackoffMs(hub.attempt)) {
   if (hub.dead || hub.paused || hub.retryTimer) return;
   hub.attempt += 1;
+  retryIn(hub, delay);
+}
+
+function retryIn(hub: Hub, delay: number) {
+  if (hub.dead || hub.paused || hub.retryTimer) return;
   hub.retryTimer = setTimeout(() => {
     hub.retryTimer = null;
     openHub(hub);
@@ -233,28 +261,29 @@ function dialHub(hub: Hub): WebSocket | "failed" | null {
   try {
     sock = openSocket("hub", url);
   } catch {
+    hub.limit.failed();
     schedule(hub);
     return "failed";
   }
   hub.ws = sock;
+  hub.limit.start(sock, (pauseMs) => {
+    if (hub.dead || hub.ws !== sock) return;
+    hub.ws = null;
+    retryIn(hub, pauseMs);
+    tellAll(unansweredListeners, hub.key);
+  });
   sock.onopen = () => {
     if (hub.dead || hub.ws !== sock) return;
     // Speed PRD A6: the backoff starts over only once this socket has
     // stayed open a while (onclose), not on every open.
     hub.openedAt = Date.now();
-    // A re-open may have missed frames while down: re-pull once.
-    if (hub.everOpened) {
+    // Any open but the first try's may have missed frames: re-pull once.
+    const missed = hub.limit.opened();
+    if (missed) {
       bumpAll(hub);
       emitServerSignal(hub.key, "reopened");
     }
-    hub.everOpened = true;
-    for (const fn of [...openListeners]) {
-      try {
-        fn(hub.key);
-      } catch {
-        /* never breaks the hub */
-      }
-    }
+    tellAll(openListeners, hub.key, missed);
   };
   sock.onmessage = (e) => {
     if (hub.dead || hub.ws !== sock) return;
@@ -291,6 +320,7 @@ function dialHub(hub: Hub): WebSocket | "failed" | null {
   sock.onclose = (e) => {
     if (hub.dead || hub.ws !== sock) return;
     hub.ws = null;
+    hub.limit.closed();
     if (hub.openedAt && Date.now() - hub.openedAt >= STABLE_OPEN_MS) {
       hub.attempt = 0;
       hub.revoked = false;
@@ -351,7 +381,7 @@ export function subscribeAppEvents(
       ws: null,
       attempt: 0,
       openedAt: 0,
-      everOpened: false,
+      limit: createHandshakeLimit("hub", scope),
       instanceId: null,
       retryTimer: null,
       dial: null,
@@ -387,6 +417,7 @@ onServerSignal((id, signal) => {
   if (hub.retryTimer) clearTimeout(hub.retryTimer);
   hub.retryTimer = null;
   hub.attempt = 0;
+  hub.limit.reset();
   openHub(hub);
 });
 
@@ -396,23 +427,25 @@ onAppLifecycle((phase) => {
   for (const hub of hubs.values()) {
     if (phase === "background") {
       hub.paused = true;
-      dropSocket(hub);
+      stopSocket(hub);
     } else if (hub.paused) {
       hub.paused = false;
       hub.attempt = 0;
-      // The reopen re-pulls (everOpened), like any reconnect.
+      hub.limit.reset();
+      // The reopen re-pulls, like any reconnect.
       openHub(hub);
     }
   }
 });
 
-/** Tests: is a hub open (or dialling) for this server id? */
+/** Is a hub open, or still dialing, for this server id? A handshake that
+ *  hangs is not open (the Agents list polls its dots until it is). */
 export function hubState(serverId: string): "none" | "paused" | "open" | "dialling" | "idle" {
   const hub = hubs.get(serverId);
   if (!hub) return "none";
   if (hub.paused) return "paused";
-  if (hub.ws) return "open";
-  if (hub.dial || hub.retryTimer) return "dialling";
+  if (hub.ws && hub.ws.readyState !== 0) return "open";
+  if (hub.ws || hub.dial || hub.retryTimer) return "dialling";
   return "idle";
 }
 

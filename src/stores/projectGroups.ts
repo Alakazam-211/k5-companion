@@ -25,6 +25,9 @@
 // `reviveServerSession` before reopening — `signin-required` STOPS the
 // loop (the footer/Servers page surface the state). Switching the
 // active server retargets the socket and resets all per-server state.
+// A handshake nobody answers is given up and retried within 15 s without
+// that check (api/handshakeLimit.ts); any open but the first try's
+// refetches; the app's background closes the socket until the foreground.
 
 import { create } from "zustand";
 import {
@@ -44,6 +47,8 @@ import { iconRevOf } from "../zen/agentRow";
 import { eventsHeld, onEventsHold } from "../api/eventsHold";
 import { iconCacheKey, pocLabel } from "../lib/projectChat";
 import { openSocket } from "../lib/netStats";
+import { inBackground, onAppLifecycle } from "../lib/appLifecycle";
+import { createHandshakeLimit, dropSocket } from "../api/handshakeLimit";
 
 // ── Per-server last-seen cursors (localStorage; advisory) ──────────────
 
@@ -267,6 +272,9 @@ let eventsWs: WebSocket | null = null;
 /** The server the open socket was built for (revive target on close). */
 let eventsServerId: string | null = null;
 let eventsRefs = 0;
+let eventsLimit = createHandshakeLimit("project chat");
+/** Closed for the app's background; the foreground reopens it. */
+let eventsPaused = false;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let listRefetchTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -356,15 +364,31 @@ function buildEventsUrl(): string | null {
 }
 
 function openEvents(): void {
+  if (inBackground()) {
+    eventsPaused = true;
+    return;
+  }
   const url = buildEventsUrl();
   if (!url) return; // no active server — nothing to stream from
+  let ws: WebSocket;
   try {
-    eventsWs = openSocket("project", url);
+    ws = openSocket("project", url);
   } catch {
+    eventsLimit.failed();
     scheduleEventsReconnect();
     return;
   }
-  const ws = eventsWs;
+  eventsWs = ws;
+  // No answer says nothing about the login: straight to the next try.
+  eventsLimit.start(ws, (pauseMs) => {
+    if (eventsWs !== ws) return;
+    eventsWs = null;
+    retryEventsIn(pauseMs, openEvents);
+  });
+  ws.onopen = () => {
+    // Events sent before a later try's open are gone: read again.
+    if (eventsWs === ws && eventsLimit.opened()) bumpAndCoalesceRefetch();
+  };
   ws.onmessage = (e) => {
     let frame: WireEvent;
     try {
@@ -379,7 +403,9 @@ function openEvents(): void {
     }
   };
   ws.onclose = () => {
-    if (eventsWs === ws && eventsRefs > 0) scheduleEventsReconnect();
+    if (eventsWs !== ws) return;
+    eventsLimit.closed();
+    if (eventsRefs > 0) scheduleEventsReconnect();
   };
   ws.onerror = () => {
     ws.close();
@@ -387,11 +413,15 @@ function openEvents(): void {
 }
 
 function scheduleEventsReconnect(): void {
+  retryEventsIn(2000, () => void reviveThenReopen());
+}
+
+function retryEventsIn(ms: number, retry: () => void): void {
   if (reconnectTimer) return;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    if (eventsRefs > 0) void reviveThenReopen();
-  }, 2000);
+    if (eventsRefs > 0) retry();
+  }, ms);
 }
 
 /** Consult the revive path BEFORE re-opening (the C1 gridSocket rule): a
@@ -401,7 +431,8 @@ function scheduleEventsReconnect(): void {
 async function reviveThenReopen(): Promise<void> {
   if (eventsServerId) {
     const outcome = await revive(scopeFor(eventsServerId), { background: true });
-    if (eventsRefs === 0) return;
+    // Paused meanwhile: the foreground reopens it.
+    if (eventsRefs === 0 || eventsPaused) return;
     // The user may have switched servers while we probed — retarget.
     if (useServersStore.getState().activeServerId !== eventsServerId) {
       retargetEvents();
@@ -420,16 +451,31 @@ function closeEvents(): void {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  eventsPaused = false;
+  eventsLimit.reset();
   const ws = eventsWs;
-  eventsWs = null; // onclose sees a mismatch → no reconnect
-  ws?.close();
+  eventsWs = null;
+  dropSocket(ws);
 }
+
+onAppLifecycle((phase) => {
+  if (eventsRefs === 0 || !eventsServerId) return;
+  if (phase === "background") {
+    closeEvents();
+    eventsPaused = true;
+  } else if (eventsPaused) {
+    eventsPaused = false;
+    openEvents();
+  }
+});
 
 /** (Re)open the socket against the CURRENT active server. */
 function retargetEvents(): void {
   closeEvents();
   eventsServerId = useServersStore.getState().activeServerId;
-  if (eventsServerId) openEvents();
+  if (!eventsServerId) return;
+  eventsLimit = createHandshakeLimit("project chat", scopeFor(eventsServerId));
+  openEvents();
 }
 
 /**

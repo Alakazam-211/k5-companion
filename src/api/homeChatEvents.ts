@@ -27,6 +27,8 @@
 //   - Pings every 25 s (the platform answers). A removed, disabled or
 //     signed-out login closes with 4003.
 //
+// A handshake nobody answers is given up and retried within 15 s
+// (api/handshakeLimit.ts); it is no dead dial, so it never parks the socket.
 // Reconnect (desktop's schedule, phone rules from `zen/overlayEvents.ts`):
 // 2 s, 5 s, 15 s, then 30 s, each jittered over [ms/2, ms]; after 4 dials
 // in a row that never opened, the gate is read again — chat off or
@@ -50,6 +52,7 @@
 
 import type { ServerScope } from "./scope";
 import { queueDial, type DialTicket } from "./dialQueue";
+import { createHandshakeLimit, dropSocket, type HandshakeLimit } from "./handshakeLimit";
 import { onServerSignal } from "./serverSignals";
 import { inBackground, onAppLifecycle } from "../lib/appLifecycle";
 import { jittered, STABLE_OPEN_MS } from "../lib/reconnect";
@@ -257,8 +260,8 @@ export type HomeChatEventsSend = (text: string) => boolean;
 export interface HomeChatLinkInfo {
   /** The socket is open. */
   up: boolean;
-  /** It opened again after a drop: frames may be missing (re-read the
-   *  summary and the open chat; `hello` follows). */
+  /** It opened after a drop or a failed try: frames may be missing
+   *  (re-read the summary and the open chat; `hello` follows). */
   reopened: boolean;
   /** While up: write a text frame on this server's socket (and on the next
    *  one after a drop). The viewing lease's only way up. */
@@ -281,7 +284,7 @@ interface Hub {
   attempt: number;
   deadTries: number;
   openedAt: number;
-  everOpened: boolean;
+  limit: HandshakeLimit;
   up: boolean;
   paused: boolean;
   /** Chat is off/unusable: no dials until the gate opens. */
@@ -320,27 +323,15 @@ function setUp(hub: Hub, up: boolean, reopened = false): void {
   tell(hub, up ? { up, reopened, send: hub.send } : { up, reopened });
 }
 
-function quiet(sock: WebSocket | null): void {
-  if (!sock) return;
-  sock.onopen = null;
-  sock.onmessage = null;
-  sock.onclose = null;
-  sock.onerror = null;
-  try {
-    sock.close();
-  } catch {
-    /* */
-  }
-}
-
 function stopSocket(hub: Hub): void {
   hub.dial?.cancel();
   hub.dial = null;
   if (hub.timer) clearTimeout(hub.timer);
   hub.timer = null;
+  hub.limit.reset();
   const sock = hub.ws;
   hub.ws = null;
-  quiet(sock);
+  dropSocket(sock);
   hub.openedAt = 0;
   setUp(hub, false);
 }
@@ -433,19 +424,23 @@ function dialNow(hub: Hub): WebSocket | "failed" | null {
   try {
     sock = openSocket("chat", url);
   } catch {
+    hub.limit.failed();
     afterDeadTry(hub);
     return "failed";
   }
   hub.ws = sock;
+  hub.limit.start(sock, (pauseMs) => {
+    if (hub.stopped || hub.ws !== sock) return;
+    hub.ws = null;
+    schedule(hub, pauseMs);
+  });
   let opened = false;
   sock.onopen = () => {
     if (hub.stopped || hub.ws !== sock) return;
     opened = true;
     hub.openedAt = Date.now();
     hub.deadTries = 0;
-    const reopened = hub.everOpened;
-    hub.everOpened = true;
-    setUp(hub, true, reopened);
+    setUp(hub, true, hub.limit.opened());
   };
   sock.onmessage = (e: MessageEvent) => {
     if (hub.stopped || hub.ws !== sock) return;
@@ -477,6 +472,7 @@ function dialNow(hub: Hub): WebSocket | "failed" | null {
   sock.onclose = (e?: CloseEvent) => {
     if (hub.stopped || hub.ws !== sock) return;
     hub.ws = null;
+    hub.limit.closed();
     const stable = hub.openedAt > 0 && Date.now() - hub.openedAt >= STABLE_OPEN_MS;
     hub.openedAt = 0;
     setUp(hub, false);
@@ -510,6 +506,7 @@ function wake(hub: Hub): void {
   hub.timer = null;
   hub.attempt = 0;
   hub.deadTries = 0;
+  hub.limit.reset();
   open(hub);
 }
 
@@ -558,7 +555,7 @@ function makeHub(scope: ServerScope): Hub {
     attempt: 0,
     deadTries: 0,
     openedAt: 0,
-    everOpened: false,
+    limit: createHandshakeLimit("home chat", scope),
     up: false,
     paused: false,
     parked: false,

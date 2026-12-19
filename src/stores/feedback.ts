@@ -19,6 +19,8 @@ import {
   type FeedbackShow,
 } from "../api/feedback";
 import { openSocket } from "../lib/netStats";
+import { inBackground, onAppLifecycle } from "../lib/appLifecycle";
+import { createHandshakeLimit, dropSocket } from "../api/handshakeLimit";
 
 // Feedback C3 — items for the ACTIVE server + the open thread + the live
 // subscription that keeps both (and the TabBar waiting badge) fresh.
@@ -39,7 +41,10 @@ import { openSocket } from "../lib/netStats";
 // Reconnects consult the C1 revive path BEFORE reopening — a WS close
 // after a daemon restart is a stale-token kick indistinguishable from a
 // network drop, and looping on a dead token was the exact stranding bug
-// (gridSocket.ts idiom). Bursts coalesce on trailing 300ms windows: N
+// (gridSocket.ts idiom). A handshake nobody answers is given up and
+// retried within 15 s without that check (api/handshakeLimit.ts), any open
+// but the first try's refetches, and the app's background closes the
+// socket until the foreground. Bursts coalesce on trailing 300ms windows: N
 // rapid events fire ONE list refetch and ONE open-thread refetch; only
 // `openItem` is replaced by the refetch — the composer's draft lives in
 // page state, so mid-typed text survives (draft-protected).
@@ -323,6 +328,22 @@ class FeedbackEventsSocket {
   private serverId: string | null = null;
   private shouldReconnect = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private limit = createHandshakeLimit("tickets");
+  /** Closed for the app's background; the foreground reopens it. */
+  private paused = false;
+
+  constructor() {
+    onAppLifecycle((phase) => {
+      if (!this.shouldReconnect) return;
+      if (phase === "background") {
+        this.paused = true;
+        this.closeSocket();
+      } else if (this.paused) {
+        this.paused = false;
+        this.open();
+      }
+    });
+  }
 
   /** Connect for `serverId` if not already live against it. A server
    *  switch tears the old stream down first; a socket parked by an
@@ -331,13 +352,14 @@ class FeedbackEventsSocket {
   ensure(serverId: string): void {
     if (
       this.serverId === serverId &&
-      (this.isOpenOrConnecting || this.reconnectTimer !== null)
+      (this.isOpenOrConnecting || this.reconnectTimer !== null || this.paused)
     ) {
       return;
     }
     this.teardown();
     this.serverId = serverId;
     this.shouldReconnect = true;
+    this.limit = createHandshakeLimit("tickets", scopeFor(serverId));
     this.open();
   }
 
@@ -372,19 +394,38 @@ class FeedbackEventsSocket {
   }
 
   private open(): void {
+    if (inBackground()) {
+      this.paused = true;
+      return;
+    }
     const url = this.buildUrl();
     if (!url) {
       // No active server / server switched away — stop, don't spin.
       this.shouldReconnect = false;
       return;
     }
+    let sock: WebSocket;
     try {
-      this.ws = openSocket("tickets", url);
+      sock = openSocket("tickets", url);
     } catch {
+      this.limit.failed();
       this.scheduleReconnect();
       return;
     }
-    this.ws.onmessage = (e) => {
+    this.ws = sock;
+    // No answer says nothing about the login: straight to the next try.
+    this.limit.start(sock, (pauseMs) => {
+      if (this.ws !== sock) return;
+      this.ws = null;
+      this.retryIn(pauseMs, () => this.open());
+    });
+    sock.onopen = () => {
+      if (this.ws !== sock || !this.limit.opened()) return;
+      // Events sent meanwhile are gone: read both again.
+      scheduleListRefresh();
+      scheduleThreadRefetch();
+    };
+    sock.onmessage = (e) => {
       let frame: WireEvent;
       try {
         frame = JSON.parse(e.data as string) as WireEvent;
@@ -393,11 +434,13 @@ class FeedbackEventsSocket {
       }
       this.handleEvent(frame);
     };
-    this.ws.onclose = () => {
+    sock.onclose = () => {
+      if (this.ws !== sock) return;
+      this.limit.closed();
       if (this.shouldReconnect) this.scheduleReconnect();
     };
-    this.ws.onerror = () => {
-      this.ws?.close();
+    sock.onerror = () => {
+      sock.close();
     };
   }
 
@@ -414,11 +457,15 @@ class FeedbackEventsSocket {
   }
 
   private scheduleReconnect(): void {
+    this.retryIn(2000, () => void this.reviveThenReopen());
+  }
+
+  private retryIn(ms: number, retry: () => void): void {
     if (this.reconnectTimer) return;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      if (this.shouldReconnect) void this.reviveThenReopen();
-    }, 2000);
+      if (this.shouldReconnect) retry();
+    }, ms);
   }
 
   /** Consult the revive path BEFORE re-opening — never loop on a dead
@@ -428,7 +475,8 @@ class FeedbackEventsSocket {
   private async reviveThenReopen(): Promise<void> {
     if (this.serverId) {
       const outcome = await revive(scopeFor(this.serverId), { background: true });
-      if (!this.shouldReconnect) return;
+      // Paused meanwhile: the foreground reopens it.
+      if (!this.shouldReconnect || this.paused) return;
       if (outcome === "signin-required" || outcome === "not-applicable") {
         this.shouldReconnect = false;
         return;
@@ -450,11 +498,17 @@ class FeedbackEventsSocket {
 
   private teardown(): void {
     this.shouldReconnect = false;
+    this.paused = false;
+    this.closeSocket();
+  }
+
+  private closeSocket(): void {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    this.ws?.close();
+    this.limit.reset();
+    dropSocket(this.ws);
     this.ws = null;
   }
 }
