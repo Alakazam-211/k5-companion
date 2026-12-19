@@ -128,9 +128,15 @@ const DEV_MODE: boolean = import.meta.env?.DEV ?? false;
 const REFIT_DEBOUNCE_MS = 250;
 /** Hold-and-scale timeout — desktop Kessel parity. */
 const RESIZE_HOLD_TIMEOUT_MS = 500;
+/** How long the first paint of an opened terminal may wait for output at
+ *  this phone's size, from the first frame that came. */
+const FIRST_PAINT_WAIT_MS = 1000;
 /** Matches kessel `scaleLayout` (`container − 4`) and desktop pane
  *  padding (`4px 0 0 4px`). Do not mix with the old 8/4 strip. */
 const PAINT_PAD = 4;
+
+/** What a cell measurement depends on: how it is painted, and the font. */
+const cellKeyOf = (painterFatal: string | null, fontEpoch: number) => `${painterFatal}:${fontEpoch}`;
 
 function plainRun(text: string): RenderRun {
   return {
@@ -314,6 +320,9 @@ export function TerminalView({
     setClaimForId(terminalId);
     claimRef.current = initialClaimState;
     setClaimState(initialClaimState);
+    // Nor its output: it is no first paint of this one.
+    setLiveSnap(null);
+    setLegacyRows([]);
   }
 
   // Mirror mode/claim into the tiny store T3 consumes (input roles).
@@ -495,13 +504,33 @@ export function TerminalView({
   );
 
   // Desktop scale-wrapper transition (120ms ease-out), armed two rAFs
-  // after a session's first live frame while visible — so the first
+  // after a session's first painted frame while visible — so the first
   // paint, a re-show or a session switch never zooms from a stale scale.
   const hasLiveSnap = liveSnap !== null;
+
+  // ── First paint after opening ──
+  // The page opens in Drive, so this phone's size is on its way while the
+  // first frames come. They can be at another size: the terminal's last
+  // one, or our own first claim, when the letters turn out wider than
+  // measured (no WebGL here, so the DOM paints them at their own width;
+  // the font landed late). Painted, those lines are cut off or shrunk for
+  // a moment, then wrap again. So the first paint waits for a frame at the
+  // size that fits, FIRST_PAINT_WAIT_MS at most. Frames are applied and
+  // drawn meanwhile, out of sight. `paintedFor`: the terminal that has had
+  // its first paint; nothing hides it after that.
+  const [paintedFor, setPaintedFor] = useState<string | null>(null);
+  const sizeIsOurs = drive && claimState.capable && !pinnedByOther(claimState);
+  const firstPaintHeld = hasLiveSnap && sizeIsOurs && paintedFor !== terminalId;
+  useEffect(() => {
+    if (!firstPaintHeld) return;
+    const t = setTimeout(() => setPaintedFor(terminalId), FIRST_PAINT_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [firstPaintHeld, terminalId]);
+
   const [scaleTransitionArmed, setScaleTransitionArmed] = useState(false);
   useEffect(() => {
     setScaleTransitionArmed(false);
-    if (!surfaceWanted || !hasLiveSnap) return;
+    if (!surfaceWanted || !hasLiveSnap || firstPaintHeld) return;
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => setScaleTransitionArmed(true));
@@ -510,7 +539,7 @@ export function TerminalView({
       cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
     };
-  }, [terminalId, surfaceWanted, hasLiveSnap]);
+  }, [terminalId, surfaceWanted, hasLiveSnap, firstPaintHeld]);
 
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const painterRef = useRef<TerminalPainter | null>(null);
@@ -545,15 +574,23 @@ export function TerminalView({
   // it arrives measures and caches the fallback. Bump the epoch when it
   // lands so the probe and the atlas (setMetrics) run again.
   const [fontEpoch, setFontEpoch] = useState(0);
+  /** The font is in, or won't come: the cell won't change for it. */
+  const [fontSettled, setFontSettled] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void loadTerminalFont(FONT_SIZE).then((loaded) => {
-      if (!cancelled && loaded) setFontEpoch((n) => n + 1);
+      if (cancelled) return;
+      if (loaded) setFontEpoch((n) => n + 1);
+      setFontSettled(true);
     });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  /** What the cell was last measured for (`cellKey`). */
+  const [measuredKey, setMeasuredKey] = useState("");
+  const cellKey = cellKeyOf(painterFatal, fontEpoch);
 
   // Same font probe desktop uses. WebGL default uses the integer
   // device-grid path; a fatal remount re-probes the DOM metrics.
@@ -578,6 +615,7 @@ export function TerminalView({
       cellHRef.current = probed.height;
       setCellW(probed.width);
       setCellH(probed.height);
+      setMeasuredKey(cellKeyOf(painterFatal, fontEpoch));
     };
     probe();
     return () => cancelAnimationFrame(raf);
@@ -1570,6 +1608,7 @@ export function TerminalView({
     if (!canvas) return;
     const painter = createWebglPainter();
     painter.onFatal((reason) => {
+      painterFatalRef.current = reason;
       setPainterFatal(reason);
     });
     painter.mount(canvas);
@@ -1605,6 +1644,31 @@ export function TerminalView({
     if (!liveSnap) return;
     paintWebglRef.current(scrollPxRef.current, liveSnap);
   }, [webglSurfaceActive, liveSnap, scrollPx, cellW, lineH, selection, fontEpoch]);
+
+  // Is this commit the terminal's first paint? It runs before the browser
+  // paints and after the painter mounted, so a frame at the right size is
+  // seen at once, and a painter that just failed is not.
+  useLayoutEffect(() => {
+    if (paintedFor === terminalId) return;
+    // Output read over HTTP is on screen: the live grid takes over at once.
+    if (!liveSnap && legacyRows.length === 0) return;
+    if (firstPaintHeld && liveSnap) {
+      const cellSettled =
+        fontSettled && measuredKey === cellKey && painterFatalRef.current === painterFatal;
+      if (!cellSettled) return;
+      const fit = measurePaneFit(contentBoxSize(containerRef.current), cellW, cellH);
+      if (!fit || fit.cols !== liveSnap.cols || fit.rows !== liveSnap.rows) return;
+    }
+    setPaintedFor(terminalId);
+  });
+  // Draw again what was drawn out of sight: not every web view keeps a
+  // hidden canvas's picture.
+  useLayoutEffect(() => {
+    if (firstPaintHeld || !painterRef.current) return;
+    lastPaintedRef.current.snapshot = null;
+    paintWebglRef.current(scrollPxRef.current, renderedRef.current);
+  }, [firstPaintHeld]);
+  const hiddenUntilFit = firstPaintHeld ? ("hidden" as const) : undefined;
 
   const paintRows: { abs: number; row: RenderRun[] }[] = [];
   for (let i = 0; i < strip.rowCount; i++) {
@@ -1667,7 +1731,7 @@ export function TerminalView({
         right: 0,
         bottom: 0,
         overflow: "hidden",
-        background: hexToCss(seam ?? DEFAULT_BG),
+        background: hexToCss((firstPaintHeld ? null : seam) ?? DEFAULT_BG),
       }}
     >
       {/* Native WKWebView scroll stays off. Touch writes scrollPx;
@@ -1693,6 +1757,7 @@ export function TerminalView({
               width: gridW * layout.scale,
               height: viewportRows * lineH * layout.scale,
               overflow: "hidden",
+              visibility: hiddenUntilFit,
               transition: scaleTransition,
             }}
           >
@@ -1772,6 +1837,7 @@ export function TerminalView({
               padding: "4px 0 0 4px",
               position: "relative",
               whiteSpace: "pre",
+              visibility: hiddenUntilFit,
               transform: `translateY(${strip.translateY}px)`,
             }}
           >
@@ -1797,6 +1863,7 @@ export function TerminalView({
             transformOrigin: "0 0",
             transition: scaleTransition,
             pointerEvents: "none",
+            visibility: hiddenUntilFit,
             // Wrapper fill is the no-black hole: alpha:false GL hides
             // canvas CSS, including after the 0×0 sanity collapse.
             background: DEFAULT_BG_CSS,
@@ -1837,11 +1904,11 @@ export function TerminalView({
         </div>
       )}
 
-      <ScrollIndicator thumb={scrollThumb} active={scrollIndicatorActive} />
+      <ScrollIndicator thumb={scrollThumb} active={scrollIndicatorActive && !firstPaintHeld} />
 
       <TerminalChrome
         claim={claimState}
-        passive={layout.passive}
+        passive={layout.passive && !firstPaintHeld}
         gridCols={grid.cols}
         gridRows={grid.viewportRows}
         onRelease={handleReleaseTap}

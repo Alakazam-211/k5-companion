@@ -6,14 +6,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 
+/** `fatal`: this device can't draw with WebGL, and says so on mount. */
+const painter = vi.hoisted(() => ({ fatal: false, drawn: [] as { cols: number; text: string }[] }));
 vi.mock("../kessel/webgl/webglPainter", () => ({
-  createWebglPainter: () => ({
-    onFatal: () => {},
-    mount: () => {},
-    setMetrics: () => {},
-    render: () => {},
-    dispose: () => {},
-  }),
+  createWebglPainter: () => {
+    let failed: (reason: string) => void = () => {};
+    return {
+      onFatal: (cb: (reason: string) => void) => void (failed = cb),
+      mount: () => {
+        if (painter.fatal) failed("webgl2-unavailable");
+      },
+      setMetrics: () => {},
+      render: (f: { snapshot: { cols: number; grid: { text: string }[][] } }) =>
+        void painter.drawn.push({
+          cols: f.snapshot.cols,
+          text: f.snapshot.grid.map((r) => r.map((c) => c.text).join("")).join("\n"),
+        }),
+      dispose: () => {},
+    };
+  },
 }));
 const copied = vi.hoisted(() => [] as string[]);
 vi.mock("../lib/clipboard", async (importOriginal) => ({
@@ -48,6 +59,7 @@ vi.mock("../api/client", () => ({
   getActivePresets: vi.fn(async () => ({ ok: true, data: [] })),
 }));
 
+import * as api from "../api/client";
 import { __resetDialQueueForTests } from "../api/dialQueue";
 import { useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
@@ -123,6 +135,18 @@ const scale = () => {
   return el ? Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1]) : null;
 };
 
+/** The scale of the output the person sees; null: none is visible. */
+const seen = () => {
+  const layers = [...screen.getByTestId("zen-terminal-column").querySelectorAll<HTMLElement>("div")].filter((el) =>
+    el.style.transform.startsWith("scale(")
+  );
+  const visible = layers.filter((el) => {
+    for (let e: HTMLElement | null = el; e; e = e.parentElement) if (e.style.visibility === "hidden") return false;
+    return true;
+  });
+  return visible.length ? Number(/scale\(([\d.]+)\)/.exec(visible[0].style.transform)?.[1]) : null;
+};
+
 // A phone pane of 390 x 600 usable px with a 6 x 12 px cell: 65 x 50.
 const box = { w: 394, h: 604 };
 let cellPx = 6;
@@ -158,6 +182,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   MockWS.all = [];
   copied.length = 0;
+  painter.fatal = false;
+  painter.drawn.length = 0;
   __resetDialQueueForTests();
   observers.clear();
   box.w = 394;
@@ -289,17 +315,17 @@ describe("opening a terminal in Drive", () => {
     expect(sizes().slice(-1)).toEqual(["39x50"]);
   });
 
-  it("the first paint is the old size scaled to fit, however late it comes, then 1:1", async () => {
+  it("the old size isn't painted, however late it comes: the first paint is this phone's, 1:1", async () => {
     await openPage();
     open();
     await run(3000); // a slow link: the snapshot is long after the claim
     recv("snapshot", snapshot(200, 50, 1));
     await run(20);
-    expect(scale()).toBeCloseTo(390 / 1200, 3);
+    expect(seen()).toBeNull();
     expect(screen.queryByText(/Viewing at/)).toBeNull();
     recv("snapshot", snapshot(65, 50, 2));
     await run(20);
-    expect(scale()).toBe(1);
+    expect(seen()).toBe(1);
   });
 
   it("a size the phone doesn't get is scaled, never cut off", async () => {
@@ -336,6 +362,166 @@ describe("opening a terminal in Drive", () => {
     const dials = MockWS.all.length;
     await run(6000);
     expect(MockWS.all.length).toBe(dials);
+  });
+});
+
+describe("the first paint after opening", () => {
+  const chip = () => screen.queryByText(/Viewing at/);
+  const other = 390 / 1200; // 200 columns, scaled to this pane
+
+  it("at this phone's size already: painted with the first frame", async () => {
+    await openPage();
+    open();
+    recv("snapshot", snapshot(65, 50, 1));
+    await run(20);
+    expect(seen()).toBe(1);
+  });
+
+  it("no WebGL here, so the letters come out wider than first measured: waits for the size that fits them", async () => {
+    // 411 px at 2.625 device px each: 71 columns for WebGL's whole-pixel
+    // cell, 67 for the letters as the web view lays them out.
+    vi.stubGlobal("devicePixelRatio", 2.625);
+    box.w = 411;
+    box.h = 724;
+    cellPx = 6.02;
+    painter.fatal = true;
+    await openPage();
+    open();
+    expect(new Set(sizes())).toEqual(new Set(["71x60"]));
+    recv("snapshot", snapshot(71, 60, 1));
+    await run(20);
+    expect(seen()).toBeNull();
+    expect(chip()).toBeNull();
+    expect(sizes().slice(-1)).toEqual(["67x60"]);
+    await run(600);
+    expect(seen()).toBeNull();
+    expect(chip()).toBeNull();
+    recv("snapshot", snapshot(67, 60, 2));
+    await run(20);
+    expect(seen()).toBe(1);
+    expect(chip()).toBeNull();
+  });
+
+  it("the terminal's font lands after the first frame, with wider letters: waits for that size", async () => {
+    let landed!: (faces: unknown[]) => void;
+    const face = new Promise<unknown[]>((ok) => (landed = ok));
+    Object.defineProperty(document, "fonts", { configurable: true, value: { load: () => face } });
+    await openPage();
+    open();
+    recv("snapshot", snapshot(65, 50, 1));
+    await run(50);
+    expect(seen()).toBeNull();
+    cellPx = 10;
+    landed([{}]);
+    await run(20);
+    expect(sizes().slice(-1)).toEqual(["39x50"]);
+    expect(seen()).toBeNull();
+    recv("snapshot", snapshot(39, 50, 2));
+    await run(20);
+    expect(seen()).toBe(1);
+  });
+
+  it("a size that never comes: one second after the first frame it paints what there is, deltas included", async () => {
+    await openPage();
+    open();
+    recv("snapshot", snapshot(200, 50, 1));
+    await run(100);
+    const { cursor } = snapshot(200, 50, 2);
+    recv("delta", {
+      paneId: "p", cols: 200, rows: 50, cursor, version: 2, displayOffset: 0, scrollbackAppended: [],
+      damagedRows: [{ row: 3, runs: [{ text: "came meanwhile", fg: null, bg: null, bold: false, italic: false, underline: false, inverse: false, dim: false, strikeout: false }] }],
+    });
+    await run(800);
+    expect(seen()).toBeNull();
+    expect(chip()).toBeNull();
+    await run(250);
+    expect(seen()).toBeCloseTo(other, 3);
+    expect(chip()).not.toBeNull();
+    expect(painter.drawn[painter.drawn.length - 1].text).toContain("came meanwhile");
+  });
+
+  it("the socket dies after one frame: painted at the limit all the same", async () => {
+    await openPage();
+    open();
+    recv("snapshot", snapshot(200, 50, 1));
+    await run(50);
+    act(() => grid().close());
+    await run(1000);
+    expect(seen()).toBeCloseTo(other, 3);
+  });
+
+  it.each([
+    ["the eye", () => void fireEvent.click(eye())],
+    ["a refused claim", () => void recv("mode", { mode: "claimer", capable: false })],
+    ["a size someone pinned", () => void recv("pin_initial", { cols: 200, rows: 50, set_by: "owner" })],
+  ])("%s ends the wait, or never starts one", async (_name, doIt) => {
+    await openPage("t1");
+    open();
+    recv("snapshot", snapshot(200, 50, 1));
+    await run(20);
+    expect(seen()).toBeNull();
+    doIt();
+    expect(seen()).toBeCloseTo(other, 3);
+    act(() => go("t2"));
+    await run(20);
+    open();
+    doIt();
+    recv("snapshot", snapshot(200, 50, 1));
+    await run(20);
+    expect(seen()).toBeCloseTo(other, 3);
+  });
+
+  it("only the first: another size, a reconnect, the eye and the pencil never hide it again", async () => {
+    await openPage();
+    open();
+    recv("snapshot", snapshot(65, 50, 1));
+    await run(20);
+    recv("snapshot", snapshot(200, 50, 2));
+    await run(20);
+    expect(seen()).toBeCloseTo(other, 3);
+    fireEvent.click(eye());
+    expect(seen()).toBeCloseTo(other, 3);
+    fireEvent.click(pencil());
+    expect(seen()).toBeCloseTo(other, 3);
+    const first = grid();
+    act(() => first.close());
+    await run(6000);
+    expect(grid()).not.toBe(first);
+    expect(seen()).toBeCloseTo(other, 3);
+    open();
+    recv("snapshot", snapshot(120, 50, 1));
+    await run(20);
+    expect(seen()).toBeCloseTo(390 / 720, 3);
+  });
+
+  it("the next terminal waits for its own, and never shows the last one's output", async () => {
+    await openPage("t1");
+    open();
+    recv("snapshot", snapshot(65, 50, 1));
+    await run(20);
+    expect(seen()).toBe(1);
+    act(() => go("t2"));
+    expect(seen()).toBeNull();
+    await run(20);
+    open();
+    recv("snapshot", snapshot(200, 50, 1));
+    await run(20);
+    expect(seen()).toBeNull();
+    recv("snapshot", snapshot(65, 50, 2));
+    await run(20);
+    expect(seen()).toBe(1);
+  });
+
+  it("output read over HTTP is a first paint: the live grid takes over at once", async () => {
+    vi.mocked(api.readTerminal).mockResolvedValue({ ok: true, data: { lines: ["over http"] } } as never);
+    await openPage();
+    await run(1600);
+    expect(screen.getByText("over http")).not.toBeNull();
+    open();
+    recv("snapshot", snapshot(200, 50, 1));
+    await run(20);
+    expect(seen()).toBeCloseTo(other, 3);
+    vi.mocked(api.readTerminal).mockResolvedValue({ ok: false } as never);
   });
 });
 
