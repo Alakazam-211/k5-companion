@@ -16,6 +16,8 @@
 // doc's tier fields (`view.tier: "admin"` here), read by cardTiers.ts.
 // Samples: src/test/fixtures/permission-cards-cards3/.
 
+import { cardSettledAt } from "./cardTime";
+
 export type PermissionState =
   | "pending"
   | "already_done"
@@ -77,6 +79,9 @@ export type PermissionCardModel =
       options: string[];
       /** Still waiting on an answer (`choice.status` pending). */
       open: boolean;
+      /** Unix seconds it was settled (allowed, denied, expired, withdrawn,
+       *  closed); null while open or when the server doesn't say. */
+      settledAt: number | null;
     }
   | {
       kind: "batch";
@@ -227,6 +232,7 @@ export function parsePermissionCard(choice: unknown): PermissionCardModel | null
     resultMessage: str(result?.message).trim() || null,
     options,
     open,
+    settledAt: open ? null : cardSettledAt(st === "expired" ? "expired" : str(c.status), c.answeredAt ?? obj(view.answer)?.at, view.expiresAt),
   };
 }
 
@@ -249,16 +255,18 @@ export function waitingText(card: Extract<PermissionCardModel, { kind: "permissi
     : `${by} asked ${who} to ${verb} ${card.item.setting}.`;
 }
 
-/** One line for a settled state (contract §2.4); null while pending. */
-export function stateLine(card: Extract<PermissionCardModel, { kind: "permission" }>, at: (s: number | null) => string): string | null {
+/** One line for a settled state (contract §2.4); null while pending. The
+ *  card draws when beside it (`settledAt`). */
+export function stateLine(card: Extract<PermissionCardModel, { kind: "permission" }>): string | null {
   const a = card.item.answer;
   switch (card.state) {
     case "already_done":
-      return "Already on";
+      // Once someone pressed Close, the time beside it is that press.
+      return card.settledAt != null ? "Already on, closed" : "Already on";
     case "applying":
       return "Applying…";
     case "approved":
-      return `Allowed by ${a?.by || "someone"}${a?.at ? `, ${at(a.at)}` : ""}`;
+      return `Allowed by ${a?.by || "someone"}`;
     case "denied":
       return `Denied by ${a?.by || "someone"}`;
     case "failed":
@@ -283,6 +291,12 @@ export function noteProblem(text: string, max: number): string | null {
   if (/[\r\n]/.test(text)) return "Keep it to one paragraph.";
   if (/https?:|www\./i.test(text)) return "Notes can't contain links.";
   return null;
+}
+
+/** When a batch's item was settled; null while it waits or when the server
+ *  doesn't say. An expired one ran out with its card. */
+export function itemSettledAt(card: Extract<PermissionCardModel, { kind: "batch" }>, it: PermissionItem): number | null {
+  return cardSettledAt(it.state, it.answer?.at, card.expiresAt);
 }
 
 /** Pending items of a batch. */

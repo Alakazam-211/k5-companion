@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { approvalStatusLine, openApproval, type ApprovalCardModel } from "./approvals";
 import { productOr } from "../lib/serverBrand";
+import { LineWithWhen } from "./CardWhen";
 
 /** A signed-approval request on the Thread (K2 signed approvals S1). The
  *  daemon's card says only that an approval is asked for, by whom (as the
@@ -42,7 +43,7 @@ export function ApprovalCard({
         </p>
       ) : null}
       <p className="text-[13px]" style={{ opacity: 0.85 }} data-testid="approval-status">
-        {approvalStatusLine(card)}
+        <LineWithWhen words={approvalStatusLine(card)} at={card.answeredAt} />
       </p>
       {waiting ? (
         <button

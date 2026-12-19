@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { realTime } from "./cardTime";
 
 // Signed approvals (K2 PRD prd-signed-approvals-v1, wire contract dated
 // note 2): the Thread's approval card. The card is the daemon's word only
@@ -17,6 +18,9 @@ export type ApprovalCardModel = {
   /** "iPhone (iPhone18,4)" once answered. */
   device: string | null;
   answeredVia: string | null;
+  /** Unix seconds it was approved, declined, withdrawn or expired;
+   *  absent while it waits or when the server doesn't say. */
+  answeredAt?: number;
 };
 
 const STATUSES: readonly ApprovalStatus[] = ["waiting", "approved", "declined", "expired", "cancelled"];
@@ -34,6 +38,7 @@ export function approvalCardOf(doc: { kind?: unknown; approval?: unknown }): App
   if (!requestId || !REQUEST_ID.test(requestId)) return null;
   const status = STATUSES.includes(a.status as ApprovalStatus) ? (a.status as ApprovalStatus) : "waiting";
   const by = a.requestedBy;
+  const answeredAt = status === "waiting" ? null : realTime(a.answeredAt);
   const requestedBy =
     str(by) ?? (by && typeof by === "object" ? str((by as Record<string, unknown>).agent) : null);
   return {
@@ -43,6 +48,7 @@ export function approvalCardOf(doc: { kind?: unknown; approval?: unknown }): App
     answerBy: str(a.answerBy),
     device: str(a.device),
     answeredVia: str(a.answeredVia),
+    ...(answeredAt != null ? { answeredAt } : null),
   };
 }
 

@@ -31,6 +31,7 @@ function sameChoice(a: ThreadMessage["choice"], b: ThreadMessage["choice"]): boo
     (a.status ?? null) === (b.status ?? null) &&
     (a.closedAs ?? null) === (b.closedAs ?? null) &&
     (a.closeReason ?? null) === (b.closeReason ?? null) &&
+    (a.settledAt ?? null) === (b.settledAt ?? null) &&
     JSON.stringify(a.closedBy ?? null) === JSON.stringify(b.closedBy ?? null) &&
     JSON.stringify(a.permission ?? null) === JSON.stringify(b.permission ?? null) &&
     (a.general?.kind ?? null) === (b.general?.kind ?? null) &&
@@ -58,6 +59,8 @@ export function sameMessage(a: ThreadMessage, b: ThreadMessage): boolean {
     sameChoice(a.choice, b.choice) &&
     // A secret card's status, reference and closing (names only, never a value).
     JSON.stringify(a.secret ?? null) === JSON.stringify(b.secret ?? null) &&
+    // An approval card's status and when it was answered.
+    JSON.stringify(a.approval ?? null) === JSON.stringify(b.approval ?? null) &&
     !!a.unsupportedCard === !!b.unsupportedCard &&
     // A notice's button going done (Send again pressed) is a change.
     JSON.stringify(a.systemNotice ?? null) === JSON.stringify(b.systemNotice ?? null) &&

@@ -354,8 +354,9 @@ export function groupWords(family: NoticeFamily, members: readonly SystemNotice[
   return { count, by, names, more, label, text: list ? `${label}: ${list}` : label };
 }
 
-/** The group row's spoken label: "4 jobs added by this workspace’s agent.
- *  Show them." (", new" before the full stop when it holds unread). */
-export function groupAriaLabel(words: GroupWords, open: boolean, unread: boolean): string {
-  return `${words.label}${unread ? ", new" : ""}. ${open ? "Hide" : "Show"} them.`;
+/** The group row's spoken label: "4 jobs added by this workspace’s agent,
+ *  9:10 to 10:45 AM. Show them." (", new" before the full stop when it holds
+ *  unread). `when`: the group's time, "" when not known. */
+export function groupAriaLabel(words: GroupWords, open: boolean, unread: boolean, when = ""): string {
+  return `${words.label}${when ? `, ${when}` : ""}${unread ? ", new" : ""}. ${open ? "Hide" : "Show"} them.`;
 }

@@ -2,6 +2,7 @@ import type { ThreadDoc, ThreadItem } from "../api/client";
 import type { ProjectGroupMessage } from "../api/projectGroups";
 import { parseThreadAttachments, type ThreadAttachment } from "../api/threadAttachmentPure";
 import { parseLinkPreview, type LinkPreview } from "../api/linkPreviewPure";
+import { cardSettledAt } from "./cardTime";
 import { parsePermissionCard, type PermissionCardModel } from "./permissionCardModel";
 import { approvalCardOf, type ApprovalCardModel } from "./approvals";
 import { parseSystemNotice, type SystemNotice } from "./systemNotice";
@@ -35,6 +36,10 @@ export type ThreadChoice = {
   closeReason?: string;
   /** Who answered or dismissed it (`choice.answeredBy`). */
   closedBy?: CardAuthor;
+  /** Unix seconds the card was settled: answered, dismissed, withdrawn or
+   *  expired (`cardSettledAt`). Absent while open, or when the server
+   *  doesn't say. */
+  settledAt?: number;
   /** K2 0.46.19/20 (`cards=3`): a general-tier card's `choice.general`
    *  kind. Drawn from the prompt and options (always complete). */
   general?: { kind: string };
@@ -378,25 +383,55 @@ export function mountainTodayKey(): string {
   return mountainDayKey(new Date());
 }
 
+/** The phone's clock: 24-hour when its own language and region say so. The
+ *  words around it stay English, like the rest of the app. */
+function phoneClock24(): boolean {
+  // `hourCycle` isn't in TypeScript's ES2020 types yet.
+  const o = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions() as { hourCycle?: string };
+  const cycle = o.hourCycle;
+  return cycle === "h23" || cycle === "h24";
+}
+
 function mountainClock(d: Date): string {
   keepFormattersLocal();
-  timeFmt ??= new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+  timeFmt ??= new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    ...(phoneClock24() ? { hourCycle: "h23" as const } : null),
+  });
   return timeFmt.format(d);
 }
 
-export function mountainTime(at: number | null): string {
-  if (at == null || !Number.isFinite(at)) return "";
+/** Tests only: build the formatters again (another clock or language). */
+export function __resetTimeFormattersForTests(): void {
+  fmtOffset = null;
+}
+
+/** What the words of a time depend on besides the time: today's date and the
+ *  phone's time zone. A memoized row takes it as a prop, so it draws again
+ *  when the day turns and not before. */
+export function timeLookKey(): string {
+  return `${mountainTodayKey()} ${new Date().getTimezoneOffset()}`;
+}
+
+/** A time's two halves: the day ("" today, "Yesterday", "Dec 1") and the
+ *  clock ("9:05 AM"). Null for no time or a bad one. */
+export function mountainParts(at: number | null): { day: string; clock: string } | null {
+  if (at == null || !Number.isFinite(at)) return null;
   const d = asDate(at);
-  if (Number.isNaN(d.getTime())) return "";
-  const time = mountainClock(d);
+  if (Number.isNaN(d.getTime())) return null;
+  const clock = mountainClock(d);
   const key = mountainDayKey(d);
-  const today = mountainDayKey(new Date());
-  const yesterday = mountainDayKey(new Date(Date.now() - 86400000));
-  if (key === today) return time;
-  if (key === yesterday) return `Yesterday ${time}`;
+  if (key === mountainDayKey(new Date())) return { day: "", clock };
+  if (key === mountainDayKey(new Date(Date.now() - 86400000))) return { day: "Yesterday", clock };
   shortDateFmt ??= new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-  const date = shortDateFmt.format(d);
-  return `${date} ${time}`;
+  return { day: shortDateFmt.format(d), clock };
+}
+
+export function mountainTime(at: number | null): string {
+  const p = mountainParts(at);
+  if (!p) return "";
+  return p.day ? `${p.day} ${p.clock}` : p.clock;
 }
 
 /** Chats-list when: today = time, yesterday = Yesterday, this week =
@@ -499,6 +534,9 @@ function choiceOf(doc: ThreadDoc): ThreadChoice | null {
   if (typeof reason === "string" && reason.trim()) out.closeReason = reason.trim();
   const by = parseCardAuthor((c as { answeredBy?: unknown }).answeredBy);
   if (by) out.closedBy = by;
+  const times = c as { answeredAt?: unknown; expiresAt?: unknown };
+  const settled = cardSettledAt(status, times.answeredAt, times.expiresAt);
+  if (settled != null) out.settledAt = settled;
   const permission = parsePermissionCard(c);
   if (permission) out.permission = permission;
   const general = parseGeneralCard(c);

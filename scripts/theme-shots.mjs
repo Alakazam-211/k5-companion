@@ -71,6 +71,9 @@ const SCREENS = [
 //   delivery-held|turn|reason|inbox|failed|mid|three|afterread|unknown|wrap
 // And the agent needs you: `needs-you` (the working strip and a held message,
 // each with Open terminal), `needs-you-open` (the strip expanded).
+// K5's system lines with their times: `system-notices`, `system-notices-open`
+// (groups open), `system-cards` (settled cards); `-large` at the end: large
+// text. Tall: give them a --height.
 const PALETTES = ["obsidian", "veil", "yellow"];
 const SCHEME = { obsidian: "dark", veil: "light", yellow: "dark" };
 
@@ -96,6 +99,8 @@ const freeze = process.argv.includes("--freeze");
 // --width: the phone's width in px (default 393; 320 is the narrowest). Set,
 // it is in the file's name.
 const width = Number(arg("width", "0")) || 0;
+// --height: a tall phone, to see a whole Thread in one picture.
+const height = Number(arg("height", "0")) || 0;
 // How long a screen may take to settle (ms): a cold dev server on a busy
 // machine needs more than the default.
 const readyTimeout = Number(arg("timeout", "20000")) || 20000;
@@ -177,7 +182,8 @@ function jobsFor() {
 function urlFor({ screen, palette, accent, corners }) {
   const delivery = screen.startsWith("delivery-") ? screen.slice("delivery-".length) : null;
   const needsYou = screen === "needs-you" || screen === "needs-you-open";
-  const base = delivery || needsYou || screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
+  const system = screen.startsWith("system-") ? screen.slice("system-".length).split("-") : null;
+  const base = delivery || needsYou || system || screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
   const q = new URLSearchParams({ palette, screen: base });
   if (screen === "thread-jump") q.set("jump", "1");
   if (delivery) {
@@ -189,6 +195,12 @@ function urlFor({ screen, palette, accent, corners }) {
     q.set("draft", "");
     q.set("turn", "needs");
     if (screen === "needs-you-open") q.set("open", "1");
+  }
+  if (system) {
+    q.set("system", system[0]);
+    q.set("draft", "");
+    if (system.includes("open")) q.set("open", "1");
+    if (system.includes("large")) q.set("text", "large");
   }
   if (delivery === "wrap") {
     q.set("text", "large");
@@ -208,7 +220,7 @@ const fileFor = ({ screen, palette, accent, corners }) =>
 
 async function shoot(browser, engine, job, dir) {
   const context = await browser.newContext({
-    viewport: { width: width || (job.screen === "delivery-wrap" ? 320 : 393), height: job.screen === "delivery-wrap" ? 568 : 852 },
+    viewport: { width: width || (job.screen === "delivery-wrap" ? 320 : 393), height: height || (job.screen === "delivery-wrap" ? 568 : 852) },
     deviceScaleFactor: 3,
     hasTouch: true,
     ...(engine === "chromium" ? { isMobile: true } : {}),

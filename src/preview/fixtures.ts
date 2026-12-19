@@ -4,7 +4,10 @@
 // Names are made up: never a real fleet.
 
 import permissionPending from "../test/fixtures/permission-cards-0463/approver-click__pending__cards2.json";
-import { DELIVERY_NOTICES } from "../zen/systemNotice.fixtures";
+import permissionApproved from "../test/fixtures/permission-cards-0463/approver-click__approved__cards2.json";
+import permissionDenied from "../test/fixtures/permission-cards-0463/approver-click__denied__cards2.json";
+import permissionExpired from "../test/fixtures/permission-cards-0463/approver-click__expired__cards2.json";
+import { DELIVERY_NOTICES, SYSTEM_AUTHOR } from "../zen/systemNotice.fixtures";
 import { serverHostKey, useServersStore, type ServerEntry } from "../stores/servers";
 import { HOMES_LAST_SELECTED_KEY, HOMES_STORAGE_KEY, LIST_TAB_KEY, homeAddress, useHomesStore } from "../zen/homes";
 import { noteBootStatus } from "../api/scope";
@@ -206,6 +209,98 @@ export function cardsFixture(): ThreadMessage[] {
   ];
 }
 
+/** Unix seconds, `back` days ago at `h:m` on this machine's clock. */
+function clockAt(back: number, h: number, m: number): number {
+  const d = new Date();
+  d.setDate(d.getDate() - back);
+  d.setHours(h, m, 0, 0);
+  return Math.floor(d.getTime() / 1000);
+}
+
+/** `system=notices`: K2's notices with their times: one from last week, one
+ *  from yesterday, a group from yesterday across noon, a group from today, a
+ *  long one, one waiting on the person, one sent again. */
+export function noticesFixture(): ThreadMessage[] {
+  let seq = 0;
+  const say = (at: number, text: string, mine = false) => msg(++seq, text, { at, ...(mine ? { mine, from: "sam" } : null) });
+  const tell = (at: number | null, body: string, systemNotice: Record<string, unknown>): ThreadMessage => {
+    const id = `sys${++seq}`;
+    const doc = { id, kind: "text", from: "k2", to: "aspen", body, created_at: at, author: { ...SYSTEM_AUTHOR }, systemNotice };
+    return normaliseThreadItem({ collection: "thread", seq, id, doc } as unknown as ThreadItem, "sam")!;
+  };
+  const job = (at: number, name: string, verb = "added") =>
+    tell(at, `K5: job **${name}** ${verb} by this workspace's agent: every hour, runs \`scripts/${name}.sh\`.`, { kind: "info", code: `job.${verb}` });
+  const again = { id: "resend", label: "Send again", route: "/cli/thread/resend", body: { thread: "aspen", doc: "m1" } };
+  return [
+    tell(clockAt(9, 13, 4), "K5: job **backup-photos** removed by this workspace's agent.", { kind: "info", code: "job.removed" }),
+    say(clockAt(1, 8, 50), "Please set up the nightly jobs.", true),
+    tell(clockAt(1, 8, 58), "K5: this session now runs on a different model.", { kind: "info", code: "session.model_switched" }),
+    job(clockAt(1, 10, 40), "collect-hosts"),
+    job(clockAt(1, 11, 55), "collect-disks"),
+    job(clockAt(1, 12, 45), "collect-logs"),
+    say(clockAt(1, 12, 46), "Started with the collectors. The rest follows today."),
+    job(clockAt(0, 9, 10), "backup-db"),
+    job(clockAt(0, 9, 34), "sync-prices"),
+    job(clockAt(0, 10, 2), "rotate-logs", "changed"),
+    job(clockAt(0, 10, 45), "warm-cache"),
+    say(clockAt(0, 10, 46), "All four are scheduled."),
+    tell(
+      clockAt(0, 11, 20),
+      "K5: alpha added the test guest **qa-1** to App **orders** (role tester, for 2 hours). It signs in only through the App's gateway link and ends on its own.",
+      { kind: "info", code: "app.test_guest_added" }
+    ),
+    tell(clockAt(0, 11, 32), "K5: aspen didn't take the message \"Got tokens back.\" Check its terminal, then send the message again.", {
+      kind: "delivery",
+      code: "delivery.not_taken.never_read_in",
+      actions: [{ ...again, doneAt: clockAt(0, 11, 36), doneBy: { kind: "user", login: "beta" } }, { id: "open_terminal", label: "Open its terminal", workspace: "aspen" }],
+    }),
+    tell(clockAt(0, 11, 48), "K5: Aspen needs you: it asks you to sign in. Open its terminal to answer.", {
+      kind: "action",
+      code: "agent.needs_you",
+      actions: [{ id: "open_terminal", label: "Open its terminal", workspace: "aspen" }],
+    }),
+    tell(null, "K5: a notice with no time shows none.", { kind: "info", code: "session.model_switched" }),
+  ];
+}
+
+/** `system=cards`: settled cards, each saying when. */
+export function settledCardsFixture(): ThreadMessage[] {
+  let seq = 0;
+  const put = (asked: number, doc: Record<string, unknown>): ThreadMessage => {
+    const id = `card${++seq}`;
+    return normaliseThreadItem({ collection: "thread", seq, id, doc: { from: "aspen", ...doc, id, seq, created_at: asked } } as unknown as ThreadItem, "sam")!;
+  };
+  const permission = (from: unknown, asked: number, at: number) => {
+    const doc = structuredClone(from) as { choice: { answeredAt: number; action: { view: { answer?: { at: number } | null } } } };
+    doc.choice.answeredAt = at;
+    if (doc.choice.action.view.answer) doc.choice.action.view.answer.at = at;
+    return put(asked, doc as unknown as Record<string, unknown>);
+  };
+  const choice = (asked: number, prompt: string, over: Record<string, unknown>) =>
+    put(asked, { kind: "choice", choice: { prompt, options: ["Ship it", "Wait"], ...over } });
+  const secret = (asked: number, name: string, over: Record<string, unknown>) =>
+    put(asked, { kind: "secret", secret: { name, status: "set", scope: "workspace", hosts: [], delivery: "fetch", ...over } });
+  return [
+    permission(permissionApproved, clockAt(9, 15, 50), clockAt(9, 16, 5)),
+    permission(permissionDenied, clockAt(1, 13, 0), clockAt(1, 13, 4)),
+    permission(permissionExpired, clockAt(1, 13, 10), clockAt(0, 7, 10)),
+    choice(clockAt(1, 18, 0), "Ship the palette build?", { status: "answered", answer: "Ship it", answeredAt: clockAt(1, 18, 2) }),
+    choice(clockAt(0, 9, 0), "Ship the second build?", {
+      status: "voided",
+      closedAs: "dismissed",
+      closeReason: "Not before the review.",
+      answeredBy: { kind: "user", login: "beta" },
+      answeredAt: clockAt(0, 9, 30),
+    }),
+    secret(clockAt(1, 14, 0), "STRIPE_KEY", { ref: "k2v://ws/aspen/STRIPE_KEY", answeredBy: { kind: "user", login: "sam" }, answeredAt: clockAt(1, 14, 6) }),
+    secret(clockAt(0, 10, 0), "MAIL_KEY", { status: "voided", closedAs: "withdrawn", answeredAt: clockAt(0, 10, 12) }),
+    put(clockAt(0, 11, 0), {
+      kind: "approval",
+      approval: { requestId: "ap_00000000000000a1", status: "approved", requestedBy: "aspen", device: "iPhone", answeredVia: "phone", answeredAt: clockAt(0, 11, 3) },
+    }),
+  ];
+}
+
 /** `delivery=<name>`: an own message still on its way to the agent
  *  (`thread-delivery-state-v1`): each state on the newest message, all of
  *  them mid-chat, three waiting in a row, one after a read message, a state
@@ -262,6 +357,7 @@ export function deliveryFixture(name: string): ThreadMessage[] {
   return [...lead, me(12, name === "wrap" ? "Gold." : "Gold, please. Ship it once that's in.", state)];
 }
 
+const systemPreview = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("system");
 const deliveryPreview = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("delivery");
 
 export type PreviewScreen =
@@ -525,7 +621,7 @@ export function seedStores(screen: PreviewScreen): void {
   const rowLasts = lasts(now);
   const thread = screen === "thread";
   if (deliveryPreview) noteBootStatus(SERVER_ID, { features: ["thread-delivery-state-v1"] });
-  if (CARDS) noteBootStatus(SERVER_ID, { features: ["thread-system-notice-v1"] });
+  if (CARDS || systemPreview) noteBootStatus(SERVER_ID, { features: ["thread-system-notice-v1"] });
   useZenStore.setState({
     agentSource: "live",
     fileSource: "live",
@@ -548,7 +644,7 @@ export function seedStores(screen: PreviewScreen): void {
     threadAddr: thread ? "aspen" : null,
     threadGroupId: null,
     threadConversationId: thread ? "conv-aspen" : null,
-    thread: thread ? (CARDS ? (MANY ? repeated(cardsFixture()) : cardsFixture()) : deliveryPreview ? deliveryFixture(deliveryPreview) : MANY ? repeated(threadFixture()) : threadFixture()) : [],
+    thread: thread ? (systemPreview === "cards" ? settledCardsFixture() : systemPreview ? noticesFixture() : CARDS ? (MANY ? repeated(cardsFixture()) : cardsFixture()) : deliveryPreview ? deliveryFixture(deliveryPreview) : MANY ? repeated(threadFixture()) : threadFixture()) : [],
     threadSource: thread ? "live" : "stub",
     threadError: null,
     outbox: [],

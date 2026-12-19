@@ -6,8 +6,10 @@
 //     rules, the words 15px in the secondary colour. The count is weight
 //     500 in the primary colour, the names bold, and neither a name nor
 //     "and N more" breaks inside. At most two balanced lines.
-//   - The head: the chip stays centred (a 1fr auto 1fr grid); on the right,
-//     the newest member's time, a chevron and Show / Hide, 13px.
+//   - The head (the desktop's, 0.47.7): the chip on the left, a hairline,
+//     then when they happened, oldest to newest ("9:10 – 10:45 AM"), a
+//     chevron and Show / Hide. A long time wraps before the range; it never
+//     pushes Show off.
 //   - One button (at least 44pt): aria-expanded, aria-controls (the
 //     members' group, with the same label). No hold menu: Copy and Save to
 //     stash stay on the members.
@@ -19,7 +21,8 @@ import { memo, type ReactNode } from "react";
 import { systemNoticeLabel } from "./systemNotice";
 import { useZenScope } from "./zenScope";
 import { productNameOf } from "../lib/serverBrand";
-import { SYSTEM_NOTICE_TONE } from "./ThreadSystemNotice";
+import { NOTICE_TIME_CLASS, NOTICE_TIME_STYLE, NoticeChip, SYSTEM_NOTICE_TONE } from "./ThreadSystemNotice";
+import { spanText, type SystemSpan } from "./systemWhen";
 import { groupAriaLabel, type GroupWords } from "./noticeGroups";
 import { zenTextPx } from "./zenFont";
 
@@ -32,8 +35,8 @@ function Chevron({ open }: { open: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      width={14}
-      height={14}
+      width={12}
+      height={12}
       fill="none"
       stroke="currentColor"
       strokeWidth={2.25}
@@ -51,7 +54,7 @@ function Chevron({ open }: { open: boolean }) {
 export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
   groupId,
   words,
-  time,
+  span,
   open,
   unread,
   onToggle,
@@ -60,8 +63,8 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
   /** The first member's row key: stable while the group grows. */
   groupId: string;
   words: GroupWords;
-  /** The newest member's time, in the phone's clock format. */
-  time: string;
+  /** When its notices happened, oldest to newest; null when not known. */
+  span: SystemSpan | null;
   open: boolean;
   /** It holds unread notices: the dot on the count. */
   unread: boolean;
@@ -79,7 +82,7 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
         data-testid="thread-notice-group"
         aria-expanded={open}
         aria-controls={kids}
-        aria-label={groupAriaLabel(words, open, unread)}
+        aria-label={groupAriaLabel(words, open, unread, spanText(span, " to "))}
         onClick={() => onToggle(groupId)}
         className="zen-notice-group flex flex-col items-center text-center w-full min-w-0 rounded-box"
         style={{
@@ -89,29 +92,27 @@ export const ThreadNoticeGroup = memo(function ThreadNoticeGroup({
           color: "var(--color-text-secondary)",
         }}
       >
-        <span
-          className="grid items-center w-full min-w-0"
-          style={{ gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)", gap: 10 }}
-          aria-hidden="true"
-        >
-          <span className="min-w-3 h-px" style={{ background: tone.rule }} />
-          <span
-            className="k2-pill-line shrink-0 rounded-pill px-2 text-[11px] font-medium leading-4 whitespace-nowrap select-none"
-            style={{ color: tone.ink, border: `1px solid ${tone.edge}`, background: tone.fill, letterSpacing: "0.01em" }}
-            data-notice-label=""
-          >
-            {label}
+        <span className="flex items-center w-full min-w-0" style={{ gap: 8 }} aria-hidden="true">
+          <span className="flex shrink-0">
+            <NoticeChip label={label} kind="info" />
           </span>
-          <span className="flex items-center min-w-0" style={{ gap: 10 }}>
-            <span className="flex-1 min-w-3 h-px" style={{ background: tone.rule }} />
-            <span
-              className="inline-flex items-center shrink-0 whitespace-nowrap text-[13px] leading-4"
-              style={{ gap: 3, color: "var(--color-text-muted)" }}
-              data-testid="thread-notice-group-meta"
-            >
-              <span style={{ marginRight: 6, fontVariantNumeric: "tabular-nums" }} data-testid="thread-notice-group-time">
-                {time}
+          <span className="flex-1 min-w-2 h-px" style={{ background: tone.rule }} />
+          <span
+            className={`${NOTICE_TIME_CLASS} inline-flex items-center min-w-0`}
+            style={{ ...NOTICE_TIME_STYLE, gap: 8 }}
+            data-testid="thread-notice-group-meta"
+          >
+            {span ? (
+              <span className="min-w-0 text-right" data-testid="thread-notice-group-time">
+                {span.day ? `${span.day} ` : null}
+                <span className="inline-block">
+                  <span className="whitespace-nowrap">{span.to ? `${span.from} –` : span.from}</span>
+                  {span.to ? " " : null}
+                  {span.to ? <span className="whitespace-nowrap">{span.to}</span> : null}
+                </span>
               </span>
+            ) : null}
+            <span className="inline-flex items-center shrink-0 whitespace-nowrap" style={{ gap: 3 }}>
               <Chevron open={open} />
               <span data-testid="thread-notice-group-verb">{open ? "Hide" : "Show"}</span>
             </span>

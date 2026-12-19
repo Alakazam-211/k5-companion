@@ -11,6 +11,8 @@
 // over the composer (focused, as after a real Reply); `draft=<text>` is the
 // composer's text (empty: none), `delivery=<name>` the Thread with messages
 // still on their way to the agent (fixtures.ts `DeliveryPreview`),
+// `system=notices` K2's notices with their times (`open=1` opens their
+// groups), `system=cards` settled cards with theirs,
 // `stash=1` the stash sheet over the Thread, `cards=1` a permission card and
 // a notice with Send again, `logo=1` agents with a see-through logo,
 // `search=<words>` the Thread's search open, `unread=<n>` Back's count,
@@ -223,6 +225,10 @@ function Settle({ children }: { children: ReactNode }) {
           }
           await new Promise((r) => window.setTimeout(r, 300));
           if (params.get("open") === "1") document.querySelector<HTMLElement>("[data-testid=thread-strip-toggle]")?.click();
+        }
+        if (params.has("system") && params.get("open") === "1") {
+          document.querySelectorAll<HTMLElement>("[data-testid=thread-notice-group]").forEach((g) => g.click());
+          await new Promise((r) => window.setTimeout(r, 300));
         }
         const words = params.get("search");
         if (screen === "thread" && words !== null) {

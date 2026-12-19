@@ -99,7 +99,7 @@ describe("golden samples: every form", () => {
       if (c.kind === "permission") {
         expect(!!screen.queryByTestId("permission-allow"), n).toBe(answerable && c.state === "pending");
         expect(!!screen.queryByTestId("permission-close"), n).toBe(answerable && c.state === "already_done");
-        if (!c.open || c.state === "already_done" || c.state === "applying") expect(stateLine(c, () => "t"), n).not.toBeNull();
+        if (!c.open || c.state === "already_done" || c.state === "applying") expect(stateLine(c), n).not.toBeNull();
         if (c.open && c.state === "pending" && c.viewer.mode === "wait") expect(screen.getByTestId("permission-waiting"), n).toBeTruthy();
       } else {
         const itemButtons = screen.queryAllByTestId("permission-item-allow").length;
@@ -125,7 +125,7 @@ describe("model", () => {
 
   it("closed cards keep Allow/Deny but read their state", () => {
     const lines: Record<string, string> = {
-      approved: "Allowed by riley, t",
+      approved: "Allowed by riley",
       denied: "Denied by riley",
       expired: "Expired unanswered",
       stale: "The compute pool changed after billing asked.",
@@ -136,9 +136,11 @@ describe("model", () => {
       const c = single(doc(`approver-click__${state}__cards2`));
       expect(c.options, state).toEqual(["Allow", "Deny"]);
       expect(c.open, state).toBe(false);
-      expect(stateLine(c, () => "t"), state).toBe(line);
+      expect(stateLine(c), state).toBe(line);
+      // Every settled card says when; it ran out when it expired.
+      expect(c.settledAt, state).toBe(state === "expired" ? 1761319200 : 1761061200);
     }
-    expect(stateLine(single(doc("approver-click__failed__cards2")), () => "t")).toMatch(/^Couldn't apply: /);
+    expect(stateLine(single(doc("approver-click__failed__cards2")))).toMatch(/^Couldn't apply: /);
   });
 
   it("approved: result message, answer via phone, undo", () => {
@@ -193,7 +195,7 @@ describe("model", () => {
     const d = single(doc("garden-delete__approved__cards2"));
     expect(d.resultMessage).toBe("Deleted. K2 keeps a copy in history.");
     expect(d.item.undo).toBeNull();
-    expect(stateLine(single(doc("garden-access__denied__cards2")), () => "t")).toBe("Denied by riley");
+    expect(stateLine(single(doc("garden-access__denied__cards2")))).toBe("Denied by riley");
   });
 
   it("note rules: length, one paragraph, no links", () => {

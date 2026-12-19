@@ -43,12 +43,14 @@ import {
   DENY_REASON_MAX,
   cardForm,
   noteProblem,
+  itemSettledAt,
   pendingItems,
   stateLine,
   waitingText,
   type PermissionCardModel,
   type PermissionItem,
 } from "./permissionCardModel";
+import { LineWithWhen } from "./CardWhen";
 import { PermissionConfirmSheet } from "./PermissionConfirmSheet";
 import { GitAccessSetupSheet } from "./GitAccessSetupSheet";
 import { PostalCodeBox } from "./PostalCodeBox";
@@ -60,15 +62,6 @@ const MUTED = "var(--color-text-secondary)";
 const AMBER = "var(--color-status-warn-text)";
 /** Tightens access: the legible green. */
 const GREEN = "var(--color-status-ok-soft)";
-
-function shortTime(secs: number | null): string {
-  if (!secs) return "";
-  try {
-    return new Date(secs * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  } catch {
-    return "";
-  }
-}
 
 type Props = {
   card: PermissionCardModel;
@@ -84,6 +77,8 @@ type Props = {
   tiers?: CardTiers | null;
   /** A 409 `card_changed`: the card's current doc, to draw at once. */
   onChanged?: (doc: Record<string, unknown>) => void;
+  /** `timeLookKey`: the day turned, so its time reads another way. */
+  day?: string;
 };
 
 type Confirm = { action: string; secretId: string; headline: string; item?: string };
@@ -348,7 +343,7 @@ function Single({
   const item = card.item;
   const approver = card.viewer.mode === "approve";
   const pending = card.state === "pending";
-  const line = stateLine(card, shortTime);
+  const line = stateLine(card);
   return (
     <>
       <Details item={item} />
@@ -408,7 +403,7 @@ function Single({
 
       {line ? (
         <p className="text-[13px]" style={{ color: MUTED }} data-testid="permission-state">
-          {line}
+          <LineWithWhen words={line} at={card.open ? null : card.settledAt ?? item.answer?.at} />
         </p>
       ) : null}
       {card.state === "already_done" && card.options.includes(CLOSE) && card.viewer.canAnswer && card.resultMessage == null && !readOnly ? (
@@ -517,7 +512,12 @@ function Batch({
                 {allowMode(it) !== null ? <Muted testId="permission-form-elsewhere">{formElsewhereText(product)}</Muted> : null}
               </div>
             ) : it.state !== "pending" ? (
-              <Muted>{it.state === "approved" ? `Allowed${it.answer?.by ? ` by ${it.answer.by}` : ""}` : it.state === "denied" ? `Denied${it.answer?.by ? ` by ${it.answer.by}` : ""}` : it.state.replace("_", " ")}</Muted>
+              <Muted testId="permission-item-state">
+                <LineWithWhen
+                  words={it.state === "approved" ? `Allowed${it.answer?.by ? ` by ${it.answer.by}` : ""}` : it.state === "denied" ? `Denied${it.answer?.by ? ` by ${it.answer.by}` : ""}` : it.state.replace("_", " ")}
+                  at={itemSettledAt(card, it)}
+                />
+              </Muted>
             ) : null}
           </div>
         ))}

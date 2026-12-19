@@ -77,6 +77,7 @@ import {
   closedCardLine,
   daemonClosedCard,
   mountainTime,
+  timeLookKey,
   type StashOffer,
   type ThreadMessage,
 } from "./threadModel";
@@ -85,6 +86,8 @@ import { CardFallback, SecretCard } from "./SecretCard";
 import { ThreadSystemNoticeRow, type NoticeTerminal } from "./ThreadSystemNotice";
 import { FEATURE_THREAD_SYSTEM_NOTICE, drawnNotice, type SystemNotice } from "./systemNotice";
 import { ThreadNoticeGroup } from "./ThreadNoticeGroup";
+import { LineWithWhen } from "./CardWhen";
+import { systemSpan, type SystemSpan } from "./systemWhen";
 import {
   foldNotices,
   groupSpans,
@@ -433,6 +436,7 @@ const Bubble = memo(function Bubble({
   onStashOffer,
   foldKey,
   reveal,
+  day,
 }: {
   m: ThreadMessage;
   canAnswer: boolean;
@@ -465,6 +469,8 @@ const Bubble = memo(function Bubble({
   foldKey: string;
   /** Landed on (a push tap's highlight): a folded message opens. */
   reveal?: boolean;
+  /** `timeLookKey`: changes when the day turns, so a card's time follows. */
+  day: string;
 }) {
   const secret = m.kind === "secret";
   const choice = secret ? null : m.choice;
@@ -529,7 +535,7 @@ const Bubble = memo(function Bubble({
       {m.secret ? (
         <SecretCard m={{ ...m, secret: m.secret }} canAnswer={canAnswer && !answerHeld} />
       ) : choice?.permission ? (
-        <ThreadPermissionCard card={choice.permission} id={m.id} enabled={canAnswer && !answerHeld} tiers={m.tiers ?? null} />
+        <ThreadPermissionCard card={choice.permission} id={m.id} enabled={canAnswer && !answerHeld} tiers={m.tiers ?? null} day={day} />
       ) : choice ? (
         <div>
           {choice.prompt ? (
@@ -577,7 +583,7 @@ const Bubble = memo(function Bubble({
           {answered ? (
             // An action card says what the answer did (K2 0.46.3).
             <p className="mt-1 text-[12px] opacity-80" data-testid="choice-result">
-              {choice.resultMessage || "Answered."}
+              <LineWithWhen words={choice.resultMessage || "Answered."} at={choice.settledAt} />
             </p>
           ) : closedAs ? (
             <p
@@ -585,11 +591,14 @@ const Bubble = memo(function Bubble({
               style={{ color: "var(--color-text-secondary)", borderTop: "0.5px solid var(--color-border-strong)" }}
               data-testid="choice-closed"
             >
-              {closedCardLine(closedAs, cardAuthorLabel(choice.closedBy, username), m.from, choice.closeReason)}
+              <LineWithWhen
+                words={closedCardLine(closedAs, cardAuthorLabel(choice.closedBy, username), m.from, choice.closeReason)}
+                at={choice.settledAt}
+              />
             </p>
           ) : expired ? (
             <p className="mt-1 text-[12px] opacity-80" data-testid="choice-expired">
-              Expired.
+              <LineWithWhen words="Expired." at={choice.settledAt} />
             </p>
           ) : answerError ? (
             <p className="mt-1 text-[12px] opacity-80" role="alert" data-testid="choice-error">
@@ -666,7 +675,7 @@ const Bubble = memo(function Bubble({
 /** A permission card on the open Thread (K2 0.46.3): its server, its
  *  address, and a re-read after each write so the rewritten doc shows.
  *  K2 0.46.19/20 tiers: a 409 `card_changed` draws the doc it carries. */
-function ThreadPermissionCard({ card, id, enabled, tiers }: { card: PermissionCardModel; id: string; enabled: boolean; tiers: CardTiers | null }) {
+function ThreadPermissionCard({ card, id, enabled, tiers, day }: { card: PermissionCardModel; id: string; enabled: boolean; tiers: CardTiers | null; day: string }) {
   const addr = useZenStore((s) => s.threadAddr) ?? "";
   const scope = useZenScope();
   return (
@@ -677,6 +686,7 @@ function ThreadPermissionCard({ card, id, enabled, tiers }: { card: PermissionCa
       scope={scope}
       enabled={enabled && !!addr}
       tiers={tiers}
+      day={day}
       onWritten={() => void useZenStore.getState().refreshOpenThread()}
       onChanged={(doc) => useZenStore.getState().applyCardDoc(doc)}
     />
@@ -738,6 +748,7 @@ const ThreadRow = memo(function ThreadRow({
   fromLabel,
   noticesOn = false,
   terminal,
+  day,
 }: {
   rowKey: string;
   /** A thread message (in the render window), not an outgoing send. */
@@ -791,6 +802,9 @@ const ThreadRow = memo(function ThreadRow({
   /** Where a notice's Open its terminal goes, and the link under a message
    *  held by a question (stable per chat). */
   terminal?: NoticeTerminal;
+  /** `timeLookKey`: the same all day, so no row draws again for the clock;
+   *  when the day turns, "1:04 PM" becomes "Yesterday 1:04 PM". */
+  day: string;
 }) {
   const notice = out ? null : drawnNotice(m, noticesOn);
   if (notice && terminal) {
@@ -806,7 +820,7 @@ const ThreadRow = memo(function ThreadRow({
         data-highlight={highlighted ? "true" : undefined}
         className={`flex flex-col self-stretch items-center min-w-0 my-1.5${spaced ? " mt-2.5" : ""}`}
       >
-        <ThreadSystemNoticeRow notice={notice} holdId={m.id} terminal={terminal} outlined={highlighted} />
+        <ThreadSystemNoticeRow notice={notice} at={m.at} day={day} holdId={m.id} terminal={terminal} outlined={highlighted} />
       </div>
     );
   }
@@ -873,6 +887,7 @@ const ThreadRow = memo(function ThreadRow({
       onStashOffer={onStashOffer}
       foldKey={rowKey}
       reveal={revealed}
+      day={day}
     />
   ) : null;
   return (
@@ -3097,17 +3112,20 @@ export function ThreadPane({
   // a shared agent's conversation never fold; their notices draw as today.
   const viewerLogin = roomScope.username();
   const foldOn = !groupId && !sharedRoom;
+  const day = timeLookKey();
   const noticeFold = useMemo(() => {
     const notices = thread.map((m) => (foldOn ? drawnNotice(m, noticesOn) : null));
     const items = foldNotices(notices, viewerLogin ? [viewerLogin] : []);
-    const groups = new Map<number, { end: number; words: GroupWords }>();
+    const groups = new Map<number, { end: number; words: GroupWords; span: SystemSpan | null }>();
     for (const it of items) {
       if (it.kind !== "group") continue;
       const members = notices.slice(it.start, it.end) as SystemNotice[];
-      groups.set(it.start, { end: it.end, words: groupWords(it.family, members) });
+      groups.set(it.start, { end: it.end, words: groupWords(it.family, members), span: systemSpan(thread.slice(it.start, it.end).map((m) => m.at)) });
     }
     return { spans: groupSpans(items), groups };
-  }, [thread, noticesOn, viewerLogin, foldOn]);
+    // `day`: "9:10 – 10:45 AM" becomes "Yesterday …" when the day turns.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thread, noticesOn, viewerLogin, foldOn, day]);
   // Each row's group start (-1: none), and the keys behind each group.
   const groupStartOf = new Int32Array(thread.length).fill(-1);
   const groupRest = new Map<string, string[]>();
@@ -3382,6 +3400,7 @@ export function ThreadPane({
         onStashOffer={onStashOfferRow}
         noticesOn={noticesOn}
         terminal={noticeTerminal}
+        day={day}
       />
     );
   };
@@ -3608,7 +3627,7 @@ export function ThreadPane({
                       <ThreadNoticeGroup
                         groupId={key}
                         words={g.words}
-                        time={mountainTime(thread[g.end - 1].at)}
+                        span={g.span}
                         open={open}
                         unread={members.some((k) => unreadNotice(thread[k]))}
                         onToggle={toggleGroup}

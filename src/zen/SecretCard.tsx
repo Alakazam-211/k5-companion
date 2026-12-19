@@ -24,6 +24,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useStore } from "zustand";
 import { answerSecretCard } from "../api/secretCard";
 import { CARD_CHANGED } from "../api/permissionCards";
+import { CardWhen, LineWithWhen } from "./CardWhen";
+import { cardSettledAt } from "./cardTime";
 import { CARD_BUTTON_QUIET, CARD_HIT_MIN, readOnlyCard } from "./cardTiers";
 import { pool, roleAllowsRoom } from "./multi/pool";
 import { cardAuthorLabel, closedCardLine, type SecretInject, type ThreadMessage, type ThreadSecret } from "./threadModel";
@@ -235,6 +237,7 @@ export function CardFallback({ agent, product: given }: { agent: string; product
 function ClosedSecret({ secret, agent, who }: { secret: ThreadSecret; agent: string; who: string | null }) {
   const closed =
     secret.status === "voided" && secret.closedAs ? closedCardLine(secret.closedAs, who, agent, secret.closeReason) : null;
+  const at = cardSettledAt(secret.status, secret.answeredAt, secret.expiresAt);
   return (
     <div className="flex flex-col" style={{ gap: 4 }} data-testid="secret-card" data-status={secret.status}>
       <p className="text-[14px] leading-snug" style={{ overflowWrap: "anywhere" }} data-testid="secret-closed">
@@ -254,6 +257,8 @@ function ClosedSecret({ secret, agent, who }: { secret: ThreadSecret; agent: str
         ) : (
           "not given"
         )}
+        {/* With who and why on a line of its own, the time goes there. */}
+        {closed ? null : <CardWhen at={at} style={{ color: MUTED, fontSize: 12 }} />}
       </p>
       {closed ? (
         <p
@@ -261,7 +266,7 @@ function ClosedSecret({ secret, agent, who }: { secret: ThreadSecret; agent: str
           style={{ color: MUTED, borderTop: "0.5px solid var(--color-border-strong)" }}
           data-testid="secret-closed-why"
         >
-          {closed}
+          <LineWithWhen words={closed} at={at} />
         </p>
       ) : null}
     </div>

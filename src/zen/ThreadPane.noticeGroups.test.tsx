@@ -31,6 +31,7 @@ import type { ThreadItem } from "../api/client";
 import { ThreadPane } from "./ThreadPane";
 import { useZenStore } from "./zenStore";
 import { mountainTime, normaliseThreadItem, type ThreadMessage } from "./threadModel";
+import { spanText, systemSpan } from "./systemWhen";
 import { useUnreadStore, __resetUnreadStoreForTests } from "./unreadStore";
 import { fakeScope } from "../test/fakeScope";
 import { setZenScope } from "../test/zenScopeMock";
@@ -89,6 +90,10 @@ function openRoom(thread: ThreadMessage[]) {
   });
 }
 
+/** What a group of `thread[from..to]` says about when. */
+const spanOf = (thread: ThreadMessage[], from: number, to: number, joint?: string) =>
+  spanText(systemSpan(thread.slice(from, to + 1).map((m) => m.at)), joint);
+
 const FOUR = () => [
   agentMsg(1, "Setting up the collectors now."),
   jobNotice(2, "collect-ovh"),
@@ -111,7 +116,7 @@ afterEach(() => {
 });
 
 describe("a folded run of K2 notices", () => {
-  it("draws one row: the words, the newest time, Show", () => {
+  it("draws one row: the words, when they happened, Show", () => {
     const thread = FOUR();
     openRoom(thread);
     render(<ThreadPane onOpenTerminal={vi.fn()} />);
@@ -121,10 +126,10 @@ describe("a folded run of K2 notices", () => {
       "4 jobs added by this workspace’s agent: collect-ovh, backup-db, sync-prices and rotate-logs"
     );
     expect(screen.getByTestId("thread-notice-group-count").textContent).toBe("4 jobs added");
-    expect(screen.getByTestId("thread-notice-group-time").textContent).toBe(mountainTime(thread[4].at));
+    expect(screen.getByTestId("thread-notice-group-time").textContent).toBe(spanOf(thread, 1, 4));
     expect(screen.getByTestId("thread-notice-group-verb").textContent).toBe("Show");
     expect(row.getAttribute("aria-expanded")).toBe("false");
-    expect(row.getAttribute("aria-label")).toBe("4 jobs added by this workspace’s agent. Show them.");
+    expect(row.getAttribute("aria-label")).toBe(`4 jobs added by this workspace’s agent, ${spanOf(thread, 1, 4, " to ")}. Show them.`);
     // Folded: no member rows drawn.
     expect(screen.queryByTestId("thread-system-notice")).toBeNull();
     // The agent's message is still a bubble.
@@ -151,8 +156,9 @@ describe("a folded run of K2 notices", () => {
     expect(screen.getAllByTestId("thread-system-notice")).toHaveLength(2);
   });
 
-  it("a tap opens it: the members as today's rows, aria-expanded flips; again closes", () => {
-    openRoom(FOUR());
+  it("a tap opens it: the members as today's rows, each with its own time; again closes", () => {
+    const thread = FOUR();
+    openRoom(thread);
     render(<ThreadPane onOpenTerminal={vi.fn()} />);
     const row = screen.getByTestId("thread-notice-group");
     const members = screen.getByTestId("thread-notice-group-members");
@@ -161,11 +167,12 @@ describe("a folded run of K2 notices", () => {
     expect(members.getAttribute("aria-label")).toBe("4 jobs added by this workspace’s agent");
     fireEvent.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("true");
-    expect(row.getAttribute("aria-label")).toBe("4 jobs added by this workspace’s agent. Hide them.");
+    expect(row.getAttribute("aria-label")).toBe(`4 jobs added by this workspace’s agent, ${spanOf(thread, 1, 4, " to ")}. Hide them.`);
     expect(screen.getByTestId("thread-notice-group-verb").textContent).toBe("Hide");
     const rows = within(members).getAllByTestId("thread-system-notice");
     expect(rows).toHaveLength(4);
     expect(rows[0].textContent).toContain("collect-ovh");
+    expect(within(members).getAllByTestId("notice-time").map((t) => t.textContent)).toEqual(thread.slice(1).map((m) => mountainTime(m.at)));
     // The members keep their hold menu; the group row has none.
     expect(members.querySelectorAll("[aria-haspopup='menu']")).toHaveLength(4);
     expect(row.getAttribute("aria-haspopup")).toBeNull();
@@ -187,7 +194,7 @@ describe("a folded run of K2 notices", () => {
     expect(screen.getByTestId("thread-notice-group-words").textContent).toBe(
       "4 job changes by this workspace’s agent: collect-ovh, backup-db, sync-prices and rotate-logs"
     );
-    expect(screen.getByTestId("thread-notice-group-time").textContent).toBe(mountainTime(next.at));
+    expect(screen.getByTestId("thread-notice-group-time").textContent).toBe(spanOf([...thread, next], 1, 4));
     // Open, a newcomer shows open too.
     fireEvent.click(row);
     const later = jobNotice(6, "inbox-sweep");
@@ -234,7 +241,7 @@ describe("a folded run of K2 notices", () => {
     render(<ThreadPane onOpenTerminal={vi.fn()} />);
     expect(screen.getByTestId("thread-notice-group-unread")).toBeTruthy();
     expect(screen.getByTestId("thread-notice-group").getAttribute("aria-label")).toBe(
-      "4 jobs added by this workspace’s agent, new. Show them."
+      `4 jobs added by this workspace’s agent, ${spanOf(FOUR(), 1, 4, " to ")}, new. Show them.`
     );
     // No "New" divider (K2 hasn't decided on dividers).
     expect(screen.queryByText("New")).toBeNull();
