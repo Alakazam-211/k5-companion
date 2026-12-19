@@ -371,6 +371,8 @@ export type RowEvidence = {
   waitOn: WaitOn | null;
   /** Who waits, as the server says it (personWait). Absent: not known. */
   said?: SaidWait;
+  /** Which session's wait `said` is. */
+  saidSid?: string;
   /** With `said`: the row's revision (two answers with the same evidence:
    *  the higher is newer), and whether the agent itself is at work. */
   rev?: number;
@@ -401,6 +403,7 @@ export function rowEvidence(
     list.flatMap((r) => (r.wait === wait && r.leadSince ? [r.leadSince] : []));
   const on = rows.flatMap((r) => (r.wait && r.waitOn ? [r.waitOn] : []));
   const said = oneWait(rows.map((r) => r.said));
+  const saidSid = said && mine.find(([, r]) => r.said === said)?.[0];
   return {
     display: rollup(rows).display,
     at,
@@ -410,7 +413,7 @@ export function rowEvidence(
     sids: mine.flatMap(([id, r]) => (r.wait === "on" ? [id] : [])),
     waitOn: on.find((w) => w !== "subagent") ?? on[0] ?? null,
     ...(said !== undefined
-      ? { said, rev: Math.max(0, ...rows.map((r) => r.rev ?? 0)), leadWorks: rows.some((r) => r.leadWorks) }
+      ? { said, ...(saidSid ? { saidSid } : {}), rev: Math.max(0, ...rows.map((r) => r.rev ?? 0)), leadWorks: rows.some((r) => r.leadWorks) }
       : {}),
   };
 }

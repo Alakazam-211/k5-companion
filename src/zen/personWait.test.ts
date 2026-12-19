@@ -76,10 +76,19 @@ it("shownSince: no future time, nothing absurdly old, a clock slightly behind is
   expect(shownSince(null, T)).toBeNull();
 });
 
-it("oneWait: the agent's own before a subagent's, then the latest; one unknown makes it unknown", () => {
+it("oneWait: a confirmed wait, then the agent's own, then the longest; one unknown makes it unknown", () => {
   const own = rowWait({ waitsOnPerson: asks() })!;
   const child = rowWait({ waitsOnPerson: asks({ by: "subagent", since: T + 9 }) })!;
   expect(oneWait([child, own, null])).toBe(own);
+  const late = rowWait({ waitsOnPerson: asks({ since: T + 5 }) })!;
+  const unsure = rowWait({ waitsOnPerson: asks({ since: T - 9, confirmed: false }) })!;
+  const untimed = rowWait({ waitsOnPerson: asks({ since: null }) })!;
+  expect(oneWait([late, own])).toBe(own);
+  expect(oneWait([own, late])).toBe(own);
+  expect(oneWait([untimed, late])).toBe(late);
+  expect(oneWait([untimed, child])).toBe(untimed);
+  expect(oneWait([unsure, late])).toBe(late);
+  expect(oneWait([unsure, child])).toBe(child);
   expect(oneWait([child, null])).toBe(child);
   expect(oneWait([null, null])).toBeNull();
   expect(oneWait([own, undefined])).toBeUndefined();
@@ -166,6 +175,16 @@ describe("rowEvidence and otherSession", () => {
   it("carries who waits, the row's revision and whether the agent itself works", () => {
     expect(rowEvidence({ path: "/w" }, snap, false, sessions)).toMatchObject({ said: { by: "subagent", since: T }, waitOn: "subagent", rev: 7, leadWorks: true });
     expect(rowEvidence({ path: "/w", addr: "w/rev" }, snap, true, sessions)?.said).toBeNull();
+  });
+
+  it("names the session whose wait it is", () => {
+    const two = parseActivitySnapshot({
+      rows: [
+        row({ sessionId: "late", waitsOnPerson: asks({ since: T + 5 }) }),
+        row({ sessionId: "long", waitsOnPerson: asks() }),
+      ],
+    });
+    expect(rowEvidence({ path: "/w" }, two, false)).toMatchObject({ said: { since: T }, saidSid: "long" });
   });
 
   it("knows a sidecar's and a heartbeat's session from the chat's own; unsure is not another", () => {

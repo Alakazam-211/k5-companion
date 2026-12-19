@@ -248,6 +248,12 @@ describe("a server that says who waits", () => {
     expect(settledTurn(asks(), row("waiting", T, wait({ confirmed: false })))?.said?.confirmed).toBe(false);
   });
 
+  it("another session's later wait doesn't replace the one the lists show", () => {
+    const other = asks({ sessionId: "b", waitingSince: T + 50_000, phaseSince: T + 50_000, evidenceAt: T + 50_000 });
+    expect(settledTurn(other, row("waiting", T + 50_000, wait(), { saidSid: "a" }))).toMatchObject({ phaseSince: T });
+    expect(settledTurn(other, row("waiting", T, wait(), { saidSid: "b" }))).toMatchObject({ phaseSince: T + 50_000 });
+  });
+
   it("nobody waits, whatever else the body says", () => {
     expect(nobody({ state: "needs-you", phase: "waiting", waitingOn: "permission" })).toMatchObject({ state: "working", phase: "working", waitingOn: null, said: null });
   });

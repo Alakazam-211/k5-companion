@@ -67,13 +67,16 @@ export function sameWait(a: SaidWait, b: SaidWait): boolean {
   return a.by === b.by && a.on === b.on && a.since === b.since && a.confirmed === b.confirmed;
 }
 
-/** One wait for a chat with several sessions: the agent's own before a
- *  subagent's, then the latest asked. Undefined when any is not known. */
+/** One wait for a chat with several sessions, in the order of the server's
+ *  own summary, so a list row and the open chat's strip name the same one:
+ *  a confirmed wait, then the agent's own before a subagent's, then the
+ *  longest (an unknown time last). Undefined when any is not known. */
 export function oneWait(all: readonly SaidWait[]): SaidWait {
   if (!all.length || all.some((w) => w === undefined)) return undefined;
   const waits = all.filter((w): w is PersonWait => !!w);
-  const own = waits.filter((w) => w.by !== "subagent");
-  return (own.length ? own : waits).sort((a, b) => (b.since ?? 0) - (a.since ?? 0))[0] ?? null;
+  const rank = (w: PersonWait) => (w.confirmed ? 0 : 2) + (w.by === "subagent" ? 1 : 0);
+  const since = (w: PersonWait) => w.since ?? Number.MAX_SAFE_INTEGER;
+  return waits.sort((a, b) => rank(a) - rank(b) || since(a) - since(b))[0] ?? null;
 }
 
 /** A clock a little behind the server's is no future time. */

@@ -87,8 +87,10 @@ function saidTurn(turn: ThreadTurn | null, seen: RowEvidence): ThreadTurn | null
   if (seen.said) {
     // A turn that ended before the agent asked has nothing to do with it.
     const during = !!turn && (!turn.end || (turn.end.reason !== "stale" && (seen.said.since ?? Infinity) <= turn.end.at));
-    // The turn heard of a newer wait first.
-    const ahead = asks && (turn!.evidenceAt ?? 0) >= seen.at && (turn!.said?.since ?? 0) > (seen.said.since ?? 0);
+    // The turn heard of a newer wait first. Another session's later wait is
+    // no news: the row has picked among them all, as the lists show it.
+    const same = !turn?.sessionId || !seen.saidSid || turn.sessionId === seen.saidSid;
+    const ahead = asks && same && (turn!.evidenceAt ?? 0) >= seen.at && (turn!.said?.since ?? 0) > (seen.said.since ?? 0);
     const early = ahead ? turn!.said : null;
     return saidStrip(during ? turn : null, seen, early ?? seen.said, turn?.skewMs ?? 0);
   }
