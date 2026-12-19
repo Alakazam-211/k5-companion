@@ -3,12 +3,13 @@
 // row, "4 jobs added by this workspace’s agent: collect-ovh, backup-db,
 // sync-prices and rotate-logs". Pure: what folds, and the group's words.
 //
-//   - A family comes from a table keyed by `systemNotice.code` (an
-//     allowlist). A code not in it never folds: new daemon notices stand
-//     alone until someone decides.
-//   - Never folded, and a run breaks there: a kind other than info, a
-//     notice with actions, a failure (some are posted as info), a security
-//     notice (some are posted as info), one that mentions the viewer.
+//   - Only a short list of `systemNotice.code`s may fold, each matched
+//     whole (the desktop's K2 0.47.7 list). Any other code stands alone and
+//     breaks a run: failures and security notices (some are posted as
+//     info), and every code a newer server adds, until someone decides.
+//   - Never folded either, whatever the code: a kind other than info (one
+//     this app doesn't know, or none, included), a notice with actions, one
+//     that mentions the viewer, also when the viewer made the change.
 //   - Any person's or agent's message between notices breaks the run. Who
 //     made the change doesn't: a group whose members' actors differ (or
 //     aren't known) drops "by …".
@@ -27,12 +28,12 @@ export const MIN_GROUP = 3;
 
 export type NoticeFamily = "job" | "job-ran" | "heartbeat" | "reminder" | "sidecar";
 
-/** The allowlist: code → family. Only job.* is posted to the Thread
- *  today; the others are for when those notices exist. */
+/** The only codes that may fold, each with its family. List one only when a
+ *  person loses nothing by not seeing it at once: never a failure, a
+ *  refusal, or a change to secrets or access. */
 const FAMILY_BY_CODE: Readonly<Record<string, NoticeFamily>> = {
-  // K2's codes (0.46.19): an edit is job.changed; the same-job 30-minute
-  // summary is job.changes_summary. job.secrets_paused and
-  // job.grant_added are deliberately NOT here: they never fold.
+  // An edit is job.changed; the same-job 30-minute summary is
+  // job.changes_summary. A run of job runs never mixes with changes.
   "job.added": "job",
   "job.changed": "job",
   "job.removed": "job",
@@ -40,6 +41,8 @@ const FAMILY_BY_CODE: Readonly<Record<string, NoticeFamily>> = {
   "job.ran": "job-ran",
   "reminder.set": "reminder",
   "reminder.fired": "reminder",
+  "heartbeat.changed.schedule": "heartbeat",
+  "heartbeat.changed.enabled": "heartbeat",
   "sidecar.landed": "sidecar",
   "sidecar.retired": "sidecar",
 };
@@ -47,39 +50,7 @@ const FAMILY_BY_CODE: Readonly<Record<string, NoticeFamily>> = {
 /** A notice's family, or null when it never folds by its code. */
 export function noticeFamily(code: string): NoticeFamily | null {
   const c = code.trim();
-  if (Object.prototype.hasOwnProperty.call(FAMILY_BY_CODE, c)) return FAMILY_BY_CODE[c];
-  if (/^heartbeat\.changed(\.[a-z0-9_]+)*$/i.test(c)) return "heartbeat";
-  return null;
-}
-
-/** Failures, whatever their kind (some are posted as info). */
-const FAILURE_CODES: ReadonlySet<string> = new Set([
-  "reminder.missed",
-  "reminder.undeliverable",
-  "sidecar.land_conflict",
-  "doc.conflict",
-]);
-/** Security notices: secrets, vault grants, access and role changes. */
-const SECURITY_PREFIXES = ["vault.", "secrets.", "access.", "role."] as const;
-const SECURITY_CODES: ReadonlySet<string> = new Set([
-  "app.test_guest_added",
-  "app.voice_record_granted",
-  // K2 Design's family table, never folded by name (so a later family
-  // entry can't pull them in): a job's secrets paused or a grant added,
-  // and a wake-when rename.
-  "job.secrets_paused",
-  "job.grant_added",
-  "heartbeat.when.renamed",
-]);
-
-export function isFailureCode(code: string): boolean {
-  const c = code.trim().toLowerCase();
-  return FAILURE_CODES.has(c) || c.split(".").includes("failed");
-}
-
-export function isSecurityCode(code: string): boolean {
-  const c = code.trim().toLowerCase();
-  return SECURITY_CODES.has(c) || SECURITY_PREFIXES.some((p) => c.startsWith(p));
+  return Object.prototype.hasOwnProperty.call(FAMILY_BY_CODE, c) ? FAMILY_BY_CODE[c] : null;
 }
 
 // ── Reading the words (older servers) ─────────────────────────────────
@@ -167,37 +138,35 @@ export function noticeActor(n: SystemNotice): NoticeActorInfo | null {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The viewer's login or display name as a whole word in the words (no
- *  `mentions` field exists). Being the actor ("added by pat") is not a
- *  mention: that phrase is left out. */
+/** The viewer's login as a whole word in the words (no `mentions` field
+ *  exists). Being the actor ("added by pat") is not a mention: that one
+ *  phrase is left out, and the viewer named anywhere else still counts. */
 export function mentionsViewer(n: SystemNotice, viewer: readonly string[]): boolean {
-  const names = viewer.map((v) => v.trim()).filter((v) => v.length > 0);
+  // "Owner" in the words says who made a change; it names nobody.
+  const names = viewer.map((v) => v.trim()).filter((v) => v.length > 0 && v.toLowerCase() !== "owner");
   if (!names.length) return false;
   let text = n.text;
-  const by = actorMatch(text);
-  if (by) text = text.slice(0, by.start) + text.slice(by.end);
-  // Not inside a longer name or path: `pat-backup`, `job:pat.sh`.
-  const wordRe = (name: string, flags: string) => new RegExp(`(^|[^\\w.:/-])@?${escapeRe(name)}(?![\\w-]|\\.\\w)`, flags);
-  // Being the actor isn't a mention. When the words don't say "by <you>"
-  // (e.g. a summary line) but the actor field names a person who is the
-  // viewer, their one appearance is the actor's, not a mention.
-  if (!by && n.actor && n.actor.kind.toLowerCase() === "user") {
-    const actor = n.actor.login.trim().toLowerCase();
-    const me = names.find((name) => name.toLowerCase() === actor);
-    if (me) text = text.replace(wordRe(me, "i"), "$1");
+  if (n.actor) {
+    // The actor field says who it was, in every wording (a summary reads
+    // "changed 4 more times by pat since …"): the first "by pat" goes.
+    const who = [n.actor.name, n.actor.login].map((w) => w?.trim() ?? "").filter((w) => w.length > 0);
+    if (who.length) text = text.replace(new RegExp(`\\bby\\s+(?:${who.map(escapeRe).join("|")})(?![\\w-]|\\.\\w)`, "i"), "");
+  } else {
+    const by = actorMatch(text);
+    if (by) text = text.slice(0, by.start) + text.slice(by.end);
   }
-  return names.some((name) => wordRe(name, "i").test(text));
+  // Not inside a longer name or path: `pat-backup`, `job:pat.sh`.
+  return names.some((name) => new RegExp(`(^|[^\\w.:/-])@?${escapeRe(name)}(?![\\w-]|\\.\\w)`, "i").test(text));
 }
 
 // ── Folding ───────────────────────────────────────────────────────────
 
-/** Why a notice can never be in a group (a run breaks on it). */
+/** A notice that can never be in a group, whatever its code (a run breaks
+ *  on it). */
 export function neverFolds(n: SystemNotice, viewer: readonly string[]): boolean {
-  if (n.kind !== "info") return true;
+  if (n.kind !== "info" || n.unknownKind) return true;
   if (n.actions.length > 0) return true;
-  if (isFailureCode(n.code) || isSecurityCode(n.code)) return true;
-  if (mentionsViewer(n, viewer)) return true;
-  return false;
+  return mentionsViewer(n, viewer);
 }
 
 /** The family a notice folds by, or null when it stands alone. */

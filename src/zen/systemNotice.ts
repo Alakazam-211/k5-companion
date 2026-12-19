@@ -55,6 +55,9 @@ export type SystemNoticeAction = {
 
 export type SystemNotice = {
   kind: SystemNoticeKind;
+  /** The server sent a kind this app doesn't know, or none: drawn as info,
+   *  but never folded (noticeGroups.ts). */
+  unknownKind?: true;
   /** The daemon's stable code (`delivery.not_taken.never_read_in`,
    *  `job.added`, …); "" when none. */
   code: string;
@@ -200,18 +203,21 @@ function noticeField(doc: Record<string, unknown>): Record<string, unknown> | nu
 
 /** The notice a Thread doc is, or null when it isn't K2's own (no system
  *  stamp or no `systemNotice`, whatever its words or other fields say), is
- *  a card, or was deleted. A kind this app doesn't know reads as info. */
+ *  a card, or was deleted. A kind this app doesn't know reads as info
+ *  and says so (`unknownKind`). */
 export function parseSystemNotice(doc: unknown, product?: string | null): SystemNotice | null {
   if (!isRecord(doc)) return null;
   const n = noticeField(doc);
   if (!n) return null;
-  const kind = typeof n.kind === "string" && KINDS.has(n.kind) ? (n.kind as SystemNoticeKind) : "info";
+  const known = typeof n.kind === "string" && KINDS.has(n.kind);
+  const kind = known ? (n.kind as SystemNoticeKind) : "info";
   const actions = (Array.isArray(n.actions) ? n.actions : [])
     .map(parseAction)
     .filter((a): a is SystemNoticeAction => a !== null)
     .slice(0, MAX_ACTIONS);
   const body = typeof doc.body === "string" ? doc.body : typeof doc.text === "string" ? doc.text : "";
   const notice: SystemNotice = { kind, code: str(n.code), text: stripSystemLead(body, product), actions };
+  if (!known) notice.unknownKind = true;
   // Additive (K2 0.46.19): set only when sent, so older servers' notices
   // keep their exact shape.
   const subject = str(n.subject);

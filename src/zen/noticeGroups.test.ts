@@ -65,6 +65,22 @@ describe("what folds", () => {
     }
   });
 
+  it("a kind this app doesn't know, or none, never folds, whatever its code", () => {
+    for (const kind of ["error", "security", "INFO", "", undefined, null, 7]) {
+      const parsed = [1, 2, 3].map((i) =>
+        parseSystemNotice({
+          id: `n${i}`,
+          from: "k2",
+          author: { kind: "system", login: "k2" },
+          body: `K2: job **job-${i}** added by Owner.`,
+          systemNotice: { kind, code: "job.added" },
+        })
+      );
+      expect(parsed[0]?.kind).toBe("info");
+      expect(kinds(foldNotices(parsed, [])), String(kind)).toEqual(["n0", "n1", "n2"]);
+    }
+  });
+
   it("a security notice breaks the run, even posted as info", () => {
     for (const code of ["vault.granted", "secrets.paused", "access.changed", "role.changed", "app.test_guest_added", "app.voice_record_granted"]) {
       const items = [job("added", "a"), job("added", "b"), note(code, "**OVH_API_KEY** granted."), job("added", "c")];
@@ -110,6 +126,11 @@ describe("what folds", () => {
     expect(noticeFamily("job.removed")).toBe("job");
     expect(noticeFamily("job.ran")).toBe("job-ran");
     expect(noticeFamily("heartbeat.changed.schedule")).toBe("heartbeat");
+    expect(noticeFamily("heartbeat.changed.enabled")).toBe("heartbeat");
+    // Whole codes only, never their beginning.
+    for (const c of ["heartbeat.changed", "heartbeat.changed.command", "heartbeat.changed.schedule.x", "job", "job.", "JOB.ADDED", "toString", ""]) {
+      expect(noticeFamily(c), c).toBeNull();
+    }
     expect(noticeFamily("reminder.set")).toBe("reminder");
     expect(noticeFamily("reminder.fired")).toBe("reminder");
     expect(noticeFamily("sidecar.landed")).toBe("sidecar");
@@ -182,19 +203,28 @@ describe("the mention rule", () => {
     expect(kinds(foldNotices(mine, ["pat"]))).toEqual(["G0-3"]);
   });
 
-  it("a summary line not worded 'by <you>': the actor field says it's you, so it still isn't a mention", () => {
+  it("the viewer's own changes fold in every wording: the actor field says it was them", () => {
+    const pat = { actor: { kind: "user", login: "pat" } };
     const summary = (name: string) =>
-      note("job.changes_summary", `job **${name}** changed 3 times since 07:02 (pat); now runs \`x\`.`, {
-        actor: { kind: "user", login: "pat" },
-      });
+      note("job.changes_summary", `job **${name}** changed 4 more times by pat since 14:05; now every hour, runs \`x\`.`, pat);
     expect(mentionsViewer(summary("a"), ["pat"])).toBe(false);
     expect(kinds(foldNotices([summary("a"), summary("b"), summary("c")], ["pat"]))).toEqual(["G0-3"]);
-    // Someone else's change that names the viewer still is one.
-    const other = note("job.changes_summary", "job **a** changed 3 times (sam) for pat.", { actor: { kind: "user", login: "sam" } });
-    expect(mentionsViewer(other, ["pat"])).toBe(true);
-    // The viewer's own change that names them a second time: still a mention.
-    const twice = note("job.changes_summary", "job **a** changed (pat); ask pat first.", { actor: { kind: "user", login: "pat" } });
-    expect(mentionsViewer(twice, ["pat"])).toBe(true);
+    // The same words while the field names nobody, or someone else: a mention.
+    expect(mentionsViewer(note("job.changes_summary", summary("a").text), ["pat"])).toBe(true);
+    expect(mentionsViewer({ ...summary("a"), actor: { kind: "user", login: "sam" } }, ["pat"])).toBe(true);
+  });
+
+  it("named beside 'by <you>', the viewer's own change never folds", () => {
+    const pat = { actor: { kind: "user", login: "pat" } };
+    for (const text of ["job **x** changed by pat: tells @pat when it fails.", "job **x** changed by pat: pat reviews it.", "job **x** changed: tells pat."]) {
+      const named = note("job.changed", text, pat);
+      expect(mentionsViewer(named, ["pat"]), text).toBe(true);
+      expect(kinds(foldNotices([job("added", "a", "pat", pat), job("added", "b", "pat", pat), named], ["pat"])), text).toEqual(["n0", "n1", "n2"]);
+    }
+  });
+
+  it("the word Owner names nobody", () => {
+    expect(mentionsViewer(note("job.added", "job **x** added: ask the Owner."), ["owner"])).toBe(false);
   });
 });
 
