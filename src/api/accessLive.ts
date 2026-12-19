@@ -25,7 +25,7 @@ import { callLogNote } from "../lib/callLog";
 import { scopedFetch } from "./scopedFetch";
 import { emitServerSignal } from "./serverSignals";
 import type { ServerScope } from "./scope";
-import { isPairedServer, useServersStore } from "../stores/servers";
+import { hasDeviceSession, useServersStore } from "../stores/servers";
 
 /** Copies of one change (one per socket) within this window: one re-read. */
 export const ACCESS_DEBOUNCE_MS = 300;
@@ -76,7 +76,7 @@ export type RevokedVerdict =
 export function revokedVerdict(
   outcome: ReviveOutcome,
   whoami: { status: number; text: string } | null,
-  opts: { repeat: boolean; paired: boolean }
+  opts: { repeat: boolean; ownSession: boolean }
 ): RevokedVerdict {
   if (outcome === "signin-required" || outcome === "not-applicable") return "signed-out";
   if (outcome === "still-valid") return opts.repeat ? "stop" : "reconnect";
@@ -85,8 +85,9 @@ export function revokedVerdict(
     // A temporary password: the login stands, the set-password step shows.
     return /password_change_required/i.test(whoami.text) ? (opts.repeat ? "stop" : "reconnect") : "signed-out";
   }
-  // A paired phone's 401 is a blip (only 403 `device_session_ended` ends it).
-  if (whoami.status === 401 && !opts.paired) return "signed-out";
+  // This phone's own session: a 401 is a blip (only 403
+  // `device_session_ended` ends it).
+  if (whoami.status === 401 && !opts.ownSession) return "signed-out";
   return "reconnect";
 }
 
@@ -111,7 +112,7 @@ export async function checkAfterRevoked(scope: ServerScope, opts: { repeat: bool
   if (outcome === "unreachable" || outcome === "cooldown") extra = await whoamiStatus(scope);
   const s = useServersStore.getState();
   const server = s.servers.find((x) => x.id === scope.id);
-  const verdict = revokedVerdict(outcome, extra, { repeat: opts.repeat, paired: isPairedServer(server) });
+  const verdict = revokedVerdict(outcome, extra, { repeat: opts.repeat, ownSession: hasDeviceSession(server) });
   if (verdict === "signed-out") {
     if (server && s.recovery[scope.id] !== "signin-required") s.setRecovery(scope.id, "signin-required");
     emitServerSignal(scope.id, "signin");

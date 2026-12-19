@@ -6,6 +6,7 @@ import { useBackHandler } from "../lib/androidBack";
 import { readBackPreviews, setServerPreviews } from "../lib/push";
 import { useSwipeBack } from "../lib/useSwipeBack";
 import { useSessionIdentity } from "../lib/useSessionIdentity";
+import type { DeviceLogin } from "../lib/partnerSignIn";
 import { serverBellStatus, useNotifyPrefsStore } from "../stores/notifyPrefs";
 import { usePushPreviewsStore } from "../stores/pushPreviews";
 import { hostLabel, isPairedServer, signOutServer, useServersStore, type RecoveryState } from "../stores/servers";
@@ -189,7 +190,7 @@ export function ServerSettingsPage({
           />
         </Group>
 
-        {token ? <PairingGroup serverId={serverId} paired={isPairedServer(entry)} /> : null}
+        {token ? <PairingGroup serverId={serverId} paired={isPairedServer(entry)} deviceLogin={entry.deviceLogin ?? null} /> : null}
 
         <Group label={`${product} version`} testId="server-settings-version">
           <ServerUpdateSection serverId={serverId} scope={scope} role={role} />
@@ -553,9 +554,19 @@ export function HomeChatReceiptsRow({ serverId, topRule }: { serverId: string; t
   );
 }
 
-/** How this phone signs in (K2 0.46.4 `companion-pairing-v1`): paired,
- *  or a password session with "Switch to pairing" where the server offers
- *  it. The switch asks for the password once (never stored): a code for
+/** The end of a password sign-in that named this phone, however much it is
+ *  used ("Jun 15, 2027"), or null when the server didn't say. */
+function lastDay(iso: string | null): string | null {
+  const at = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(at)
+    ? new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+    : null;
+}
+
+/** How this phone signs in (K2 0.46.4 `companion-pairing-v1`): paired; a
+ *  password sign-in that named this phone (`login-as-device-v1`), which
+ *  lasts as a pairing does, so it offers no switch; or a plain password
+ *  session with "Switch to pairing" where the server offers it. The switch asks for the password once (never stored): a code for
  *  this login, the pairing, then the old session is logged out. */
 /** The Switch-to-pairing progress line, per pairing step. */
 const SWITCH_STEPS: Record<PairStep | "code", string> = {
@@ -565,7 +576,15 @@ const SWITCH_STEPS: Record<PairStep | "code", string> = {
   save: "Saving this phone…",
 };
 
-function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean }) {
+function PairingGroup({
+  serverId,
+  paired,
+  deviceLogin,
+}: {
+  serverId: string;
+  paired: boolean;
+  deviceLogin: DeviceLogin | null;
+}) {
   const scope = scopeFor(serverId);
   const supported = useThreadFilesOn(scope, FEATURE_COMPANION_PAIRING);
   const [open, setOpen] = useState(false);
@@ -574,7 +593,8 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
   const [error, setError] = useState<string | null>(null);
   const [justPaired, setJustPaired] = useState(false);
   const [stepText, setStepText] = useState("");
-  if (!paired && !supported) return null;
+  if (!paired && !deviceLogin && !supported) return null;
+  const ends = lastDay(deviceLogin?.maxExpiresAt ?? null);
 
   const onSwitch = async () => {
     if (!password || busy) return;
@@ -617,6 +637,11 @@ function PairingGroup({ serverId, paired }: { serverId: string; paired: boolean 
             This phone stays signed in without a password while you use it. Signing out ends the pairing.
           </p>
         </>
+      ) : deviceLogin ? (
+        <p className="text-[13px]" style={{ color: MUTED, padding: "0 16px 12px", lineHeight: 1.35 }} data-testid="server-settings-device-login">
+          This phone stays signed in while you use it. After 30 days without use{ends ? `, and on ${ends} at the latest` : ""}, sign in
+          with your password again.
+        </p>
       ) : open ? (
         <div style={{ padding: "4px 16px 14px", borderTop: HAIRLINE }} data-testid="server-settings-pair-switch">
           <p className="text-[13px]" style={{ color: MUTED, lineHeight: 1.35, marginTop: 8 }}>

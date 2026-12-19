@@ -37,7 +37,7 @@ import { isPossibleAuthFailure, noteServerAccepted } from "../../lib/revive";
 import { onServerSignal } from "../../api/serverSignals";
 import { noteServerRole, roleFromWhoami, VOICE_CHAT_ROLE } from "../../api/serverRole";
 import { FEATURE_VOICE_CHAT_ROLE } from "../../api/shared";
-import { isPairedServer, onServerForget, useServersStore } from "../../stores/servers";
+import { hasDeviceSession, onServerForget, useServersStore } from "../../stores/servers";
 import type { ActivityDisplay } from "../agentActivity";
 import { parseBrandName } from "../../lib/serverBrand";
 
@@ -250,14 +250,15 @@ export type LoginRead =
   /** Anything else: network error, timeout, other status. */
   | { kind: "failed"; status?: number };
 
-/** Classify one whoami / summary response (MA11, MA22). A paired server's
- *  401 is a blip (only 403 `device_session_ended` ends a pairing). A 403
+/** Classify one whoami / summary response (MA11, MA22). `ownSession`: this
+ *  phone's device session, whose 401 is a blip (only 403
+ *  `device_session_ended` ends it). A 403
  *  `device_session_ended` with reason `owner_keep_required` (K2 0.46.19:
  *  the owner must keep this phone) is `failed`, never `dead`: the login
  *  stands and the row is never signed out (`isPossibleAuthFailure`). */
-export function classifyLoginRead(res: RawResponse | null, paired = false): LoginRead {
+export function classifyLoginRead(res: RawResponse | null, ownSession = false): LoginRead {
   if (!res) return { kind: "failed" };
-  if (paired && res.status === 401) return { kind: "failed", status: 401 };
+  if (ownSession && res.status === 401) return { kind: "failed", status: 401 };
   if (isPossibleAuthFailure(res.status, res.text)) return { kind: "dead" };
   if (res.status === 503 && /"state"\s*:\s*"migrating"/.test(res.text)) return { kind: "migrating" };
   if (!res.ok) return { kind: "failed", status: res.status };
@@ -455,7 +456,7 @@ export function createPool(deps: PoolDeps): Pool {
     try {
       return classifyLoginRead(
         await deps.get(scope, path, LOGIN_TIMEOUT_MS),
-        isPairedServer(useServersStore.getState().servers.find((s) => s.id === scope.id))
+        hasDeviceSession(useServersStore.getState().servers.find((s) => s.id === scope.id))
       );
     } catch {
       return { kind: "failed" };

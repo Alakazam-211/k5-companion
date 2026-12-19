@@ -30,6 +30,8 @@ const json = (body: unknown, status = 200) => ({
 
 /** Every request the phone sent, by path, in order. */
 const paths = () => fetchMock.mock.calls.map((c) => new URL(String(c[0])).pathname);
+/** A hosted sign-in: how it signs in, the login, then who it is. */
+const SIGN_IN = ["/boot-status", "/cli/auth/login", "/cli/auth/whoami"];
 
 /** A box: login mints `token`, whoami says `who`; anything else is
  *  recorded and answered 403 as K2 would for a Voice & Chat only login. */
@@ -38,6 +40,7 @@ function box(token: string, who: Record<string, unknown>) {
     const p = new URL(String(url)).pathname;
     if (p === "/cli/auth/login") return json({ token, username: who.username, mustChangePassword: false });
     if (p === "/cli/auth/whoami") return json(who);
+    if (p === "/boot-status") return json({ phase: "ready" });
     return json({ error: "role_required", required: "member", role: "voice_chat" }, 403);
   });
 }
@@ -62,14 +65,14 @@ describe("sign-in reads whoami before anything else", () => {
     const r = await loginAndSaveServer({ nickname: "", url: "https://box.k2.dev", username: "Alice", password: "pw", rememberPassword: false });
     off();
     expect(r.ok).toBe(true);
-    expect(paths()).toEqual(["/cli/auth/login", "/cli/auth/whoami"]);
+    expect(paths()).toEqual(SIGN_IN);
     // When the token landed (what the lists wait for), the role was known.
-    expect(atToken).toEqual([{ paths: ["/cli/auth/login", "/cli/auth/whoami"], role: "member" }]);
+    expect(atToken).toEqual([{ paths: SIGN_IN, role: "member" }]);
     // The canonical, lowercase login is what's stored.
     const saved = useServersStore.getState().servers[0];
     expect(saved.username).toBe("alice");
     // whoami went with the new token, on the box itself.
-    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe("Bearer t1");
+    expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe("Bearer t1");
   });
 
   it("a Voice & Chat only sign-in sends zero refused requests", async () => {
@@ -81,12 +84,12 @@ describe("sign-in reads whoami before anything else", () => {
     // What a list load and a Thread open would ask: all answered on the phone.
     const scope = scopeFor(id);
     await Promise.all([getAgentList(scope), getCliProjectsList(scope), fetchProjectGroups(scope), getAllSessions(scope)]);
-    expect(paths()).toEqual(["/cli/auth/login", "/cli/auth/whoami"]);
+    expect(paths()).toEqual(SIGN_IN);
     expect(paths().some((p) => voiceChatRefuses(p))).toBe(false);
     // A Thread read goes to the shared route, never /cli/thread.
     fetchMock.mockResolvedValueOnce(json({ items: [], conversation_id: "vc:p:alice" }));
     await getThread(scope, "demo");
-    expect(paths().slice(2)).toEqual(["/cli/shared/thread"]);
+    expect(paths().slice(3)).toEqual(["/cli/shared/thread"]);
   });
 
   it("voiceChatOnly alone is enough", async () => {

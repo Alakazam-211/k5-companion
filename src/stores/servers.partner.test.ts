@@ -275,24 +275,35 @@ describe("a host on no list", () => {
 });
 
 describe("hosted zones keep their own rule", () => {
-  it("<label>.k2.dev and <label>.k5.dev each POST once to their own zone's edge, no read", async () => {
-    fetchMock.mockResolvedValue(res(200, OK_LOGIN));
+  const HOSTED_BOOT = { phase: "ready", features: ["companion-pairing-v1"] };
+  const hostedBox = () =>
+    fetchMock.mockImplementation(async (url: string) => res(200, new URL(url).pathname === "/boot-status" ? HOSTED_BOOT : OK_LOGIN));
+
+  it("<label>.k2.dev and <label>.k5.dev each POST once to their own zone's edge, after a bare read", async () => {
+    hostedBox();
     expect((await loginToServer({ url: "https://rosa.k2.dev", username: "u" }, "pw-k2")).ok).toBe(true);
     expect((await loginToServer({ url: "https://rosa.k5.dev", username: "u" }, "pw-k5")).ok).toBe(true);
-    expect(urls()).toEqual(["https://rosa.app.k2.dev/cli/auth/login", "https://rosa.app.k5.dev/cli/auth/login"]);
+    expect(urls()).toEqual([
+      "https://rosa.k2.dev/boot-status",
+      "https://rosa.app.k2.dev/cli/auth/login",
+      "https://rosa.k5.dev/boot-status",
+      "https://rosa.app.k5.dev/cli/auth/login",
+    ]);
+    // The read carries nothing of ours.
+    expect(calls()[0][1]).toEqual({ method: "GET", credentials: "omit", cache: "no-store", maxRedirections: 0 });
     // Today's body for our own servers: no app field.
-    expect(Object.keys(bodyOf(calls()[0])).sort()).toEqual(["password", "username"]);
+    expect(Object.keys(bodyOf(calls()[1])).sort()).toEqual(["password", "username"]);
   });
 
-  it("nested hosted names and ports still sign in where they are, with no read", async () => {
-    fetchMock.mockResolvedValue(res(200, OK_LOGIN));
+  it("nested hosted names and ports still sign in where they are", async () => {
+    hostedBox();
     for (const [url, want] of [
       ["https://a.b.k2.dev", "https://a.b.k2.dev/cli/auth/login"],
       ["https://rosa.k2.dev:8443", "https://rosa.k2.dev:8443/cli/auth/login"],
     ]) {
       fetchMock.mockClear();
       await loginToServer({ url, username: "u" }, "pw");
-      expect(urls()).toEqual([want]);
+      expect(urls()).toEqual([`${url}/boot-status`, want]);
     }
   });
 });

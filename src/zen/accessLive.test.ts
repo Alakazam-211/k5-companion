@@ -198,7 +198,7 @@ describe("close 4003", () => {
 });
 
 describe("revokedVerdict", () => {
-  const one = { repeat: false, paired: false };
+  const one = { repeat: false, ownSession: false };
   it("follows whoami", () => {
     expect(revokedVerdict("signin-required", null, one)).toBe("signed-out");
     expect(revokedVerdict("not-applicable", null, one)).toBe("signed-out");
@@ -210,7 +210,7 @@ describe("revokedVerdict", () => {
     expect(revokedVerdict("unreachable", { status: 500, text: "" }, one)).toBe("reconnect");
   });
   it("a paired phone's 401 is a blip; a temporary password is not a sign-out", () => {
-    expect(revokedVerdict("unreachable", { status: 401, text: "" }, { repeat: false, paired: true })).toBe("reconnect");
+    expect(revokedVerdict("unreachable", { status: 401, text: "" }, { repeat: false, ownSession: true })).toBe("reconnect");
     expect(revokedVerdict("unreachable", { status: 403, text: '{"error":"password_change_required"}' }, one)).toBe(
       "reconnect"
     );

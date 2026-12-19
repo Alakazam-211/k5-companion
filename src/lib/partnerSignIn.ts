@@ -247,11 +247,11 @@ export async function resolvePartnerSignIn(
 export async function checkOffListHost(
   hostBaseUrl: string,
   timeoutMs = BOOT_READ_TIMEOUT_MS
-): Promise<{ kind: "direct" } | { kind: "refused"; reason: string } | { kind: "unreachable" }> {
+): Promise<{ kind: "direct"; body: unknown } | { kind: "refused"; reason: string } | { kind: "unreachable" }> {
   const read = await readBootStatusBare(hostBaseUrl, timeoutMs);
   if (read.kind !== "ok") return { kind: "unreachable" };
   if (advertisesSignIn(read.body)) return { kind: "refused", reason: OTHER_BRAND_MESSAGE };
-  return { kind: "direct" };
+  return { kind: "direct", body: read.body };
 }
 
 // ─── The login ───
@@ -264,8 +264,33 @@ export interface MfaChallenge {
   methods: string[];
 }
 
+/** A login that named this phone and was answered with its device session
+ *  (30 days sliding, listed under Devices on the server). */
+export interface DeviceLogin {
+  /** When it ends however much it is used (180 days), as the server sent
+   *  it; null when it didn't say. */
+  maxExpiresAt: string | null;
+}
+
+/** The device session in a login's answer; null for a plain 7-day one. */
+export function readDeviceLogin(answer: unknown): DeviceLogin | null {
+  if (!answer || typeof answer !== "object") return null;
+  const { device, maxExpiresAt } = answer as Record<string, unknown>;
+  if (!device || typeof device !== "object" || typeof (device as { sessionId?: unknown }).sessionId !== "string") return null;
+  const max = typeof maxExpiresAt === "string" && Number.isFinite(Date.parse(maxExpiresAt)) ? maxExpiresAt : null;
+  return { maxExpiresAt: max };
+}
+
+/** A login refused over the `device` it named, not over the login: the
+ *  server says so before it checks the password (so it is no wrong try). */
+export function refusedOverDevice(status: number, text: string): boolean {
+  const code = partnerErrorCode(text);
+  return (status === 400 && code === "usage") || (status === 403 && code === "device_pairing_not_from_browser");
+}
+
 export type PartnerLoginResult =
-  | { ok: true; token: string; mustChangePassword: boolean }
+  /** `device`: the session is this phone's own (`login-as-device-v1`). */
+  | { ok: true; token: string; mustChangePassword: boolean; device?: DeviceLogin }
   | {
       ok: false;
       kind: "auth" | "forbidden" | "network" | "not-found";
@@ -390,7 +415,10 @@ function readLoginAnswer(text: string, status: number, verifyUrl: string): Partn
     return { ok: false, kind: "network", error: NO_SESSION_TEXT, status };
   }
   const token = typeof j?.token === "string" ? j.token : "";
-  if (token) return { ok: true, token, mustChangePassword: j.mustChangePassword === true };
+  if (token) {
+    const device = readDeviceLogin(j);
+    return { ok: true, token, mustChangePassword: j.mustChangePassword === true, ...(device ? { device } : {}) };
+  }
   const mfaToken = typeof j?.mfaToken === "string" ? j.mfaToken.trim() : "";
   if (j?.mfaRequired === true && mfaToken && mfaToken.length <= 512) {
     const methods = Array.isArray(j.methods) ? j.methods.filter((m): m is string => typeof m === "string") : [];

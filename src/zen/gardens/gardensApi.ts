@@ -2,6 +2,7 @@ import { bootInfoFor, type ServerScope } from "../../api/scope";
 import { scopedFetch } from "../../api/scopedFetch";
 import { isIosWebView } from "../../lib/nativePicker";
 import { deviceKeepRequired, OWNER_KEEP_REASON, OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
+import { endedSessionHint } from "../../lib/endedSession";
 import type { SourcesChanges } from "./sourcesFeed";
 
 // Gardens on the phone (K2 `gardens-remote-v1`, wiki "Reference - Gardens
@@ -201,7 +202,9 @@ async function raw(
       headers: { "X-K2-Client": "phone" },
       priority: "user",
     });
-    return out.ok ? { ok: true, data: out.text } : { ok: false, refusal: refusalOf(out.status, out.text) };
+    if (out.ok) return { ok: true, data: out.text };
+    const refusal = refusalOf(out.status, out.text);
+    return { ok: false, refusal: { ...refusal, hint: endedSessionHint(scope.id, refusal) } };
   } catch {
     return { ok: false, refusal: { status: 0, code: "unreachable", hint: "" } };
   }

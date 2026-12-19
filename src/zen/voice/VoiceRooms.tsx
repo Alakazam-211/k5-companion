@@ -6,6 +6,7 @@ import { isIosWebView } from "../../lib/nativePicker";
 import { OWNER_KEEP_TEXT } from "../../lib/ownerKeep";
 import { onForegroundLater } from "../../lib/foreground";
 import { useServersStore, type ServerEntry } from "../../stores/servers";
+import { endedSessionCode } from "../../lib/endedSession";
 import { serverDisplayName } from "../homeView";
 import { subscribeAppEvents } from "../ticketEvents";
 import { underHeaderPadding, useMeasuredHeight, ZenHeaderBlur } from "../ZenHeaderBlur";
@@ -215,6 +216,7 @@ function ServerRooms({ server }: { server: ServerEntry }) {
   const put = useVoiceNames((s) => s.put);
   const rooms = r?.ok ? r.list.rooms : null;
   const agentReaders = r?.ok ? r.list.agentReaders : false;
+  const problem = r && !r.ok ? endedSessionCode(server.id, r.code) : null;
   useEffect(() => {
     if (rooms) put(server.id, rooms, agentReaders);
   }, [put, rooms, agentReaders, server.id]);
@@ -232,9 +234,9 @@ function ServerRooms({ server }: { server: ServerEntry }) {
           <p className="text-[14px]" style={{ padding: 14, color: "var(--color-text-muted)" }} data-testid="voice-server-problem">
             {r.code === "owner_keep_required"
               ? OWNER_KEEP_TEXT
-              : r.code === "device_session_ended"
+              : problem === "device_session_ended"
                 ? `This phone was signed out of ${label}. Pair it again to see its rooms.`
-                : r.code === "signin_required"
+                : problem === "signin_required"
                   ? `Sign in to ${label} again to see its rooms.`
                   : r.code === "unreachable"
                     ? `Can't reach ${label}.`

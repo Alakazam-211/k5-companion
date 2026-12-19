@@ -20,6 +20,7 @@ import { NOT_CONNECTED, scopedFetch } from "./scopedFetch";
 import { ensureBootStatus, type ServerScope } from "./scope";
 import type { HttpPriority } from "./httpCap";
 import { onServerForget } from "../stores/servers";
+import { endedSessionHint } from "../lib/endedSession";
 import {
   HOME_CHAT_FEATURE,
   NO_HOME_CHAT_FLAGS,
@@ -128,6 +129,7 @@ async function call(scope: ServerScope, path: string, opts: CallOpts = {}): Prom
   if (!out || typeof out.status !== "number") return clientRefusal("bad_response", "no answer");
   if (!out.ok) {
     const r = parseHomeChatRefusal(out.status, out.text);
+    r.hint = endedSessionHint(scope.id, r);
     if (refusalClosesGate(r)) noteGateClosed(scope, r);
     return r;
   }

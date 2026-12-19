@@ -146,6 +146,38 @@ describe("a paired server (K2 0.46.4 companion-pairing-v1)", () => {
   });
 });
 
+describe("a password sign-in that named this phone (login-as-device-v1)", () => {
+  beforeEach(() =>
+    useServersStore.setState((s) => ({
+      servers: s.servers.map((x) => (x.id === "b" ? { ...x, deviceLogin: { maxExpiresAt: null } } : x)),
+    }))
+  );
+
+  it("ends on 403 device_session_ended, twice; a 401 is a blip", async () => {
+    fetchMock.mockResolvedValueOnce(res(401, {}));
+    expect(await revive({ id: "b" })).toBe("unreachable");
+    __resetReviveForTests();
+    fetchMock.mockResolvedValue(res(403, { ok: false, error: { code: "device_session_ended" } }));
+    const p = revive({ id: "b" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await p).toBe("signin-required");
+    expect(useServersStore.getState().tokens.b).toBeUndefined();
+  });
+
+  it("a sign-in that lands during the second look keeps its new session", async () => {
+    const ended = res(403, { ok: false, error: { code: "device_session_ended" } });
+    fetchMock.mockResolvedValueOnce(ended).mockImplementationOnce(async () => {
+      useServersStore.getState().setToken("b", "fresh");
+      return ended;
+    });
+    const p = revive({ id: "b" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await p).toBe("still-valid");
+    expect(useServersStore.getState().tokens.b).toBe("fresh");
+    expect(useServersStore.getState().recovery.b).toBe("connected");
+  });
+});
+
 describe("a phone the owner must keep (K2 0.46.19 owner_keep_required)", () => {
   const pairB = () =>
     useServersStore.setState((s) => ({

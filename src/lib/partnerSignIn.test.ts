@@ -142,7 +142,7 @@ describe("reading /boot-status", () => {
 
   it("a host on no list: direct only when it reads and shows no signIn", async () => {
     fetchMock.mockResolvedValueOnce(res(200, { phase: "ready" }));
-    await expect(checkOffListHost("http://192.168.1.50:60710")).resolves.toEqual({ kind: "direct" });
+    await expect(checkOffListHost("http://192.168.1.50:60710")).resolves.toEqual({ kind: "direct", body: { phase: "ready" } });
     fetchMock.mockResolvedValueOnce(res(200, { signIn: { edge: "x.app.elsewhere.example", brand: "xy", productName: "Globex" } }));
     await expect(checkOffListHost("https://box.elsewhere.example")).resolves.toEqual({ kind: "refused", reason: OTHER_BRAND_MESSAGE });
     fetchMock.mockResolvedValueOnce(res(308, {}));
@@ -200,7 +200,12 @@ describe("the login", () => {
 
   it("a 200 with a token is a session; a 200 with mfaRequired and no token is the second step", async () => {
     fetchMock.mockResolvedValueOnce(res(200, { ok: true, token: "t".repeat(64), mustChangePassword: false, device: { sessionId: "s" } }));
-    await expect(postPartnerLogin(EDGE_PLAN, "ada", "pw", null)).resolves.toEqual({ ok: true, token: "t".repeat(64), mustChangePassword: false });
+    await expect(postPartnerLogin(EDGE_PLAN, "ada", "pw", null)).resolves.toEqual({
+      ok: true,
+      token: "t".repeat(64),
+      mustChangePassword: false,
+      device: { maxExpiresAt: null },
+    });
     fetchMock.mockResolvedValueOnce(res(200, { token: "x", mustChangePassword: true }));
     await expect(postPartnerLogin(EDGE_PLAN, "ada", "pw", null)).resolves.toEqual({ ok: true, token: "x", mustChangePassword: true });
     fetchMock.mockResolvedValueOnce(res(200, { mfaRequired: true, mfaToken: "k2mfa_abc", methods: ["totp", "recovery"], expiresAt: "x" }));

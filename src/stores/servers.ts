@@ -10,7 +10,7 @@ import {
 import { loginErrorFromStatus } from "../lib/loginError";
 import { tryHostKey } from "../lib/hostKey";
 import { ADDRESS_EXAMPLE_ERROR, ZONE_SITE_ERROR, connectFailureText, k5UnreachableHint } from "../lib/hostCopy";
-import { isHostedHost, isHostedZoneSite } from "../lib/hostedZones";
+import { isHostedHost, isHostedZoneSite, sameHostedBox } from "../lib/hostedZones";
 import { isInexactPartnerName, partnerHostParts } from "../lib/partnerZones";
 import {
   checkOffListHost,
@@ -18,10 +18,15 @@ import {
   loginDevice,
   PARTNER_ADDRESS_ERROR,
   postPartnerLogin,
+  readBootStatusBare,
+  readDeviceLogin,
+  readSignInFeatures,
+  refusedOverDevice,
   resolvePartnerSignIn,
   mfaMustRestart,
   SIGN_IN_CHECK_UNREACHABLE,
   verifyPartnerMfa,
+  type DeviceLogin,
   type MfaChallenge,
   type PartnerLoginResult,
 } from "../lib/partnerSignIn";
@@ -72,11 +77,23 @@ export interface ServerEntry {
    *  never by a password ("Pair again" when it ends); absent = a password
    *  sign-in. */
   auth?: "paired";
+  /** A password sign-in that named this phone (`login-as-device-v1`, K2
+   *  0.47.1+): the same kind of session a pairing makes, but the way back
+   *  is the password. Absent = a plain 7-day session, or a pairing. */
+  deviceLogin?: DeviceLogin;
 }
 
 /** The phone is paired with this server (no password sign-in). */
 export function isPairedServer(entry: Pick<ServerEntry, "auth"> | null | undefined): boolean {
   return entry?.auth === "paired";
+}
+
+/** This phone's session with the server is its own device session: paired,
+ *  or a password sign-in that named this phone. It says how the phone last
+ *  signed in, not that the session is still live. Never use it to choose
+ *  the way back: that is `isPairedServer`. */
+export function hasDeviceSession(entry: Pick<ServerEntry, "auth" | "deviceLogin"> | null | undefined): boolean {
+  return isPairedServer(entry) || !!entry?.deviceLogin;
 }
 
 // ─── URL / id helpers (pure) ───
@@ -543,8 +560,9 @@ async function migrateLegacy(): Promise<{
 
 export type LoginResult =
   /** `mustChangePassword`: the login's password is temporary and this
-   *  session is restricted until it is changed (K2 Cloud S1). */
-  | { ok: true; token: string; mustChangePassword: boolean }
+   *  session is restricted until it is changed (K2 Cloud S1). `device`:
+   *  the session is this phone's own (`login-as-device-v1`). */
+  | { ok: true; token: string; mustChangePassword: boolean; device?: DeviceLogin }
   /** `webOff`: a 403 `web_client_disabled` (the box has web access off;
    *  this phone signs in there by pairing). */
   | {
@@ -566,7 +584,7 @@ export type LoginResult =
  * touch the store; callers commit the token. Every login call site comes
  * through here. Token-bearing traffic stays on `server.url`.
  *
- *   - Hosted zones (lib/hostedZones): today's path. A hosted apex
+ *   - Hosted zones (lib/hostedZones): a hosted apex
  *     `https://<label>.<zone>` POSTs through `https://<label>.app.<zone>`
  *     (desktop `loginUrlFor`), riding `withNetRetry` so a dead pooled
  *     WKWebView socket is evicted and retried.
@@ -578,17 +596,27 @@ export type LoginResult =
  *     redirects). Unreadable: nothing is sent. It advertises `signIn`
  *     (another brand's server): refused, nothing is sent. Else today's
  *     direct sign-in.
+ *
+ * On every one of them the login names this phone (`device: {id, name}`)
+ * when the server lists `login-as-device-v1` (`deviceForLogin`), and the
+ * answer is this phone's own session. Otherwise the body is as before.
+ *
+ * `serverId`: the saved server this sign-in is for, when it is one.
  */
 export async function loginToServer(
   server: Pick<ServerEntry, "url" | "username">,
-  password: string
+  password: string,
+  serverId?: string | null
 ): Promise<LoginResult> {
   const base = server.url.trim().replace(/\/+$/, "");
-  // Hosted zones (k2.dev, k5.dev): today's path, unchanged.
+  const at: LoginAt = { base, username: server.username, serverId: serverId ?? null };
+  let boot: unknown;
+  // Hosted zones (k2.dev, k5.dev) go to their own edge, whatever
+  // `/boot-status` says.
   if (!isHostedHost(base)) {
     // A partner server (lib/partnerZones): its own advertised edge, or
     // nothing at all.
-    if (partnerHostParts(base)) return loginToPartner(base, server.username, password);
+    if (partnerHostParts(base)) return loginToPartner(at, password);
     // Any other name under a partner zone: never sent anything.
     if (isInexactPartnerName(base)) return { ok: false, kind: "not-found", error: PARTNER_ADDRESS_ERROR };
     // A host on no list: today's direct sign-in, only once its
@@ -597,29 +625,89 @@ export async function loginToServer(
     const check = await checkOffListHost(base);
     if (check.kind === "unreachable") return { ok: false, kind: "network", error: SIGN_IN_CHECK_UNREACHABLE };
     if (check.kind === "refused") return { ok: false, kind: "forbidden", error: check.reason };
+    boot = check.body;
   }
-  return loginDirect(server, password);
+  return loginDirect(server, password, await deviceForLogin(at, boot));
+}
+
+/** Where a login goes and who it is for. */
+interface LoginAt {
+  base: string;
+  username: string;
+  /** The saved server being signed in to, or null for a new one. */
+  serverId: string | null;
+}
+
+/** How long a hosted sign-in waits for `/boot-status` before it goes
+ *  without naming this phone. */
+export const LOGIN_BOOT_TIMEOUT_MS = 4000;
+
+/**
+ * This phone's device for a login, or null to log in as before.
+ *
+ * Named only when the server is known to take it: `boot` (its
+ * `/boot-status` body, when the sign-in already read it), else what this
+ * launch remembers of the saved server, else one read with no credentials.
+ * An unreadable answer means no. Never throws.
+ *
+ * Not named when another saved server is the same box and login and holds
+ * this phone's live session (`alice.k2.dev` beside `alice.k5.dev`): the
+ * server keeps one session per device id and login, so naming the phone
+ * here would sign that one out. This sign-in is then a plain one.
+ */
+async function deviceForLogin(at: LoginAt, boot?: unknown): Promise<{ id: string; name: string } | null> {
+  try {
+    const { bootInfoFor, parseBoxServerId } = await import("../api/scope");
+    const { servers } = useServersStore.getState();
+    const key = serverHostKey({ url: at.base });
+    const saved = servers.find((s) => serverHostKey(s) === key);
+    const known = saved ? bootInfoFor(saved.id) : null;
+    let takesDevice = boot === undefined && known?.features?.has(LOGIN_AS_DEVICE_FEATURE) === true;
+    let body = boot;
+    if (!takesDevice) {
+      if (body === undefined) {
+        const read = await readBootStatusBare(at.base, LOGIN_BOOT_TIMEOUT_MS);
+        body = read.kind === "ok" ? read.body : null;
+      }
+      takesDevice = readSignInFeatures(body).includes(LOGIN_AS_DEVICE_FEATURE);
+    }
+    if (!takesDevice) return null;
+    const box = parseBoxServerId((body as { serverId?: unknown } | null | undefined)?.serverId) ?? known?.serverId ?? null;
+    const sameBox = (s: ServerEntry) => {
+      const other = bootInfoFor(s.id)?.serverId ?? null;
+      return box && other ? box === other : sameHostedBox(serverHostKey(s), key);
+    };
+    const now = useServersStore.getState();
+    const login = at.username.trim().toLowerCase();
+    const heldElsewhere = now.servers.some(
+      (s) =>
+        s.id !== at.serverId &&
+        serverHostKey(s) !== key &&
+        hasDeviceSession(s) &&
+        !!now.tokens[s.id] &&
+        now.recovery[s.id] !== "signin-required" &&
+        s.username.trim().toLowerCase() === login &&
+        sameBox(s)
+    );
+    if (heldElsewhere) return null;
+    const { phoneDevice } = await import("../zen/phoneDevice");
+    return loginDevice(await phoneDevice());
+  } catch {
+    return null;
+  }
 }
 
 /** A partner server's sign-in (lib/partnerSignIn): read its `/boot-status`,
  *  check its edge, then ONE POST there (never retried here, never the
  *  hosted retry). The token is for `base` alone; nothing else of ours is
  *  sent. */
-async function loginToPartner(base: string, username: string, password: string): Promise<PartnerLoginResult> {
-  const plan = await resolvePartnerSignIn(base);
+async function loginToPartner(at: LoginAt, password: string): Promise<PartnerLoginResult> {
+  const plan = await resolvePartnerSignIn(at.base);
   if (plan.kind === "unreachable") return { ok: false, kind: "network", error: SIGN_IN_CHECK_UNREACHABLE };
   if (plan.kind === "refused") return { ok: false, kind: "forbidden", error: plan.reason };
   if (plan.kind !== "edge") return { ok: false, kind: "not-found", error: PARTNER_ADDRESS_ERROR };
-  let device: { id: string; name: string } | null = null;
-  if (plan.signInFeatures.includes(LOGIN_AS_DEVICE_FEATURE)) {
-    try {
-      const { phoneDevice } = await import("../zen/phoneDevice");
-      device = loginDevice(await phoneDevice());
-    } catch {
-      device = null;
-    }
-  }
-  return postPartnerLogin(plan, username, password, device);
+  const device = await deviceForLogin(at, { signInFeatures: plan.signInFeatures });
+  return postPartnerLogin(plan, at.username, password, device);
 }
 
 /** A partner server's second step: the code, to the same edge. */
@@ -627,30 +715,53 @@ export async function verifyMfaCode(challenge: MfaChallenge, code: string): Prom
   return verifyPartnerMfa(challenge, code);
 }
 
-/** Today's password sign-in: a hosted apex through its zone's edge, any
- *  other host to itself. */
-async function loginDirect(server: Pick<ServerEntry, "url" | "username">, password: string): Promise<LoginResult> {
+/** The password sign-in: a hosted apex through its zone's edge, any other
+ *  host to itself. With `device` the password is sent once; only a refusal
+ *  over the device itself (made before the password is checked) sends it
+ *  again, once, without it. Without `device`, as before. */
+async function loginDirect(
+  server: Pick<ServerEntry, "url" | "username">,
+  password: string,
+  device: { id: string; name: string } | null
+): Promise<LoginResult> {
+  if (device) {
+    const named = await postLogin(server, password, device, true);
+    if (named !== "device-refused") return named;
+    return (await postLogin(server, password, null, true)) as LoginResult;
+  }
+  return (await postLogin(server, password, null, false)) as LoginResult;
+}
+
+/** One login request. `once`: never sent again by itself, not even after a
+ *  connection error (the server may have had it, and every try counts). */
+async function postLogin(
+  server: Pick<ServerEntry, "url" | "username">,
+  password: string,
+  device: { id: string; name: string } | null,
+  once: boolean
+): Promise<LoginResult | "device-refused"> {
   const url = loginUrlFor(server.url);
   const viaEdge = k2DevApexLabel(server.url) !== null;
   let answered: number | null = null;
   try {
-    const res = await withNetRetry(() =>
+    const send = () =>
       Promise.race([
         tauriFetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: server.username, password }),
+          body: JSON.stringify({ username: server.username, password, ...(device ? { device } : {}) }),
           // Never follow a redirect: a 307/308 would resend the password.
           maxRedirections: 0,
         }),
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error("Request timed out")), 10000)
         ),
-      ])
-    );
+      ]);
+    const res = await (once ? send() : withNetRetry(send));
     if (!res.ok) {
       answered = res.status;
       const bodyText = await res.text();
+      if (device && refusedOverDevice(res.status, bodyText)) return "device-refused";
       const fail = loginErrorFromStatus(
         res.status,
         bodyText,
@@ -666,7 +777,8 @@ async function loginDirect(server: Pick<ServerEntry, "url" | "username">, passwo
     if (!data?.token) {
       return { ok: false, kind: "network", error: "Login response missing token", status: res.status };
     }
-    return { ok: true, token: data.token, mustChangePassword: data.mustChangePassword === true };
+    const own = readDeviceLogin(data);
+    return { ok: true, token: data.token, mustChangePassword: data.mustChangePassword === true, ...(own ? { device: own } : {}) };
   } catch (err) {
     // `status` stays off only when no HTTP answer came at all; then the
     // words say so (offline, or the connect failure's reason).
@@ -727,7 +839,7 @@ export async function loginAndSaveServer(input: {
     else if (!editingSharedKey) return { ok: false, error: duplicateServerMessage(dup) };
   }
 
-  const result = await loginToServer({ url, username }, input.password);
+  const result = await loginToServer({ url, username }, input.password, id);
   if (!result.ok && result.kind === "mfa") {
     // A partner server's second step: nothing is saved until the code.
     return {
@@ -796,6 +908,7 @@ async function saveLoginResult(
     username,
     token: result.token,
     activate: at.activate,
+    device: result.device,
   });
 }
 
@@ -849,7 +962,9 @@ export interface PendingPasswordChange {
  * Save a password sign-in: the entry (insert or replace by id), its token,
  * connected, and (by default) active. The tail of `loginAndSaveServer`,
  * shared with "Set your new password", which commits the session minted
- * with the NEW password. A replaced paired entry becomes a password one.
+ * with the NEW password. A replaced paired entry becomes a password one,
+ * also when the login named this phone (`device`): the way back stays the
+ * password.
  */
 export async function commitPasswordSession(input: {
   id?: string | null;
@@ -858,6 +973,8 @@ export async function commitPasswordSession(input: {
   username: string;
   token: string;
   activate?: boolean;
+  /** The login's answer was this phone's own session. */
+  device?: DeviceLogin;
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const url = normalizeServerUrl(input.url);
   const id = input.id || newId();
@@ -872,6 +989,7 @@ export async function commitPasswordSession(input: {
     url,
     username: who.username || input.username.trim().toLowerCase(),
     rememberPassword: false,
+    ...(input.device ? { deviceLogin: input.device } : {}),
   });
   if (!saved) {
     // Raced with another save of the same address while signing in.

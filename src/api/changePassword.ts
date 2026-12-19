@@ -261,7 +261,8 @@ export type ChangePasswordResult =
       ok: false;
       /** weak: 400 (the server's rule, verbatim). bad-current: 401 (a
        *  pre-0.46.16 server: wrong OR locked; 0.46.16: current_password_wrong).
-       *  ended: 0.46.16 401 `unauthorized`, the session or ticket is gone.
+       *  ended: 0.46.16 401 `unauthorized`, the session or ticket is gone
+       *  (403 `device_session_ended` when the session was this phone's own).
        *  locked: 0.46.16 423. unchanged: 0.46.16 400 password_unchanged.
        *  blocked: the phone can't change it here (no route: 404/405; a 403,
        *  a not-allowed code, password_change_required again, or a 5xx);
@@ -372,6 +373,7 @@ export async function changeServerPassword(
     text = "";
   }
   const code = errorCode(text);
+  if (code === "device_session_ended") return { ok: false, kind: "ended", error: SET_PASSWORD_COPY.ended };
   if (cantChangeHere(res.status, code, text)) return { ok: false, kind: "blocked", error: TEMP_PASSWORD_HELP };
   if (opts.ticketContract) {
     if (res.status === 423 || code === "locked") {

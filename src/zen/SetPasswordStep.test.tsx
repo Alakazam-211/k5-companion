@@ -53,6 +53,8 @@ const srv = {
   changeHeaders: {} as Record<string, string>,
   /** The 0.46.16 pairing routes: 409 with {user, ticketPath} until the password is set. */
   pairV2: false,
+  /** K2 0.47.1 (`login-as-device-v1`): a login may name the phone. */
+  asDevice: false,
 };
 
 function resp(status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -87,6 +89,7 @@ beforeEach(() => {
     ticketAnswer: null,
     changeHeaders: {},
     pairV2: false,
+    asDevice: false,
   });
   fetchMock.mockImplementation(async (url: string, init: { body?: string; headers?: Record<string, string> } = {}) => {
     const u = new URL(String(url));
@@ -97,7 +100,12 @@ beforeEach(() => {
         // Before 0.46.16 these tests' box has no /boot-status at all (as
         // before), so the step reads "no feature".
         return srv.v2
-          ? resp(200, { view: "compat", phase: "ready", features: ["companion-pairing-v1", "companion-password-ticket-v1"] })
+          ? resp(200, {
+              view: "compat",
+              phase: "ready",
+              features: ["companion-pairing-v1", "companion-password-ticket-v1"],
+              ...(srv.asDevice ? { signInFeatures: ["session-end-reason-v1", "login-as-device-v1"] } : {}),
+            })
           : resp(404, "");
       case "/cli/auth/device/password-ticket": {
         if (!srv.v2) return resp(404, "");
@@ -127,7 +135,13 @@ beforeEach(() => {
         if (body.password !== srv.password) return resp(401, { error: "invalid username or password" });
         const token = `sess-${++srv.n}`;
         srv.live.add(token);
-        return resp(200, { token, username: body.username, expiresAt: "2026-12-17T00:00:00Z", mustChangePassword: srv.must });
+        return resp(200, {
+          token,
+          username: body.username,
+          expiresAt: "2026-12-17T00:00:00Z",
+          mustChangePassword: srv.must,
+          ...(body.device ? { maxExpiresAt: "2027-06-15T00:00:00Z", slidingDays: 30, device: { sessionId: token } } : {}),
+        });
       }
       case "/cli/users/policy":
         return resp(200, srv.policy);
@@ -140,7 +154,11 @@ beforeEach(() => {
           return resp(a.status, a.body, srv.changeHeaders);
         }
         if (srv.v2) {
-          if (!ticketUsed && !srv.live.has(bearer)) return resp(401, { error: "unauthorized" });
+          if (!ticketUsed && !srv.live.has(bearer)) {
+            return srv.asDevice
+              ? resp(403, { ok: false, error: { code: "device_session_ended", hint: "pair it again" } })
+              : resp(401, { error: "unauthorized" });
+          }
           if (body.currentPassword !== srv.password) return resp(401, { error: "current_password_wrong" });
           if (body.newPassword === srv.password) return resp(400, { error: "password_unchanged" });
         } else if (!srv.live.has(bearer) || body.currentPassword !== srv.password) {
@@ -530,6 +548,23 @@ describe("with companion-password-ticket-v1: after a sign-in with a temporary pa
     expect(text).not.toContain("k2pct_");
     expect(text).not.toContain(TEMP);
     expect(text).not.toContain(NEW);
+  });
+
+  it("a server that takes device logins: both sign-ins name this phone; an ended one (403) goes on with a ticket", async () => {
+    srv.asDevice = true;
+    await ready();
+    srv.live.clear();
+    type("set-password-new", NEW);
+    type("set-password-confirm", NEW);
+    await submit();
+    await waitFor(() => expect(useServersStore.getState().servers).toHaveLength(1));
+    expect(calls("/cli/auth/change-password").map(bearerOf)).toEqual(["Bearer sess-1", `Bearer k2pct_${"1".padStart(64, "0")}`]);
+    const sent = calls("/cli/auth/login").map(([, init]) => JSON.parse(init.body));
+    expect(sent.map((b) => b.password)).toEqual([TEMP, NEW]);
+    expect(sent.every((b) => typeof b.device?.id === "string" && b.device.name)).toBe(true);
+    const server = useServersStore.getState().servers[0];
+    expect(server.deviceLogin).toEqual({ maxExpiresAt: "2027-06-15T00:00:00Z" });
+    expect(server.auth).toBeUndefined();
   });
 
   it("423 locked: 'Too many tries. Try again in 15 minutes.' and the button counts down", async () => {

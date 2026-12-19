@@ -26,6 +26,7 @@ import { useServersStore } from "../stores/servers";
 import { useNotifyPrefsStore } from "../stores/notifyPrefs";
 import { usePushPreviewsStore } from "../stores/pushPreviews";
 import { OverlayServers } from "./OverlayServers";
+import { OverlayAddServer } from "./OverlayAddServer";
 import { __resetServerUpdateForTests, useServerUpdateStore } from "./serverUpdateStore";
 import { listBody } from "../test/llmTokensFixture";
 
@@ -131,6 +132,24 @@ describe("Servers sheet gear → Server settings", () => {
     );
     const hosts = tauriFetch.mock.calls.map((c) => new URL(c[0] as string).host);
     expect(hosts.every((h) => h === "other.k2.dev")).toBe(true);
+  });
+
+  it("a password sign-in that named this phone: how long it lasts, no switch to pairing, and the password form to edit", async () => {
+    useServersStore.setState((s) => ({
+      servers: s.servers.map((x) => (x.id === "s1" ? { ...x, deviceLogin: { maxExpiresAt: "2027-06-15T18:00:00+00:00" } } : x)),
+    }));
+    render(<OverlayServers onClose={() => {}} />);
+    fireEvent.click(within(screen.getByTestId("servers-pinned")).getByTestId("server-settings"));
+    const page = await screen.findByTestId("server-settings-page");
+    expect(within(page).getByTestId("server-settings-signin-kind").textContent).toBe("Password");
+    const line = within(page).getByTestId("server-settings-device-login").textContent ?? "";
+    expect(line).toContain("After 30 days without use, and on ");
+    expect(line).toContain("2027 at the latest, sign in with your password again.");
+    expect(within(page).queryByTestId("server-settings-pair-open")).toBeNull();
+    cleanup();
+    render(<OverlayAddServer editingId="s1" onCancel={() => {}} />);
+    expect(screen.getByTestId("add-server-mode-password").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Edit server")).toBeTruthy();
   });
 
   it("the active server shows its admin role and connected state", async () => {

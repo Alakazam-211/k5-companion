@@ -35,7 +35,14 @@ function entry(over: Partial<ServerEntry>): ServerEntry {
   };
 }
 
+/** The `/boot-status` read before a hosted login: no answer (an older
+ *  server says no more than that here). */
+function noBoot() {
+  fetchMock.mockRejectedValueOnce(new Error("Load failed"));
+}
+
 function okLogin(token: string) {
+  noBoot();
   fetchMock.mockResolvedValueOnce({
     ok: true,
     status: 200,
@@ -43,6 +50,8 @@ function okLogin(token: string) {
     text: async () => JSON.stringify({ token }),
   });
 }
+
+const logins = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/cli/auth/login"));
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -212,9 +221,9 @@ describe("one box under k2.dev and k5.dev: two saved servers, two sign-ins", () 
     expect(r.ok).toBe(true);
     const id = r.ok ? r.id : "";
     expect(id).not.toBe("a");
-    expect(String(fetchMock.mock.calls[0][0])).toBe("https://alice.app.k5.dev/cli/auth/login");
+    expect(String(logins()[0][0])).toBe("https://alice.app.k5.dev/cli/auth/login");
     // Never follows a redirect (a 307/308 would resend the password).
-    expect(fetchMock.mock.calls[0][1].maxRedirections).toBe(0);
+    expect(logins()[0][1].maxRedirections).toBe(0);
     const st = useServersStore.getState();
     expect(st.servers.map((s) => s.url)).toEqual(["https://alice.k2.dev", "https://alice.k5.dev"]);
     expect(st.tokens.a).toBe("tok-k2");
@@ -231,19 +240,23 @@ describe("a k5.dev name that can't be reached yet", () => {
   const input = { nickname: "", username: "u", password: "pw", rememberPassword: false };
 
   it("no answer (TLS) or a 503: the k5.dev words and the k2.dev address; nothing saved", async () => {
+    noBoot();
     fetchMock.mockRejectedValueOnce(new Error("TLS handshake failed"));
     expect(await loginAndSaveServer({ ...input, url: "alice.k5.dev" })).toEqual({ ok: false, error: words, k2Host: "alice.k2.dev" });
+    noBoot();
     fetchMock.mockResolvedValueOnce({ ok: false, status: 503, text: async () => "Service Unavailable", headers: { get: () => null } });
     expect(await loginAndSaveServer({ ...input, url: "alice.k5.dev" })).toEqual({ ok: false, error: words, k2Host: "alice.k2.dev" });
     expect(useServersStore.getState().servers).toEqual([]);
   });
 
   it("a 401 there, or a 503 on k2.dev, keeps today's words", async () => {
+    noBoot();
     fetchMock.mockResolvedValueOnce({ ok: false, status: 401, text: async () => "{}", headers: { get: () => null } });
     const r401 = await loginAndSaveServer({ ...input, url: "alice.k5.dev" });
     expect(r401.ok).toBe(false);
     expect(r401).not.toHaveProperty("k2Host");
     expect(r401.ok ? "" : r401.error).toMatch(/^Wrong username or password/);
+    noBoot();
     fetchMock.mockResolvedValueOnce({ ok: false, status: 503, text: async () => "Service Unavailable", headers: { get: () => null } });
     expect(await loginAndSaveServer({ ...input, url: "alice.k2.dev" })).toEqual({ ok: false, error: "Login failed (HTTP 503)" });
   });

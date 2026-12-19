@@ -162,10 +162,16 @@ describe("voice rooms on the phone", () => {
     expect((await screen.findByTestId("voice-me-action")).textContent).toBe("Rejoin");
   });
 
-  it("an ended pairing says pair again, not sign in", async () => {
+  it("an ended pairing says pair again, not sign in; an ended password sign-in says sign in", async () => {
     api.rooms.mockResolvedValue({ ok: false, code: "device_session_ended", status: 403 });
-    render(<VoiceRoomsOverlay onClose={() => {}} />);
+    const servers = useServersStore.getState().servers;
+    useServersStore.setState({ servers: servers.map((s) => ({ ...s, auth: "paired" as const })) });
+    const paired = render(<VoiceRoomsOverlay onClose={() => {}} />);
     expect((await screen.findByTestId("voice-server-problem")).textContent).toMatch(/Pair it again/);
+    paired.unmount();
+    useServersStore.setState({ servers: servers.map((s) => ({ ...s, deviceLogin: { maxExpiresAt: null } })) });
+    render(<VoiceRoomsOverlay onClose={() => {}} />);
+    expect((await screen.findByTestId("voice-server-problem")).textContent).toMatch(/^Sign in to .* again to see its rooms\.$/);
   });
 
   it("a phone the owner must keep (K2 0.46.19) asks for Keep, not sign in or pair again", async () => {

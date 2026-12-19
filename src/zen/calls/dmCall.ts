@@ -14,6 +14,7 @@ import {
 } from "../../api/homeChat";
 import { homeChatKeepRequired, isSewId, type HomeChatRefusal } from "../../api/homeChatPure";
 import { OWNER_KEEP_REASON } from "../../lib/ownerKeep";
+import { endedSessionCode } from "../../lib/endedSession";
 import {
   asK2CallId,
   asSewCallId,
@@ -218,7 +219,7 @@ async function nameRing(key: string, serverId: string, memberId: string | null):
 
 function noticeFor(t: DmCallTarget, raw: string, code: string, hint: string): DmCallNotice {
   return {
-    text: dmJoinErrorText(raw, code, t.name, labelOf(t.serverId), hint, productNameOf(scopeFor(t.serverId))),
+    text: dmJoinErrorText(endedSessionCode(t.serverId, raw), code, t.name, labelOf(t.serverId), hint, productNameOf(scopeFor(t.serverId))),
     retry: dmCallRetryable(raw, code) ? { ...t } : null,
   };
 }

@@ -18,6 +18,7 @@
 import { scopedFetch, NOT_CONNECTED } from "./scopedFetch";
 import type { ServerScope } from "./scope";
 import { clientRefusal, parseHomeChatRefusal, type HomeChatRefusal } from "./homeChatPure";
+import { endedSessionHint } from "../lib/endedSession";
 
 export const HOME_CHAT_FILE_PATH = "/cli/home-chat/file";
 
@@ -60,7 +61,10 @@ export async function fetchHomeChatFile(
   if (!out || typeof out.status !== "number") return clientRefusal("bad_response", "no answer");
   const etag = out.etag ?? null;
   if (out.status === 304) return { ok: true, status: 304, etag };
-  if (!out.ok) return parseHomeChatRefusal(out.status, out.text);
+  if (!out.ok) {
+    const r = parseHomeChatRefusal(out.status, out.text);
+    return { ...r, hint: endedSessionHint(scope.id, r) };
+  }
   return {
     ok: true,
     status: out.status === 206 ? 206 : 200,

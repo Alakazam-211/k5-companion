@@ -45,7 +45,7 @@ import {
 import { bootInfoFor, clearMustChange, productNameForServer } from "../api/scope";
 import { TEMP_PASSWORD_HELP } from "../lib/tempPassword";
 import { isPartnerHost } from "../lib/partnerZones";
-import { commitPasswordSession, loginToServer, revokeSession } from "../stores/servers";
+import { commitPasswordSession, loginToServer, revokeSession, type LoginResult } from "../stores/servers";
 import { pool } from "./multi/pool";
 
 /** Where the new password goes and where the session is saved. */
@@ -151,13 +151,13 @@ async function changedBefore(input: SetNewPasswordInput): Promise<SetPasswordOut
   // the side (lib/partnerSignIn): the person signs in again instead.
   if (isPartnerHost(input.target.url)) return null;
   const { target, sessions, newPassword } = input;
-  const after = await loginToServer({ url: target.url, username: target.username }, newPassword);
+  const after = await loginToServer({ url: target.url, username: target.username }, newPassword, target.serverId);
   if (!after.ok) return null;
   if (after.mustChangePassword) {
     revokeSession(target.url, after.token);
     return null;
   }
-  return finish(target, sessions, after.token);
+  return finish(target, sessions, after);
 }
 
 /** A sign-in with the temporary password refused for a reason that isn't
@@ -178,7 +178,7 @@ async function setBeforeTicketContract(input: SetNewPasswordInput): Promise<SetP
   // token from before a restart) is replaced by a fresh sign-in.
   let token = sessions.current && sessions.minted(sessions.current) ? sessions.current : null;
   if (!token) {
-    const login = await loginToServer({ url: target.url, username: target.username }, currentPassword);
+    const login = await loginToServer({ url: target.url, username: target.username }, currentPassword, target.serverId);
     if (!login.ok) {
       if (login.kind === "auth") {
         const done = await changedBefore(input);
@@ -211,6 +211,8 @@ async function setBeforeTicketContract(input: SetNewPasswordInput): Promise<SetP
       return { ok: false, field: "current", error: changed.error, policy };
     }
     if (changed.kind === "weak") return { ok: false, field: "new", error: changed.error, policy };
+    // This screen's session ended: sign in afresh next time.
+    if (changed.kind === "ended") sessions.release();
     return { ok: false, field: "form", error: changed.error, policy, sent: changed.kind === "unreachable" };
   }
 
@@ -304,7 +306,7 @@ async function signInWithNew(
   newPassword: string,
   pairOnWebOff = false
 ): Promise<SetPasswordOutcome> {
-  const login = await loginToServer({ url: target.url, username: target.username }, newPassword);
+  const login = await loginToServer({ url: target.url, username: target.username }, newPassword, target.serverId);
   sessions.forget();
   if (!login.ok) {
     if (pairOnWebOff && login.kind !== "mfa" && login.webOff) {
@@ -321,14 +323,14 @@ async function signInWithNew(
     revokeSession(target.url, login.token);
     return { ok: false, field: "signin", error: TEMP_PASSWORD_HELP };
   }
-  return finish(target, sessions, login.token);
+  return finish(target, sessions, login);
 }
 
 /** 4. Save the session like a sign-in and clear the must-change state. */
 async function finish(
   target: SetPasswordTarget,
   sessions: PendingSessions,
-  token: string
+  login: Extract<LoginResult, { ok: true }>
 ): Promise<SetPasswordOutcome> {
   sessions.forget();
   const saved = await commitPasswordSession({
@@ -336,8 +338,9 @@ async function finish(
     nickname: target.nickname,
     url: target.url,
     username: target.username,
-    token,
+    token: login.token,
     activate: target.activate,
+    device: login.device,
   });
   if (!saved.ok) return { ok: false, field: "form", error: saved.error };
   clearMustChange(saved.id);

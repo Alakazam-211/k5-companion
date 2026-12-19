@@ -23,9 +23,10 @@
 //   - Dead (multi-server MA22, MS33) means whoami answered 401, or 403
 //     with the daemon's token-gate body, TWICE at least 1 s apart. Any
 //     other 403 (an edge or tunnel page, `role_required`) is not proof.
-//   - A paired server (K2 0.46.4 `companion-pairing-v1`): only 403
-//     `device_session_ended` is dead ("Pair again"); a 401 there is a
-//     blip to back off from, never a sign-in.
+//   - This phone's own session (paired, K2 0.46.4 `companion-pairing-v1`,
+//     or a password sign-in that named it, `login-as-device-v1`): only 403
+//     `device_session_ended` is dead ("Pair again", or "Sign in again"
+//     after a password); a 401 there is a blip to back off from.
 //   - K2 0.46.19: `device_session_ended` with `details.reason:
 //     "owner_keep_required"` is a phone the owner must keep. The session
 //     is alive: not an auth failure, so no probe, no revive, no token
@@ -40,7 +41,7 @@ import { netFetch as tauriFetch } from "./netStats";
 import { cliAuthHeaders } from "../api/cliAuth";
 import { deviceKeepRequired } from "./ownerKeep";
 import {
-  isPairedServer,
+  hasDeviceSession,
   onServerForget,
   useServersStore,
   type ServerEntry,
@@ -137,7 +138,7 @@ async function probeSession(
       ),
     ]);
     if (res.ok) return "alive";
-    if (res.status === 401) return isPairedServer(server) ? "unknown" : "dead";
+    if (res.status === 401) return hasDeviceSession(server) ? "unknown" : "dead";
     if (res.status === 403) {
       let body = "";
       try {
@@ -236,6 +237,10 @@ async function doRevive(serverId: string, background: boolean): Promise<ReviveOu
     const again = await probeSession(server, token);
     if (again === "alive") return "still-valid";
     if (again === "unknown") return "unreachable";
+    // Signing in again ends this phone's older session at once, so it can
+    // look dead just as the new one lands: never drop the new one.
+    const landed = useServersStore.getState().tokens[serverId] ?? "";
+    if (landed !== token) return landed ? "still-valid" : "signin-required";
   }
 
   // OPEN 12: the password is not on disk. A dead token means sign in again.
