@@ -99,7 +99,9 @@ import {
   ZEN_LIST_EDGE_PAD,
   ZEN_PIN_AVATAR_PX,
   ZEN_PIN_COL_GAP,
+  ZEN_PIN_COL_GAP_CSS,
   ZEN_PIN_GRID_BOTTOM_PX,
+  ZEN_PIN_MIN_INSET_PX,
   ZEN_PIN_ROW_GAP,
   zenPinGridColumns,
 } from "./pinGrid";
@@ -108,7 +110,9 @@ export {
   ZEN_LIST_EDGE_PAD,
   ZEN_PIN_AVATAR_PX,
   ZEN_PIN_COL_GAP,
+  ZEN_PIN_COL_GAP_CSS,
   ZEN_PIN_GRID_BOTTOM_PX,
+  ZEN_PIN_MIN_INSET_PX,
   ZEN_PIN_ROW_GAP,
   zenPinGridColumns,
 };
@@ -206,6 +210,8 @@ export const CHATS_HEADER_PX = 64;
  * edges while the grid box keeps its 4px drop-outline margin. 37 puts the
  * avatars ~17px in at 375pt and ~26px at 430pt. Cells are then ~96px at
  * 375pt, so pinned names truncate at the cell there (110px cap above that).
+ * Below ~374pt the gap shrinks so the avatars stay ZEN_PIN_MIN_INSET_PX in
+ * (the unread dots left of them stay on screen; 320pt: gap 10px).
  */
 const PIN_SIDE_PX = ZEN_LIST_EDGE_INSET + ZEN_LIST_EDGE_PAD;
 
@@ -214,20 +220,22 @@ const PIN_SIDE_PX = ZEN_LIST_EDGE_INSET + ZEN_LIST_EDGE_PAD;
 /**
  * Distance from the list's edge to the outer edge of the first (and third)
  * pinned avatar, for a list `containerPx` wide:
- *   side + (cell - avatar) / 2, cell = (W - 2*side - 2*gap) / 3.
+ *   side + (cell - avatar) / 2, cell = (W - 2*side - 2*gap) / 3,
+ * never under ZEN_PIN_MIN_INSET_PX (the gap shrinks there instead).
  */
 export function zenPinnedGroupInsetPx(containerPx: number): number {
   const cell = (containerPx - 2 * PIN_SIDE_PX - 2 * ZEN_PIN_COL_GAP) / 3;
-  return PIN_SIDE_PX + (cell - ZEN_PIN_AVATAR_PX) / 2;
+  return Math.max(ZEN_PIN_MIN_INSET_PX, PIN_SIDE_PX + (cell - ZEN_PIN_AVATAR_PX) / 2);
 }
 
 /**
  * The same inset as CSS, with 100% = the list's width. Rows, search hits,
  * the Rearrange grips and the empty lines all use it (pins or not), so
- * list content spans exactly the pinned avatars' visible width.
+ * list content spans exactly the pinned avatars' visible width. The outer
+ * calc() changes nothing in a browser; jsdom (the tests) drops a bare max().
  */
 export const ZEN_LIST_CONTENT_INSET =
-  `calc(${PIN_SIDE_PX}px + ((100% - ${2 * PIN_SIDE_PX + 2 * ZEN_PIN_COL_GAP}px) / 3 - ${ZEN_PIN_AVATAR_PX}px) / 2)`;
+  `calc(max(${ZEN_PIN_MIN_INSET_PX}px, calc(${PIN_SIDE_PX}px + ((100% - ${2 * PIN_SIDE_PX + 2 * ZEN_PIN_COL_GAP}px) / 3 - ${ZEN_PIN_AVATAR_PX}px) / 2)))`;
 /** Side padding for the list's plain text lines (loading, error, empty). */
 const LIST_LINE_SIDES = {
   paddingLeft: ZEN_LIST_CONTENT_INSET,
@@ -2051,7 +2059,7 @@ export function ChatsList() {
           gridTemplateColumns: zenPinGridColumns(pinItems.length),
           justifyContent: pinItems.length < 3 ? "center" : undefined,
           padding: `4px ${ZEN_LIST_EDGE_PAD}px ${ZEN_PIN_GRID_BOTTOM_PX}px`,
-          gap: `${ZEN_PIN_ROW_GAP}px ${ZEN_PIN_COL_GAP}px`,
+          gap: `${ZEN_PIN_ROW_GAP}px ${ZEN_PIN_COL_GAP_CSS}`,
           minHeight: 96,
           margin: `10px ${ZEN_LIST_EDGE_INSET}px 0`,
           borderRadius: "var(--radius-box)",

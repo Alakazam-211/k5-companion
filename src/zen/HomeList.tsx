@@ -30,7 +30,7 @@ import {
   ZEN_LIST_EDGE_INSET,
   ZEN_LIST_EDGE_PAD,
   ZEN_PIN_AVATAR_PX,
-  ZEN_PIN_COL_GAP,
+  ZEN_PIN_COL_GAP_CSS,
   ZEN_PIN_GRID_BOTTOM_PX,
   ZEN_PIN_ROW_GAP,
   zenPinGridColumns,
@@ -844,7 +844,7 @@ function HomeListBody({
             gridTemplateColumns: zenPinGridColumns(gridded.length),
             justifyContent: gridded.length < 3 ? "center" : undefined,
             padding: `4px ${ZEN_LIST_EDGE_PAD}px ${ZEN_PIN_GRID_BOTTOM_PX}px`,
-            gap: `${ZEN_PIN_ROW_GAP}px ${ZEN_PIN_COL_GAP}px`,
+            gap: `${ZEN_PIN_ROW_GAP}px ${ZEN_PIN_COL_GAP_CSS}`,
             margin: `10px ${ZEN_LIST_EDGE_INSET}px 0`,
           }}
           data-testid="home-grid"

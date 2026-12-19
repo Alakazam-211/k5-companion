@@ -65,23 +65,38 @@ import {
   ZEN_LIST_EDGE_PAD,
   ZEN_PIN_AVATAR_PX,
   ZEN_PIN_COL_GAP,
+  ZEN_PIN_COL_GAP_CSS,
   ZEN_PIN_GRID_BOTTOM_PX,
+  ZEN_PIN_MIN_INSET_PX,
   zenPinGridColumns,
   zenPinnedGroupInsetPx,
 } from "./ChatsList";
 import { __resetViewportForTests } from "../lib/useViewportHeight";
+import { rearrangePadLeft } from "./RearrangeBits";
 
-/** A CSS length as jsdom normalises it (calc() gets rewritten). */
+/** A padding length as jsdom normalizes it (calc() gets rewritten; a bare
+ *  min()/max() it drops, so the geometry tests check those numbers). */
 function cssLen(v: string): string {
   const el = document.createElement("div");
-  el.style.left = v;
-  return el.style.left;
+  el.style.paddingLeft = v;
+  return el.style.paddingLeft;
 }
 
-/** Evaluate the inset calc() for a list `w` px wide (100% = w). */
+/** The pin grid's `gap` as jsdom normalizes it. */
+function pinGap(): string {
+  const el = document.createElement("div");
+  el.style.gap = `14px ${ZEN_PIN_COL_GAP_CSS}`;
+  return el.style.gap;
+}
+
+/** Evaluate a calc() / min() / max() length for a box `w` px wide (100% = w). */
 function evalInsetPx(css: string, w: number): number {
-  const expr = css.replace(/calc/g, "").replace(/100%/g, String(w)).replace(/px/g, "");
-  expect(expr).toMatch(/^[\d\s.+\-*/()]+$/);
+  const expr = css
+    .replace(/calc/g, "")
+    .replace(/\b(min|max)\(/g, "Math.$1(")
+    .replace(/100%/g, String(w))
+    .replace(/px/g, "");
+  expect(expr.replace(/Math\.(min|max)/g, "")).toMatch(/^[\d\s.,+\-*/()]+$/);
   return Function(`return (${expr});`)() as number;
 }
 import { SEARCH_BAR_REST_BOTTOM } from "./GlassSearchBar";
@@ -1868,7 +1883,7 @@ describe("ChatsList", () => {
       setup([LA.id]);
       const grid = screen.getByTestId("chats-pins");
       expect(grid.style.justifyContent).toBe("center");
-      expect(zenPinGridColumns(1)).toBe(`repeat(1, calc((100% - ${2 * ZEN_PIN_COL_GAP}px) / 3))`);
+      expect(zenPinGridColumns(1)).toBe(`repeat(1, calc((100% - 2 * ${ZEN_PIN_COL_GAP_CSS}) / 3))`);
       expect(grid.style.gridTemplateColumns).toBe(zenPinGridColumns(1));
     });
 
@@ -1877,13 +1892,14 @@ describe("ChatsList", () => {
       const grid = screen.getByTestId("chats-pins");
       expect(grid.style.justifyContent).toBe("center");
       expect(grid.style.gridTemplateColumns).toBe(zenPinGridColumns(2));
-      expect(zenPinGridColumns(2)).toBe(`repeat(2, calc((100% - ${2 * ZEN_PIN_COL_GAP}px) / 3))`);
-      expect(grid.style.gap).toBe(`14px ${ZEN_PIN_COL_GAP}px`);
+      expect(zenPinGridColumns(2)).toBe(`repeat(2, calc((100% - 2 * ${ZEN_PIN_COL_GAP_CSS}) / 3))`);
+      expect(grid.style.gap).toBe(pinGap());
       // The pair is two of the three 1fr cells: W - 2 gaps over 3.
-      for (const w of [375, 390, 430]) {
+      for (const w of [320, 375, 390, 430]) {
         const content = w - 2 * (ZEN_LIST_EDGE_INSET + ZEN_LIST_EDGE_PAD);
-        const cell = evalInsetPx(`calc((100% - ${2 * ZEN_PIN_COL_GAP}px) / 3)`, content);
-        expect(cell).toBeCloseTo((content - 2 * ZEN_PIN_COL_GAP) / 3, 6);
+        const gap = evalInsetPx(ZEN_PIN_COL_GAP_CSS, content);
+        const cell = evalInsetPx(`calc((100% - 2 * ${ZEN_PIN_COL_GAP_CSS}) / 3)`, content);
+        expect(cell).toBeCloseTo((content - 2 * gap) / 3, 6);
       }
     });
 
@@ -1900,7 +1916,7 @@ describe("ChatsList", () => {
     it("the list content inset is the pinned avatars' outer edge", () => {
       // side + (cell - avatar) / 2, cell = (W - 2*side - 2*gap) / 3.
       const side = ZEN_LIST_EDGE_INSET + ZEN_LIST_EDGE_PAD;
-      for (const w of [375, 390, 430]) {
+      for (const w of [375, 390, 393, 402, 430]) {
         const cell = (w - 2 * side - 2 * ZEN_PIN_COL_GAP) / 3;
         const expected = side + (cell - ZEN_PIN_AVATAR_PX) / 2;
         expect(zenPinnedGroupInsetPx(w)).toBeCloseTo(expected, 6);
@@ -1911,6 +1927,36 @@ describe("ChatsList", () => {
       expect(zenPinnedGroupInsetPx(430)).toBeCloseTo(26.33, 2);
       // Avatars stay well clear of the screen edge.
       expect(zenPinnedGroupInsetPx(375)).toBeGreaterThanOrEqual(6);
+    });
+
+    it("unread dots stay on screen from 320 to 430pt; 375pt and up keep the 37px gap", () => {
+      // The grid and the rows below it: the pin dot sits 14px left of a
+      // pinned avatar, a row's 16px left of its avatar; both are 10px wide.
+      const side = ZEN_LIST_EDGE_INSET + ZEN_LIST_EDGE_PAD;
+      for (let w = 320; w <= 430; w++) {
+        const content = w - 2 * side;
+        const gap = evalInsetPx(ZEN_PIN_COL_GAP_CSS, content);
+        const cell = (content - 2 * gap) / 3;
+        const avatarLeft = side + (cell - ZEN_PIN_AVATAR_PX) / 2;
+        const inset = evalInsetPx(ZEN_LIST_CONTENT_INSET, w);
+        // Rows line up with the pinned avatars at every width.
+        expect(inset).toBeCloseTo(avatarLeft, 6);
+        expect(zenPinnedGroupInsetPx(w)).toBeCloseTo(inset, 6);
+        expect(avatarLeft - 14).toBeGreaterThanOrEqual(0);
+        expect(inset - 16).toBeGreaterThanOrEqual(0);
+        expect(inset).toBeGreaterThanOrEqual(ZEN_PIN_MIN_INSET_PX - 1e-9);
+        // Gaps never go negative or past the full gap.
+        expect(gap).toBeGreaterThan(0);
+        expect(gap).toBeLessThanOrEqual(ZEN_PIN_COL_GAP);
+        if (w >= 375) {
+          // Today's common widths: nothing moves.
+          expect(gap).toBe(ZEN_PIN_COL_GAP);
+          expect(inset).toBeCloseTo(side + ((content - 2 * ZEN_PIN_COL_GAP) / 3 - ZEN_PIN_AVATAR_PX) / 2, 6);
+        }
+      }
+      // 320pt: the gap shrinks to 10px and the avatars sit 17px in.
+      expect(evalInsetPx(ZEN_PIN_COL_GAP_CSS, 320 - 2 * side)).toBeCloseTo(10, 6);
+      expect(evalInsetPx(ZEN_LIST_CONTENT_INSET, 320)).toBeCloseTo(17, 6);
     });
 
     it("pinned names still get a readable cell at 375pt", () => {
@@ -1929,7 +1975,8 @@ describe("ChatsList", () => {
       const grid = screen.getByTestId("chats-pins");
       expect(grid.style.marginLeft).toBe(`${ZEN_LIST_EDGE_INSET}px`);
       expect(grid.style.paddingLeft).toBe(`${ZEN_LIST_EDGE_PAD}px`);
-      expect(grid.style.gap).toBe(`14px ${ZEN_PIN_COL_GAP}px`);
+      expect(grid.style.gap).toBe(pinGap());
+      expect(ZEN_PIN_COL_GAP_CSS).toContain(`${ZEN_PIN_COL_GAP}px`);
       const circle = grid.querySelector<HTMLElement>("[data-testid='pin-avatar'] span span")!;
       expect(circle.style.width).toBe(`${ZEN_PIN_AVATAR_PX}px`);
     });
@@ -1937,6 +1984,7 @@ describe("ChatsList", () => {
     it("list rows are full width with content confined to the pinned avatars", () => {
       setup([LA.id]);
       const inset = cssLen(ZEN_LIST_CONTENT_INSET);
+      expect(inset).toContain("17px");
       const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-agent-row]"));
       expect(rows.length).toBeGreaterThan(0);
       for (const wrap of rows) {
@@ -2038,6 +2086,13 @@ describe("ChatsList", () => {
       expect(grips()[0].nextElementSibling).toBe(alpha);
       expect(grips()[0].style.touchAction).toBe("none");
       expect(alpha.style.paddingLeft).toBe(cssLen(`calc(${ZEN_LIST_CONTENT_INSET} + 40px)`));
+      // Inset + the 40px grip, as numbers.
+      for (const w of [320, 393]) {
+        expect(evalInsetPx(rearrangePadLeft(ZEN_LIST_CONTENT_INSET, true), w)).toBeCloseTo(
+          evalInsetPx(ZEN_LIST_CONTENT_INSET, w) + 40,
+          6,
+        );
+      }
       const done = screen.getByTestId("rearrange-done");
       expect(done.textContent).toBe("Done");
       expect(done.className).toContain("k2-tile");
@@ -2058,6 +2113,7 @@ describe("ChatsList", () => {
       expect(grips()).toHaveLength(0);
       expect(screen.queryByTestId("rearrange-done")).toBeNull();
       expect(alpha.style.paddingLeft).toBe(cssLen(ZEN_LIST_CONTENT_INSET));
+      expect(alpha.style.paddingLeft).not.toContain("40px");
       fireEvent.click(alpha);
       expect(useZenStore.getState().agentId).toBe("/a");
     });
