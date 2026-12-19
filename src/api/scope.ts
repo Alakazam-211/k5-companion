@@ -73,6 +73,19 @@ export const FEATURE_POSTAL = "postal" as const;
  *  (zenStore `spawnSidecarFor`). */
 export const FEATURE_SIDECAR_SPAWN_ADDRESS = "sidecarSpawnAddress" as const;
 
+/** K5 0.47.7: a person's own computer sounds on `/cli/notify/prefs`. */
+export const FEATURE_NOTIFY_SOUND = "notify-sound-v1" as const;
+
+/** Does `scope`'s server keep a person's own computer sounds? Unknown /
+ *  removed → false. */
+export function notifySoundOn(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports(FEATURE_NOTIFY_SOUND);
+  } catch {
+    return false;
+  }
+}
+
 /** Does `scope`'s server answer a sidecar spawn with its `address`?
  *  Unknown → false. */
 export function sidecarSpawnAddressSupported(scope: ServerScope): boolean {
@@ -265,6 +278,11 @@ export const DAEMON_FEATURES = [
   // `{state, since}`: held at a prompt, in the inbox, failed). Read by the
   // Thread's status line (zen/deliveryState); absent → the receipts alone.
   "thread-delivery-state-v1",
+  // K5 0.47.7: each person's own choice of which agents make a sound on
+  // their computers (`sound` on `/cli/notify/prefs`). Read by the sound
+  // switches (zen/ComputerSounds, stores/notifyPrefs); absent → no switch,
+  // and `sound` is never sent (an older server drops it and answers 200).
+  FEATURE_NOTIFY_SOUND,
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];

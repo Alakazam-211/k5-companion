@@ -7,6 +7,7 @@ import type { FeedbackShow } from "../api/feedback";
 import { noteBootStatus, scopeFor } from "../api/scope";
 import { useFeedbackStore } from "../stores/feedback";
 import { AgentIconSheet } from "../zen/AgentIconSheet";
+import { AgentSettingsPage } from "../zen/AgentSettingsPage";
 import { FocusGroupPicker } from "../zen/FocusGroupPicker";
 import { GitAccessSetupSheet } from "../zen/GitAccessSetupSheet";
 import { OverlayAddServer } from "../zen/OverlayAddServer";
@@ -15,7 +16,7 @@ import { ServerSettingsPage } from "../zen/ServerSettingsPage";
 import { TicketView } from "../zen/TicketView";
 import { useZenStore } from "../zen/zenStore";
 import { SERVER_ID } from "./fixtures";
-import { answerPreview } from "./tauriHttpStub";
+import { answerPreview, refusePreview } from "./tauriHttpStub";
 
 const noop = () => undefined;
 const LONG_NAME = "release-notes-for-the-autumn-launch-of-the-desktop-app";
@@ -47,7 +48,7 @@ const ticket = (): FeedbackShow => {
   } as FeedbackShow;
 };
 
-type Step = { tap: string } | { type: string; in: string };
+type Step = { tap: string } | { type: string; in: string } | { show: string };
 /** What each needs once it is up: the buttons to press, the fields to fill. */
 const STEPS: Record<string, readonly Step[]> = {
   "add-server": [
@@ -61,6 +62,13 @@ const STEPS: Record<string, readonly Step[]> = {
   "server-settings": [{ tap: "[data-testid=server-settings-pair-open]" }, { type: "correct-horse", in: "[data-testid=server-settings-pair-password]" }],
   "server-remove": [{ tap: "[data-testid=server-settings-remove]" }],
   "edit-server": [{ tap: "[data-testid=add-server-remove]" }],
+  "server-sounds": [{ show: "[data-testid=server-sounds]" }],
+  "server-sounds-default": [{ show: "[data-testid=server-sounds]" }],
+  "server-sounds-confirm": [{ show: "[data-testid=server-sounds]" }, { tap: "[data-testid=server-sounds-every-off]" }, { show: "[data-testid=server-sounds-confirm]" }],
+  "server-sounds-refused": [{ show: "[data-testid=server-sounds]" }, { tap: "[data-testid=server-sounds-when-both]" }, { show: "[data-testid=server-sounds-when-error]" }],
+  "agent-sound-user": [{ show: "[data-testid=agent-sound-group]" }],
+  "agent-sound-all": [{ show: "[data-testid=agent-sound-group]" }],
+  "agent-sound-default": [{ show: "[data-testid=agent-sound-group]" }],
   confirm: [{ type: "correct-horse", in: "[data-testid=permission-confirm-password]" }],
   git: [{ type: "1234567", in: "[data-testid=git-access-app-id]" }],
   "ticket-agreed": [{ tap: "[data-testid=ticket-status]" }, { tap: "[data-testid=status-answered]" }],
@@ -86,6 +94,13 @@ const SHEETS: Record<string, () => ReactNode> = {
   "server-settings": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
   "edit-server": () => <OverlayAddServer editingId={SERVER_ID} onCancel={noop} />,
   "server-remove": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "server-sounds": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "server-sounds-default": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "server-sounds-confirm": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "server-sounds-refused": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "agent-sound-user": () => <AgentSettingsPage scope={scopeFor(SERVER_ID)} projectId="p-alpha" name="Alpha" onBack={noop} />,
+  "agent-sound-all": () => <AgentSettingsPage scope={scopeFor(SERVER_ID)} projectId="p-alpha" name="Alpha" onBack={noop} />,
+  "agent-sound-default": () => <AgentSettingsPage scope={scopeFor(SERVER_ID)} projectId="p-alpha" name="Alpha" onBack={noop} />,
   confirm: () => (
     <PermissionConfirmSheet
       scope={scopeFor(SERVER_ID)}
@@ -102,15 +117,44 @@ const SHEETS: Record<string, () => ReactNode> = {
 };
 
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+/** Scroll to what a step opens, once it is there. */
+async function show(selector: string): Promise<void> {
+  for (let i = 0; i < 200 && !document.querySelector(selector); i++) await wait(100);
+  const el = document.querySelector(selector);
+  if (!el) console.error(`The preview never showed ${selector}`);
+  el?.scrollIntoView({ block: "center" });
+}
 function type(el: HTMLInputElement, text: string): void {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, text);
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** `server-sounds…` and `agent-sound-…`: this person's computer sounds. */
+function seedSounds(name: string): void {
+  noteBootStatus(SERVER_ID, { version: "0.48.0", features: ["thread-push-v1", "notify-sound-v1"] });
+  const from = name === "agent-sound-all" ? "all" : name.endsWith("-default") ? "default" : "user";
+  const agent = (id: string, sound: boolean, soundSource: string) => ({
+    projectId: `p-${id}`, name: id, handle: id, threadPush: true, source: "fallback", sound, soundSource,
+  });
+  const rest = from === "user" ? "default" : from;
+  answerPreview("/cli/notify/prefs", {
+    ok: true, principal: "sam", aliases: [], server: { enabled: true, source: "fallback" }, default: true, devices: 1, push: "ready",
+    workspaces: [agent("alpha", from === "default", from), agent("beta", from !== "all", from), agent("gamma", from !== "all", rest)],
+    sound: { all: from === "all" ? false : null, when: from === "default" ? null : "needs_you", tone: null, volume: 35, default: { on: true, when: "done", tone: "chime", volume: 50 } },
+  });
+  answerPreview("/cli/projects/list", [
+    { id: "p-alpha", handle: "alpha", defaultAgent: "claude", defaultModel: null, completionSoundEnabled: 1, allowRemoteInstruct: 1 },
+  ]);
+  if (name === "server-sounds-refused") {
+    refusePreview("POST", "/cli/notify/prefs", 503, { ok: false, error: { code: "not_ready", hint: "Not ready yet" } });
+  }
+}
+
 /** Before anything mounts: what the server would say. */
 export function seedSheet(name: string | null): void {
   if (!name) return;
-  noteBootStatus(SERVER_ID, { version: "0.48.0", features: ["companion-pairing-v1"] });
+  if (name.includes("-sound")) seedSounds(name);
+  else noteBootStatus(SERVER_ID, { version: "0.48.0", features: ["companion-pairing-v1"] });
   // (The app has a few requests out at once: one that never answers holds its place.)
   answerPreview("/cli/auth/whoami", { username: "sam", role: "owner", mustChangePassword: false });
   answerPreview("/cli/vault/confirm/start", { methods: ["connect-password"], expiresIn: 60 });
@@ -124,6 +168,7 @@ export async function openSheet(name: string | null): Promise<void> {
   await wait(300);
   for (const step of STEPS[name] ?? []) {
     if ("tap" in step) document.querySelector<HTMLElement>(step.tap)?.click();
+    else if ("show" in step) await show(step.show);
     else document.querySelectorAll<HTMLInputElement>(step.in).forEach((el) => type(el, step.type));
     await wait(250);
   }

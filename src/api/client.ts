@@ -1258,6 +1258,11 @@ export const applyDaemonUpdate = (scope: ServerScope, jobId: string) =>
 export type NotifyPush = "ready" | "dormant" | "airgap";
 export type NotifySource = "user" | "default" | "fallback";
 
+/** Whose choice an agent's sound is: for this agent, for every agent on
+ *  the server, or nobody's (the server's default). */
+export type NotifySoundSource = "user" | "all" | "default";
+export type NotifySoundWhen = "done" | "needs_you" | "both";
+
 export interface NotifyWorkspacePref {
   projectId: string;
   name: string;
@@ -1266,6 +1271,23 @@ export interface NotifyWorkspacePref {
   source: NotifySource;
   updatedBy?: string;
   updatedAt?: number;
+  /** Does this agent make a sound on my computers (`notify-sound-v1`)?
+   *  Absent together with `soundSource`: the server doesn't say, which is
+   *  not "off". */
+  sound?: boolean;
+  soundSource?: NotifySoundSource;
+}
+
+/** My computer sounds on one server. Tone and volume are the desktop's and
+ *  not read here. */
+export interface NotifySound {
+  /** For every agent; null = not chosen. */
+  all: boolean | null;
+  /** What makes a sound; null = not chosen. Absent: a value this build
+   *  doesn't know. */
+  when?: NotifySoundWhen | null;
+  /** What a choice not made follows. `on` null: the server didn't say. */
+  default: { on: boolean | null; when: NotifySoundWhen };
 }
 
 export interface NotifyPrefs {
@@ -1275,15 +1297,44 @@ export interface NotifyPrefs {
   devices: number;
   push: NotifyPush;
   workspaces: NotifyWorkspacePref[];
+  /** Absent: this server doesn't keep them (or said something unreadable). */
+  sound?: NotifySound;
 }
 
+/** `sound` (in either place) only ever goes to a server that lists
+ *  `notify-sound-v1`: stores/notifyPrefs checks before sending. */
 export type NotifyPrefsWrite = {
   server?: { enabled: boolean };
-  workspace?: { projectId: string; threadPush: boolean | null };
+  workspace?: { projectId: string; threadPush?: boolean | null; sound?: boolean | null };
+  sound?: { all?: boolean | null; when?: NotifySoundWhen | null };
 };
 
 function asSource(v: unknown): NotifySource {
   return v === "user" || v === "default" || v === "fallback" ? v : "fallback";
+}
+
+function asSoundWhen(v: unknown): NotifySoundWhen | undefined {
+  return v === "done" || v === "needs_you" || v === "both" ? v : undefined;
+}
+
+function asSound(v: unknown): NotifySound | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  if (o.all !== null && typeof o.all !== "boolean") return undefined;
+  const d = (o.default && typeof o.default === "object" ? o.default : {}) as Record<string, unknown>;
+  const when = o.when === null ? null : asSoundWhen(o.when);
+  return {
+    all: o.all,
+    ...(when === undefined ? {} : { when }),
+    default: { on: typeof d.on === "boolean" ? d.on : null, when: asSoundWhen(d.when) ?? "done" },
+  };
+}
+
+/** An agent's `sound` and `soundSource`, both or neither. */
+function asAgentSound(r: Record<string, unknown>): Pick<NotifyWorkspacePref, "sound" | "soundSource"> {
+  const from = r.soundSource;
+  if (typeof r.sound !== "boolean" || (from !== "user" && from !== "all" && from !== "default")) return {};
+  return { sound: r.sound, soundSource: from };
 }
 
 /** Defensive parse of the GET/POST `/cli/notify/prefs` body. Null when
@@ -1308,8 +1359,10 @@ export function parseNotifyPrefs(raw: unknown): NotifyPrefs | null {
       source: asSource(r.source),
       ...(typeof r.updatedBy === "string" && r.updatedBy ? { updatedBy: r.updatedBy } : {}),
       ...(typeof r.updatedAt === "number" ? { updatedAt: r.updatedAt } : {}),
+      ...asAgentSound(r),
     });
   }
+  const sound = asSound(o.sound);
   return {
     principal: typeof o.principal === "string" ? o.principal : "",
     server: { enabled: server.enabled, source: asSource(server.source) },
@@ -1317,6 +1370,7 @@ export function parseNotifyPrefs(raw: unknown): NotifyPrefs | null {
     devices: typeof o.devices === "number" ? o.devices : 0,
     push,
     workspaces,
+    ...(sound ? { sound } : {}),
   };
 }
 
@@ -1324,8 +1378,8 @@ export function parseNotifyPrefs(raw: unknown): NotifyPrefs | null {
 export const getNotifyPrefs = (scope: ServerScope) =>
   httpRequest<unknown>(scope, "/cli/notify/prefs");
 
-/** `POST /cli/notify/prefs`: `{server:{enabled}}` and/or
- *  `{workspace:{projectId, threadPush}}` (`null` = back to the default).
+/** `POST /cli/notify/prefs`: `{server:{enabled}}`, `{workspace:{projectId,
+ *  threadPush, sound}}`, `{sound:{all, when}}` (`null` = back to not chosen).
  *  Answers with the same body as the GET. */
 export const setNotifyPrefs = (scope: ServerScope, body: NotifyPrefsWrite) =>
   httpRequest<unknown>(scope, "/cli/notify/prefs", {

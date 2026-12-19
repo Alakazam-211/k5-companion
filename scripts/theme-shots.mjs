@@ -76,6 +76,9 @@ const SCREENS = [
 // K5's system lines with their times: `system-notices`, `system-notices-open`
 // (groups open), `system-cards` (settled cards); `-large` at the end: large
 // text. Tall: give them a --height.
+// One sheet or page of src/preview/sheets.tsx: `sheet-<name>`, for example
+// `sheet-server-sounds`, `sheet-agent-sound-user`; `-large` and `-meslo` at
+// the end: large text, the widest font.
 const PALETTES = ["obsidian", "veil", "yellow"];
 const SCHEME = { obsidian: "dark", veil: "light", yellow: "dark" };
 
@@ -182,6 +185,23 @@ function jobsFor() {
 }
 
 function urlFor({ screen, palette, accent, corners }) {
+  if (screen.startsWith("sheet-")) {
+    // Over Settings, which asks the server nothing: requests that never
+    // answer would hold the few places a server's requests have.
+    const q = new URLSearchParams({ palette, screen: "settings" });
+    let name = screen.slice("sheet-".length);
+    if (name.endsWith("-meslo")) {
+      q.set("font", "meslo");
+      name = name.slice(0, -"-meslo".length);
+    }
+    if (name.endsWith("-large")) {
+      q.set("text", "large");
+      name = name.slice(0, -"-large".length);
+    }
+    q.set("sheet", name);
+    if (accent !== "default") q.set("accent", accent);
+    return `${BASE}?${q}`;
+  }
   const delivery = screen.startsWith("delivery-") ? screen.slice("delivery-".length) : null;
   const needsYou = screen === "needs-you" || screen.startsWith("needs-you-") ? screen.split("-").slice(2) : null;
   const system = screen.startsWith("system-") ? screen.slice("system-".length).split("-") : null;

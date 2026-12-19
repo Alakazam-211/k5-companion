@@ -24,13 +24,15 @@ const on = (v: unknown) => v === true || v === 1 || v === "1";
 const onOff = (v: unknown) => (on(v) ? "On" : "Off");
 const orElse = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v.trim() : fallback);
 
-export function agentSettingRows(p: Row): AgentInfoRow[] {
+/** `ownSounds`: the server keeps each person's own sound choice (K5
+ *  0.47.7), so the agent's shared switch is only the default. */
+export function agentSettingRows(p: Row, ownSounds = false): AgentInfoRow[] {
   const rows: AgentInfoRow[] = [];
   if (typeof p.handle === "string" && p.handle) rows.push({ label: "Handle", value: p.handle });
   rows.push({ label: "Default agent", value: orElse(p.defaultAgent, "Server default") });
   rows.push({ label: "Default model", value: orElse(p.defaultModel, "Agent's default") });
   if (has(p.forceModelOnResume)) rows.push({ label: "Use this model on resume", value: onOff(p.forceModelOnResume) });
-  if (has(p.completionSoundEnabled)) rows.push({ label: "Completion sound", value: onOff(p.completionSoundEnabled) });
+  if (has(p.completionSoundEnabled)) rows.push({ label: ownSounds ? "Default sound" : "Completion sound", value: onOff(p.completionSoundEnabled) });
   return rows;
 }
 

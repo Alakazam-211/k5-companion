@@ -448,6 +448,58 @@ function RecentFirstRow() {
   );
 }
 
+/** An iOS segmented control, as wide as its row. `value` may match no
+ *  option (nothing is picked then). */
+export function Segments<T extends string>({
+  labelledBy,
+  options,
+  value,
+  onPick,
+  testId,
+  optionTestId,
+}: {
+  labelledBy: string;
+  options: readonly { value: T; label: string }[];
+  value: T | null;
+  onPick: (value: T) => void;
+  testId: string;
+  /** Each option's test id starts with it. */
+  optionTestId: string;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      className="flex min-w-0 zen-glass zen-glass-pill"
+      style={{ padding: 2, ["--k2-pill-h" as string]: "33px" }}
+      data-testid={testId}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            data-testid={`${optionTestId}-${o.value}`}
+            onClick={() => onPick(o.value)}
+            className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill k2-pill-in transition-colors duration-150 motion-reduce:transition-none"
+            style={{
+              height: 28,
+              padding: "0 8px",
+              color: on ? "var(--color-text-primary)" : "var(--color-text-muted)",
+              background: on ? "var(--color-wash-3)" : "transparent",
+            }}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Zen UI font: an iOS segmented control (System | Meslo Nerd Font).
  *  The control sits full-width under the label: in Meslo (wide mono) the
  *  "Meslo Nerd Font" segment does not fit beside the label at 375pt. */
@@ -457,36 +509,14 @@ function FontRow() {
   return (
     <div className="flex flex-col text-[17px]" style={{ padding: "11px 12px 12px 16px", gap: 10, borderTop: HAIRLINE }}>
       <span id="zen-font-label">Font</span>
-      <div
-        role="radiogroup"
-        aria-labelledby="zen-font-label"
-        className="flex min-w-0 zen-glass zen-glass-pill"
-        style={{ padding: 2, ["--k2-pill-h" as string]: "33px" }}
-        data-testid="font-segments"
-      >
-        {ZEN_FONTS.map((f) => {
-          const on = f.value === font;
-          return (
-            <button
-              key={f.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              data-testid={`font-${f.value}`}
-              onClick={() => setFont(f.value)}
-              className="flex-1 min-w-0 truncate text-[13px] font-medium border-0 rounded-pill k2-pill-in transition-colors duration-150 motion-reduce:transition-none"
-              style={{
-                height: 28,
-                padding: "0 8px",
-                color: on ? "var(--color-text-primary)" : "var(--color-text-muted)",
-                background: on ? "var(--color-wash-3)" : "transparent",
-              }}
-            >
-              {f.label}
-            </button>
-          );
-        })}
-      </div>
+      <Segments
+        labelledBy="zen-font-label"
+        options={ZEN_FONTS}
+        value={font}
+        onPick={setFont}
+        testId="font-segments"
+        optionTestId="font"
+      />
     </div>
   );
 }
@@ -580,6 +610,7 @@ export function Switch({
   disabled,
   onToggle,
   labelledBy,
+  describedBy,
   readOnly = false,
   testId,
 }: {
@@ -587,6 +618,7 @@ export function Switch({
   disabled: boolean;
   onToggle: () => void;
   labelledBy: string;
+  describedBy?: string;
   /** Shows its state at full strength but takes no tap (a switch only
    *  the desktop changes). */
   readOnly?: boolean;
@@ -598,6 +630,7 @@ export function Switch({
       role="switch"
       aria-checked={on}
       aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       aria-readonly={readOnly || undefined}
       disabled={disabled}
       onClick={readOnly ? undefined : onToggle}

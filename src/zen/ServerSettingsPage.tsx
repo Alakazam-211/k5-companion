@@ -11,6 +11,7 @@ import { serverBellStatus, useNotifyPrefsStore } from "../stores/notifyPrefs";
 import { usePushPreviewsStore } from "../stores/pushPreviews";
 import { hostLabel, isPairedServer, signOutServer, useServersStore, type RecoveryState } from "../stores/servers";
 import { BadgeDiagnosticsRow } from "./BadgeDiagnostics";
+import { ServerSoundsGroup } from "./ComputerSounds";
 import { ChatTimingRow } from "./ChatTimingDiagnostics";
 import { NetRow } from "./NetDiagnostics";
 import { KeyboardDragRow } from "./KeyboardDragDiagnostics";
@@ -56,7 +57,8 @@ export function identityRole(
 /** Server settings (Servers card → gear): one saved server's nickname,
  *  address, who this phone is signed in as and with which role, its
  *  connection state, its K2 version and remote update (`ServerUpdateSection`,
- *  Owner / Admin), shortcuts to its notifications and Usage, Home sync
+ *  Owner / Admin), shortcuts to its notifications and Usage, this person's
+ *  computer sounds there (`ServerSoundsGroup`, K5 0.47.7), Home sync
  *  (`HomeSyncSection`, K2 0.46.1 `homes-sync-v1`), and
  *  sign out / remove. A full page over the Servers sheet like Usage: the
  *  glass back chevron, Android Back and the left-edge swipe all go back. */
@@ -197,6 +199,8 @@ export function ServerSettingsPage({
         </Group>
 
         <ShortcutsGroup serverId={serverId} label={label} hasToken={!!token} onOpenUsage={onOpenUsage} />
+
+        {token ? <ServerSoundsGroup serverId={serverId} /> : null}
 
         <HomeSyncSection serverId={serverId} label={label} />
 

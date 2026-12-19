@@ -90,6 +90,36 @@ describe("notify prefs API", () => {
     expect(parseNotifyPrefs({ ok: true })).toBeNull();
     expect(parseNotifyPrefs(null)).toBeNull();
   });
+
+  it("computer sounds: each source, unknown values, and nothing made up", () => {
+    const sounds = (sound: unknown, rows: unknown[]) => {
+      const p = parseNotifyPrefs({ ...PREFS, sound, workspaces: rows })!;
+      return { sound: p.sound, rows: p.workspaces.map((w) => [w.sound, w.soundSource]) };
+    };
+    const row = (sound: unknown, soundSource: unknown) => ({ projectId: "p1", threadPush: true, sound, soundSource });
+    const def = { on: false, when: "done", tone: "chime", volume: 50 };
+    expect(
+      sounds({ all: false, when: "both", tone: null, volume: 35, default: def }, [
+        row(true, "user"),
+        row(false, "all"),
+        row(false, "default"),
+      ])
+    ).toEqual({
+      sound: { all: false, when: "both", default: { on: false, when: "done" } },
+      rows: [[true, "user"], [false, "all"], [false, "default"]],
+    });
+    // Not chosen; a value from a newer server; no default said.
+    expect(sounds({ all: null, when: null, default: def }, []).sound).toMatchObject({ all: null, when: null });
+    expect(sounds({ all: true, when: "always" }, []).sound).toEqual({ all: true, default: { on: null, when: "done" } });
+    // Missing or unreadable: absent, never "off".
+    const before = parseNotifyPrefs(PREFS)!;
+    expect("sound" in before).toBe(false);
+    expect("sound" in before.workspaces[0]).toBe(false);
+    expect(sounds({ when: "done" }, [row(undefined, "user"), row(true, "team"), row("yes", "user")])).toEqual({
+      sound: undefined,
+      rows: [[undefined, undefined], [undefined, undefined], [undefined, undefined]],
+    });
+  });
 });
 
 describe("boot-status features", () => {

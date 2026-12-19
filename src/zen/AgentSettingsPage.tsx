@@ -1,15 +1,17 @@
 import { createPortal } from "react-dom";
-import type { ServerScope } from "../api/scope";
+import { notifySoundOn, type ServerScope } from "../api/scope";
 import { useBackHandler } from "../lib/androidBack";
 import { useSwipeBack } from "../lib/useSwipeBack";
 import { useSessionIdentity } from "../lib/useSessionIdentity";
 import { BackArrowButton } from "./BackArrowButton";
 import { AgentAccessPanel, InfoGroup, useProjectRow } from "./AgentAccessPanel";
 import { agentPermissionRows, agentSettingRows } from "./agentSettings";
+import { AgentSoundGroup } from "./ComputerSounds";
 
 const MUTED = "var(--color-text-muted)";
 
-/** An agent's settings and permissions body: the Settings rows, the
+/** An agent's settings and permissions body: the Settings rows, this
+ *  person's own sound switch for it (K5 0.47.7, ComputerSounds), the
  *  twelve switches (AgentAccessPanel) and the permissions beyond them.
  *  Shared by this page and the agent drawer's Agent tab. */
 export function AgentSettingsBody({
@@ -27,7 +29,8 @@ export function AgentSettingsBody({
 }) {
   return (
     <>
-      <InfoGroup label="Settings" rows={agentSettingRows(row)} testId="agent-settings-group" />
+      <InfoGroup label="Settings" rows={agentSettingRows(row, notifySoundOn(scope))} testId="agent-settings-group" />
+      <AgentSoundGroup scope={scope} projectId={typeof row.id === "string" ? row.id : ""} />
       <AgentAccessPanel scope={scope} row={row} agentName={name} identity={identity} onChanged={onChanged} />
       <InfoGroup label="More permissions" rows={agentPermissionRows(row)} testId="agent-more-permissions-group" />
     </>

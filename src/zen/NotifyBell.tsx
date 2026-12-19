@@ -27,6 +27,34 @@ export function BellIcon({ on, size = 18 }: { on: boolean; size?: number }) {
   );
 }
 
+/** One `notify_prefs_changed` subscription per server, however many pages
+ *  show its prefs: the change itself (debounced by the hub) and the hub's
+ *  reopen, also after the background, read them again. Per session too: a
+ *  socket that ended with the old sign-in is not shared with the new one. */
+const followers = new Map<string, { count: number; stop: () => void }>();
+
+export function followNotifyPrefs(serverId: string): () => void {
+  const key = `${serverId}|${useServersStore.getState().tokens[serverId] ?? ""}`;
+  const known = followers.get(key);
+  const f = known ?? {
+    count: 0,
+    stop: connectNotifyPrefsEvents(scopeFor(serverId), () => {
+      void useNotifyPrefsStore.getState().refresh(serverId);
+    }).stop,
+  };
+  if (!known) followers.set(key, f);
+  f.count += 1;
+  let on = true;
+  return () => {
+    if (!on) return;
+    on = false;
+    f.count -= 1;
+    if (f.count > 0) return;
+    followers.delete(key);
+    f.stop();
+  };
+}
+
 /** Load Thread push prefs for these servers while mounted (feature probe
  *  first; a server without `thread-push-v1` is never asked), and refetch on
  *  `notify_prefs_changed` from the server's app-event hub — the active
@@ -47,16 +75,10 @@ export function useNotifyPrefsLive(serverIds: string[]): void {
   const roomOn = useNotifyPrefsStore((s) => !!roomId && s.threadPush[roomId] === true);
   useEffect(() => {
     if (!activeServerId || !activeOn) return;
-    const h = connectNotifyPrefsEvents(scopeFor(activeServerId), () => {
-      void useNotifyPrefsStore.getState().refresh(activeServerId);
-    });
-    return () => h.stop();
+    return followNotifyPrefs(activeServerId);
   }, [activeServerId, activeOn]);
   useEffect(() => {
     if (!roomId || !roomOn) return;
-    const h = connectNotifyPrefsEvents(scopeFor(roomId), () => {
-      void useNotifyPrefsStore.getState().refresh(roomId);
-    });
-    return () => h.stop();
+    return followNotifyPrefs(roomId);
   }, [roomId, roomOn]);
 }
