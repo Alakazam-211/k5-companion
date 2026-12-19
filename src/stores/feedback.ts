@@ -42,7 +42,7 @@ import { createHandshakeLimit, dropSocket } from "../api/handshakeLimit";
 // after a daemon restart is a stale-token kick indistinguishable from a
 // network drop, and looping on a dead token was the exact stranding bug
 // (gridSocket.ts idiom). A handshake nobody answers is given up and
-// retried within 15 s without that check (api/handshakeLimit.ts), any open
+// soon retried without that check (api/handshakeLimit.ts), any open
 // but the first try's refetches, and the app's background closes the
 // socket until the foreground. Bursts coalesce on trailing 300ms windows: N
 // rapid events fire ONE list refetch and ONE open-thread refetch; only

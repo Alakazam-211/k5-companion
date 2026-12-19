@@ -48,7 +48,7 @@ export type OverlayLiveHandle = {
  *  because WebSocket cannot set Authorization. After two refused
  *  handshakes, poll GET every 2s and retry the socket once a minute. A
  *  handshake nobody answers is given up (api/handshakeLimit.ts): the poll
- *  runs from the first one on and the socket is retried within 15 s. Any
+ *  runs from the first one on and the socket is soon retried. Any
  *  open but the first try's catches up.
  *
  *  Multi-server (MS6/MA5): opened on `scope`; every reopen rebuilds its URL

@@ -6,9 +6,10 @@
 // app-events hub, Home chat, tickets, project chat; the terminal has its
 // own, kessel/softResync.ts):
 //
-//   - the first try is given up 6 s after its socket was built, later ones
-//     after 12 s (a slow link may need longer than the first limit). Time
-//     waiting in the dial queue doesn't count;
+//   - a try is given up 6 s after its socket was built; with each one in a
+//     row that went unanswered the next gets longer, 12, 24, then 30 s, so a
+//     slow relay still gets through. Time waiting in the dial queue doesn't
+//     count;
 //   - then a pause of 1, 2, 4, 8 and at most 15 s, jittered, for as long as
 //     the owner wants the socket;
 //   - an open, the app's return to the foreground and an auto reconnect
@@ -24,13 +25,13 @@ import { jittered } from "../lib/reconnect";
 import { noteServerEvent } from "../lib/netStats";
 
 export const HANDSHAKE_FIRST_LIMIT_MS = 6_000;
-export const HANDSHAKE_LATER_LIMIT_MS = 12_000;
+export const HANDSHAKE_MAX_LIMIT_MS = 30_000;
 export const UNANSWERED_PAUSE_BASE_MS = 1_000;
 export const UNANSWERED_PAUSE_CAP_MS = 15_000;
 
 const REAL = {
   first: HANDSHAKE_FIRST_LIMIT_MS,
-  later: HANDSHAKE_LATER_LIMIT_MS,
+  max: HANDSHAKE_MAX_LIMIT_MS,
   base: UNANSWERED_PAUSE_BASE_MS,
   cap: UNANSWERED_PAUSE_CAP_MS,
 };
@@ -39,6 +40,11 @@ let ms = REAL;
 /** Tests: shorter limits (null = the real ones). */
 export function __setHandshakeLimitsForTests(next: typeof REAL | null): void {
   ms = next ?? REAL;
+}
+
+/** How long a try may take after `n` unanswered ones in a row. */
+export function handshakeLimitMs(n: number): number {
+  return Math.min(ms.max, ms.first * 2 ** n);
 }
 
 /** The pause after the `n`th unanswered try in a row (1-based), before jitter. */
@@ -82,8 +88,6 @@ export interface HandshakeLimit {
 /** `name` and `scope` only label the Diagnostics line. */
 export function createHandshakeLimit(name: string, scope?: { httpBase(): string }): HandshakeLimit {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  /** Tries since the last open or reset. */
-  let tries = 0;
   let hung = 0;
   /** Something came before the try now running: its open must catch up. */
   let behind = false;
@@ -94,8 +98,7 @@ export function createHandshakeLimit(name: string, scope?: { httpBase(): string 
   return {
     start(sock, giveUp) {
       clear();
-      const limit = tries === 0 ? ms.first : ms.later;
-      tries += 1;
+      const limit = handshakeLimitMs(hung);
       timer = setTimeout(() => {
         timer = null;
         hung += 1;
@@ -107,7 +110,6 @@ export function createHandshakeLimit(name: string, scope?: { httpBase(): string 
     },
     opened() {
       clear();
-      tries = 0;
       hung = 0;
       const was = behind;
       behind = true;
@@ -118,13 +120,11 @@ export function createHandshakeLimit(name: string, scope?: { httpBase(): string 
       behind = true;
     },
     failed() {
-      tries += 1;
       behind = true;
     },
     unanswered: () => hung,
     reset() {
       clear();
-      tries = 0;
       hung = 0;
       behind = true;
     },

@@ -1,5 +1,5 @@
 // A WebSocket handshake nobody answers (api/handshakeLimit.ts), on each of
-// the app's sockets: given up after 6 s, later tries after 12 s, pauses of
+// the app's sockets: given up after 6, 12, 24, then 30 s, pauses of
 // 1, 2, 4, 8, 15 s; no sign-in check, no failure in the dial queue; the next
 // open catches up; nothing runs in the background. The real silent server
 // is in silentHandshake.real.test.ts.
@@ -20,7 +20,7 @@ vi.mock("../api/homeChat", async (importOriginal) => ({
 
 import { HANDSHAKE_TIMEOUT_MS, __resetDialQueueForTests, dialBackoffRemainingMs } from "../api/dialQueue";
 import { GridSocket } from "../api/gridSocket";
-import { HANDSHAKE_FIRST_LIMIT_MS, HANDSHAKE_LATER_LIMIT_MS } from "../api/handshakeLimit";
+import { HANDSHAKE_FIRST_LIMIT_MS, handshakeLimitMs } from "../api/handshakeLimit";
 import { __resetHomeChatEventsForTests, subscribeHomeChat } from "../api/homeChatEvents";
 import { __resetScopesForTests, scopeFor } from "../api/scope";
 import { emitServerSignal, onServerSignal } from "../api/serverSignals";
@@ -81,6 +81,8 @@ function setVisibility(v: "visible" | "hidden") {
 const caughtUp = vi.fn();
 /** How long after the open a catch-up is due (each owner's debounce). */
 const DEBOUNCE_MS = 400;
+/** After one unanswered try. */
+const SECOND_LIMIT_MS = handshakeLimitMs(1);
 
 type Line = { name: string; recovers: boolean; polls?: boolean; open: () => () => void };
 const LINES: Line[] = [
@@ -158,7 +160,7 @@ afterEach(() => {
 });
 
 describe.each(LINES)("an unanswered handshake: $name", ({ open, recovers, polls }) => {
-  it("given up after 6 s, then 12 s each, with pauses of 1, 2, 4, 8, 15, 15 s, and it never stops", async () => {
+  it("given up after 6, 12, 24, then 30 s each, with pauses of 1, 2, 4, 8, 15, 15 s, and it never stops", async () => {
     const t0 = Date.now();
     stop = open();
     expect(HungWS.all).toHaveLength(1);
@@ -168,9 +170,9 @@ describe.each(LINES)("an unanswered handshake: $name", ({ open, recovers, polls 
     expect(HungWS.all[0].closed).toBe(true);
     expect(HungWS.all[0].onclose).toBeNull();
     await pass(10 * 60_000);
-    expect(HungWS.all.slice(0, 7).map((w) => (w.at - t0) / 1000)).toEqual([0, 7, 21, 37, 57, 84, 111]);
-    // 27 s apart from there on, to the end.
-    expect(HungWS.all.length).toBeGreaterThanOrEqual(24);
+    expect(HungWS.all.slice(0, 7).map((w) => (w.at - t0) / 1000)).toEqual([0, 7, 21, 49, 87, 132, 177]);
+    // 45 s apart from there on, to the end.
+    expect(HungWS.all.length).toBeGreaterThanOrEqual(16);
     // One at a time: all but the newest are closed.
     expect(HungWS.all.slice(0, -1).every((w) => w.closed)).toBe(true);
     // Nothing about the login, no failure for this server's other sockets.
@@ -210,10 +212,10 @@ describe.each(LINES)("an unanswered handshake: $name", ({ open, recovers, polls 
     expect(caughtUp).toHaveBeenCalledTimes(1);
   });
 
-  it("after an open the next first try gets 6 s again; a later one that answers within 12 s is kept", async () => {
+  it("after an open the next first try gets 6 s again; a second one that answers within 12 s is kept", async () => {
     stop = open();
     await pass(HANDSHAKE_FIRST_LIMIT_MS + 1_000);
-    await pass(HANDSHAKE_LATER_LIMIT_MS - 1);
+    await pass(SECOND_LIMIT_MS - 1);
     expect(last().closed).toBe(false);
     last().answer();
     last().drop(1006);
@@ -236,7 +238,7 @@ describe.each(LINES)("an unanswered handshake: $name", ({ open, recovers, polls 
     await pass(1_000);
     expect(HungWS.all).toHaveLength(2);
     old.drop(1005);
-    await pass(HANDSHAKE_LATER_LIMIT_MS - 1);
+    await pass(SECOND_LIMIT_MS - 1);
     expect(HungWS.all).toHaveLength(2);
     expect(last().closed).toBe(false);
     if (!polls) expect(caughtUp).not.toHaveBeenCalled(); // the chat polls by now
@@ -276,7 +278,7 @@ describe.each(LINES)("an unanswered handshake: $name", ({ open, recovers, polls 
   it("the server answers again during a pause: dialed at once", async () => {
     if (!recovers) return;
     stop = open();
-    await pass(HANDSHAKE_FIRST_LIMIT_MS + 1_000 + HANDSHAKE_LATER_LIMIT_MS + 100);
+    await pass(HANDSHAKE_FIRST_LIMIT_MS + 1_000 + SECOND_LIMIT_MS + 100);
     expect(HungWS.all).toHaveLength(2);
     emitServerSignal("b", "recovered");
     expect(HungWS.all).toHaveLength(3);
@@ -321,7 +323,7 @@ describe("the open chat's own socket", () => {
     stop = open().stop;
     last().drop(1006); // refused 1
     await pass(2_000);
-    await pass(HANDSHAKE_LATER_LIMIT_MS + 1_000); // unanswered
+    await pass(HANDSHAKE_FIRST_LIMIT_MS + 1_000); // unanswered
     expect(HungWS.all).toHaveLength(3);
     last().drop(1006); // refused 2
     await pass(59_999);

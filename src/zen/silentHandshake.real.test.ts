@@ -81,7 +81,7 @@ beforeEach(async () => {
   visibility = "visible";
   vi.stubGlobal("document", doc);
   vi.stubGlobal("WebSocket", OnceClosed);
-  __setHandshakeLimitsForTests(REAL ? null : { first: 600, later: 1_200, base: 100, cap: 1_500 });
+  __setHandshakeLimitsForTests(REAL ? null : { first: 600, max: 3_000, base: 100, cap: 1_500 });
   __resetLifecycleForTests();
   setLifecycleEnabled(true);
   __resetDialQueueForTests();

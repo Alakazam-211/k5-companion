@@ -40,7 +40,7 @@ import { socketRefused } from "../api/serverRole";
 //     refetches; the room re-pulls its snapshots).
 //   - anything else: reconnect with backoff, 500 ms doubling to 5 s, each
 //     delay drawn from [ms/2, ms] (desktop `lib/backoff.ts`).
-// A handshake nobody answers is given up and retried within 15 s
+// A handshake nobody answers is given up and soon retried
 // (api/handshakeLimit.ts); the open chat riding this socket polls meanwhile
 // (`onHubUnanswered`). Any open but the first try's re-pulls.
 // A `hello` whose `instance_id` changed means the daemon restarted: full

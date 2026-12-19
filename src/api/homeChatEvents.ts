@@ -27,7 +27,7 @@
 //   - Pings every 25 s (the platform answers). A removed, disabled or
 //     signed-out login closes with 4003.
 //
-// A handshake nobody answers is given up and retried within 15 s
+// A handshake nobody answers is given up and soon retried
 // (api/handshakeLimit.ts); it is no dead dial, so it never parks the socket.
 // Reconnect (desktop's schedule, phone rules from `zen/overlayEvents.ts`):
 // 2 s, 5 s, 15 s, then 30 s, each jittered over [ms/2, ms]; after 4 dials

@@ -25,7 +25,7 @@
 // `reviveServerSession` before reopening — `signin-required` STOPS the
 // loop (the footer/Servers page surface the state). Switching the
 // active server retargets the socket and resets all per-server state.
-// A handshake nobody answers is given up and retried within 15 s without
+// A handshake nobody answers is given up and soon retried without
 // that check (api/handshakeLimit.ts); any open but the first try's
 // refetches; the app's background closes the socket until the foreground.
 
