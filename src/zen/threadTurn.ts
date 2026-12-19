@@ -9,6 +9,8 @@
 // Port of desktop `SessionView/overlayThread.ts` (coerceThreadTurn and
 // friends). Times are server ms; `skewMs` maps them onto this clock.
 
+import { turnSession, turnWait, type SaidWait } from "./personWait";
+
 export type ThreadTurnState =
   | "working"
   | "monitoring"
@@ -57,6 +59,13 @@ export type ThreadTurn = {
   /** `subagent`: a subagent of it is at a prompt (its body says
    *  "permission" for both, and names its children's states). */
   waitingOn: "permission" | "question" | "subagent" | null;
+  /** The session the turn runs in. Absent: an older server. */
+  sessionId?: string;
+  /** Who waits on a person, as the server says it (personWait). Absent: not
+   *  known. */
+  said?: SaidWait;
+  /** The agent itself is at work (needsYouWatch, from its session's row). */
+  leadWorks?: boolean;
   end: ThreadTurnEnd | null;
   rev: number;
   /** Server ms: the newest evidence behind this body. A server that sends
@@ -109,6 +118,8 @@ export function coerceThreadTurn(raw: unknown, receivedAt: number): ThreadTurn |
   const state = STATES.find((s) => s === a.state);
   const phase = PHASES.find((p) => p === a.phase);
   if (!state || !phase) return null;
+  const said = turnWait(a);
+  const session = turnSession(a);
   const t =
     a.tally && typeof a.tally === "object" ? (a.tally as Record<string, unknown>) : {};
   let end: ThreadTurnEnd | null = null;
@@ -120,10 +131,12 @@ export function coerceThreadTurn(raw: unknown, receivedAt: number): ThreadTurn |
       at: finite(e.at) ?? serverNow,
     };
   }
+  // Nobody waits, in the server's own words: not "needs you".
+  const over = said === null && state === "needs-you";
   return {
     turnId,
-    state,
-    phase,
+    state: over ? "working" : state,
+    phase: over ? "working" : phase,
     startedAt,
     phaseSince: finite(a.phaseSince) ?? startedAt,
     line: typeof a.line === "string" && a.line.trim() ? a.line : null,
@@ -137,12 +150,16 @@ export function coerceThreadTurn(raw: unknown, receivedAt: number): ThreadTurn |
       edit: count(t.edit),
     },
     waitingOn:
-      a.waitingOn === "permission" && childWaits(a.children)
+      over
+        ? null
+        : said?.by === "subagent" || (!said?.by && a.waitingOn === "permission" && childWaits(a.children))
         ? "subagent"
         : a.waitingOn === "permission" || a.waitingOn === "question"
           ? a.waitingOn
           : null,
     end,
+    ...(session ? { sessionId: session } : {}),
+    ...(said !== undefined ? { said } : {}),
     rev: finite(a.rev) ?? 0,
     evidenceAt: finite(a.evidenceAt) ?? serverNow,
     skewMs: serverNow - receivedAt,

@@ -13,6 +13,11 @@
 // a new prompt. Where the row itself is wrong (a wait that never ended)
 // promptWait corrects it, for all four at once.
 //
+// A server from 0.47.7 says who waits, in both (personWait). The row still
+// decides (`saidTurn`): a turn that says nobody waits never takes the mark
+// down by itself, since it also says so while it delivers a message to an
+// agent at its prompt. It has the row read again at once instead.
+//
 // While any of them says a prompt is open (or a message waits at one), both
 // are re-read every few seconds, in case neither's frames come.
 
@@ -21,6 +26,8 @@ import { rowEvidence, type RowEvidence } from "./agentActivity";
 import { isOverlayExtraAddr } from "./overlayExtras";
 import type { ThreadMessage } from "./threadModel";
 import type { ThreadTurn } from "./threadTurn";
+import type { PersonWait } from "./personWait";
+import { STALE_AFTER_MS } from "./threadStrip";
 import { useZenStore } from "./zenStore";
 
 /** The first check, after a prompt shows: an Esc in the terminal takes the
@@ -32,6 +39,9 @@ export const NEEDS_YOU_EVERY_MS = 5_000;
  *  longest between two reads of the Thread while nothing else changes (a
  *  start-up menu holds messages too, and no session says "waiting" then). */
 export const HELD_REREAD_MS = 15_000;
+/** The turn says the wait is over and the row doesn't yet: how long the
+ *  row's own frame, sent with the turn's, gets before the row is read. */
+export const DOUBT_READ_MS = 300;
 
 export function turnNeedsYou(turn: ThreadTurn | null): boolean {
   return !!turn && !turn.end && turn.state === "needs-you";
@@ -60,12 +70,52 @@ function waitTurn(seen: RowEvidence, skewMs: number): ThreadTurn {
   };
 }
 
+/** The strip at wait `said`: `turn` goes on in it (its clock, its counters),
+ *  else a strip of its own. */
+function saidStrip(turn: ThreadTurn | null, seen: RowEvidence, said: PersonWait, skewMs: number): ThreadTurn {
+  const since = said.since ?? (seen.leadSince || seen.at);
+  const waitingOn = said.by === "subagent" ? "subagent" : said.by && said.on ? said.on : seen.waitOn ?? "permission";
+  const base = turn ?? { ...waitTurn(seen, skewMs), turnId: `wait:${since}`, startedAt: since };
+  const leadWorks = said.by === "subagent" && !!seen.leadWorks;
+  return { ...base, state: "needs-you", phase: "waiting", phaseSince: since, line: null, waitingOn, end: null, said, leadWorks };
+}
+
+/** `settledTurn` for a row that says who waits. A wait shows as soon as
+ *  either says it; it goes when the row says it is over. */
+function saidTurn(turn: ThreadTurn | null, seen: RowEvidence): ThreadTurn | null {
+  const asks = turnNeedsYou(turn);
+  if (seen.said) {
+    // A turn that ended before the agent asked has nothing to do with it.
+    const during = !!turn && (!turn.end || (turn.end.reason !== "stale" && (seen.said.since ?? Infinity) <= turn.end.at));
+    // The turn heard of a newer wait first.
+    const ahead = asks && (turn!.evidenceAt ?? 0) >= seen.at && (turn!.said?.since ?? 0) > (seen.said.since ?? 0);
+    const early = ahead ? turn!.said : null;
+    return saidStrip(during ? turn : null, seen, early ?? seen.said, turn?.skewMs ?? 0);
+  }
+  // Evidence as new as the row's, or newer: the turn heard of the wait first.
+  if (!asks || seen.at <= Math.max(turn!.phaseSince, turn!.evidenceAt ?? Infinity)) return turn;
+  if (seen.display === "idle") return null;
+  const went = { ...turn!, line: null, waitingOn: null, said: null };
+  return seen.display === "unverifiable"
+    ? { ...went, state: "unverifiable", phase: "stale", phaseSince: seen.at + STALE_AFTER_MS }
+    : { ...went, state: seen.display === "monitoring" ? "monitoring" : "working", phase: "working", phaseSince: seen.at };
+}
+
+/** The turn has newer word that the row's wait is over: names that wait, for
+ *  one read of the row. "" otherwise. */
+export function doubtedWait(turn: ThreadTurn | null, row: RowEvidence | null): string {
+  if (!turn || !row?.said) return "";
+  const at = turn.end ? turn.end.at : turn.said === null ? turn.evidenceAt ?? 0 : 0;
+  return at > row.at ? `${row.sids.join()}:${row.said.since ?? row.leadSince}` : "";
+}
+
 /** `turn` as the strip shows it, given what the agent's session last said.
  *  Needs you while either says so; not any more once the session, on newer
  *  evidence, has gone on from that wait: its state then, or null when it is
  *  idle (the turn is over). Silence ends nothing. */
 export function settledTurn(turn: ThreadTurn | null, seen: RowEvidence | null): ThreadTurn | null {
   if (!seen) return turn;
+  if (seen.said !== undefined) return saidTurn(turn, seen);
   const newer = !!turn && seen.at > Math.max(turn.phaseSince, turn.evidenceAt ?? Infinity);
   if (seen.display === "waiting") {
     if (!turn) return waitTurn(seen, 0);
@@ -84,8 +134,8 @@ export function settledTurn(turn: ThreadTurn | null, seen: RowEvidence | null): 
   if (!turn || turn.end || turn.state !== "needs-you") return turn;
   // The server still says waiting, and so will each new frame (its counters
   // move on), but the agent has gone on from this very wait. `waitingOn`
-  // stays, for the detail.
-  if (seen.passed.includes(turn.phaseSince)) {
+  // stays, for the detail. (Not when the turn says who waits: no guess then.)
+  if (!turn.said && seen.passed.includes(turn.phaseSince)) {
     return { ...turn, state: "working", phase: "working", line: null, waitingOn: seen.waitOn ?? turn.waitingOn };
   }
   // Silence and older news are no word on it.
@@ -110,9 +160,11 @@ export function newestPostAt(thread: readonly ThreadMessage[], addr: string | nu
   return 0;
 }
 
-/** The newer of two answers about one chat's session. */
+/** The newer of two answers about one chat's session. A wait can come back,
+ *  or go unconfirmed, with no new evidence: the row's revision tells. */
 export function newerEvidence(a: RowEvidence | null, b: RowEvidence | null): RowEvidence | null {
-  return a && b ? (b.at > a.at ? b : a) : a ?? b;
+  if (!a || !b) return a ?? b;
+  return b.at > a.at || (b.at === a.at && (b.rev ?? 0) > (a.rev ?? 0)) ? b : a;
 }
 
 type Row = { path?: string; terminalId?: string | null; addr?: string | null };
@@ -132,6 +184,8 @@ export function useNeedsYouWatch(opts: {
   frames: () => number;
   /** A message here is said to wait at a prompt. */
   held: boolean;
+  /** `doubtedWait`: each new one is checked at once. */
+  doubt: string;
 }): RowEvidence | null {
   const [seen, setSeen] = useState<{ chat: string; row: RowEvidence } | null>(null);
   // A read moved the strip on and no frame had: this chat's frames aren't
@@ -145,6 +199,7 @@ export function useNeedsYouWatch(opts: {
   const unfedRef = useRef(unfed);
   unfedRef.current = unfed;
   const on = !!chat && (opts.on || unfed);
+  const checkNow = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!on) return;
@@ -199,13 +254,22 @@ export function useNeedsYouWatch(opts: {
       if (document.visibilityState === "visible") void run();
     };
     plan(NEEDS_YOU_FIRST_MS);
+    checkNow.current = () => void run();
     document.addEventListener("visibilitychange", onVis);
     return () => {
       stopped = true;
+      checkNow.current = null;
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [on, chat]);
+
+  const { doubt } = opts;
+  useEffect(() => {
+    if (!on || !doubt) return;
+    const t = setTimeout(() => checkNow.current?.(), DOUBT_READ_MS);
+    return () => clearTimeout(t);
+  }, [on, chat, doubt]);
 
   return seen && seen.chat === chat ? seen.row : null;
 }

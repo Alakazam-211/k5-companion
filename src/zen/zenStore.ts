@@ -227,6 +227,7 @@ import { nextDrawerOrigin, readDrawerOrigin, writeDrawerOrigin } from "./session
 import { canSidecar, type ActiveLlm } from "./llmPresets";
 import { markGroupSeenAt, type GroupPreview } from "./projectChats";
 import { activityForRow } from "./agentActivity";
+import { rowWait, sameWait } from "./personWait";
 import { shownDisplay, waitState } from "./promptWait";
 import { noteTurnFrame, setTurnMarkView } from "./turnMarks";
 import { noteAgentSend } from "./groups/homeRowStamp";
@@ -660,7 +661,8 @@ function frameMovesRow(serverId: string, frame: unknown, open: StubAgent, shown:
   const sid = f.row?.sessionId;
   if (typeof sid !== "string" || trim(f.row?.workspacePath) !== here) return false;
   const d = f.row?.display;
-  return !!d && shown.bySession[sid]?.display !== shownDisplay(d, waitState(serverId, f.row));
+  const was = shown.bySession[sid];
+  return !!d && (was?.display !== shownDisplay(d, waitState(serverId, f.row)) || !sameWait(was.said, rowWait(f.row)));
 }
 
 function nextFrame(fn: () => void): void {

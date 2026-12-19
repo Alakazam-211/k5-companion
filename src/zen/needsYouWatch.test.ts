@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chatSessionsOf, parseActivitySnapshot, rowEvidence, type RowEvidence } from "./agentActivity";
-import { newerEvidence, newestPostAt, settledTurn } from "./needsYouWatch";
+import { doubtedWait, newerEvidence, newestPostAt, settledTurn } from "./needsYouWatch";
 import { threadDrawerLine, threadStripView } from "./threadStrip";
 import { coerceThreadTurn, isActivityResetFrame } from "./threadTurn";
 
@@ -173,4 +173,89 @@ it("isActivityResetFrame", () => {
   expect(isActivityResetFrame({ collection: "activity_reset", seq: 0, id: null, activity: null })).toBe(true);
   expect(isActivityResetFrame({ collection: "activity", activity: {} })).toBe(false);
   expect(isActivityResetFrame(null)).toBe(false);
+});
+
+describe("a server that says who waits", () => {
+  const wait = (over: object = {}) => ({ by: "lead" as const, on: "permission" as const, since: T, confirmed: true, ...over });
+  const asks = (over: Record<string, unknown> = {}) => turn({ sessionId: "m", waitingBy: "lead", waitingSince: T, waitingConfirmed: true, ...over });
+  const nobody = (over: Record<string, unknown> = {}) =>
+    turn({ sessionId: "m", state: "working", phase: "tool", line: "Running `make`", waitingOn: null, waitingBy: null, waitingSince: null, waitingConfirmed: null, ...over });
+  const row = (display: RowEvidence["display"], at: number, said: RowEvidence["said"], over: Partial<RowEvidence> = {}) =>
+    ({ ...evidence(display, at), said, ...over });
+  const evidence = said;
+
+  it("a null row next to a late turn that still says waiting: the row decides, at once", () => {
+    expect(settledTurn(asks(), row("working", T + 1, null))).toMatchObject({ turnId: "t1", state: "working", phase: "working", waitingOn: null });
+    expect(settledTurn(asks(), row("monitoring", T + 1, null))?.state).toBe("monitoring");
+    expect(settledTurn(asks(), row("idle", T + 1, null))).toBeNull();
+    const silent = settledTurn(asks(), row("unverifiable", T + 1, null))!;
+    expect(threadDrawerLine(silent, T + 40 * 60_000)?.step.text).toBe("No update in 40m");
+  });
+
+  it("the turn turns it on early: evidence as new as the null row's, or newer", () => {
+    const t = asks();
+    expect(settledTurn(t, row("working", T - 5_000, null))).toBe(t);
+    expect(settledTurn(t, row("working", T, null))).toBe(t);
+    expect(settledTurn(t, null)).toBe(t);
+  });
+
+  it("the reverse: a turn that says nobody waits leaves a waiting row's mark on, and has the row read again", () => {
+    const t = nobody({ evidenceAt: T + 1 });
+    const seen = row("waiting", T, wait());
+    expect(settledTurn(t, seen)).toMatchObject({ turnId: "t1", state: "needs-you", phase: "waiting", phaseSince: T, line: null });
+    expect(doubtedWait(t, seen)).not.toBe("");
+    expect(doubtedWait(nobody({ evidenceAt: T }), seen)).toBe("");
+    expect(doubtedWait(asks({ evidenceAt: T + 1 }), seen)).toBe("");
+    expect(doubtedWait(t, row("working", T, null))).toBe("");
+    expect(doubtedWait(t, said("waiting", T))).toBe("");
+    // The row's own end: the turn as it is.
+    expect(settledTurn(t, row("working", T + 1, null))).toBe(t);
+  });
+
+  it("a message on its way to an agent at its prompt doesn't hide the prompt", () => {
+    const t = nobody({ turnId: "t2", phase: "delivering", line: null, startedAt: T + 60_000, phaseSince: T + 60_000 });
+    expect(t).not.toHaveProperty("said");
+    expect(settledTurn(t, row("waiting", T, wait()))).toMatchObject({ turnId: "t2", state: "needs-you", phaseSince: T });
+  });
+
+  it("a subagent's wait survives whatever the agent itself does next", () => {
+    const child = wait({ by: "subagent" });
+    const seen = row("waiting", T + 90_000, child, { waitOn: "subagent", leadWorks: true, passed: [T] });
+    for (const t of [asks({ waitingBy: "subagent", rev: 40 }), nobody({ rev: 41, evidenceAt: T + 90_000 })]) {
+      expect(settledTurn(t, seen)).toMatchObject({ state: "needs-you", waitingOn: "subagent", leadWorks: true });
+    }
+    // Only the turn says who: no guess against it.
+    expect(settledTurn(asks(), said("working", T - 1, { passed: [T] }))?.state).toBe("needs-you");
+  });
+
+  it("no turn, a given-up one or one from before the wait: a strip of the wait's own", () => {
+    const seen = row("waiting", T + 5, wait());
+    const before = nobody({ state: "idle", end: { reason: "reply", at: T - 10 } });
+    for (const t of [null, nobody({ state: "stopped", end: { reason: "stale", at: T + 9_000 } }), before]) {
+      expect(settledTurn(t, seen)).toMatchObject({ turnId: `wait:${T}`, startedAt: T, state: "needs-you", end: null });
+    }
+    // Ended during the wait, the row's word still to come: the same line, the same clock.
+    const stopped = nobody({ state: "stopped", end: { reason: "interrupted", at: T + 6_000 } });
+    expect(settledTurn(stopped, seen)).toMatchObject({ turnId: "t1", startedAt: T - 60_000, state: "needs-you" });
+    expect(settledTurn(stopped, row("idle", T + 6_000, null))).toBe(stopped);
+  });
+
+  it("the turn hears of a newer wait first; a doubt the row has is shown", () => {
+    const second = asks({ waitingBy: "subagent", waitingSince: T + 50_000, phaseSince: T + 50_000, evidenceAt: T + 50_000 });
+    expect(settledTurn(second, row("waiting", T, wait()))).toMatchObject({ phaseSince: T + 50_000, waitingOn: "subagent" });
+    // That one over, an earlier one still on: the row's, on newer evidence.
+    expect(settledTurn(second, row("waiting", T + 60_000, wait()))).toMatchObject({ phaseSince: T, waitingOn: "permission" });
+    expect(settledTurn(asks(), row("waiting", T, wait({ confirmed: false })))?.said?.confirmed).toBe(false);
+  });
+
+  it("nobody waits, whatever else the body says", () => {
+    expect(nobody({ state: "needs-you", phase: "waiting", waitingOn: "permission" })).toMatchObject({ state: "working", phase: "working", waitingOn: null, said: null });
+  });
+
+  it("two rows with the same evidence: the later revision", () => {
+    const off = row("working", T, null, { rev: 5 });
+    const again = row("waiting", T, wait(), { rev: 6 });
+    expect(newerEvidence(off, again)).toBe(again);
+    expect(newerEvidence(again, off)).toBe(again);
+  });
 });

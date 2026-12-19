@@ -15,11 +15,13 @@
 // Port of desktop `SessionView/threadStrip.ts`. No Stop button on the phone
 // yet, so `stoppable` is not carried.
 
+import { shownSince, type PersonWait } from "./personWait";
+import { systemWhen } from "./systemWhen";
 import type { ThreadTurn, ThreadTurnTally } from "./threadTurn";
 
 export const STOPPED_LINGER_MS = 3_000;
 /** The daemon's `staleAfterSecs` (1800). */
-const STALE_AFTER_MS = 30 * 60 * 1000;
+export const STALE_AFTER_MS = 30 * 60 * 1000;
 
 export type ThreadStripTone =
   | "working"
@@ -34,6 +36,13 @@ export type ThreadStripStep = {
   text: string;
   /** Time in this step ("12s"), or null when the text carries it. */
   elapsed: string | null;
+  /** `needs`, when the server says who waits: the collapsed line's shorter
+   *  words ("Waiting since 14:05"). */
+  short?: string;
+  /** The words say since when: the line's own clock makes room for them. */
+  timed?: boolean;
+  /** Nothing has confirmed the wait lately: a quieter look. */
+  quiet?: boolean;
 };
 
 export type ThreadStripView = {
@@ -99,6 +108,44 @@ export function childBits(turn: ThreadTurn): string[] {
   return childItems(turn).map((i) => i.text);
 }
 
+/** "2:05 PM", "yesterday 2:05 PM", "Dec 10 2:05 PM": the chat's own times
+ *  (the phone's 12 or 24-hour clock), inside a sentence. A line never
+ *  breaks before AM or PM. */
+function sinceWhen(at: number): string {
+  return systemWhen(at).replace(/^Yesterday/, "yesterday").replace(/\s(?=[AP]M$)/, "\u00a0");
+}
+
+/** The wait as the server tells it: whose, since when, how sure. */
+function waitStep(turn: ThreadTurn, said: PersonWait, serverNow: number): ThreadStripStep {
+  const since = shownSince(said.since, serverNow);
+  const when = since === null ? "" : `since ${sinceWhen(since)}`;
+  const child = turn.waitingOn === "subagent";
+  const question = turn.waitingOn === "question";
+  let text: string;
+  let short: string;
+  if (said.confirmed) {
+    text = child
+      ? `A subagent ${when ? "has been" : "is"} at a permission prompt`
+      : `Stuck on a ${question ? "question" : "permission prompt"}`;
+    short = when ? `${child ? "Subagent waiting" : "Waiting"} ${when}` : text;
+    if (when) text += ` ${when}`;
+  } else {
+    const may = child ? "A subagent may" : "May";
+    text = `${may} still be ${question ? "stuck on a question" : "at a permission prompt"}${when && `, ${when}`}`;
+    short = `${may} still be waiting${when && `, ${when}`}`;
+  }
+  if (child && turn.leadWorks) text += ". The agent itself is working";
+  return {
+    kind: "needs",
+    text,
+    // The words say since when; a time that can't be right has no length.
+    elapsed: said.since === null ? stripClock(serverNow - turn.phaseSince) : null,
+    short,
+    timed: !!when,
+    quiet: !said.confirmed,
+  };
+}
+
 function stepOf(turn: ThreadTurn, serverNow: number): ThreadStripStep | null {
   const inPhase = stripClock(serverNow - turn.phaseSince);
   switch (turn.phase) {
@@ -107,6 +154,7 @@ function stepOf(turn: ThreadTurn, serverNow: number): ThreadStripStep | null {
     case "thinking":
       return { kind: "thinking", text: `Thinking… ${inPhase}`, elapsed: null };
     case "waiting":
+      if (turn.said) return waitStep(turn, turn.said, serverNow);
       return {
         kind: "needs",
         text:
@@ -189,9 +237,9 @@ export function threadStripView(turn: ThreadTurn, now: number): ThreadStripView 
     case "needs-you":
       return {
         tone: "needs-you",
-        label: "Needs you",
+        label: step?.quiet ? "May need you" : "Needs you",
         since: clock,
-        ariaLabel: `Agent needs you, ${sinceMessage}${spokenStep(step)}`,
+        ariaLabel: `Agent ${step?.quiet ? "may still need" : "needs"} you, ${sinceMessage}${spokenStep(step)}`,
         step,
         tally,
       };
@@ -359,7 +407,7 @@ export type ThreadDrawerLine = {
   /** The middle of the collapsed line: the step, or the state word. */
   step: ThreadStripStep;
   counters: StripCounter[];
-  /** Far right, "1:12". */
+  /** Far right, "1:12". Empty beside words that say since when. */
   clock: string;
   /** Expanded, in words. */
   detail: {
@@ -430,7 +478,7 @@ export function threadDrawerLine(turn: ThreadTurn, now: number): ThreadDrawerLin
   } else {
     word =
       turn.state === "needs-you"
-        ? "Needs you"
+        ? view.label
         : turn.state === "monitoring"
           ? "Monitoring"
           : "Working";
@@ -439,9 +487,9 @@ export function threadDrawerLine(turn: ThreadTurn, now: number): ThreadDrawerLin
   return {
     tone: view.tone,
     ariaLabel: view.ariaLabel,
-    step,
+    step: step.short ? { ...step, text: step.short } : step,
     counters: stripCounters(turn),
-    clock: stripClockShort(serverNow - turn.startedAt),
+    clock: step.timed ? "" : stripClockShort(serverNow - turn.startedAt),
     detail: {
       head: `${word} · ${sinceWords(turn, elapsed)}`,
       headShort: `${word} · ${elapsed}`,

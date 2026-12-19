@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PHONE_CLOCK_KEY, __relaunchPhoneClockForTests } from "../lib/phoneClock";
+import type { PersonWait } from "./personWait";
 import {
   counterSpoken,
   counterWidthPx,
@@ -267,5 +269,88 @@ describe("drawer line", () => {
     )!;
     expect(stopped.step.text).toBe("Stopped");
     expect(stopped.clock).toBe("0:12");
+  });
+});
+
+describe("since when an agent waits (the server says it)", () => {
+  // Local noon, so "today" and "yesterday" hold in any time zone.
+  const NOON = new Date(2026, 5, 15, 12, 0).getTime();
+  const at = (h: number, m: number, day = 15) => new Date(2026, 5, day, h, m).getTime();
+  const localStore = new Map<string, string>();
+  const clock = (h24: boolean) => {
+    localStore.set(PHONE_CLOCK_KEY, h24 ? "24" : "12");
+    __relaunchPhoneClockForTests();
+  };
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", { getItem: (k: string) => localStore.get(k) ?? null, setItem: () => {}, removeItem: () => {} });
+    vi.useFakeTimers({ now: NOON });
+    clock(false);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    localStore.clear();
+    __relaunchPhoneClockForTests();
+    vi.unstubAllGlobals();
+  });
+  const waiting = (said: Partial<PersonWait> = {}, over: Partial<ThreadTurn> = {}) => {
+    const w: PersonWait = { by: "lead", on: "permission", since: at(9, 5), confirmed: true, ...said };
+    const waitingOn = w.by === "subagent" ? "subagent" : "permission";
+    return turn({ state: "needs-you", phase: "waiting", waitingOn, startedAt: at(9, 0), phaseSince: w.since ?? at(9, 5), said: w, ...over });
+  };
+  // The space before AM and PM doesn't break.
+  const plain = (s: string | undefined) => s?.replace(/\u00a0/g, " ");
+  const line = (t: ThreadTurn) => {
+    const l = threadDrawerLine(t, NOON)!;
+    return [plain(l.step.text), plain(l.detail.step?.text), l.detail.headShort, l.clock];
+  };
+
+  it("the agent's own prompt, a subagent's, and one nobody has confirmed", () => {
+    expect(line(waiting())).toEqual(["Waiting since 9:05 AM", "Stuck on a permission prompt since 9:05 AM", "Needs you · 3h 00m", ""]);
+    expect(line(waiting({ by: "subagent" }, { leadWorks: true })).slice(0, 2)).toEqual([
+      "Subagent waiting since 9:05 AM",
+      "A subagent has been at a permission prompt since 9:05 AM. The agent itself is working",
+    ]);
+    expect(line(waiting({ by: "subagent" }))[1]).toBe("A subagent has been at a permission prompt since 9:05 AM");
+    expect(line(waiting({ confirmed: false }))).toEqual([
+      "May still be waiting, since 9:05 AM",
+      "May still be at a permission prompt, since 9:05 AM",
+      "May need you · 3h 00m",
+      "",
+    ]);
+    expect(line(waiting({ by: "subagent", confirmed: false }))[0]).toBe("A subagent may still be waiting, since 9:05 AM");
+    expect(threadDrawerLine(waiting(), NOON)!.step.text).toBe("Waiting since 9:05\u00a0AM");
+    expect(line(waiting({}, { waitingOn: "question" }))[1]).toBe("Stuck on a question since 9:05 AM");
+    expect(threadDrawerLine(waiting({ confirmed: false }), NOON)).toMatchObject({ tone: "needs-you", step: { quiet: true } });
+  });
+
+  it("a 24-hour phone, and other days as the chat's times say them", () => {
+    clock(true);
+    expect(line(waiting({ since: at(14, 5, 14) }))[0]).toBe("Waiting since yesterday 14:05");
+    expect(line(waiting())[0]).toBe("Waiting since 09:05");
+    clock(false);
+    expect(line(waiting({ since: at(14, 5, 14) }))[0]).toBe("Waiting since yesterday 2:05 PM");
+    expect(line(waiting({ since: at(14, 5, 3) }))[0]).toBe("Waiting since Jun 3 2:05 PM");
+  });
+
+  it("no time that can't be right: the line as before, with its clock", () => {
+    for (const since of [NOON + 3_600_000, at(9, 5) / 1000, 12]) {
+      expect(line(waiting({ since }))).toEqual(["Stuck on a permission prompt", "Stuck on a permission prompt", "Needs you · 3h 00m", "3:00:00"]);
+      expect(threadDrawerLine(waiting({ since }), NOON)!.detail.step?.elapsed).toBeNull();
+    }
+    expect(line(waiting({ since: null, confirmed: false }))[0]).toBe("May still be waiting");
+  });
+
+  it("spoken: the whole line", () => {
+    const say = (t: ThreadTurn) => plain(threadDrawerLine(t, NOON)!.ariaLabel);
+    expect(say(waiting())).toBe("Agent needs you, 3h 00m since your message: Stuck on a permission prompt since 9:05 AM");
+    expect(say(waiting({ confirmed: false }))).toBe(
+      "Agent may still need you, 3h 00m since your message: May still be at a permission prompt, since 9:05 AM"
+    );
+    expect(say(waiting({ by: "subagent" }, { leadWorks: true }))).toContain("A subagent has been at a permission prompt since 9:05 AM. The agent itself is working");
+  });
+
+  it("an older server's turn: not a word changes", () => {
+    const old = turn({ state: "needs-you", phase: "waiting", waitingOn: "permission", startedAt: at(9, 0), phaseSince: at(9, 5) });
+    expect(line(old)).toEqual(["Stuck on a permission prompt", "Stuck on a permission prompt", "Needs you · 3h 00m", "3:00:00"]);
   });
 });

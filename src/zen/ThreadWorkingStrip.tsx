@@ -33,6 +33,7 @@ import {
 import type { ThreadTurn } from "./threadTurn";
 import { OPEN_TERMINAL, openTerminalLabel } from "./terminalJump";
 import { zenTextPx } from "./zenFont";
+import { usePhoneClock24 } from "./TimeText";
 import { prefersReducedMotion } from "../kit/mobileChat/sendFly";
 import "./threadDrawer.css";
 
@@ -74,6 +75,9 @@ const TUCK = "var(--k2-drawer-tuck, 0px)";
 /** Room the step keeps before counters start dropping. */
 const STEP_MIN_PX = 72;
 const COUNTER_FONT_PX = 12;
+const STEP_FONT_PX = 13;
+/** Above and below the words that say since when (they may wrap). */
+const LINE_PAD_PX = 6.5;
 const EXPANDED_LINE_PX = 19;
 /** Each counter is a borderless tinted tag: side padding (px) and height. */
 export const TAG_PAD_X_PX = 5;
@@ -242,12 +246,13 @@ function useStripNow(turn: ThreadTurn | null): number {
 }
 
 /** Counter budget (px) for a collapsed tile `width` wide showing `clock`,
- *  and the Open terminal link when it is there (`linked`). */
-export function counterBudget(width: number, clock: string, linked = false): number {
+ *  and the Open terminal link when it is there (`linked`). `words`: the
+ *  step's own room, when it shows whole before any counter. */
+export function counterBudget(width: number, clock: string, linked = false, words = STEP_MIN_PX): number {
   if (!Number.isFinite(width) || width <= 0) return Infinity;
   const link = linked ? 8 + estimateStripTextPx(OPEN_TERMINAL, LINK_FONT_PX) : 0;
   // px-3 both sides, the 8px pulse, three 8px gaps, the clock, the step's floor.
-  return width - 24 - 8 - 24 - estimateStripTextPx(clock, COUNTER_FONT_PX) - STEP_MIN_PX - link;
+  return width - 24 - 8 - 24 - estimateStripTextPx(clock, COUNTER_FONT_PX) - words - link;
 }
 
 // ── Open terminal ───────────────────────────────────────────────────────
@@ -310,6 +315,8 @@ export function ThreadWorkingStrip({
   const [hold, setHold] = useState<Hold | null>(null);
   const held = hold && !hold.done ? hold.live : null;
   const now = useStripNow(held ?? turn);
+  // "Waiting since 14:05" changes with the phone's clock at once.
+  usePhoneClock24();
   const own = turn ? threadDrawerLine(turn, now) : null;
   // The last live turn shown: what a supersede holds up.
   const lastLive = useRef<ThreadTurn | null>(null);
@@ -417,7 +424,15 @@ export function ThreadWorkingStrip({
   const color = TONE[display.tone];
   const pulsing = display.tone === "working";
   const linked = display.tone === "needs-you" && !!onOpenTerminal;
-  const budget = counterBudget(width, display.clock, linked);
+  // Since when comes before the counters, and may take a second line.
+  const timed = display.step.timed === true;
+  const quiet = display.step.quiet === true;
+  const budget = counterBudget(
+    width,
+    display.clock,
+    linked,
+    timed ? estimateStripTextPx(display.step.text, STEP_FONT_PX) : undefined
+  );
   let counters = fitStripCounters(display.counters, budget, (c) => counterTagWidthPx(c));
   // Beside the link even the kept counters go before the step's words do
   // (the expanded detail has them all).
@@ -427,7 +442,7 @@ export function ThreadWorkingStrip({
       aria-hidden
       className={`relative inline-block flex-none w-2 h-2 rounded-circle box-border ${pulsing ? "k2-pulse" : ""}`}
       style={
-        display.tone === "monitoring" || display.tone === "stopped" || display.tone === "unverifiable"
+        quiet || display.tone === "monitoring" || display.tone === "stopped" || display.tone === "unverifiable"
           ? { border: `2px solid ${color}` }
           : { background: color, color }
       }
@@ -502,7 +517,11 @@ export function ThreadWorkingStrip({
                     className={`flex-1 min-w-0 whitespace-normal break-words ${
                       d.step.kind === "thinking" ? "k2-shimmer" : ""
                     }`}
-                    style={d.step.kind === "needs" ? { color: "var(--color-status-warn-text)" } : undefined}
+                    style={
+                      d.step.kind === "needs"
+                        ? { color: quiet ? "var(--color-text-muted)" : "var(--color-status-warn-text)" }
+                        : undefined
+                    }
                   >
                     <StepBody step={d.step} />
                   </span>
@@ -539,21 +558,27 @@ export function ThreadWorkingStrip({
           ) : (
             <span
               data-testid="thread-strip-line"
-              className="flex items-center gap-2 min-w-0 px-3 whitespace-nowrap"
-              style={{ height: DRAWER_TILE_PX - 1 }}
+              className={`flex gap-2 min-w-0 px-3 whitespace-nowrap ${timed ? "items-start" : "items-center"}`}
+              style={
+                timed
+                  ? { minHeight: DRAWER_TILE_PX - 1, paddingTop: LINE_PAD_PX, paddingBottom: LINE_PAD_PX }
+                  : { height: DRAWER_TILE_PX - 1 }
+              }
             >
-              {dot}
+              {timed ? <span className="flex-none flex items-center h-[18px]">{dot}</span> : dot}
               <span
                 data-testid="thread-strip-step-text"
-                className={`flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap leading-[18px] ${
-                  display.step.kind === "thinking" ? "k2-shimmer" : ""
-                }`}
+                className={`flex-1 min-w-0 leading-[18px] ${
+                  timed
+                    ? "whitespace-normal break-words line-clamp-3"
+                    : "overflow-hidden text-ellipsis whitespace-nowrap"
+                } ${display.step.kind === "thinking" ? "k2-shimmer" : ""}`}
                 style={{
-                  fontSize: zenTextPx(13),
+                  fontSize: zenTextPx(STEP_FONT_PX),
                   color:
-                    display.step.kind === "needs"
+                    display.step.kind === "needs" && !quiet
                       ? "var(--color-status-warn-text)"
-                      : display.tone === "stopped" || display.tone === "unverifiable"
+                      : quiet || display.tone === "stopped" || display.tone === "unverifiable"
                         ? "var(--color-text-muted)"
                         : STRIP_STEP_INK,
                 }}
@@ -581,13 +606,15 @@ export function ThreadWorkingStrip({
                   ))}
                 </span>
               ) : null}
-              <span
-                data-testid="thread-strip-since"
-                className="flex-none tabular-nums text-right text-[12px] leading-[18px]"
-                style={{ color: "var(--color-text-muted)" }}
-              >
-                {display.clock}
-              </span>
+              {display.clock ? (
+                <span
+                  data-testid="thread-strip-since"
+                  className="flex-none tabular-nums text-right text-[12px] leading-[18px]"
+                  style={{ color: "var(--color-text-muted)" }}
+                >
+                  {display.clock}
+                </span>
+              ) : null}
               {linked ? <LinkRoom /> : null}
             </span>
           )}

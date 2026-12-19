@@ -132,8 +132,8 @@ import {
   type ThreadTurn,
 } from "./threadTurn";
 import { notePost } from "./promptWait";
-import { newerEvidence, newestPostAt, settledTurn, turnNeedsYou, useNeedsYouWatch } from "./needsYouWatch";
-import { rowEvidence } from "./agentActivity";
+import { doubtedWait, newerEvidence, newestPostAt, settledTurn, turnNeedsYou, useNeedsYouWatch } from "./needsYouWatch";
+import { otherSession, rowEvidence } from "./agentActivity";
 import { isOverlayExtraAddr } from "./overlayExtras";
 import { ThreadWorkingStrip } from "./ThreadWorkingStrip";
 import { isSendableAddr } from "./sendGate";
@@ -1784,6 +1784,13 @@ export function ThreadPane({
     turnRef.current = next(turnRef.current);
     drawTurn(turnRef.current);
   }, []);
+  /** A turn of another session than this chat's (a heartbeat's, a
+   *  sidecar's) is not this chat's news. */
+  const elsewhere = useCallback((t: ThreadTurn | null): boolean => {
+    const z = useZenStore.getState();
+    const a = t?.sessionId ? z.agents.find((x) => x.id === z.agentId) : undefined;
+    return !!a && otherSession(a, z.activity, isOverlayExtraAddr(a.addr), z.chatSessions, t!.sessionId!);
+  }, []);
   const catchUps = useRef(createCatchUpGate());
   const turnFrames = useRef(0);
   const readTurnRef = useRef<(() => Promise<void>) | null>(null);
@@ -1807,6 +1814,7 @@ export function ThreadPane({
     readTurn: async () => readTurnRef.current?.(),
     frames: () => turnFrames.current,
     held: heldAtPrompt,
+    doubt: doubtedWait(turn, listed),
   });
   const seenRow = useMemo(() => newerEvidence(listed, checked), [listed, checked]);
   const shownTurn = useMemo(() => settledTurn(turn, seenRow), [turn, seenRow]);
@@ -2304,7 +2312,10 @@ export function ThreadPane({
         if (stopped || addrRef.current !== addr || !current()) return;
         if (!r.ok) return;
         const at = Date.now();
-        setTurn((t) => applyActivityCatchUp(t, r.data, at));
+        setTurn((t) => {
+          const next = applyActivityCatchUp(t, r.data, at);
+          return elsewhere(next) ? null : next;
+        });
       } catch {
         /* keep the strip as it is */
       }
@@ -2356,7 +2367,10 @@ export function ThreadPane({
         catchUps.current.frame();
         turnFrames.current += 1;
         const at = Date.now();
-        setTurn((t) => applyActivityCatchUp(t, data, at));
+        setTurn((t) => {
+          const next = applyActivityCatchUp(t, data, at);
+          return elsewhere(next) ? null : next;
+        });
       },
       onItem: (raw) => {
         // Who is typing: never a message (its `seq:0` is no position).
@@ -2371,14 +2385,20 @@ export function ThreadPane({
           catchUps.current.frame();
           turnFrames.current += 1;
           const at = Date.now();
-          setTurn((t) => applyActivityFrame(t, raw, at));
+          setTurn((t) => {
+            const next = applyActivityFrame(t, raw, at);
+            return elsewhere(next) ? t : next;
+          });
           return;
         }
         if (isActivityResetFrame(raw)) {
           catchUps.current.frame();
           turnFrames.current += 1;
           const at = Date.now();
-          setTurn((t) => applyActivityCatchUp(t, { turn: raw.activity ?? null }, at));
+          setTurn((t) => {
+            const next = applyActivityCatchUp(t, { turn: raw.activity ?? null }, at);
+            return elsewhere(next) ? null : next;
+          });
           return;
         }
         if (isThreadFrame(raw)) {

@@ -1,5 +1,9 @@
 // Is the agent at a prompt? One answer per session, for every mark.
 //
+// A server from 0.47.7 says it outright (`waitsOnPerson`, personWait): then
+// that is the answer, and nothing below is applied. The rest is for servers
+// that don't.
+//
 // ON as soon as the session's row says so. The row also ages: after 30
 // minutes without an event the server calls it `unverifiable`, which is
 // silence, not an answer, so a row whose agent (or subagent) is still down
@@ -25,6 +29,7 @@
 // inside a wait that never ended.
 
 import type { ActivityDisplay } from "./agentActivity";
+import { rowWait } from "./personWait";
 
 /** Tool calls made together are reported late and out of order: one this
  *  soon (server ms) after the wait began is no new step. */
@@ -67,6 +72,8 @@ export function waitState(serverId: string, row: unknown): WaitState {
   const r = obj(row);
   const sid = typeof r.sessionId === "string" ? r.sessionId : "";
   if (!sid) return null;
+  const said = rowWait(r);
+  if (said !== undefined) return saidState(serverId, sid, r, !!said);
   if (!serverId) return waits(r) ? "on" : null;
   const had = servers.get(serverId)?.get(sid);
   const rev = num(r.rev);
@@ -87,10 +94,26 @@ export function waitState(serverId: string, row: unknown): WaitState {
     if (at - w.from <= SAME_STEP_MS) w.tools = tools;
     else w.passed = true;
   }
+  keep(serverId, sid, w);
+  return w.passed ? "passed" : "on";
+}
+
+function keep(serverId: string, sid: string, w: Wait): void {
   let known = servers.get(serverId);
   if (!known) servers.set(serverId, (known = new Map()));
   known.set(sid, w);
-  return w.passed ? "passed" : "on";
+}
+
+/** The server says who waits. A row that says "waiting" and names nobody is
+ *  not waiting; it is remembered, so its workspace's rollup says the same. */
+function saidState(serverId: string, sid: string, r: Raw, on: boolean): WaitState {
+  if (on || r.display !== "waiting") {
+    servers.get(serverId)?.delete(sid);
+    return on ? "on" : null;
+  }
+  const path = typeof r.workspacePath === "string" ? trim(r.workspacePath) : null;
+  if (serverId) keep(serverId, sid, { rev: num(r.rev), path, from: 0, lead: null, children: 0, tools: 0, passed: true });
+  return "passed";
 }
 
 /** The agent posted in its chat at `at` (server ms): a wait of these

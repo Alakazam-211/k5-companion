@@ -17,6 +17,14 @@ vi.mock("../api/client", async (importOriginal) => {
     getActivitySnapshot: vi.fn(),
   };
 });
+const phone = vi.hoisted(() => ({ hour24: false }));
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  invoke: vi.fn(async (cmd: string) => {
+    if (cmd !== "plugin:k2-push|phone_clock") throw new Error(`no ${cmd}`);
+    return { hour24: phone.hour24 };
+  }),
+}));
 vi.mock("./overlayEvents", () => ({
   connectOverlayEvents: vi.fn(() => ({ stop: vi.fn(), setViewing: vi.fn() })),
 }));
@@ -28,11 +36,12 @@ vi.mock("../stores/notifyPrefs", () => ({
 }));
 
 import { getActivitySnapshot, getThread, getThreadActivity, type ThreadItem } from "../api/client";
+import { askPhoneClock } from "../lib/phoneClock";
 import { __resetActivityLiveForTests } from "./activityLive";
 import { EMPTY_ACTIVITY, activityForRow, chatSessionsOf, parseActivitySnapshot } from "./agentActivity";
 import { connectOverlayEvents } from "./overlayEvents";
 import { __resetPromptWaitForTests } from "./promptWait";
-import { NEEDS_YOU_EVERY_MS, NEEDS_YOU_FIRST_MS } from "./needsYouWatch";
+import { DOUBT_READ_MS, NEEDS_YOU_EVERY_MS, NEEDS_YOU_FIRST_MS } from "./needsYouWatch";
 import { ThreadPane } from "./ThreadPane";
 import { normaliseThreadItem } from "./threadModel";
 import { useZenStore } from "./zenStore";
@@ -403,5 +412,140 @@ describe("the line under a message held at the prompt", () => {
     await wait(NEEDS_YOU_EVERY_MS + 1_000);
     expect(getThread).toHaveBeenCalled();
     expect(line()).toBeNull();
+  });
+});
+
+describe("a server that says who waits (0.47.7)", () => {
+  type Who = { by: "lead" | "subagent"; since: number; confirmed?: boolean };
+  let rev = 0;
+  let seq = 0;
+  beforeEach(async () => {
+    rev = seq = 0;
+    phone.hour24 = false;
+    await askPhoneClock();
+  });
+  const asks = (w: Who | null) => (w ? { on: "permission", confirmed: true, ...w } : null);
+  const sidRow = (sid: string, display: string, w: Who | null, over: Over = {}) =>
+    row(sid, display, { waitsOnPerson: asks(w), lead: { state: w?.by === "lead" ? "waiting" : display === "idle" ? "idle" : "working", since: w?.by === "lead" ? w.since : T0 - 60_000 }, rev: ++rev, ...over });
+  const turnOf = (n: number, w: Who | null, over: Over = {}) =>
+    body(n, {
+      sessionId: "main",
+      ...(w ? { phaseSince: w.since } : { state: "working", phase: "working", waitingOn: null }),
+      waitingBy: w?.by ?? null,
+      waitingSince: w?.since ?? null,
+      waitingConfirmed: w ? w.confirmed ?? true : null,
+      ...over,
+    });
+  /** The daemon's snapshot, read. */
+  const snapshot = async (...rows: unknown[]) => {
+    vi.mocked(getActivitySnapshot).mockResolvedValue({ ok: true, data: { seq: ++seq, instanceId: "i", rows, workspaces: [] } } as never);
+    await act(() => useZenStore.getState().refreshActivity() as Promise<void>);
+  };
+  /** One hub frame, as the hidden list hands it on; the next snapshot says the same. */
+  const frame = (r: unknown) => {
+    vi.mocked(getActivitySnapshot).mockResolvedValue({ ok: true, data: { seq: ++seq, instanceId: "i", rows: [r], workspaces: [] } } as never);
+    act(() => useZenStore.getState().applyActivityFrame({ kind: "activity_changed", seq, instanceId: "i", row: r }, { quiet: true }));
+  };
+  const words = () => screen.getByTestId("thread-strip-step-text").textContent?.replace(/\u00a0/g, " ");
+  const clockOf = (at: number, h24 = false) =>
+    new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", ...(h24 ? { hourCycle: "h23" as const } : {}) }).format(new Date(at));
+
+  it("says since when, in the phone's clock, and follows its switch", async () => {
+    await snapshot(sidRow("main", "waiting", { by: "lead", since: T0 }));
+    open();
+    push(turnOf(1, { by: "lead", since: T0 }));
+    expect(words()).toBe(`Waiting since ${clockOf(T0)}`);
+    expect(link()).not.toBeNull();
+    phone.hour24 = true;
+    await act(() => askPhoneClock());
+    expect(words()).toBe(`Waiting since ${clockOf(T0, true)}`);
+  });
+
+  it("a subagent's wait stands through the agent's own tool calls and posts, on every mark", async () => {
+    const w: Who = { by: "subagent", since: T0 };
+    await snapshot(sidRow("main", "waiting", w, { counts: { tools: 4 } }));
+    open();
+    push(turnOf(1, w));
+    expect(words()).toMatch(/^Subagent waiting since /);
+    for (let i = 0; i < 4; i++) {
+      await wait(60_000);
+      frame(sidRow("main", "waiting", w, { counts: { tools: 5 + i } }));
+      push(turnOf(2 + i, w));
+    }
+    act(() => useZenStore.setState({
+      thread: [normaliseThreadItem({ id: "p1", seq: 1, doc: { id: "p1", seq: 1, from: "aspen", body: "on it", created_at: Date.now() / 1000 } } as unknown as ThreadItem, "bob")!],
+    }));
+    await wait(NEEDS_YOU_EVERY_MS);
+    expect(tone()).toBe("needs-you");
+    expect(listMark()).toBe("waiting");
+    expect(screen.getByTestId("thread-strip-toggle").getAttribute("aria-label")).toContain("The agent itself is working");
+    // Answered: both say so with one event.
+    frame(sidRow("main", "working", null));
+    expect(tone()).toBe("working");
+    expect(listMark()).toBe("working");
+    push(turnOf(9, null));
+    expect(tone()).toBe("working");
+  });
+
+  it("goes unconfirmed, and back, with no new evidence: the line only gets quieter", async () => {
+    const w: Who = { by: "lead", since: T0 };
+    const at = { evidenceAt: T0 };
+    await snapshot(sidRow("main", "waiting", w, at));
+    open();
+    push(turnOf(1, w, at));
+    await wait(31 * 60_000);
+    frame(sidRow("main", "waiting", { ...w, confirmed: false }, at));
+    expect(words()).toMatch(/^May still be waiting, since /);
+    expect(tone()).toBe("needs-you");
+    expect(link()).not.toBeNull();
+    expect(listMark()).toBe("waiting");
+    frame(sidRow("main", "waiting", w, at));
+    expect(words()).toMatch(/^Waiting since /);
+  });
+
+  it("the turn says nobody waits before the row does: no flicker, one quick read of the row, then every mark", async () => {
+    const w: Who = { by: "lead", since: T0 };
+    await snapshot(sidRow("main", "waiting", w));
+    open();
+    push(turnOf(1, w));
+    await wait(2_000);
+    vi.mocked(getActivitySnapshot).mockClear();
+    // The row's own frame is lost.
+    vi.mocked(getActivitySnapshot).mockResolvedValue({ ok: true, data: { seq: ++seq, instanceId: "i", rows: [sidRow("main", "working", null)], workspaces: [] } } as never);
+    const answered = turnOf(2, null);
+    push(answered);
+    turnIs(answered);
+    expect(tone()).toBe("needs-you");
+    expect(listMark()).toBe("waiting");
+    await wait(DOUBT_READ_MS);
+    expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
+    expect(tone()).toBe("working");
+    expect(listMark()).toBe("working");
+  });
+
+  it("a message sent to an agent at its prompt leaves the prompt up", async () => {
+    const w: Who = { by: "lead", since: T0 };
+    await snapshot(sidRow("main", "waiting", w));
+    open();
+    push(turnOf(1, w));
+    await wait(2_000);
+    push(turnOf(1, null, { turnId: "turn-2", phase: "delivering", startedAt: Date.now(), evidenceAt: T0 }));
+    expect(tone()).toBe("needs-you");
+    expect(listMark()).toBe("waiting");
+  });
+
+  it("another session's frame turns the mark neither on nor off", async () => {
+    const w: Who = { by: "lead", since: T0 };
+    await snapshot(sidRow("main", "working", null), sidRow("reviewer", "waiting", w));
+    open();
+    push(turnOf(1, null));
+    push(turnOf(1, w, { turnId: "side", sessionId: "reviewer" }));
+    expect(tone()).toBe("working");
+    expect(listMark()).toBe("working");
+    await snapshot(sidRow("main", "waiting", w), sidRow("reviewer", "working", null));
+    push(turnOf(2, w));
+    push(turnOf(2, null, { turnId: "side", sessionId: "reviewer" }));
+    expect(tone()).toBe("needs-you");
+    expect(words()).toMatch(/^Waiting since /);
   });
 });

@@ -14,6 +14,7 @@
 // A sidecar row reads its own session: by `terminalId`, else by its addr
 // suffix (the activity `agentName`) in the same workspace.
 
+import { oneWait, rowWait, sameWait, type SaidWait } from "./personWait";
 import { rollupWaitState, shownDisplay, waitState } from "./promptWait";
 
 export type ActivityDisplay = "working" | "monitoring" | "waiting" | "unverifiable" | "idle";
@@ -26,7 +27,9 @@ export type RowActivity = { display: ActivityDisplay; counts: ActivityCounts };
  *  `at` its newest evidence (ms), to pick between sessions; `leadSince`
  *  since when its lead is in its state (the Thread turn's `phaseSince`
  *  while it needs you). While it waits: `wait` (promptWait; `passed` shows
- *  as working) and `waitOn`, what waits on a person. */
+ *  as working) and `waitOn`, what waits on a person. `said`: who waits in
+ *  the server's own words (personWait; absent: an older server), with
+ *  `rev`, the row's, and `leadWorks`, whether the agent itself works. */
 export type SessionActivity = RowActivity & {
   path?: string;
   agentName?: string;
@@ -35,6 +38,9 @@ export type SessionActivity = RowActivity & {
   leadSince?: number;
   wait?: "on" | "passed";
   waitOn?: WaitOn;
+  said?: SaidWait;
+  rev?: number;
+  leadWorks?: boolean;
 };
 
 /** The agent at a permission prompt or a question, or a subagent of it at a
@@ -92,11 +98,17 @@ function leadSince(r: Record<string, unknown>): number | null {
   return typeof lead?.since === "number" && lead.since > 0 ? lead.since : null;
 }
 
-function waitOn(r: Record<string, unknown>): WaitOn {
+function waitOn(r: Record<string, unknown>, said: SaidWait): WaitOn {
+  if (said?.by === "subagent") return "subagent";
+  if (said?.by && said.on) return said.on;
   const lead = r.lead as { state?: unknown } | null | undefined;
   const children = r.children as { waiting?: unknown } | null | undefined;
   if (lead?.state && lead.state !== "waiting" && n(children?.waiting) > 0) return "subagent";
   return r.reason === "waiting_question" ? "question" : "permission";
+}
+
+function leadWorks(r: Record<string, unknown>): boolean {
+  return (r.lead as { state?: unknown } | null | undefined)?.state === "working";
 }
 
 /** A heartbeat's session (`<id>:hb:<name>`), not the agent's chat. */
@@ -117,6 +129,7 @@ export function parseActivitySnapshot(body: unknown, serverId = ""): ActivitySna
     const said = display(r.display);
     if (!said) continue;
     const wait = waitState(serverId, r);
+    const asks = rowWait(r);
     const d = shownDisplay(said, wait);
     const counts = countsOf(r.counts);
     if (typeof r.sessionId === "string" && r.sessionId) {
@@ -130,7 +143,8 @@ export function parseActivitySnapshot(body: unknown, serverId = ""): ActivitySna
         ...(typeof r.harness === "string" && r.harness ? { harness: r.harness } : {}),
         ...(newestAt(r) ? { at: newestAt(r)! } : {}),
         ...(leadSince(r) ? { leadSince: leadSince(r)! } : {}),
-        ...(wait ? { wait, waitOn: waitOn(r) } : {}),
+        ...(wait ? { wait, waitOn: waitOn(r, asks) } : {}),
+        ...(asks !== undefined ? { said: asks, rev: n(r.rev), leadWorks: leadWorks(r) } : {}),
       };
     }
     // An idle session's finished turn is not "now".
@@ -355,6 +369,12 @@ export type RowEvidence = {
   sids: string[];
   /** While it waits: on what. The agent's own prompt before a subagent's. */
   waitOn: WaitOn | null;
+  /** Who waits, as the server says it (personWait). Absent: not known. */
+  said?: SaidWait;
+  /** With `said`: the row's revision (two answers with the same evidence:
+   *  the higher is newer), and whether the agent itself is at work. */
+  rev?: number;
+  leadWorks?: boolean;
 };
 
 /** The state of a chat's session(s), mapped as its row is in the lists, and
@@ -380,6 +400,7 @@ export function rowEvidence(
   const since = (list: SessionActivity[], wait: "on" | "passed") =>
     list.flatMap((r) => (r.wait === wait && r.leadSince ? [r.leadSince] : []));
   const on = rows.flatMap((r) => (r.wait && r.waitOn ? [r.waitOn] : []));
+  const said = oneWait(rows.map((r) => r.said));
   return {
     display: rollup(rows).display,
     at,
@@ -388,7 +409,28 @@ export function rowEvidence(
     passed: since(rows, "passed"),
     sids: mine.flatMap(([id, r]) => (r.wait === "on" ? [id] : [])),
     waitOn: on.find((w) => w !== "subagent") ?? on[0] ?? null,
+    ...(said !== undefined
+      ? { said, rev: Math.max(0, ...rows.map((r) => r.rev ?? 0)), leadWorks: rows.some((r) => r.leadWorks) }
+      : {}),
   };
+}
+
+/** Is `sid` known to be another session than the chat's: a heartbeat's, a
+ *  sidecar's, a tab's? False when this phone can't tell. */
+export function otherSession(
+  row: { path?: string; terminalId?: string | null; addr?: string | null },
+  snap: ActivitySnapshot,
+  isExtra: boolean,
+  sessions: ChatSessions,
+  sid: string
+): boolean {
+  const there = snap.bySession[sid];
+  if (isExtra) {
+    const own = sidecarActivity(row, snap);
+    return !!own && !!there && own !== there;
+  }
+  if (!row.path || sessions.mainByPath[trimPath(row.path)]?.includes(sid)) return false;
+  return !!sessions.notMain[sid] || (!!there && isHeartbeat(there));
 }
 
 function sameRows(
@@ -405,14 +447,16 @@ function sameRows(
       x.display === y.display &&
       x.path === y.path &&
       x.agentName === y.agentName &&
-      x.harness === y.harness
+      x.harness === y.harness &&
+      sameWait(x.said, y.said)
     );
   });
 }
 
 /** Same as far as the lists can tell: each row's display (the mark's
  *  shape and color), the fields that map a session to a row (path, agent
- *  name) and its LLM (the icon). Counts are left out on purpose: a busy
+ *  name) and its LLM (the icon); and who waits since when, which the open
+ *  chat's strip says. Counts are left out on purpose: a busy
  *  agent bumps them every few seconds, the lists don't draw them, and a
  *  count-only change used to re-render both whole lists mid-scroll. A
  *  snapshot kept because it is the "same" may carry older counts. */

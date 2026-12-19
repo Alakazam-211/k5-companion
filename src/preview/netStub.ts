@@ -39,13 +39,18 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response>
 };
 
 /** `turn=1`: the open Thread's agent is working, so the drawer is out.
- *  `turn=needs`: it is stopped at a permission prompt. */
+ *  `turn=needs`: it is stopped at a permission prompt, and with `wait=` the
+ *  server says who waits: since|subagent|unsure|yesterday. */
 const TURN = new URLSearchParams(location.search).get("turn");
+const WAIT = new URLSearchParams(location.search).get("wait");
 function workingFrame(): string {
   const now = Date.now();
   const doing = TURN === "needs" ? { state: "needs-you", phase: "waiting", waitingOn: "permission", subagents: 1 } : { state: "working", phase: "thinking" };
   const activity = { turnId: "preview", ...doing, startedAt: now - 42_000, phaseSince: now - 9_000, serverNow: now, rev: 1, tally: { read: 3, cmd: 2 } };
-  return JSON.stringify({ collection: "activity", activity });
+  if (TURN !== "needs" || !WAIT) return JSON.stringify({ collection: "activity", activity });
+  const since = now - (WAIT === "yesterday" ? 24 : 0) * 3_600_000 - 35 * 60_000;
+  const said = { sessionId: "preview", waitingBy: WAIT === "subagent" ? "subagent" : "lead", waitingSince: since, waitingConfirmed: WAIT !== "unsure" };
+  return JSON.stringify({ collection: "activity", activity: { ...activity, ...said, startedAt: since - 60_000, phaseSince: since } });
 }
 
 /** A socket that stays CONNECTING: no open, no close, no frames (but the

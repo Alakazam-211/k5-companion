@@ -70,7 +70,9 @@ const SCREENS = [
 // text in the widest font.
 //   delivery-held|turn|reason|inbox|failed|mid|three|afterread|unknown|wrap
 // And the agent needs you: `needs-you` (the working strip and a held message,
-// each with Open terminal), `needs-you-open` (the strip expanded).
+// each with Open terminal), `needs-you-open` (the strip expanded). Where the
+// server says who waits: `needs-you-since|subagent|unsure|yesterday`, also
+// with `-open` and `-large` (large text).
 // K5's system lines with their times: `system-notices`, `system-notices-open`
 // (groups open), `system-cards` (settled cards); `-large` at the end: large
 // text. Tall: give them a --height.
@@ -181,7 +183,7 @@ function jobsFor() {
 
 function urlFor({ screen, palette, accent, corners }) {
   const delivery = screen.startsWith("delivery-") ? screen.slice("delivery-".length) : null;
-  const needsYou = screen === "needs-you" || screen === "needs-you-open";
+  const needsYou = screen === "needs-you" || screen.startsWith("needs-you-") ? screen.split("-").slice(2) : null;
   const system = screen.startsWith("system-") ? screen.slice("system-".length).split("-") : null;
   const base = delivery || needsYou || system || screen === "thread-jump" ? "thread" : screen === "themes-end" ? "themes" : screen;
   const q = new URLSearchParams({ palette, screen: base });
@@ -194,7 +196,10 @@ function urlFor({ screen, palette, accent, corners }) {
     q.set("delivery", "held");
     q.set("draft", "");
     q.set("turn", "needs");
-    if (screen === "needs-you-open") q.set("open", "1");
+    if (needsYou.includes("open")) q.set("open", "1");
+    if (needsYou.includes("large")) q.set("text", "large");
+    const wait = needsYou.find((w) => w !== "open" && w !== "large");
+    if (wait) q.set("wait", wait);
   }
   if (system) {
     q.set("system", system[0]);

@@ -623,3 +623,32 @@ describe("Open terminal on the strip", () => {
     expect(counterBudget(0, "1:12", true)).toBe(Infinity);
   });
 });
+
+describe("since when, on the strip", () => {
+  const ASKED = 1_700_000_000_000;
+  beforeEach(() => vi.setSystemTime(ASKED + 72_000));
+  const said = (over: object = {}) => ({ by: "lead" as const, on: "permission" as const, since: ASKED, confirmed: true, ...over });
+  const waiting = (over: object = {}) =>
+    turn({ state: "needs-you", phase: "waiting", waitingOn: "permission", startedAt: ASKED, phaseSince: ASKED, said: said(over), tally: { read: 3, search: 1, cmd: 2, edit: 0 } });
+  const step = () => screen.getByTestId("thread-strip-step-text");
+
+  it("takes the clock's place, wraps rather than cutting the time, and keeps Open terminal", () => {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 272 });
+    render(<ThreadWorkingStrip turn={waiting({ confirmed: false })} onOpenTerminal={vi.fn()} agentName="alpha" />);
+    expect(step().textContent).toMatch(/^May still be waiting, since /);
+    expect(step().className).toContain("whitespace-normal");
+    expect(step().className).not.toContain("text-ellipsis");
+    expect(screen.queryByTestId("thread-strip-since")).toBeNull();
+    expect(screen.queryByTestId("thread-strip-counters")).toBeNull();
+    expect(screen.getByTestId("thread-strip-open-terminal").textContent).toBe("Open terminal");
+    expect(toggle().getAttribute("aria-label")).toContain("May still be at a permission prompt, since ");
+  });
+
+  it("unconfirmed is quieter, not another mark; confirmed is as before", () => {
+    const { rerender } = render(<ThreadWorkingStrip turn={waiting()} onOpenTerminal={vi.fn()} />);
+    expect(step().style.color).toBe("var(--color-status-warn-text)");
+    rerender(<ThreadWorkingStrip turn={waiting({ confirmed: false })} onOpenTerminal={vi.fn()} />);
+    expect(step().style.color).toBe("var(--color-text-muted)");
+    expect(strip().getAttribute("data-tone")).toBe("needs-you");
+  });
+});
