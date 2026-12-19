@@ -13,7 +13,7 @@ import { hubSend, onHubOpen, subscribeAppEvents } from "./ticketEvents";
 //            then, for that chat only: thread_message / thread_moved /
 //            thread_address (frames at or below viewing_ok.rev are skipped),
 //            thread_activity (the overlay's activity frame) and
-//            thread_activity_reset {turn} after a lag;
+//            thread_activity_reset {activity: turn|null} after a lag;
 //            a second viewing_ok with reason:"lagged" when its feed lagged;
 //            viewing_error {code} when refused (the view is gone).
 //
@@ -158,7 +158,8 @@ export function connectHubViewing(opts: {
         opts.onItem(f as unknown as ThreadItem);
         return;
       case "thread_activity_reset":
-        opts.onTurn?.({ turn: f.turn ?? null });
+        // The turn rides in `activity` (hub_viewing.rs `activity_reset_json`).
+        opts.onTurn?.({ turn: f.activity ?? f.turn ?? null });
         return;
     }
   };

@@ -732,10 +732,19 @@ describe("ChatsList", () => {
       screen: "thread",
       refreshActivity,
     });
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
     mount();
-    expect(refreshActivity).not.toHaveBeenCalled();
-    act(() => useZenStore.setState({ screen: "list" }));
+    // Up with the chat already open (back from its terminal): one read, for
+    // the header's badge and the strip. No poll.
     expect(refreshActivity).toHaveBeenCalledTimes(1);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(refreshActivity).toHaveBeenCalledTimes(1);
+    act(() => useZenStore.setState({ screen: "list" }));
+    expect(refreshActivity).toHaveBeenCalledTimes(2);
+    // From the list into a chat: the frames go on, nothing to read.
+    act(() => useZenStore.setState({ screen: "thread" }));
+    expect(refreshActivity).toHaveBeenCalledTimes(2);
   });
 
   it("press and hold a row: its menu pins it; a pin dragged out of the grid stays pinned", () => {

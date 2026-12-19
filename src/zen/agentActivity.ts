@@ -14,6 +14,8 @@
 // A sidecar row reads its own session: by `terminalId`, else by its addr
 // suffix (the activity `agentName`) in the same workspace.
 
+import { rollupWaitState, shownDisplay, waitState } from "./promptWait";
+
 export type ActivityDisplay = "working" | "monitoring" | "waiting" | "unverifiable" | "idle";
 
 export type ActivityCounts = { subagents: number; tools: number; commands: number };
@@ -21,13 +23,23 @@ export type ActivityCounts = { subagents: number; tools: number; commands: numbe
 export type RowActivity = { display: ActivityDisplay; counts: ActivityCounts };
 
 /** `harness` is the snapshot's LLM id for that PTY (`claude`, `grok`, …);
- *  `at` its newest evidence (ms), to pick between sessions. */
+ *  `at` its newest evidence (ms), to pick between sessions; `leadSince`
+ *  since when its lead is in its state (the Thread turn's `phaseSince`
+ *  while it needs you). While it waits: `wait` (promptWait; `passed` shows
+ *  as working) and `waitOn`, what waits on a person. */
 export type SessionActivity = RowActivity & {
   path?: string;
   agentName?: string;
   harness?: string;
   at?: number;
+  leadSince?: number;
+  wait?: "on" | "passed";
+  waitOn?: WaitOn;
 };
+
+/** The agent at a permission prompt or a question, or a subagent of it at a
+ *  prompt (the agent itself may well be working). */
+export type WaitOn = "permission" | "question" | "subagent";
 
 export type ActivitySnapshot = {
   byPath: Record<string, RowActivity>;
@@ -74,12 +86,27 @@ function newestAt(r: Record<string, unknown>): number | null {
   return at > 0 ? at : null;
 }
 
+/** When the lead went into the state it is in (server ms). */
+function leadSince(r: Record<string, unknown>): number | null {
+  const lead = r.lead && typeof r.lead === "object" ? (r.lead as Record<string, unknown>) : null;
+  return typeof lead?.since === "number" && lead.since > 0 ? lead.since : null;
+}
+
+function waitOn(r: Record<string, unknown>): WaitOn {
+  const lead = r.lead as { state?: unknown } | null | undefined;
+  const children = r.children as { waiting?: unknown } | null | undefined;
+  if (lead?.state && lead.state !== "waiting" && n(children?.waiting) > 0) return "subagent";
+  return r.reason === "waiting_question" ? "question" : "permission";
+}
+
 /** A heartbeat's session (`<id>:hb:<name>`), not the agent's chat. */
 function isHeartbeat(r: SessionActivity): boolean {
   return !!r.agentName && r.agentName.includes(":hb:");
 }
 
-export function parseActivitySnapshot(body: unknown): ActivitySnapshot {
+/** A snapshot body as the marks show it. `serverId`: whose it is, so a wait
+ *  the agent has gone on from doesn't show (promptWait). */
+export function parseActivitySnapshot(body: unknown, serverId = ""): ActivitySnapshot {
   if (!body || typeof body !== "object") return EMPTY_ACTIVITY;
   const b = body as { rows?: unknown; workspaces?: unknown };
   const bySession: Record<string, SessionActivity> = {};
@@ -87,8 +114,10 @@ export function parseActivitySnapshot(body: unknown): ActivitySnapshot {
   for (const raw of Array.isArray(b.rows) ? b.rows : []) {
     if (!raw || typeof raw !== "object") continue;
     const r = raw as Record<string, unknown>;
-    const d = display(r.display);
-    if (!d) continue;
+    const said = display(r.display);
+    if (!said) continue;
+    const wait = waitState(serverId, r);
+    const d = shownDisplay(said, wait);
     const counts = countsOf(r.counts);
     if (typeof r.sessionId === "string" && r.sessionId) {
       bySession[r.sessionId] = {
@@ -100,6 +129,8 @@ export function parseActivitySnapshot(body: unknown): ActivitySnapshot {
         ...(typeof r.agentName === "string" && r.agentName ? { agentName: r.agentName } : {}),
         ...(typeof r.harness === "string" && r.harness ? { harness: r.harness } : {}),
         ...(newestAt(r) ? { at: newestAt(r)! } : {}),
+        ...(leadSince(r) ? { leadSince: leadSince(r)! } : {}),
+        ...(wait ? { wait, waitOn: waitOn(r) } : {}),
       };
     }
     // An idle session's finished turn is not "now".
@@ -117,7 +148,8 @@ export function parseActivitySnapshot(body: unknown): ActivitySnapshot {
   for (const raw of Array.isArray(b.workspaces) ? b.workspaces : []) {
     if (!raw || typeof raw !== "object") continue;
     const w = raw as Record<string, unknown>;
-    const d = display(w.display);
+    const said = display(w.display);
+    const d = said && shownDisplay(said, rollupWaitState(serverId, w));
     if (!d || typeof w.workspacePath !== "string" || !w.workspacePath) continue;
     const key = trimPath(w.workspacePath);
     byPath[key] = {
@@ -208,6 +240,17 @@ function sessionsAt(snap: ActivitySnapshot, path: string): [string, SessionActiv
   return sessionIndexOf(snap).byPath.get(path) ?? NO_SESSIONS_HERE;
 }
 
+/** A main chat's sessions among the ones in its workspace. */
+function mainSessions(
+  here: [string, SessionActivity][],
+  path: string,
+  sessions: ChatSessions
+): [string, SessionActivity][] {
+  const mainIds = sessions.mainByPath[path] ?? [];
+  const mine = here.filter(([id]) => mainIds.includes(id));
+  return mine.length ? mine : here.filter(([id]) => !sessions.notMain[id]);
+}
+
 function mainActivity(
   path: string,
   snap: ActivitySnapshot,
@@ -220,9 +263,7 @@ function mainActivity(
   const ix = sessionIndexOf(snap);
   const hit = ix.main.get(path);
   if (hit && hit.sessions === sessions) return hit.out;
-  const mainIds = sessions.mainByPath[path] ?? [];
-  let mine = here.filter(([id]) => mainIds.includes(id));
-  if (!mine.length) mine = here.filter(([id]) => !sessions.notMain[id]);
+  const mine = mainSessions(here, path, sessions);
   const out = mine.length ? rollup(mine.map(([, r]) => r)) : undefined;
   ix.main.set(path, { sessions, out });
   return out;
@@ -295,6 +336,59 @@ export function activityForRow(
       ? mainActivity(trimPath(row.path), snap, sessions)
       : undefined;
   return hit && isBusy(hit.display) ? hit : null;
+}
+
+/** What a snapshot says of one chat's agent, idle included. */
+export type RowEvidence = {
+  display: ActivityDisplay;
+  /** The newest evidence behind it (server ms). */
+  at: number;
+  /** When its lead last changed state (server ms; 0 unknown). */
+  leadSince: number;
+  /** `leadSince` of every session waiting in the snapshot, this agent's or
+   *  not: a wait that is in here is still on. */
+  waits: number[];
+  /** ... and of this agent's waits that the server still names but the
+   *  agent has gone on from. */
+  passed: number[];
+  /** This agent's sessions that are waiting. */
+  sids: string[];
+  /** While it waits: on what. The agent's own prompt before a subagent's. */
+  waitOn: WaitOn | null;
+};
+
+/** The state of a chat's session(s), mapped as its row is in the lists, and
+ *  how new it is. Null when the snapshot has no session of it, or none
+ *  that says when. */
+export function rowEvidence(
+  row: { path?: string; terminalId?: string | null; addr?: string | null },
+  snap: ActivitySnapshot,
+  isExtra: boolean,
+  sessions: ChatSessions = NO_CHAT_SESSIONS
+): RowEvidence | null {
+  let mine: [string, SessionActivity][] = [];
+  if (isExtra) {
+    const one = sidecarActivity(row, snap);
+    mine = Object.entries(snap.bySession).filter(([, r]) => r === one);
+  } else if (row.path) {
+    const path = trimPath(row.path);
+    mine = mainSessions(sessionsAt(snap, path), path, sessions);
+  }
+  const rows = mine.map(([, r]) => r);
+  const at = Math.max(0, ...rows.map((r) => r.at ?? 0));
+  if (!at) return null;
+  const since = (list: SessionActivity[], wait: "on" | "passed") =>
+    list.flatMap((r) => (r.wait === wait && r.leadSince ? [r.leadSince] : []));
+  const on = rows.flatMap((r) => (r.wait && r.waitOn ? [r.waitOn] : []));
+  return {
+    display: rollup(rows).display,
+    at,
+    leadSince: Math.max(0, ...rows.map((r) => r.leadSince ?? 0)),
+    waits: since(Object.values(snap.bySession), "on"),
+    passed: since(rows, "passed"),
+    sids: mine.flatMap(([id, r]) => (r.wait === "on" ? [id] : [])),
+    waitOn: on.find((w) => w !== "subagent") ?? on[0] ?? null,
+  };
 }
 
 function sameRows(

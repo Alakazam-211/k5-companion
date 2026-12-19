@@ -127,9 +127,14 @@ import {
   applyActivityFrame,
   createCatchUpGate,
   isActivityFrame,
+  isActivityResetFrame,
   isThreadFrame,
   type ThreadTurn,
 } from "./threadTurn";
+import { notePost } from "./promptWait";
+import { newerEvidence, newestPostAt, settledTurn, turnNeedsYou, useNeedsYouWatch } from "./needsYouWatch";
+import { rowEvidence } from "./agentActivity";
+import { isOverlayExtraAddr } from "./overlayExtras";
 import { ThreadWorkingStrip } from "./ThreadWorkingStrip";
 import { isSendableAddr } from "./sendGate";
 import { sourceWord, useZenStore, type LoadEarlierResult } from "./zenStore";
@@ -1205,6 +1210,7 @@ export function ThreadPane({
   roomQueuesInput = false,
   onComposerInput,
   onOpenTerminal,
+  onNeedsYou,
 }: {
   viewportHeight?: number;
   /** The keyboard is moving (iOS, useViewport().motion): the composer
@@ -1231,6 +1237,8 @@ export function ThreadPane({
    *  path): a K2 notice's Open its terminal, and the Open terminal links
    *  while the agent needs you. Absent: no terminal here. */
   onOpenTerminal?: () => void;
+  /** The strip says the agent needs you, or no longer does. */
+  onNeedsYou?: (on: boolean) => void;
 } = {}) {
   const thread = useZenStore((s) => s.thread);
   const source = useZenStore((s) => s.threadSource);
@@ -1769,8 +1777,56 @@ export function ThreadPane({
   // The working strip's turn. The gate drops a catch-up answer that raced
   // an activity frame (the frame is newer) or a later catch-up (a late
   // `{turn:null}` must not clear a live strip).
-  const [turn, setTurn] = useState<ThreadTurn | null>(null);
+  const [turn, drawTurn] = useState<ThreadTurn | null>(null);
+  /** The turn as last received (the state, before React draws it). */
+  const turnRef = useRef<ThreadTurn | null>(null);
+  const setTurn = useCallback((next: (t: ThreadTurn | null) => ThreadTurn | null) => {
+    turnRef.current = next(turnRef.current);
+    drawTurn(turnRef.current);
+  }, []);
   const catchUps = useRef(createCatchUpGate());
+  const turnFrames = useRef(0);
+  const readTurnRef = useRef<(() => Promise<void>) | null>(null);
+  // Needs you: the turn and the agent's session as one answer
+  // (needsYouWatch), the same the lists and the header's badge show.
+  const activity = useZenStore((s) => (s.agentSource === "live" ? s.activity : null));
+  const chatSessions = useZenStore((s) => s.chatSessions);
+  const listed = useMemo(
+    () =>
+      agent && activity && !threadGroupId && !sharedRoom
+        ? rowEvidence(agent, activity, isOverlayExtraAddr(agent.addr), chatSessions)
+        : null,
+    [agent, activity, chatSessions, threadGroupId, sharedRoom]
+  );
+  const heldAtPrompt = deliveryOn && thread.some((m) => m.delivery?.state === "held_at_prompt");
+  const checked = useNeedsYouWatch({
+    chat: source === "live" && threadAddr && !threadGroupId && !sharedRoom ? `${zenServer}|${threadAddr}` : "",
+    on: turnNeedsYou(turn) || listed?.display === "waiting" || heldAtPrompt,
+    row: agent,
+    turn: () => turnRef.current,
+    readTurn: async () => readTurnRef.current?.(),
+    frames: () => turnFrames.current,
+    held: heldAtPrompt,
+  });
+  const seenRow = useMemo(() => newerEvidence(listed, checked), [listed, checked]);
+  const shownTurn = useMemo(() => settledTurn(turn, seenRow), [turn, seenRow]);
+  // The header's badge says what the strip says.
+  const stripNeedsYou = turnNeedsYou(shownTurn);
+  const onNeedsYouRef = useRef(onNeedsYou);
+  onNeedsYouRef.current = onNeedsYou;
+  useEffect(() => {
+    if (!stripNeedsYou) return;
+    onNeedsYouRef.current?.(true);
+    return () => onNeedsYouRef.current?.(false);
+  }, [stripNeedsYou]);
+  // The agent posted here after it stopped at a prompt: it isn't stopped.
+  const postedAt = useMemo(() => newestPostAt(thread, threadAddr), [thread, threadAddr]);
+  useEffect(() => {
+    if (!postedAt || !seenRow?.sids.length || !notePost(zenServer, seenRow.sids, postedAt)) return;
+    const z = useZenStore.getState();
+    z.commitActivityMirror();
+    void z.refreshActivity();
+  }, [postedAt, seenRow, zenServer]);
   const addrRef = useRef(threadAddr);
   addrRef.current = threadAddr;
   const liveRef = useRef<OverlayLiveHandle | null>(null);
@@ -2170,7 +2226,7 @@ export function ThreadPane({
   }, [agentId]);
 
   useEffect(() => {
-    setTurn(null);
+    setTurn(() => null);
   }, [agentId, conversationId, threadGroupId]);
 
   // A shared conversation's post K2 did not take for one of its limits
@@ -2273,6 +2329,7 @@ export function ThreadPane({
       });
       return activityRun;
     };
+    readTurnRef.current = readActivity;
     const onVis = () => {
       if (document.visibilityState === "visible") {
         void useZenStore.getState().refreshOpenThread();
@@ -2283,6 +2340,7 @@ export function ThreadPane({
     if (!conversationId || threadGroupId) {
       return () => {
         stopped = true;
+        readTurnRef.current = null;
         document.removeEventListener("visibilitychange", onVis);
       };
     }
@@ -2296,6 +2354,7 @@ export function ThreadPane({
       conversationId,
       onTurn: (data) => {
         catchUps.current.frame();
+        turnFrames.current += 1;
         const at = Date.now();
         setTurn((t) => applyActivityCatchUp(t, data, at));
       },
@@ -2310,8 +2369,16 @@ export function ThreadPane({
         }
         if (isActivityFrame(raw)) {
           catchUps.current.frame();
+          turnFrames.current += 1;
           const at = Date.now();
           setTurn((t) => applyActivityFrame(t, raw, at));
+          return;
+        }
+        if (isActivityResetFrame(raw)) {
+          catchUps.current.frame();
+          turnFrames.current += 1;
+          const at = Date.now();
+          setTurn((t) => applyActivityCatchUp(t, { turn: raw.activity ?? null }, at));
           return;
         }
         if (isThreadFrame(raw)) {
@@ -2330,6 +2397,7 @@ export function ThreadPane({
     }));
     return () => {
       stopped = true;
+      readTurnRef.current = null;
       if (liveRef.current === live) liveRef.current = null;
       live.stop();
       document.removeEventListener("visibilitychange", onVis);
@@ -3754,7 +3822,7 @@ export function ThreadPane({
               !threadGroupId ? (
                 <ThreadWorkingStrip
                   key={`${agentId}|${conversationId ?? ""}`}
-                  turn={turn}
+                  turn={shownTurn}
                   onSpace={setDrawerSpace}
                   hidden={stashOpen}
                   onOpenTerminal={onOpenTerminal}

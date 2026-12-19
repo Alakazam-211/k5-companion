@@ -25,6 +25,7 @@
 
 import { create } from "zustand";
 import { isBusy, type ActivityDisplay, type ChatSessions, type RowActivity } from "./agentActivity";
+import { rollupWaitState, shownDisplay, waitState } from "./promptWait";
 import { sessionInRow, type TurnRowRef } from "./turnMarks";
 import { afterListScroll, dropHeldListWork } from "../lib/listScroll";
 
@@ -35,9 +36,13 @@ export type LiveSession = {
   agentName: string | null;
   /** When this phone saw the display change (ms). */
   at: number;
+  /** Its wait as promptWait has it, where that isn't what the server's
+   *  summary would say (gone on from, or only gone quiet): it stands over
+   *  one, however new. */
+  own?: true;
 };
 
-export type LiveRollup = { display: ActivityDisplay; at: number };
+export type LiveRollup = { display: ActivityDisplay; at: number; own?: true };
 
 export type LiveServerView = {
   sessions: Record<string, LiveSession>;
@@ -94,11 +99,13 @@ function displayOf(v: unknown): ActivityDisplay | null {
 const EMPTY_VIEW: LiveServerView = { sessions: {}, rollups: {} };
 
 /** One rollup from a frame's `workspace` / `workspaces` entry. */
-function rollupOf(v: unknown): [string, ActivityDisplay] | null {
+function rollupOf(serverId: string, v: unknown): [string, ActivityDisplay, boolean] | null {
   const w = obj(v);
   const path = w ? str(w.workspacePath) : null;
   const d = w ? displayOf(w.display) : null;
-  return path && d ? [trimPath(path), d] : null;
+  if (!path || !d) return null;
+  const shown = shownDisplay(d, rollupWaitState(serverId, w));
+  return [trimPath(path), shown, shown !== d];
 }
 
 /** A server's live view goes: rows show the summary again until frames
@@ -141,34 +148,36 @@ export function noteLiveActivityFrame(serverId: string, frame: unknown, now = Da
 
   const row = obj(f.row);
   const sid = row ? str(row.sessionId) : null;
-  const d = row ? displayOf(row.display) : null;
-  if (row && sid && d) {
+  const said = row ? displayOf(row.display) : null;
+  if (row && sid && said) {
+    const d = shownDisplay(said, waitState(serverId, row));
+    const own = d !== said;
     const rawPath = str(row.workspacePath);
     const path = rawPath ? trimPath(rawPath) : null;
     const agentName = str(row.agentName);
     const had = sessions[sid];
-    if (!had || had.display !== d || had.path !== path || had.agentName !== agentName) {
-      editSessions()[sid] = { display: d, path, agentName, at: now };
+    if (!had || had.display !== d || had.path !== path || had.agentName !== agentName || !!had.own !== own) {
+      editSessions()[sid] = { display: d, path, agentName, at: now, ...(own ? { own } : {}) };
     }
   }
 
-  const setRollup = (path: string, display: ActivityDisplay) => {
-    if (rollups[path]?.display === display) return;
-    editRollups()[path] = { display, at: now };
+  const setRollup = (path: string, display: ActivityDisplay, own: boolean) => {
+    if (rollups[path]?.display === display && !!rollups[path].own === own) return;
+    editRollups()[path] = { display, at: now, ...(own ? { own } : {}) };
   };
   // K2 0.46.8: a removal carries every rollup as of now.
   if (Array.isArray(f.workspaces)) {
     const seen = new Set<string>();
     for (const w of f.workspaces) {
-      const r = rollupOf(w);
+      const r = rollupOf(serverId, w);
       if (!r) continue;
       seen.add(r[0]);
-      setRollup(r[0], r[1]);
+      setRollup(...r);
     }
     for (const path of Object.keys(rollups)) if (!seen.has(path)) delete editRollups()[path];
   }
-  const one = rollupOf(f.workspace);
-  if (one) setRollup(one[0], one[1]);
+  const one = rollupOf(serverId, f.workspace);
+  if (one) setRollup(...one);
 
   if (!fresh && sessions === prev.sessions && rollups === prev.rollups) return;
   if (fresh && !cur[serverId] && !Object.keys(sessions).length && !Object.keys(rollups).length) return;
@@ -192,7 +201,7 @@ export function liveRowActivity(
   isExtra: boolean,
   sessions: ChatSessions,
   by: "workspace" | "sessions"
-): { display: ActivityDisplay; at: number } | null {
+): LiveRollup | null {
   if (!view) return null;
   if (!isExtra && by === "workspace" && row.path) {
     const r = view.rollups[trimPath(row.path)];
@@ -200,13 +209,15 @@ export function liveRowActivity(
   }
   let display: ActivityDisplay | null = null;
   let at = 0;
+  let own = false;
   for (const [sid, s] of Object.entries(view.sessions)) {
     if (!sessionInRow(sid, s, row, isExtra, sessions)) continue;
     if (isExtra) return s;
     if (display === null || RANK[s.display] > RANK[display]) display = s.display;
     at = Math.max(at, s.at);
+    own ||= !!s.own;
   }
-  return display === null ? null : { display, at };
+  return display === null ? null : { display, at, ...(own ? { own } : {}) };
 }
 
 const ZERO = { subagents: 0, tools: 0, commands: 0 };
@@ -231,7 +242,7 @@ export function liveRowBusy(
   base: RowActivity | null
 ): RowActivity | null | undefined {
   const live = liveRowActivity(view, row, isExtra, sessions, by);
-  if (!live || (baseAt != null && live.at < baseAt)) return undefined;
+  if (!live || (!live.own && baseAt != null && live.at < baseAt)) return undefined;
   if (!isBusy(live.display)) return null;
   if (base && base.display === live.display) return base;
   return LIVE_BUSY[live.display] ?? null;

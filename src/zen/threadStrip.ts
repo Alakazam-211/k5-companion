@@ -112,7 +112,9 @@ function stepOf(turn: ThreadTurn, serverNow: number): ThreadStripStep | null {
         text:
           turn.waitingOn === "question"
             ? "Stuck on a question"
-            : "Stuck on a permission prompt",
+            : turn.waitingOn === "subagent"
+              ? "A subagent is at a permission prompt"
+              : "Stuck on a permission prompt",
         elapsed: inPhase,
       };
     case "delivering":
@@ -124,6 +126,12 @@ function stepOf(turn: ThreadTurn, serverNow: number): ThreadStripStep | null {
 
 function spokenStep(step: ThreadStripStep | null): string {
   return step ? `: ${step.text.replace(/`/g, "")}` : "";
+}
+
+/** What the clock counts from: your message, or (`wait:`, a prompt no turn
+ *  covers: needsYouWatch) the prompt itself. */
+function sinceWords(turn: ThreadTurn, clock: string): string {
+  return turn.turnId.startsWith("wait:") ? `for ${clock}` : `${clock} since your message`;
 }
 
 /** The strip for `turn` at `now` (this clock), or null: nothing to show. */
@@ -147,7 +155,7 @@ export function threadStripView(turn: ThreadTurn, now: number): ThreadStripView 
     };
   }
   const clock = stripClock(serverNow - turn.startedAt);
-  const sinceMessage = `${clock} since your message`;
+  const sinceMessage = sinceWords(turn, clock);
   const step = stepOf(turn, serverNow);
   if (
     turn.phase === "children" &&
@@ -371,6 +379,15 @@ export type ThreadDrawerLine = {
   };
 };
 
+/** The agent has gone on from a wait the server still names (needsYouWatch):
+ *  the line says Working; the detail says what may still be open. */
+function passedWait(turn: ThreadTurn): ThreadStripStep | null {
+  if (turn.state !== "working" || !turn.waitingOn) return null;
+  const text =
+    turn.waitingOn === "subagent" ? "A subagent may still be at a permission prompt" : "It may still have a prompt open";
+  return { kind: "plain", text, elapsed: null };
+}
+
 /** The drawer for `turn` at `now`, or null: nothing to show. */
 export function threadDrawerLine(turn: ThreadTurn, now: number): ThreadDrawerLine | null {
   const view = threadStripView(turn, now);
@@ -426,9 +443,9 @@ export function threadDrawerLine(turn: ThreadTurn, now: number): ThreadDrawerLin
     counters: stripCounters(turn),
     clock: stripClockShort(serverNow - turn.startedAt),
     detail: {
-      head: `${word} · ${elapsed} since your message`,
+      head: `${word} · ${sinceWords(turn, elapsed)}`,
       headShort: `${word} · ${elapsed}`,
-      step: replied || view.tone === "unverifiable" ? null : view.step,
+      step: replied || view.tone === "unverifiable" ? null : view.step ?? passedWait(turn),
       tally,
       children,
       tallyItems: tallyList,

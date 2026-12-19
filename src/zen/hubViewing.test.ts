@@ -99,8 +99,11 @@ describe("the open Thread on the hub (K2 0.46.8 hub-viewing-v1)", () => {
     const act = { kind: "thread_activity", conversation_id: "c1", collection: "activity", id: "a", activity: {} };
     frame(act);
     expect(onItem).toHaveBeenCalledWith(act);
-    frame({ kind: "thread_activity_reset", conversation_id: "c1", turn: { turnId: "t2" } });
-    expect(onTurn).toHaveBeenCalledWith({ turn: { turnId: "t2" } });
+    // As hub_viewing.rs `activity_reset_json` sends it.
+    frame({ kind: "thread_activity_reset", conversation_id: "c1", collection: "activity_reset", seq: 0, id: "t2", activity: { turnId: "t2" } });
+    expect(onTurn).toHaveBeenLastCalledWith({ turn: { turnId: "t2" } });
+    frame({ kind: "thread_activity_reset", conversation_id: "c1", collection: "activity_reset", seq: 0, id: null, activity: null });
+    expect(onTurn).toHaveBeenLastCalledWith({ turn: null });
   });
 
   it("a move is followed: the new conversation's frames come in", () => {

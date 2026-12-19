@@ -53,7 +53,7 @@ vi.mock("../api/projectGroups", () => ({
   postProjectGroupMessage: vi.fn(),
 }));
 
-import { getAgentList, getAllSessions, getCliProjectsList, getThread, getWorkspaceLiveSessions } from "../api/client";
+import { getActivitySnapshot, getAgentList, getAllSessions, getCliProjectsList, getThread, getWorkspaceLiveSessions } from "../api/client";
 import { __resetScopesForTests, noteBootStatus } from "../api/scope";
 import { useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
@@ -174,6 +174,7 @@ afterEach(() => {
   cleanup();
   act(() => useZenStore.getState().closeChat());
   vi.mocked(connectOverlayEvents).mockClear();
+  vi.mocked(getActivitySnapshot).mockResolvedValue({ ok: true, data: { rows: [], workspaces: [] } } as never);
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -215,5 +216,27 @@ describe("Open terminal while the agent needs you", () => {
     act(() => useZenStore.setState((s) => ({ agents: s.agents.map((a) => ({ ...a, shared: true })) })));
     expect(screen.queryByRole("button", { name: /^Terminal/ })).toBeNull();
     for (const [, testId] of LINKS) expect(screen.queryByTestId(testId)).toBeNull();
+  });
+});
+
+describe("the header's badge", () => {
+  it("says what the session says now, in a chat the list never showed and back from its terminal", async () => {
+    const says = (display: string) =>
+      vi.mocked(getActivitySnapshot).mockResolvedValue({
+        ok: true,
+        data: {
+          rows: [{ sessionId: "t-main", agentName: "alpha", display, workspacePath: "/ws", evidenceAt: Date.now(), lead: { state: display, since: Date.now() } }],
+          workspaces: [],
+        },
+      } as never);
+    says("waiting");
+    await openMain();
+    await screen.findByTestId("chat-terminal-needs-you");
+    fireEvent.click(screen.getByRole("button", { name: "Terminal, needs you" }));
+    await expectTerminal("t-main");
+    says("idle");
+    fireEvent.click(screen.getByTestId("zen-terminal-done"));
+    await waitFor(() => expect(useZenStore.getState().threadAddr).toBe("alpha"));
+    await waitFor(() => expect(screen.queryByTestId("chat-terminal-needs-you")).toBeNull());
   });
 });

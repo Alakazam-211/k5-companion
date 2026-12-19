@@ -1111,17 +1111,34 @@ export function ChatsList() {
     const frames = subscribeAppEvents(zen, isActivityChangedFrame, () => {}, (f) =>
       useZenStore.getState().applyActivityFrame(f, listUpRef.current ? undefined : { quiet: true })
     );
-    // Hidden, the list doesn't re-read on a reopen: frames may have been
-    // missed, so the mirror isn't shown on return.
+    // Hidden on a reopen: frames may have been missed, so the mirror isn't
+    // shown on return, and the open chat's marks (the header's triangle,
+    // the strip) need a read now.
     const offSignal = onServerSignal((id, signal) => {
       if (id !== zen.id || listUpRef.current || (signal !== "reopened" && signal !== "lagged")) return;
       quietFed.current = null;
+      void useZenStore.getState().refreshActivity();
     });
     return () => {
       frames.stop();
       offSignal();
     };
   }, [source, zen]);
+
+  // A chat open over the list: its header and strip show the same activity.
+  // Opened from the list the frames go on from what it showed; a chat that
+  // came up some other way (back from the terminal, a notification) and an
+  // app back in front read it once.
+  useEffect(() => {
+    if (source !== "live" || zenScreen !== "thread") return;
+    const fed = quietFed.current;
+    if (!fed || fed.id !== zen.id || fed.gen !== framesGen.current) void refreshActivity();
+    const onVis = () => {
+      if (document.visibilityState === "visible") void refreshActivity();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [source, zenScreen, refreshActivity, zen]);
 
   // Agent status: re-read the activity snapshot while the list is up. The
   // list stays mounted (hidden) under an open Thread; it does not poll then.

@@ -137,14 +137,17 @@ export function Zen() {
   const screen = useZenStore((s) => s.screen);
   const agentId = useZenStore((s) => s.agentId);
   const agents = useZenStore((s) => s.agents);
+  const [stripNeedsYou, setStripNeedsYou] = useState(false);
   /** The open chat's agent needs you (owner 2026-12-12): the list's
    *  triangle, on the header's Terminal button, where the answer goes. */
-  const openNeedsYou = useZenStore((s) => {
+  const rowNeedsYou = useZenStore((s) => {
     if (s.agentSource !== "live" || !s.agentId) return false;
     const a = s.agents.find((x) => x.id === s.agentId);
     if (!a) return false;
     return activityForRow(a, s.activity, isOverlayExtraAddr(a.addr), s.chatSessions)?.display === "waiting";
   });
+  // ... and the strip's word: one answer (needsYouWatch).
+  const openNeedsYou = rowNeedsYou || stripNeedsYou;
   const agentSource = useZenStore((s) => s.agentSource);
   const fileSource = useZenStore((s) => s.fileSource);
   const agentError = useZenStore((s) => s.agentError);
@@ -1119,6 +1122,7 @@ export function Zen() {
               roomQueuesInput={room.failure?.queuesInput === true}
               onComposerInput={noteRoomInput}
               onOpenTerminal={groupChat || sharedChat ? undefined : openThreadTerminal}
+              onNeedsYou={setStripNeedsYou}
             />
           </PaneErrorBoundary>
           {/* Chatter (with the workspace's heartbeats), the page right of

@@ -54,9 +54,14 @@ export type ThreadTurn = {
   subagentsDone: number;
   background: number;
   tally: ThreadTurnTally;
-  waitingOn: "permission" | "question" | null;
+  /** `subagent`: a subagent of it is at a prompt (its body says
+   *  "permission" for both, and names its children's states). */
+  waitingOn: "permission" | "question" | "subagent" | null;
   end: ThreadTurnEnd | null;
   rev: number;
+  /** Server ms: the newest evidence behind this body. A server that sends
+   *  none (before 0.46.5): when it made the body. */
+  evidenceAt?: number;
   /** `serverNow − Date.now()` at receipt. Server time = `Date.now() + skewMs`. */
   skewMs: number;
 };
@@ -86,6 +91,11 @@ function finite(v: unknown): number | null {
 function count(v: unknown): number {
   const n = finite(v);
   return n !== null && n > 0 ? Math.floor(n) : 0;
+}
+
+/** A child in `children` (schema 2: `{kind, state, label, since}`) waits. */
+function childWaits(children: unknown): boolean {
+  return Array.isArray(children) && children.some((c) => (c as { state?: unknown } | null)?.state === "waiting");
 }
 
 /** One activity body, or null when it isn't one. */
@@ -127,9 +137,14 @@ export function coerceThreadTurn(raw: unknown, receivedAt: number): ThreadTurn |
       edit: count(t.edit),
     },
     waitingOn:
-      a.waitingOn === "permission" || a.waitingOn === "question" ? a.waitingOn : null,
+      a.waitingOn === "permission" && childWaits(a.children)
+        ? "subagent"
+        : a.waitingOn === "permission" || a.waitingOn === "question"
+          ? a.waitingOn
+          : null,
     end,
     rev: finite(a.rev) ?? 0,
+    evidenceAt: finite(a.evidenceAt) ?? serverNow,
     skewMs: serverNow - receivedAt,
   };
 }
@@ -148,6 +163,17 @@ export function isActivityFrame(raw: unknown): boolean {
     !!raw &&
     typeof raw === "object" &&
     (raw as { collection?: unknown }).collection === "activity"
+  );
+}
+
+/** `{collection:"activity_reset", activity: body|null}`: the overlay socket
+ *  fell behind and turn frames were lost (the end of a wait or of the turn
+ *  may be one), so the server sends the turn as it is now. */
+export function isActivityResetFrame(raw: unknown): raw is { activity?: unknown } {
+  return (
+    !!raw &&
+    typeof raw === "object" &&
+    (raw as { collection?: unknown }).collection === "activity_reset"
   );
 }
 

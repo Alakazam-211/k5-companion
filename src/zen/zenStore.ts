@@ -204,6 +204,7 @@ import {
   NO_CHAT_SESSIONS,
   parseActivitySnapshot,
   sameActivity,
+  type ActivityDisplay,
   type ActivitySnapshot,
   type ChatSessions,
 } from "./agentActivity";
@@ -226,6 +227,7 @@ import { nextDrawerOrigin, readDrawerOrigin, writeDrawerOrigin } from "./session
 import { canSidecar, type ActiveLlm } from "./llmPresets";
 import { markGroupSeenAt, type GroupPreview } from "./projectChats";
 import { activityForRow } from "./agentActivity";
+import { shownDisplay, waitState } from "./promptWait";
 import { noteTurnFrame, setTurnMarkView } from "./turnMarks";
 import { noteAgentSend } from "./groups/homeRowStamp";
 import { noteShareSend } from "../lib/shareTargets";
@@ -416,11 +418,16 @@ type ZenState = {
   activity: ActivitySnapshot;
   /** Main-chat vs other PTY ids, so a main row skips its sidecars' work. */
   chatSessions: ChatSessions;
-  refreshActivity: () => Promise<void>;
+  /** Re-read it. Resolves to what this read said (its times too: the store
+   *  keeps the old object while nothing on screen changed), or to nothing
+   *  when there was no read or it failed. */
+  refreshActivity: () => Promise<ActivitySnapshot | void>;
   /** A hub `activity_changed` frame for the active server (speed PRD A2).
    *  `quiet` (the list is hidden under an open chat): the frame goes into
    *  the mirror only, nothing on screen changes and nothing is read; one
-   *  that doesn't follow on drops the mirror (the return re-reads). */
+   *  that doesn't follow on drops the mirror (the return re-reads). Not so
+   *  for the open chat's own agent, whose mark is on screen: its changes
+   *  are shown, and a broken chain is re-read. */
   applyActivityFrame: (frame: unknown, opts?: { quiet?: boolean }) => void;
   /** Back on the list: show the mirror the quiet frames kept current, at
    *  once (the snapshot re-read follows). No-op without a mirror. */
@@ -634,6 +641,26 @@ function resyncActivitySoon(get: () => ZenState): void {
     activityResyncAt = Date.now();
     void get().refreshActivity();
   }, wait);
+}
+
+/** The agent whose chat is on screen, if any. */
+function openChatRow(s: ZenState): StubAgent | undefined {
+  if (s.screen !== "thread" || !s.agentId) return undefined;
+  const a = s.agents.find((x) => x.id === s.agentId);
+  return a && a.kind !== "group" && a.path ? a : undefined;
+}
+
+/** Does this `activity_changed` frame change how a session in the open
+ *  agent's workspace shows (`shown` is what is on screen)? */
+function frameMovesRow(serverId: string, frame: unknown, open: StubAgent, shown: ActivitySnapshot): boolean {
+  const f = frame as { row?: { sessionId?: unknown; display?: ActivityDisplay; workspacePath?: unknown } | null; removed?: unknown };
+  const trim = (p: unknown) => (typeof p === "string" ? p.replace(/\/+$/, "") : null);
+  const here = trim(open.path);
+  if (typeof f.removed === "string") return shown.bySession[f.removed]?.path === here;
+  const sid = f.row?.sessionId;
+  if (typeof sid !== "string" || trim(f.row?.workspacePath) !== here) return false;
+  const d = f.row?.display;
+  return !!d && shown.bySession[sid]?.display !== shownDisplay(d, waitState(serverId, f.row));
 }
 
 function nextFrame(fn: () => void): void {
@@ -1652,9 +1679,11 @@ export const useZenStore = create<ZenState>((set, get) => ({
           }
           body = activityMirrorBody(scope.id) ?? r.data;
         }
-        commitListActivity(get, set, scope.id, parseActivitySnapshot(body));
+        const next = parseActivitySnapshot(body, scope.id);
+        commitListActivity(get, set, scope.id, next);
         // A frame meanwhile that doesn't follow on: read once more.
         if (again) resyncActivitySoon(get);
+        return next;
       } else if (r.status === 404 && get().activity !== EMPTY_ACTIVITY) {
         // Pre-0.45 server: keep the list plain.
         dropHeldListWork(ACTIVITY_HOLD_KEY);
@@ -1675,6 +1704,8 @@ export const useZenStore = create<ZenState>((set, get) => ({
     // ✓ / × marks: a turn's end (the unread socket may feed the same
     // frame; the second is skipped by its seq).
     noteTurnFrame(scope.id, frame);
+    // Every step of a wait counts, also the ones no list shows.
+    waitState(scope.id, (frame as { row?: unknown } | null)?.row);
     const mem = activityMem.get(scope.id);
     if (mem.inFlight) {
       // A snapshot is being read: these apply on top of it.
@@ -1684,9 +1715,15 @@ export const useZenStore = create<ZenState>((set, get) => ({
     const result = applyLiveActivityFrame(scope.id, frame);
     if (result === "old") return;
     if (opts?.quiet) {
-      // Hidden list: no commit, no read. A mirror that may be stale goes,
-      // so the return shows the snapshot's answer, not old dots.
-      if (result === "resync" || result === "applied-resync") dropActivityMirror(scope.id);
+      // Hidden list: no commit, no read, except for the agent whose chat is
+      // open: its header's mark and its strip are on screen. A mirror that
+      // may be stale goes, so the return shows the snapshot's answer, not
+      // old dots.
+      const open = openChatRow(get());
+      if (result === "resync" || result === "applied-resync") {
+        dropActivityMirror(scope.id);
+        if (open) resyncActivitySoon(get);
+      } else if (open && frameMovesRow(scope.id, frame, open, get().activity)) get().commitActivityMirror();
       return;
     }
     if (result === "resync") {
@@ -1700,7 +1737,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
       activityCommitQueued = false;
       if (zenId() !== scope.id) return;
       const body = activityMirrorBody(scope.id);
-      if (body) commitListActivity(get, set, scope.id, parseActivitySnapshot(body));
+      if (body) commitListActivity(get, set, scope.id, parseActivitySnapshot(body, scope.id));
     });
   },
   commitActivityMirror: () => {
@@ -1713,7 +1750,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     if (!body) return;
     // At once, even mid-scroll: the mirror is newer than anything held.
     dropHeldListWork(ACTIVITY_HOLD_KEY);
-    commitActivity(get, set, parseActivitySnapshot(body));
+    commitActivity(get, set, parseActivitySnapshot(body, scope.id));
   },
   refreshThreadPreviews: async (opts) => {
     if (get().agentSource !== "live") return;

@@ -314,6 +314,8 @@ export function ThreadWorkingStrip({
   // The last live turn shown: what a supersede holds up.
   const lastLive = useRef<ThreadTurn | null>(null);
   if (own && turn && turn.end === null) lastLive.current = turn;
+  // Taken down with nothing held: a late superseded end brings nothing back.
+  else if (!turn && !held) lastLive.current = null;
   const holdFrom =
     !own &&
     turn?.end?.reason === "superseded" &&

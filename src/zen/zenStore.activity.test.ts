@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // MA21: Zen's server is a fake scope (`zen()`), not mocked globals.
 vi.mock("./zenScope", async () => (await import("../test/zenScopeMock")).zenScopeModule);
@@ -189,6 +189,41 @@ describe("activity from hub frames (speed PRD A2)", () => {
     expect(useZenStore.getState().activity).toBe(shown);
     await new Promise((r) => setTimeout(r, 2050));
     expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  // The open chat's header badge and strip are on screen though the list
+  // isn't: its own agent's changes show at once, with the lists' rows.
+  describe("under an open chat", () => {
+    const openChat = (path: string) =>
+      useZenStore.setState({
+        screen: "thread",
+        agentId: "a",
+        agents: [{ id: "a", name: "a", initial: "A", path, addr: "a" }],
+      });
+    afterEach(() => useZenStore.setState({ screen: "list", agentId: "", agents: [] }));
+
+    it("a quiet frame for the open agent shows; another agent's doesn't", () => {
+      openChat("/w/");
+      useZenStore.getState().applyActivityFrame(frame(11, "waiting"), { quiet: true });
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("waiting");
+      useZenStore.getState().applyActivityFrame(frame(12, "idle"), { quiet: true });
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("idle");
+      openChat("/elsewhere");
+      useZenStore.getState().applyActivityFrame(frame(13, "waiting"), { quiet: true });
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("idle");
+      expect(getActivitySnapshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("a broken chain is read again", async () => {
+      openChat("/w");
+      vi.mocked(getActivitySnapshot).mockResolvedValue({
+        ok: true,
+        data: { ...SNAP, seq: 20, rows: [{ ...SNAP.rows[0], display: "waiting" }] } as never,
+      });
+      useZenStore.getState().applyActivityFrame(frame(14, "waiting"), { quiet: true });
+      await new Promise((r) => setTimeout(r, 2050));
+      expect(useZenStore.getState().activity.bySession.m.display).toBe("waiting");
+    });
   });
 
   // A list re-render inside a scroll frame is a visible pause: the lists'

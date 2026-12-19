@@ -318,7 +318,7 @@ export async function refreshServerSnapshot(serverId: string): Promise<void> {
     const askedAt = Date.now();
     const r = await getActivitySnapshot(scope);
     if (!r.ok) return;
-    const next = parseActivitySnapshot(r.data);
+    const next = parseActivitySnapshot(r.data, serverId);
     const gen = gens.get(serverId) ?? 0;
     // Held while a list scrolls (lib/listScroll); the latest read wins.
     afterListScroll(snapshotHoldKey(serverId), () => {
