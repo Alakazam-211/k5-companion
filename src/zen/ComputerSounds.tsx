@@ -81,7 +81,6 @@ function useComputerSounds(scope: ServerScope): { prefs: NotifyPrefs | null; clo
   useEffect(() => {
     if (!on) return;
     const store = useNotifyPrefsStore.getState();
-    store.clearSoundError(id);
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let pause = READ_AGAIN_MS;
@@ -116,6 +115,12 @@ function useComputerSounds(scope: ServerScope): { prefs: NotifyPrefs | null; clo
   return { prefs: closed ? null : prefs ?? null, closed: closed ?? null };
 }
 
+/** A page just opened doesn't start with an old "Could not save". Only
+ *  then: a line about a change a new session dropped has to stay. */
+function useFreshErrors(serverId: string): void {
+  useEffect(() => useNotifyPrefsStore.getState().clearSoundError(serverId), [serverId]);
+}
+
 function Note({ children, error = false, testId }: { children: ReactNode; error?: boolean; testId: string }) {
   return (
     <span
@@ -146,6 +151,7 @@ function SoundSection({ label, testId, children }: { label: string; testId: stri
  *  chat's agent drawer. */
 export function AgentSoundGroup({ scope, projectId }: { scope: ServerScope; projectId: string }) {
   const { prefs } = useComputerSounds(scope);
+  useFreshErrors(scope.id);
   const failed = useNotifyPrefsStore((s) => s.soundErrors[scope.id] ?? null);
   const ws = workspacePrefFor(prefs ?? undefined, { projectId });
   if (!ws || ws.sound === undefined) return null;
@@ -195,8 +201,15 @@ export function AgentSoundGroup({ scope, projectId }: { scope: ServerScope; proj
   );
 }
 
-/** Sound for every agent on a server, and what makes one. */
+/** Sound for every agent on a server, and what makes one. Starts over with
+ *  each session: a question one login left open is not the next one's. */
 export function ServerSoundsGroup({ serverId }: { serverId: string }) {
+  const session = useServersStore((s) => s.tokens[serverId] ?? "");
+  useFreshErrors(serverId);
+  return <ServerSounds key={session} serverId={serverId} />;
+}
+
+function ServerSounds({ serverId }: { serverId: string }) {
   const { prefs, closed } = useComputerSounds(scopeFor(serverId));
   const failed = useNotifyPrefsStore((s) => s.soundErrors[serverId] ?? null);
   /** Waiting for a yes: this would replace the choices per agent. */

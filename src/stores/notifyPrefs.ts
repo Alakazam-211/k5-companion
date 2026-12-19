@@ -11,8 +11,8 @@ import {
   type NotifySoundWhen,
   type NotifyWorkspacePref,
 } from "../api/client";
-import { bootInfoFor, notifySoundOn, scopeFor } from "../api/scope";
-import { onServerForget } from "./servers";
+import { bootInfoFor, notifySoundOn, scopeFor, type ServerScope } from "../api/scope";
+import { onServerForget, onServerLeave, useServersStore } from "./servers";
 
 // Thread push prefs, per saved server (K2 0.45.5 `thread-push-v1`). Keyed
 // by server id (MA2); every call runs on `scopeFor(serverId)` (MS32).
@@ -26,8 +26,15 @@ import { onServerForget } from "./servers";
 // The same record holds the person's computer sounds (K5 0.47.7
 // `notify-sound-v1`): which agents make a sound on their computers. Gate
 // two: `sound` is sent only while the server lists that feature
-// (`notifySoundOn`, read at the moment of sending), because an older server
-// answers 200 and drops it. It has nothing to do with this phone's pushes.
+// (`notifySoundOn`, read when it is chosen and again when the request goes
+// out), because an older server answers 200 and drops it. It has nothing to
+// do with this phone's pushes.
+//
+// ONE LOGIN: all of it is one person's. A saved server keeps its id when
+// someone else signs in, so every change and every read is tied to the
+// login (name and token) it started with: it goes out only with that one,
+// and its answer counts only while that one stands. Another person, or
+// nobody, signed in: what was held is forgotten at once.
 
 /** What a read came to: "later" may be tried again by itself; "signin"
  *  waits for a new session; "refused" hides the sounds (`soundClosed`). */
@@ -81,8 +88,50 @@ interface NotifyPrefsState {
   /** What makes a sound. */
   setSoundWhen: (serverId: string, when: NotifySoundWhen) => Promise<boolean>;
   clearSoundError: (serverId: string) => void;
+  /** The server's login changed. `same`: the same person, with a new
+   *  session: what is shown stays, changes not saved yet are dropped. Else
+   *  everything of theirs goes. */
+  loginChanged: (serverId: string, same: boolean) => void;
   forget: (serverId: string) => void;
 }
+
+/** Who is signed in to a saved server, and with which session. */
+interface Login {
+  user: string;
+  token: string;
+}
+
+type Saved = Pick<ReturnType<typeof useServersStore.getState>, "servers" | "tokens">;
+
+function loginIn(s: Saved, serverId: string): Login {
+  const user = s.servers.find((x) => x.id === serverId)?.username ?? "";
+  return { user: user.trim().toLowerCase(), token: s.tokens[serverId] ?? "" };
+}
+
+const loginOf = (serverId: string): Login => loginIn(useServersStore.getState(), serverId);
+const sameLogin = (a: Login, b: Login) => a.user === b.user && a.token === b.token;
+
+/** `scope` for one request that may go out only while `ok` holds. The token
+ *  is read when the request really leaves (it may wait for one of the
+ *  server's places, or go twice), so that is where it is refused. The name
+ *  too: the answer's role isn't noted for someone else. */
+function whileOk(scope: ServerScope, ok: () => boolean): ServerScope {
+  const held =
+    (read: () => string): (() => string) =>
+    () => {
+      if (!ok()) throw new Error(SESSION_CHANGED);
+      return read();
+    };
+  return Object.create(scope, {
+    id: { value: scope.id, enumerable: true },
+    token: { value: held(() => scope.token()), enumerable: true },
+    username: { value: held(() => scope.username()), enumerable: true },
+  }) as ServerScope;
+}
+
+/** Why a change was dropped, after "Could not save: " on a bell. */
+const SESSION_CHANGED = "your sign-in changed";
+const SOUND_NOT_SAVED = "Could not save. Try again later.";
 
 /** An agent's sound when nobody chose for it alone: the choice for every
  *  agent, else the default. The default also takes the agent's own shared
@@ -168,14 +217,23 @@ function soundErrorText(r: ApiResponse<unknown> | null): string {
   }
   // The route's own hint (a 400): what was wrong, in its words.
   if (r?.status === 400 && r.error) return `Could not save: ${r.error}`;
-  return "Could not save. Try again later.";
+  return SOUND_NOT_SAVED;
+}
+
+interface Op {
+  body: NotifyPrefsWrite;
+  /** The sound switch it belongs to; null: a bell. */
+  soundAt: string | null;
+  /** Who made it. */
+  login: Login;
+  done: (ok: boolean) => void;
 }
 
 /** Writes to one server still under way: what it last said, and the
  *  changes shown on top of it, sent one after another. */
 interface Lane {
   base: NotifyPrefs;
-  ops: { body: NotifyPrefsWrite; soundAt: string | null; done: (ok: boolean) => void }[];
+  ops: Op[];
   /** A read was asked for, or came back, in the meantime: read again after. */
   reread: boolean;
 }
@@ -192,22 +250,20 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
     turns.set(id, ++turn);
     return turn;
   };
-  /** The login each server's prefs were read with. */
-  const readAs = new Map<string, string>();
-  /** What a server that refused for good was asked with. */
-  const closedFor = new Map<string, string>();
-  const askedWith = (id: string, why: SoundClosed["why"]) =>
-    why === "reserved" ? scopeFor(id).username() : bootInfoFor(id)?.instanceId ?? "";
+  /** The run of the server that said it has no such route: one that
+   *  restarted is maybe newer. */
+  const closedBoot = new Map<string, string>();
+  const bootOf = (id: string) => bootInfoFor(id)?.instanceId ?? "";
 
   const put = (serverId: string, p: NotifyPrefs) => set({ prefs: { ...get().prefs, [serverId]: p } });
 
   function close(serverId: string, c: SoundClosed): void {
-    closedFor.set(serverId, askedWith(serverId, c.why));
+    closedBoot.set(serverId, bootOf(serverId));
     set({ soundClosed: { ...get().soundClosed, [serverId]: c } });
   }
 
   function reopen(serverId: string): void {
-    closedFor.delete(serverId);
+    closedBoot.delete(serverId);
     if (!get().soundClosed[serverId]) return;
     const { [serverId]: _c, ...soundClosed } = get().soundClosed;
     set({ soundClosed });
@@ -216,25 +272,35 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
   /** Refused for good, and nothing changed since. */
   function shut(serverId: string): boolean {
     const c = get().soundClosed[serverId];
-    return !!c && c.why !== "role" && closedFor.get(serverId) === askedWith(serverId, c.why);
+    return c?.why === "reserved" || (c?.why === "no-route" && closedBoot.get(serverId) === bootOf(serverId));
+  }
+
+  /** May sound choices go to this server now? */
+  const soundOpen = (serverId: string) => notifySoundOn(scopeFor(serverId)) && !get().soundClosed[serverId];
+
+  /** The line for a change that was not saved. */
+  function notSaved(serverId: string, soundAt: string | null, soundText: string, bellText: string): void {
+    if (soundAt === null) set({ errors: { ...get().errors, [serverId]: bellText } });
+    else set({ soundErrors: { ...get().soundErrors, [serverId]: { at: soundAt, text: soundText } } });
   }
 
   async function drain(serverId: string, lane: Lane): Promise<void> {
     while (lane.ops.length) {
       const op = lane.ops[0];
+      // Checked here and again as the request leaves: it belongs to the
+      // login that made it, and a sound only goes to a server that takes it.
+      const ok = () => sameLogin(op.login, loginOf(serverId)) && (op.soundAt === null || soundOpen(serverId));
       let r: ApiResponse<unknown> | null = null;
       let error: string | null = null;
       try {
-        r = await setNotifyPrefs(scopeFor(serverId), op.body);
+        if (!ok()) throw new Error(SESSION_CHANGED);
+        r = await setNotifyPrefs(whileOk(scopeFor(serverId), ok), op.body);
         if (!r.ok) error = r.error || "Could not save";
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
       }
-      // Forgotten meanwhile: nothing left to show it on.
-      if (lanes.get(serverId) !== lane) {
-        for (const left of lane.ops) left.done(false);
-        return;
-      }
+      // Another login, or the server is gone: `dropLane` finished them all.
+      if (lanes.get(serverId) !== lane) return;
       lane.ops.shift();
       if (error === null) {
         const fresh = parseNotifyPrefs(r?.data);
@@ -243,9 +309,10 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
       } else if (op.soundAt !== null) {
         const closed = r && closedBy(r);
         if (closed) close(serverId, closed);
-        else set({ soundErrors: { ...get().soundErrors, [serverId]: { at: op.soundAt, text: soundErrorText(r) } } });
+        // No line where the switches are hidden.
+        else if (soundOpen(serverId)) notSaved(serverId, op.soundAt, soundErrorText(r), error);
       } else {
-        set({ errors: { ...get().errors, [serverId]: error } });
+        notSaved(serverId, null, "", error);
       }
       put(serverId, lane.ops.reduce((p, o) => applyWrite(p, o.body), lane.base));
       op.done(error === null);
@@ -253,6 +320,17 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
     lanes.delete(serverId);
     nextTurn(serverId);
     if (lane.reread) void get().refresh(serverId);
+  }
+
+  /** End a server's writes now: none of those left goes out, and the answer
+   *  to the one that did is ignored. */
+  function dropLane(serverId: string): Lane | undefined {
+    const lane = lanes.get(serverId);
+    if (!lane) return undefined;
+    lanes.delete(serverId);
+    nextTurn(serverId);
+    for (const op of lane.ops) op.done(false);
+    return lane;
   }
 
   function write(serverId: string, body: NotifyPrefsWrite, soundAt: string | null = null): Promise<boolean> {
@@ -265,7 +343,7 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
     if (soundAt === null) set({ errors: { ...get().errors, [serverId]: null } });
     else set({ soundErrors: { ...get().soundErrors, [serverId]: null } });
     return new Promise((done) => {
-      lane.ops.push({ body, soundAt, done });
+      lane.ops.push({ body, soundAt, login: loginOf(serverId), done });
       if (running) return;
       lanes.set(serverId, lane);
       void drain(serverId, lane);
@@ -274,7 +352,7 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
 
   /** Every sound write: never to a server without the feature. */
   function writeSound(serverId: string, at: string, body: NotifyPrefsWrite): Promise<boolean> {
-    if (!notifySoundOn(scopeFor(serverId)) || get().soundClosed[serverId]) return Promise.resolve(false);
+    if (!soundOpen(serverId)) return Promise.resolve(false);
     return write(serverId, body, at);
   }
 
@@ -299,9 +377,6 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
     },
 
     load: async (serverId) => {
-      // Another login on this server: the last one's choices aren't theirs.
-      const was = readAs.get(serverId);
-      if (was !== undefined && was !== scopeFor(serverId).username()) get().forget(serverId);
       if (!(await get().probe(serverId))) return "later";
       return get().refresh(serverId);
     },
@@ -316,12 +391,16 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
       }
       const mine = nextTurn(serverId);
       reads.set(serverId, mine);
+      const login = loginOf(serverId);
+      const ok = () => sameLogin(login, loginOf(serverId));
       let r: ApiResponse<unknown> | undefined;
       try {
-        r = await getNotifyPrefs(scopeFor(serverId));
+        r = await getNotifyPrefs(whileOk(scopeFor(serverId), ok));
       } catch {
         /* keep the last good read */
       }
+      // Whatever it says, it is about another login.
+      if (!ok()) return "later";
       if (turns.get(serverId) !== mine) {
         // A newer read stands in for this one. A change was made meanwhile:
         // this answer may be from before it, so read again after it.
@@ -339,7 +418,6 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
       }
       const p = parseNotifyPrefs(r.data);
       if (!p) return "later";
-      readAs.set(serverId, scopeFor(serverId).username());
       reopen(serverId);
       put(serverId, p);
       return "ok";
@@ -361,17 +439,30 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
       if (get().soundErrors[serverId]) set({ soundErrors: { ...get().soundErrors, [serverId]: null } });
     },
 
+    loginChanged: (serverId, same) => {
+      const lane = dropLane(serverId);
+      if (same) {
+        if (!lane) return;
+        put(serverId, lane.base);
+        for (const op of lane.ops) notSaved(serverId, op.soundAt, SOUND_NOT_SAVED, SESSION_CHANGED);
+        return;
+      }
+      // What the server can do (`threadPush`) stays: it isn't the person's.
+      const { threadPush } = get();
+      get().forget(serverId);
+      set({ threadPush });
+    },
+
     forget: (serverId) => {
+      dropLane(serverId);
       const { [serverId]: _p, ...prefs } = get().prefs;
       const { [serverId]: _t, ...threadPush } = get().threadPush;
       const { [serverId]: _e, ...errors } = get().errors;
       const { [serverId]: _s, ...soundErrors } = get().soundErrors;
       const { [serverId]: _c, ...soundClosed } = get().soundClosed;
-      lanes.delete(serverId);
       turns.delete(serverId);
       reads.delete(serverId);
-      readAs.delete(serverId);
-      closedFor.delete(serverId);
+      closedBoot.delete(serverId);
       set({ prefs, threadPush, errors, soundErrors, soundClosed });
     },
   };
@@ -379,6 +470,22 @@ export const useNotifyPrefsStore = create<NotifyPrefsState>((set, get) => {
 
 // A removed or re-keyed server starts over (MA2).
 onServerForget((id) => useNotifyPrefsStore.getState().forget(id));
+// Signing out, or pairing again over this login.
+onServerLeave((server) => useNotifyPrefsStore.getState().loginChanged(server.id, false));
+// Any other way a login ends or changes (a sign-in over the old one, a
+// session that died, a changed password). Runs inside the change itself, so
+// nothing is drawn or sent for the new login before.
+useServersStore.subscribe((now, before) => {
+  if (now.tokens === before.tokens && now.servers === before.servers) return;
+  const held = useNotifyPrefsStore.getState();
+  const ids = new Set([held.prefs, held.errors, held.soundErrors, held.soundClosed].flatMap((m) => Object.keys(m)));
+  for (const id of ids) {
+    const was = loginIn(before, id);
+    const is = loginIn(now, id);
+    if (sameLogin(was, is)) continue;
+    held.loginChanged(id, was.user === is.user && !!was.token && !!is.token);
+  }
+});
 
 /** True once that server is known to have `thread-push-v1`. */
 export function threadPushOn(serverId: string | null | undefined): boolean {

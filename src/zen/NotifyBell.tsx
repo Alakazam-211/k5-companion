@@ -59,16 +59,19 @@ export function followNotifyPrefs(serverId: string): () => void {
  *  first; a server without `thread-push-v1` is never asked), and refetch on
  *  `notify_prefs_changed` from the server's app-event hub — the active
  *  server's, and an open room's on another server (one carrier per
- *  server, MS25). */
+ *  server, MS25). All of it again for a new login or session. */
 export function useNotifyPrefsLive(serverIds: string[]): void {
   const activeServerId = useServersStore((s) => s.activeServerId);
   const roomId = useRoomServer((s) => s.serverId);
   const tokens = useServersStore((s) => s.tokens);
   const key = serverIds.filter((id) => tokens[id]).join(",");
+  const sessions = serverIds.map((id) => tokens[id] ?? "").join(",");
+  const activeToken = activeServerId ? tokens[activeServerId] : undefined;
+  const roomToken = roomId ? tokens[roomId] : undefined;
   useEffect(() => {
     const { load } = useNotifyPrefsStore.getState();
     for (const id of key ? key.split(",") : []) void load(id);
-  }, [key]);
+  }, [key, sessions]);
   const activeOn = useNotifyPrefsStore(
     (s) => !!activeServerId && s.threadPush[activeServerId] === true
   );
@@ -76,9 +79,9 @@ export function useNotifyPrefsLive(serverIds: string[]): void {
   useEffect(() => {
     if (!activeServerId || !activeOn) return;
     return followNotifyPrefs(activeServerId);
-  }, [activeServerId, activeOn]);
+  }, [activeServerId, activeOn, activeToken]);
   useEffect(() => {
     if (!roomId || !roomOn) return;
     return followNotifyPrefs(roomId);
-  }, [roomId, roomOn]);
+  }, [roomId, roomOn, roomToken]);
 }
