@@ -143,7 +143,10 @@ function badgeStateOf(serverId: string): { asOf: number; fresh: Record<string, n
 }
 
 function touch(serverId: string, kind: string, id: string): void {
-  if (kind === "thread" && id) badgeStateOf(serverId).fresh[id] = Date.now();
+  if (kind !== "thread" || !id) return;
+  // Told after the summary began, even within the same millisecond.
+  const b = badgeStateOf(serverId);
+  b.fresh[id] = Math.max(Date.now(), b.asOf + 1);
 }
 
 /** Per server: its unread Home chat conversations (people and channels),
