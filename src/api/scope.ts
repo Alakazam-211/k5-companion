@@ -50,6 +50,12 @@ import {
  *  view, whatever its tier switch says. */
 export const FEATURE_PERMISSION_CARD_TIERS = "cards-v3" as const;
 
+/** K2 0.46.20+: the two kinds of permission card. Listed while the
+ *  server's card tiers are on; `GET /cli/cards/agents` (each agent's
+ *  General and Admin card switches) answers only then. K2's name
+ *  (k2_core::permission::TIERS_FEATURE_KEY). */
+export const FEATURE_CARD_TIERS = "card-tiers-v1" as const;
+
 /** K2 0.46.20+: the agent drawer's Agent tab changes switches through
  *  `POST /cli/agent-access/set`, one tap on or off (K5 0.47.0: the role
  *  decides, no confirm); zen/agentAccess decides which. Absent → every
@@ -273,6 +279,11 @@ export const DAEMON_FEATURES = [
   // absent → `cards=2` exactly as before. Keyed on this alone, whatever
   // the server's switch says.
   FEATURE_PERMISSION_CARD_TIERS,
+  // K2 0.46.20+: the card tiers switch is on. Read by an agent's
+  // Permissions (zen/cardSwitches): its "General cards" and "Admin
+  // permission cards" switches, read from `/cli/cards/agents`; absent →
+  // neither shows, nothing is asked.
+  FEATURE_CARD_TIERS,
   // K2: the agent drawer's switches through one route
   // (`/cli/agent-access/set`), one tap on or off. Read by the drawer's
   // Agent tab (zen/agentAccess); absent → read-only switches, nothing sent.
@@ -1000,6 +1011,26 @@ export function permissionCardsOn(scope: ServerScope): boolean {
 /** K2 0.46.19/20 permission card tiers: this server serves `cards=3`. */
 export function permissionCardTiersOn(scope: ServerScope): boolean {
   return !!scope.id && scope.supports(FEATURE_PERMISSION_CARD_TIERS);
+}
+
+/** Are the server's card tiers on (`card-tiers-v1`)? Unknown / removed →
+ *  false. */
+export function cardTiersOn(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports(FEATURE_CARD_TIERS);
+  } catch {
+    return false;
+  }
+}
+
+/** Is the server's permission cards switch on (`permission-cards-v1`, listed
+ *  only while it is)? Unknown / removed → false. */
+export function permissionCardsSwitchOn(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports("permission-cards-v1");
+  } catch {
+    return false;
+  }
 }
 
 /** Does `scope`'s server take agent switch writes from a phone? Unknown /

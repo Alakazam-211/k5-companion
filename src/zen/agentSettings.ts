@@ -66,7 +66,10 @@ export type AccessToggle =
   | "compute"
   | "compute_operate"
   | "projects_manage"
-  | "create_connections";
+  | "create_connections"
+  // The two card switches (zen/cardSwitches), read from /cli/cards/agents.
+  | "general_cards"
+  | "permission_cards";
 
 export type AppCore = "db" | "files" | "thread" | "mail" | "sew";
 
@@ -99,12 +102,17 @@ export type AccessSwitch = {
   parent?: string;
   /** 5d's sub-switches: drawn under {@link APP_CORES_LABEL}. */
   group?: "app_cores";
+  /** A line under the label saying what it does (the desktop's hint). */
+  hint?: string;
+  /** A muted line under the switch about its state (the card switches'
+   *  "off for every agent"). */
+  info?: string;
 };
 
 type Spec = {
   /** A function when it names the server's product. */
   label: string | ((product: string) => string);
-  toggle: Exclude<AccessToggle, "app_core">;
+  toggle: Exclude<AccessToggle, "app_core" | "general_cards" | "permission_cards">;
   key: string;
   master?: boolean;
   ownerOnly?: boolean;
