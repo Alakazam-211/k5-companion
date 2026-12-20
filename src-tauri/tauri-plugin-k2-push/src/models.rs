@@ -79,7 +79,10 @@ pub struct CacheAvatarsResponse {
 /// a list fetch or app open). `key` = the App Group totals key: the
 /// server's `badgeKey` (K2 0.46.1) when known, else its tunnel label.
 /// `subdomain` = the older form of the same (a tunnel label); `key` wins.
-/// `waiting` absent keeps the stored value.
+/// `waiting` absent keeps the stored value. `home`: unread Home chat
+/// conversations (absent keeps). `mode` "home" + `scope`: the badge counts
+/// this server's Home chats, not its total; "server": its total; absent:
+/// as stored.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerTotalsRequest {
@@ -90,6 +93,29 @@ pub struct ServerTotalsRequest {
     pub unread: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<HomeBadgeScope>,
+}
+
+/// One server's Home chats for the badge (`set_server_totals` `scope`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeBadgeScope {
+    /// The Home agents' overlay handles on that server.
+    pub addrs: Vec<String>,
+    /// Their conversation ids, as known.
+    pub convs: Vec<String>,
+    /// The Home chats counted now.
+    pub unread: Vec<String>,
+    /// Epoch ms of the app's last full unread summary.
+    pub as_of: f64,
+    /// Chats the app saw after `as_of`: conversation id → epoch ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<std::collections::HashMap<String, f64>>,
 }
 
 /// `clear_server_totals()` request: a server was removed / signed out, or
@@ -102,6 +128,9 @@ pub struct ClearServerTotalsRequest {
     pub key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subdomain: Option<String>,
+    /// Keep only these keys (the signed-in servers'); wins over `key`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<Vec<String>>,
 }
 
 /// One chat in a `clear_delivered()` request: `kind` "thread" (`id` = the

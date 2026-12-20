@@ -46,7 +46,10 @@
 //     spliced like the token callbacks; needs UIBackgroundModes
 //     remote-notification). Foreground deliveries arrive here too;
 //   - JS, via `setServerTotals` / `clearServerTotals` (live frames, list
-//     fetches, server removed / signed out).
+//     fetches, server removed / signed out). JS also gives each server's
+//     Home scope (`mode` "home" + `scope`: the badge counts Home chats, not
+//     the server's total) or `mode` "server", and the signed-in servers'
+//     keys (`clearServerTotals {keep}`: every other entry goes).
 // Each sets the icon badge to the new sum and emits `badgeTotals`
 // `{key, subdomain?, badgeKey?, unread, waiting, sum}` so a running UI can
 // update. The store key is the push's `badgeKey` (K2 0.46.1) when present,
@@ -480,7 +483,9 @@ class K2PushPlugin: Plugin {
     K2PushPlugin.badgeQueue.async {
       let sum: Int?
       if let key = K2BadgeStore.commandKey(key: args.key, subdomain: args.subdomain) {
-        sum = K2BadgeStore.set(key: key, unread: max(0, args.unread), waiting: args.waiting.map { max(0, $0) })
+        sum = K2BadgeStore.set(
+          key: key, unread: max(0, args.unread), waiting: args.waiting.map { max(0, $0) },
+          home: args.home.map { max(0, $0) }, scope: args.scopeWrite)
       } else {
         sum = K2BadgeStore.currentSum()
       }
@@ -490,7 +495,8 @@ class K2PushPlugin: Plugin {
   }
 
   /// `{key}` (older JS: `{subdomain}`) → drop that entry, set the icon
-  /// badge. `{available, sum}`.
+  /// badge. `{keep: [keys]}` → keep only those entries (the signed-in
+  /// servers'), and only they count from now on. `{available, sum}`.
   @objc public func clearServerTotals(_ invoke: Invoke) {
     let args: ClearTotalsArgs
     do {
@@ -501,7 +507,9 @@ class K2PushPlugin: Plugin {
     }
     K2PushPlugin.badgeQueue.async {
       let sum: Int?
-      if let key = K2BadgeStore.commandKey(key: args.key, subdomain: args.subdomain) {
+      if let keep = args.keep {
+        sum = K2BadgeStore.keepOnly(keys: keep)
+      } else if let key = K2BadgeStore.commandKey(key: args.key, subdomain: args.subdomain) {
         sum = K2BadgeStore.clear(key: key)
       } else {
         sum = K2BadgeStore.currentSum()
@@ -553,7 +561,12 @@ class K2PushPlugin: Plugin {
       }
       var servers: JsonObject = [:]
       for (key, t) in totals.servers {
-        servers[key] = ["unread": t.unread, "waiting": t.waiting, "at": Double(t.at)] as JsonObject
+        var row: JsonObject = [
+          "unread": t.unread, "waiting": t.waiting, "at": Double(t.at),
+          "mode": t.scope == nil ? "server" : "home", "counted": K2BadgeStore.counted(t),
+        ]
+        if let home = t.home { row["home"] = home }
+        servers[key] = row
       }
       invoke.resolve([
         "available": true, "sum": K2BadgeStore.sum(totals), "version": totals.version,
@@ -1114,8 +1127,11 @@ class K2PushPlugin: Plugin {
         push = u.userInfo
         push["kind"] = "badge"
       }
-      guard let applied = K2BadgeStore.apply(push: push, source: .silent) else {
-        pushLog("badge push without usable totals")
+      // K2 0.46.8 read hints: a Home-scoped server's badge drops those chats.
+      let hints = K2DeliveredClear.parseReadHints(push["read"])
+      let readThreads = hints.filter { $0.kind == "thread" }.map { $0.id }
+      guard let applied = K2BadgeStore.apply(push: push, source: .silent, read: readThreads) else {
+        pushLog("badge push without usable totals, or from a server not signed in here")
         completion(.noData)
         return
       }
@@ -1131,7 +1147,7 @@ class K2PushPlugin: Plugin {
       // every Home chat notification from the server.
       let ops = K2DeliveredClear.silentOps(
         unread: applied.totals.unread, waiting: applied.totals.waiting,
-        hints: K2DeliveredClear.parseReadHints(push["read"]), homeUnread: applied.totals.home)
+        hints: hints, homeUnread: applied.totals.home)
       // Complete only once the badge is set and the clearing done: iOS may
       // suspend us right after.
       K2PushPlugin.setIconBadge(applied.sum) {
@@ -1707,11 +1723,45 @@ private struct ServerTotalsArgs: Decodable {
   let subdomain: String?
   let unread: Int
   let waiting: Int?
+  /// Unread Home chat conversations (people and channels); nil = keep.
+  let home: Int?
+  /// "home" (with `scope`) or "server"; nil = keep the stored scope.
+  let mode: String?
+  let scope: HomeScopeArgs?
+
+  var scopeWrite: K2BadgeStore.ScopeWrite {
+    switch mode {
+    case "server": return .server
+    case "home":
+      guard let s = scope else { return .keep }
+      let clean = { (xs: [String]) in xs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+      let fresh = (s.fresh ?? [:]).mapValues { Int64($0) }
+      return .home(
+        K2BadgeStore.HomeScope(
+          addrs: clean(s.addrs).map { $0.lowercased() }, convs: clean(s.convs), unread: clean(s.unread),
+          asOf: Int64(s.asOf)),
+        fresh: fresh)
+    default: return .keep
+    }
+  }
+}
+
+/// One server's Home chats, from JS (`src/lib/badgeTotals.ts`).
+private struct HomeScopeArgs: Decodable {
+  let addrs: [String]
+  let convs: [String]
+  let unread: [String]
+  /// Epoch ms of the app's last full summary.
+  let asOf: Double
+  /// Chats the app saw after `asOf`: conversation id → epoch ms.
+  let fresh: [String: Double]?
 }
 
 private struct ClearTotalsArgs: Decodable {
   let key: String?
   let subdomain: String?
+  /// Keep only these keys (the signed-in servers'); wins over `key`.
+  let keep: [String]?
 }
 
 private struct ClearDeliveredArgs: Decodable {

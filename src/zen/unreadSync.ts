@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { scopeFor } from "../api/scope";
 import { onServerSignal } from "../api/serverSignals";
-import { onBadgeTotals } from "../lib/badgeTotals";
+import { onBadgeTotals, pruneBadgeTotals } from "../lib/badgeTotals";
 import { onServerForget, useServersStore } from "../stores/servers";
 import { onPoolChecked } from "./multi/poolLoop";
 import { subscribeAppEvents, type TicketEventsHandle } from "./ticketEvents";
@@ -9,7 +9,9 @@ import { isReadFrame } from "./unread";
 import { isActivityChangedFrame } from "./activityLive";
 import { dropTurnMarks, noteTurnFrame } from "./turnMarks";
 import { dropLiveActivity, noteLiveActivityFrame } from "./liveActivity";
-import { useUnreadStore } from "./unreadStore";
+import { noteHomeChatUnread, republishBadge, useUnreadStore } from "./unreadStore";
+import { useHomesStore } from "./homes";
+import { useHomeChatRowsStore } from "./homeChat/homeChatRowsStore";
 import { useZenStore } from "./zenStore";
 import { useZenScope } from "./zenScope";
 import { afterForeground, cancelForeground } from "../lib/foreground";
@@ -27,6 +29,10 @@ import { afterForeground, cancelForeground } from "../lib/foreground";
 //     every 30 s (the pool loop's cadence: the "otherwise" poll);
 //   - a `badgeTotals` event from the push plugin (a silent badge push, or
 //     an alert push while open): that server, at most every 1.5 s.
+// The app-icon badge: each read writes it (Home's chats, `./homeBadge`);
+// a change to the Homes, the addr map or Home chat's summary writes it
+// again; after the mount and each return to the app, once the reads have
+// settled, only the signed-in servers' entries are kept (`pruneBadgeTotals`).
 // Frames: `thread_read` / `project_read` on each supporting server's
 // shared `/cli/sessions/events` socket, applied at once (no debounce).
 // Everything is a no-op for a server without the feature.
@@ -66,8 +72,19 @@ function signedInIds(): string[] {
   return s.servers.filter((x) => !!s.tokens[x.id]).map((x) => x.id);
 }
 
-function refreshAll(minGapMs?: number): void {
-  for (const id of signedInIds()) void useUnreadStore.getState().refresh(id, { minGapMs });
+/** Read every signed-in server, then keep only their badge entries. */
+function refreshAll(minGapMs?: number): Promise<void> {
+  const runs = signedInIds().map((id) => useUnreadStore.getState().refresh(id, { minGapMs }));
+  return Promise.allSettled(runs).then(() => pruneBadgeTotals());
+}
+
+/** Home chat's summary → its unread conversations, per server (only a
+ *  live summary: a greyed one keeps its last badges). */
+function noteHomeChatCounts(byServer: Record<string, { summary: { chat: string; convs: { unread: boolean }[] } | null }>): void {
+  for (const [id, st] of Object.entries(byServer)) {
+    const sum = st.summary;
+    noteHomeChatUnread(id, sum && sum.chat === "live" ? sum.convs.filter((c) => c.unread).length : null);
+  }
 }
 
 /** Keep one frame subscription per server that has a loaded slice. */
@@ -128,9 +145,11 @@ export function useUnreadSync(): void {
   const zenId = useZenScope().id;
   const agentSource = useZenStore((s) => s.agentSource);
 
-  // Signed-in servers (and a sign-in / sign-out): read each.
+  // Signed-in servers (and a sign-in / sign-out): read each, then keep
+  // only their badge entries.
   useEffect(() => {
-    for (const id of ids ? ids.split(",") : []) void useUnreadStore.getState().refresh(id);
+    const runs = (ids ? ids.split(",") : []).map((id) => useUnreadStore.getState().refresh(id));
+    void Promise.allSettled(runs).then(() => pruneBadgeTotals());
   }, [ids]);
 
   // Zen's list went live: its hydrate has read that server's features.
@@ -142,11 +161,21 @@ export function useUnreadSync(): void {
     syncFrames();
     const offStore = useUnreadStore.subscribe((s, prev) => {
       if (s.servers !== prev.servers) syncFrames();
+      // A Home agent's conversation learned: it can count now.
+      if (s.addrs !== prev.addrs) republishBadge();
+    });
+    // Home groups changed (here or synced): the badge follows Home.
+    const offHomes = useHomesStore.subscribe((s, prev) => {
+      if (s.homes !== prev.homes) republishBadge();
+    });
+    noteHomeChatCounts(useHomeChatRowsStore.getState().byServer);
+    const offChat = useHomeChatRowsStore.subscribe((s, prev) => {
+      if (s.byServer !== prev.byServer) noteHomeChatCounts(s.byServer);
     });
     // Staggered (speed PRD A1): a server whose socket reopened meanwhile
     // already refreshed, and the gap skips it.
     const onVis = () => {
-      if (document.visibilityState === "visible") afterForeground("unread", () => refreshAll(UNREAD_FOREGROUND_GAP_MS));
+      if (document.visibilityState === "visible") afterForeground("unread", () => void refreshAll(UNREAD_FOREGROUND_GAP_MS));
     };
     document.addEventListener("visibilitychange", onVis);
     const offSignal = onServerSignal((id, signal) => {
@@ -170,6 +199,8 @@ export function useUnreadSync(): void {
     return () => {
       alive = false;
       offStore();
+      offHomes();
+      offChat();
       document.removeEventListener("visibilitychange", onVis);
       cancelForeground("unread");
       offSignal();

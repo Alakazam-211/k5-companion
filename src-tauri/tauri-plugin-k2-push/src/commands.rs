@@ -35,18 +35,25 @@ pub(crate) async fn cache_avatars<R: Runtime>(
 }
 
 #[command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn set_server_totals<R: Runtime>(
     app: AppHandle<R>,
     key: Option<String>,
     subdomain: Option<String>,
     unread: u32,
     waiting: Option<u32>,
+    home: Option<u32>,
+    mode: Option<String>,
+    scope: Option<HomeBadgeScope>,
 ) -> Result<BadgeSumResponse> {
     app.k2_push().set_server_totals(ServerTotalsRequest {
         key,
         subdomain,
         unread,
         waiting,
+        home,
+        mode,
+        scope,
     })
 }
 
@@ -55,9 +62,10 @@ pub(crate) async fn clear_server_totals<R: Runtime>(
     app: AppHandle<R>,
     key: Option<String>,
     subdomain: Option<String>,
+    keep: Option<Vec<String>>,
 ) -> Result<BadgeSumResponse> {
     app.k2_push()
-        .clear_server_totals(ClearServerTotalsRequest { key, subdomain })
+        .clear_server_totals(ClearServerTotalsRequest { key, subdomain, keep })
 }
 
 #[command]

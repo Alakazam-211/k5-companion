@@ -28,12 +28,58 @@ import { PUSH_PLUGIN, pushAvailability, type Availability } from "./pushAvailabi
 // and the next update writes the new one. Servers on any other host never
 // get a push with a subdomain, so they are skipped.
 //
+// Home only (the owner's rule: the badge counts what Home shows): a server
+// may carry a Home `scope` (`zen/homeBadge`): its Home agents' handles and
+// conversations, and the ones counted now. Native then counts that server's
+// Home chats, one each, never its `unreadTotal` (every message in every
+// Thread there, which reached the thousands). `scope: null` = count the
+// server's total (no Home groups); absent = as stored.
+//
+// Signed-in servers only (`pruneBadgeTotals`, on every return to the app):
+// native keeps only the signed-in servers' keys and ignores pushes under
+// any other (a signed-out server, an old badgeKey, a label left from before
+// the badgeKey was learned), so a stale entry can't hold the badge up. A
+// server that can't be reached keeps its last entry: one per key, never
+// added again.
+//
 // Best-effort and quiet: updates are coalesced on a short timer (last
 // value per server wins), everything is a no-op unless the push plugin is
 // available on iOS, and nothing here throws into callers. Not wired to
 // any unread UI yet — callers come with K2's unread contract.
 
-export type ServerTotals = { unread: number; waiting: number; at: number };
+export type ServerTotals = {
+  unread: number;
+  waiting: number;
+  at: number;
+  /** "home": the badge counts this server's Home chats (`counted`). */
+  mode?: "home" | "server";
+  /** What this server adds to the badge now. */
+  counted?: number;
+  home?: number;
+};
+
+/** One server's Home chats for the badge (native `K2BadgeStore.HomeScope`). */
+export type HomeBadgeScope = {
+  /** The Home agents' overlay handles on that server (lowercased). */
+  addrs: string[];
+  /** Their conversation ids, as known. */
+  convs: string[];
+  /** The Home chats counted now (conversation ids). */
+  unread: string[];
+  /** Epoch ms of the last full unread summary. */
+  asOf: number;
+  /** Chats this app saw after `asOf`: conversation id → epoch ms. */
+  fresh?: Record<string, number>;
+};
+
+/** One queued write: totals, and how the Home scope changes. */
+type PendingSet = {
+  unread: number;
+  waiting?: number;
+  home?: number;
+  /** undefined = keep; null = the server's total; else Home. */
+  scope?: HomeBadgeScope | null;
+};
 
 export type BadgeTotals = {
   available: boolean;
@@ -80,6 +126,9 @@ type Deps = {
   call: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
   listen: (event: string, cb: (payload: unknown) => void) => Promise<Listener>;
   servers: () => { id: string; url: string }[];
+  /** Is this saved server signed in here (a token)? Null = not known yet
+   *  (the servers store hasn't hydrated): never prune then. */
+  signedIn: () => ((serverId: string) => boolean) | null;
   /** A saved server's learned badgeKey (`./badgeKeys`). */
   badgeKeyOf: (serverId: string) => string | null;
   onBadgeKeyChange: (
@@ -102,6 +151,12 @@ const defaultDeps: Deps = {
   call: (cmd, args) => invoke(`plugin:${PUSH_PLUGIN}|${cmd}`, args),
   listen: (event, cb) => addPluginListener(PUSH_PLUGIN, event, cb),
   servers: () => useServersStore.getState().servers,
+  signedIn: () => {
+    const s = useServersStore.getState() as { hydrated?: boolean; tokens?: Record<string, string> };
+    if (!s.hydrated) return null;
+    const tokens = s.tokens ?? {};
+    return (id) => (tokens[id] ?? "").length > 0;
+  },
   badgeKeyOf: (serverId) => badgeKeyOf(serverId),
   onBadgeKeyChange: (fn) => onBadgeKeyChange(fn),
   onForget: (fn) => onServerForget((id) => fn(id)),
@@ -112,7 +167,14 @@ const defaultDeps: Deps = {
 let deps: Deps = defaultDeps;
 
 /** store key → totals to set, or null = clear (last one wins). */
-const pending = new Map<string, { unread: number; waiting?: number } | null>();
+const pending = new Map<string, PendingSet | null>();
+/** Keep only these keys, after the queued writes (`pruneBadgeTotals`). */
+let pendingKeep: string[] | null = null;
+/** store key → the last write sent and when: the same write again within
+ *  `BADGE_SAME_WRITE_MS` is skipped (the lists learn addrs row by row). */
+const lastSent = new Map<string, { json: string; at: number }>();
+/** A repeat of the same write is sent again after this long anyway. */
+export const BADGE_SAME_WRITE_MS = 30_000;
 /** server id → the store key it last wrote this session. */
 const lastKey = new Map<string, string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -179,8 +241,12 @@ export async function badgeTotalsSupported(): Promise<boolean> {
   }
 }
 
-function enqueue(sub: string, value: { unread: number; waiting?: number } | null): void {
+function enqueue(sub: string, value: PendingSet | null): void {
   pending.set(sub, value);
+  arm();
+}
+
+function arm(): void {
   if (!timer) {
     timer = setTimeout(() => {
       timer = null;
@@ -190,10 +256,12 @@ function enqueue(sub: string, value: { unread: number; waiting?: number } | null
 }
 
 /** One server's totals (a live frame, a list fetch, app open). Coalesced;
- *  `waiting` omitted keeps the stored value. Never throws. */
+ *  `waiting` / `home` omitted keep the stored values. `scope`: that
+ *  server's Home chats (the badge counts them, not `unread`); null = count
+ *  `unread`; omitted = as stored. Never throws. */
 export function setServerTotals(
   serverId: string,
-  totals: { unread: unknown; waiting?: unknown }
+  totals: { unread: unknown; waiting?: unknown; home?: unknown; scope?: HomeBadgeScope | null }
 ): void {
   try {
     if (disabled || !deps.enabled()) return;
@@ -202,6 +270,7 @@ export function setServerTotals(
     const unread = count(totals.unread);
     if (unread === null) return;
     const waiting = count(totals.waiting);
+    const home = count(totals.home);
     const key = deps.badgeKeyOf(serverId) ?? sub;
     // First write this session, or the key moved (badgeKey learned or
     // changed): drop what this server stored under its old key.
@@ -209,9 +278,57 @@ export function setServerTotals(
       for (const k of staleKeys(serverId, key, sub)) enqueue(k, null);
       lastKey.set(serverId, key);
     }
-    enqueue(key, waiting === null ? { unread } : { unread, waiting });
+    const value: PendingSet = { unread };
+    if (waiting !== null) value.waiting = waiting;
+    if (home !== null) value.home = home;
+    if (totals.scope !== undefined) value.scope = totals.scope;
+    enqueue(key, value);
   } catch (e) {
     console.warn("[badge] set skipped:", e);
+  }
+}
+
+/** Native's args for one write. */
+function setArgs(key: string, v: PendingSet): Record<string, unknown> {
+  const args: Record<string, unknown> = { key, unread: v.unread };
+  if (v.waiting !== undefined) args.waiting = v.waiting;
+  if (v.home !== undefined) args.home = v.home;
+  if (v.scope === null) args.mode = "server";
+  else if (v.scope) {
+    args.mode = "home";
+    args.scope = v.scope;
+  }
+  return args;
+}
+
+/** The store keys of the signed-in saved servers (null: not known yet). */
+export function liveBadgeKeys(): string[] | null {
+  const signedIn = deps.signedIn();
+  if (!signedIn) return null;
+  const keys = new Set<string>();
+  for (const s of deps.servers()) {
+    if (!signedIn(s.id)) continue;
+    const k = badgeStoreKey(s.id);
+    if (k) keys.add(k);
+  }
+  return [...keys];
+}
+
+/** Keep only the signed-in servers' entries (every return to the app):
+ *  a signed-out or removed server, an old badgeKey, or a label left from
+ *  before the badgeKey was learned no longer holds the badge up, and
+ *  pushes under those keys stop counting. Skipped until the servers store
+ *  has hydrated, and when nothing is signed in (sign-out clears that).
+ *  Coalesced; runs after the queued writes. Never throws. */
+export function pruneBadgeTotals(): void {
+  try {
+    if (disabled || !deps.enabled()) return;
+    const keep = liveBadgeKeys();
+    if (!keep || keep.length === 0) return;
+    pendingKeep = keep;
+    arm();
+  } catch (e) {
+    console.warn("[badge] prune skipped:", e);
   }
 }
 
@@ -244,22 +361,39 @@ export function flushBadgeTotals(): Promise<void> {
   if (flushing) return flushing;
   flushing = (async () => {
     try {
-      if (!pending.size) return;
+      if (!pending.size && !pendingKeep) return;
       if (!(await badgeTotalsSupported())) {
         disabled = true;
         pending.clear();
+        pendingKeep = null;
         return;
       }
-      while (pending.size && !disabled) {
-        const [key, value] = pending.entries().next().value as [
-          string,
-          { unread: number; waiting?: number } | null,
-        ];
-        pending.delete(key);
+      while ((pending.size || pendingKeep) && !disabled) {
         let res: SumResult;
+        if (!pending.size && pendingKeep) {
+          const keep = pendingKeep;
+          pendingKeep = null;
+          for (const k of [...lastSent.keys()]) if (!keep.includes(k)) lastSent.delete(k);
+          try {
+            res = await deps.call<SumResult>("clear_server_totals", { keep });
+          } catch (e) {
+            console.warn("[badge] prune failed:", e);
+            continue;
+          }
+          if (res && res.available === false) disabled = true;
+          continue;
+        }
+        const [key, value] = pending.entries().next().value as [string, PendingSet | null];
+        pending.delete(key);
+        const args = value ? setArgs(key, value) : null;
+        const json = args ? JSON.stringify(args) : "";
+        const prev = lastSent.get(key);
+        if (args && prev && prev.json === json && Date.now() - prev.at < BADGE_SAME_WRITE_MS) continue;
+        if (args) lastSent.set(key, { json, at: Date.now() });
+        else lastSent.delete(key);
         try {
-          res = value
-            ? await deps.call<SumResult>("set_server_totals", { key, ...value })
+          res = args
+            ? await deps.call<SumResult>("set_server_totals", args)
             : await deps.call<SumResult>("clear_server_totals", { key });
         } catch (e) {
           // Plugin error: drop it; the next frame / list load sends again.
@@ -269,6 +403,7 @@ export function flushBadgeTotals(): Promise<void> {
         if (res && res.available === false) {
           disabled = true;
           pending.clear();
+          pendingKeep = null;
           if (res.reason) console.info("[badge] badge totals off:", res.reason);
         }
       }
@@ -460,6 +595,8 @@ export function __setBadgeTotalsDepsForTests(next: Partial<Deps> | null): void {
   flushing = null;
   disabled = false;
   pending.clear();
+  pendingKeep = null;
+  lastSent.clear();
   lastKey.clear();
   hooksInstalled?.();
   hooksInstalled = null;
@@ -467,6 +604,6 @@ export function __setBadgeTotalsDepsForTests(next: Partial<Deps> | null): void {
 }
 
 /** Tests only: what is waiting for the next flush. */
-export function __pendingBadgeTotalsForTests(): Record<string, { unread: number; waiting?: number } | null> {
+export function __pendingBadgeTotalsForTests(): Record<string, PendingSet | null> {
   return Object.fromEntries(pending);
 }

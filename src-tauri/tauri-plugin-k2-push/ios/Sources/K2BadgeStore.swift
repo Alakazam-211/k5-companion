@@ -25,6 +25,22 @@
 // several servers on one phone only the phone can sum. Totals entries are
 // never expired (stale beats wrong-zero); received days are kept 30 days.
 //
+// Home only (the owner's rule: the badge counts what Home shows). When the
+// app has Home groups it writes each server's Home `scope`: the Home agents'
+// handles and conversations there, and the ones counted now (unread, not
+// muted, or a card waiting). Such a server counts its Home chats, one each,
+// never the server's `unreadTotal` (every message in every Thread there).
+// The NSE adds a Home chat on its alert (matched by conversation or addr);
+// a silent push's read hints take one off, and a server with nothing unread
+// and nothing waiting empties it. Each app write replaces the set, except
+// what the NSE added after the app's state (`asOf`) and the app has not
+// seen since (`fresh`). No scope = the server's `unreadTotal`, as before.
+//
+// Live keys: the app writes which keys belong to a signed-in server
+// (`live`). A push under any other key (a signed-out or removed server, an
+// old badgeKey) never reaches the badge; one whose badgeKey is not live yet
+// but whose tunnel label is goes under the label. No `live` yet: every key.
+//
 // Concurrency: the app and the NSE are separate processes writing the same
 // files. Every read-modify-write runs inside an NSFileCoordinator write
 // (cross-process, serialises writers) and the write itself is
@@ -44,11 +60,30 @@ enum K2BadgeStore {
     var at: Int64
     /// Unread Home chat conversations (K2 0.46.16); nil = never told.
     var home: Int? = nil
+    /// Home only: what this server counts instead of `unread`; nil = the
+    /// server's own total.
+    var scope: HomeScope? = nil
+  }
+
+  /// One server's Home chats (lowercased handles, conversation ids).
+  struct HomeScope: Codable, Equatable {
+    /// The Home agents' overlay handles on this server.
+    var addrs: [String]
+    /// Their conversation ids, as the app knows them.
+    var convs: [String]
+    /// The Home chats counted now (conversation ids).
+    var unread: [String]
+    /// The app's state time (epoch ms): its last full unread summary.
+    var asOf: Int64
+    /// Chats the NSE added from an alert: conversation id → epoch ms.
+    var added: [String: Int64]? = nil
   }
 
   struct Totals: Codable {
     var version: Int
     var servers: [String: ServerTotals]
+    /// The keys of signed-in servers (the app's last word); nil = not told.
+    var live: [String]? = nil
   }
 
   struct DayCount: Codable, Equatable {
@@ -155,7 +190,80 @@ enum K2BadgeStore {
   }
 
   static func sum(_ totals: Totals) -> Int {
-    totals.servers.values.reduce(0) { $0 + max(0, $1.unread) + max(0, $1.home ?? 0) }
+    totals.servers.values.reduce(0) { $0 + counted($1) }
+  }
+
+  /// What one server adds to the badge: its Home chats (one each) when the
+  /// app gave it a scope, else its `unreadTotal`; plus its Home chat count.
+  static func counted(_ t: ServerTotals) -> Int {
+    let main = t.scope.map { Set($0.unread).count } ?? max(0, t.unread)
+    return main + max(0, t.home ?? 0)
+  }
+
+  // ── Home scope (pure) ───────────────────────────────────────────────
+
+  /// The Home chat an alert is about, or nil (not a Thread alert, or not in
+  /// Home). Matched by its conversation, else its addr (a handle the app
+  /// has not mapped yet); the key is the conversation id when it has one.
+  static func homeChat(of info: [AnyHashable: Any], in scope: HomeScope) -> String? {
+    guard (info["kind"] as? String) == "thread" else { return nil }
+    let conv = (info["conversationId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let addr = (info["addr"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+    if !conv.isEmpty, scope.convs.contains(conv) { return conv }
+    if !addr.isEmpty, scope.addrs.contains(addr) { return conv.isEmpty ? "addr:" + addr : conv }
+    return nil
+  }
+
+  /// An alert for a Home chat: it counts (once) from `now`.
+  static func addingAlert(_ scope: HomeScope, chat: String, now: Int64) -> HomeScope {
+    var s = scope
+    if !s.unread.contains(chat) { s.unread.append(chat) }
+    var added = s.added ?? [:]
+    added[chat] = now
+    s.added = added
+    return s
+  }
+
+  /// A silent push: read hints take those chats off; nothing unread and
+  /// nothing waiting on the server empties the set.
+  static func afterSilent(_ scope: HomeScope, unread: Int, waiting: Int?, read: [String]) -> HomeScope {
+    var s = scope
+    if unread == 0 && (waiting ?? 0) == 0 {
+      s.unread = []
+      s.added = nil
+      return s
+    }
+    guard !read.isEmpty else { return s }
+    let gone = Set(read)
+    s.unread.removeAll { gone.contains($0) }
+    if var added = s.added {
+      for c in gone { added[c] = nil }
+      s.added = added.isEmpty ? nil : added
+    }
+    return s
+  }
+
+  /// The app's new scope over the stored one: the app's set, plus what the
+  /// NSE added after the app's state and the app has not seen since.
+  static func merging(app next: HomeScope, over prev: HomeScope?, fresh: [String: Int64]) -> HomeScope {
+    var out = next
+    var kept: [String: Int64] = [:]
+    for (chat, at) in prev?.added ?? [:] where at > next.asOf {
+      if let seen = fresh[chat], seen >= at { continue }
+      kept[chat] = at
+      if !out.unread.contains(chat) { out.unread.append(chat) }
+    }
+    out.added = kept.isEmpty ? nil : kept
+    return out
+  }
+
+  /// Where a push's totals go: its key when live (or nothing is told), else
+  /// its tunnel label when that is live; nil = a server not signed in here.
+  static func liveKey(for t: PushTotals, live: [String]?) -> String? {
+    guard let live = live else { return t.key }
+    if live.contains(t.key) { return t.key }
+    if let sub = t.subdomain, live.contains(sub) { return sub }
+    return nil
   }
 
   static func nowMs() -> Int64 { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }
@@ -165,14 +273,43 @@ enum K2BadgeStore {
   /// Set one server's totals under `key` (a badgeKey or a tunnel label);
   /// `waiting` / `home` nil keep the stored values. Returns the new badge
   /// sum, or nil when there is no App Group.
+  /// How an app write treats the Home scope.
+  enum ScopeWrite {
+    /// Leave the stored scope as it is.
+    case keep
+    /// The server counts its `unreadTotal` (no Home groups, or not a
+    /// server Home can follow).
+    case server
+    /// The server counts its Home chats; `fresh`: chats the app saw after
+    /// `asOf` (id → epoch ms).
+    case home(HomeScope, fresh: [String: Int64])
+  }
+
+  /// Set one server's totals under `key` (a badgeKey or a tunnel label);
+  /// `waiting` / `home` nil keep the stored values. An app write (the only
+  /// caller) also marks the key live. Returns the new badge sum, or nil
+  /// when there is no App Group.
   @discardableResult
-  static func set(key raw: String, unread: Int, waiting: Int?, home: Int? = nil, now: Int64 = nowMs()) -> Int? {
+  static func set(
+    key raw: String, unread: Int, waiting: Int?, home: Int? = nil, scope: ScopeWrite = .keep,
+    now: Int64 = nowMs()
+  ) -> Int? {
     guard let key = storeKey(raw) else { return currentSum() }
     return mutateTotals { totals in
       let prev = totals.servers[key]
+      let nextScope: HomeScope?
+      switch scope {
+      case .keep: nextScope = prev?.scope
+      case .server: nextScope = nil
+      case .home(let s, let fresh): nextScope = merging(app: s, over: prev?.scope, fresh: fresh)
+      }
       totals.servers[key] = ServerTotals(
         unread: max(0, unread), waiting: max(0, waiting ?? prev?.waiting ?? 0), at: now,
-        home: home.map { max(0, $0) } ?? prev?.home)
+        home: home.map { max(0, $0) } ?? prev?.home, scope: nextScope)
+      if var live = totals.live, !live.contains(key) {
+        live.append(key)
+        totals.live = live
+      }
     }
   }
 
@@ -183,6 +320,20 @@ enum K2BadgeStore {
     guard let key = storeKey(raw) else { return currentSum() }
     return mutateTotals { totals in
       totals.servers[key] = nil
+      totals.live?.removeAll { $0 == key }
+    }
+  }
+
+  /// Keep only `keys` (the signed-in servers' keys): every other entry
+  /// goes, and from now on only these (and keys the app writes) count.
+  /// Returns the new sum.
+  @discardableResult
+  static func keepOnly(keys raw: [String]) -> Int? {
+    let keys = raw.compactMap(storeKey)
+    return mutateTotals { totals in
+      let keep = Set(keys)
+      totals.servers = totals.servers.filter { keep.contains($0.key) }
+      totals.live = Array(keep).sorted()
     }
   }
 
@@ -257,11 +408,52 @@ enum K2BadgeStore {
   /// else subdomain), count the delivery (per subdomain), and return the
   /// new badge sum. nil = the push carried no usable totals (or no App
   /// Group): leave the badge alone.
-  static func apply(push info: [AnyHashable: Any], source: Source) -> (totals: PushTotals, sum: Int)? {
+  /// A push from a server not signed in here (`live`) only counts as
+  /// received. A Home-scoped server: an alert adds its Home chat (`read`:
+  /// conversation ids a silent push's read hints name).
+  static func apply(
+    push info: [AnyHashable: Any], source: Source, read: [String] = [], now: Int64 = nowMs()
+  ) -> (totals: PushTotals, sum: Int)? {
     guard let t = totals(fromPush: info) else { return nil }
-    guard let s = set(key: t.key, unread: t.unread, waiting: t.waiting, home: t.home) else { return nil }
+    var counted = false
+    let s = mutateTotals { totals in
+      guard let key = liveKey(for: t, live: totals.live) else { return }
+      counted = true
+      let prev = totals.servers[key]
+      var scope = prev?.scope
+      if let sc = scope {
+        switch source {
+        case .alert:
+          if let chat = homeChat(of: info, in: sc) { scope = addingAlert(sc, chat: chat, now: now) }
+        case .silent:
+          scope = afterSilent(sc, unread: t.unread, waiting: t.waiting, read: read)
+        }
+      }
+      totals.servers[key] = ServerTotals(
+        unread: max(0, t.unread), waiting: max(0, t.waiting ?? prev?.waiting ?? 0), at: now,
+        home: t.home.map { max(0, $0) } ?? prev?.home, scope: scope)
+    }
     if let sub = t.subdomain { recordReceived(subdomain: sub, source: source) }
-    return (t, s)
+    guard counted, let sum = s else { return nil }
+    return (t, sum)
+  }
+
+  /// In Home mode, is this alert outside Home? nil = not a Thread alert,
+  /// not Home mode for its server, or no App Group: show it as sent.
+  static func outsideHome(_ info: [AnyHashable: Any]) -> Bool? {
+    guard (info["kind"] as? String) == "thread", let t = totals(fromPush: info) ?? keyOnly(info),
+      let snap = snapshot(), let key = liveKey(for: t, live: snap.live),
+      let scope = snap.servers[key]?.scope
+    else { return nil }
+    return homeChat(of: info, in: scope) == nil
+  }
+
+  /// A push's key without totals (the server part only).
+  private static func keyOnly(_ info: [AnyHashable: Any]) -> PushTotals? {
+    let sub = (info["subdomain"] as? String).flatMap(label)
+    let badgeKey = (info["badgeKey"] as? String).flatMap(storeKey)
+    guard let key = badgeKey ?? sub else { return nil }
+    return PushTotals(key: key, subdomain: sub, badgeKey: badgeKey, unread: 0, waiting: nil)
   }
 
   // ── File plumbing ───────────────────────────────────────────────────

@@ -28,6 +28,10 @@
 // delivered content's `badge` to the sum across servers. No totals = the
 // badge is left alone. Servers never send `aps.badge`.
 //
+// Home only: on a server the app gave a Home scope, a Thread message from
+// an agent outside the person's Home groups adds nothing to the badge and is
+// delivered quietly (`quietOutsideHome`); cards are never quieted.
+//
 // Rules: no network. Any error or a missing title/addr delivers the
 // original content unchanged (apart from the badge). Without
 // mutable-content (today's relay) this extension never runs.
@@ -265,7 +269,9 @@ final class NotificationService: UNNotificationServiceExtension {
 
     // Badge first, so even the fallback paths carry it.
     let badge = Self.applyBadgeTotals(incoming.userInfo)
-    let base = Self.withBadge(incoming, badge)
+    // Home only: an agent outside the person's Home groups arrives quietly.
+    let quiet = Self.quietOutsideHome(incoming.userInfo)
+    let base = Self.homeQuiet(Self.withBadge(incoming, badge), quiet)
 
     lock.lock()
     self.contentHandler = contentHandler
@@ -278,7 +284,7 @@ final class NotificationService: UNNotificationServiceExtension {
     }
     let updated: UNNotificationContent
     do {
-      updated = Self.withBadge(try incoming.updating(from: built), badge)
+      updated = Self.homeQuiet(Self.withBadge(try incoming.updating(from: built), badge), quiet)
     } catch {
       deliver(base)
       return
@@ -656,6 +662,25 @@ final class NotificationService: UNNotificationServiceExtension {
   /// `unreadTotal` + a `badgeKey` or `subdomain` (or there is no App Group).
   static func applyBadgeTotals(_ info: [AnyHashable: Any]) -> Int? {
     K2BadgeStore.apply(push: info, source: .alert)?.sum
+  }
+
+  /// Home only (the owner's rule: notifications come from Home): a Thread
+  /// message from an agent outside the person's Home groups, on a server
+  /// the app gave a Home scope (K2BadgeStore), is delivered quietly: no
+  /// sound, no screen wake, still in Notification Center. A card (a choice,
+  /// a secret, a permission) is never quieted: it waits on the person.
+  static func quietOutsideHome(_ info: [AnyHashable: Any]) -> Bool {
+    let msgKind = string(info, "msgKind")
+    guard msgKind.isEmpty || msgKind == "text", string(info, "permission") != "1" else { return false }
+    return K2BadgeStore.outsideHome(info) == true
+  }
+
+  static func homeQuiet(_ content: UNNotificationContent, _ quiet: Bool) -> UNNotificationContent {
+    guard quiet, let m = content.mutableCopy() as? UNMutableNotificationContent else { return content }
+    m.sound = nil
+    m.interruptionLevel = .passive
+    m.relevanceScore = 0
+    return m
   }
 
   /// `content` with `badge` set; unchanged when `badge` is nil.

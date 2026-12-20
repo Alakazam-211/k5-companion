@@ -39,11 +39,15 @@ export function planForEntry(entry: UnreadEntry, totals: UnreadTotals | null): C
 }
 
 /** What a server's whole state (the summary) clears: everything but the
- *  chats still unread (above their cursor) or with a card waiting. */
-export function planForSummary(s: ServerUnread): ClearPlan {
+ *  chats still unread (above their cursor) or with a card waiting. With
+ *  `home` (Home mode, every Home agent's conversation known): a Thread
+ *  outside Home keeps its notifications only while a card waits there
+ *  (the owner's rule: notifications come from Home). */
+export function planForSummary(s: ServerUnread, home?: ReadonlySet<string> | null): ClearPlan {
   const chats: ClearChat[] = [];
   for (const e of Object.values(s.byKey)) {
     if (e.unread <= 0 && e.waiting <= 0) continue;
+    if (home && e.kind === "thread" && e.waiting <= 0 && !home.has(e.id)) continue;
     const chat: ThreadClearChat = { kind: e.kind, id: e.id };
     // A waiting card keeps every notification of its chat.
     if (e.waiting <= 0 && e.lastReadSeq > 0) chat.seq = e.lastReadSeq;

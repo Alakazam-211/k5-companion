@@ -11,6 +11,7 @@ import {
 import { learnBadgeKey } from "../lib/badgeKeys";
 import { clearServerTotals, setServerTotals } from "../lib/badgeTotals";
 import { clearDelivered, planForEntry, planForSummary } from "../lib/deliveredClear";
+import { ensureHomeAddrs, homeBadgeScopeFor, homeConvsForSweep } from "./homeBadge";
 import { onServerForget, useServersStore } from "../stores/servers";
 import {
   EMPTY_SERVER_UNREAD,
@@ -43,6 +44,11 @@ import {
 // `setMuted`. Every totals change feeds the app-icon badge
 // (`setServerTotals`, coalesced natively per server). What a read leaves
 // read also leaves Notification Center (`clearDelivered`).
+//
+// The badge counts Home (`./homeBadge`): each write carries that server's
+// Home scope, built from this store, the Homes and the addr map; a change
+// to any of them writes again (`republishBadge`). Reading a chat here lowers
+// the badge and clears its notifications at once, before K2 answers.
 //
 // Gating: a server whose `/boot-status` does not list `thread-read-v1`
 // (or that has no login here) is never asked anything; its slice is
@@ -125,8 +131,74 @@ function saved(serverId: string): boolean {
   return useServersStore.getState().servers.some((s) => s.id === serverId);
 }
 
+/** Per server: when its last full summary started (the badge scope's
+ *  `asOf`), and the conversations a frame, reply or read here told about
+ *  since (conversation id → epoch ms, its `fresh`). */
+const badgeState = new Map<string, { asOf: number; fresh: Record<string, number> }>();
+
+function badgeStateOf(serverId: string): { asOf: number; fresh: Record<string, number> } {
+  let b = badgeState.get(serverId);
+  if (!b) badgeState.set(serverId, (b = { asOf: 0, fresh: {} }));
+  return b;
+}
+
+function touch(serverId: string, kind: string, id: string): void {
+  if (kind === "thread" && id) badgeStateOf(serverId).fresh[id] = Date.now();
+}
+
+/** Per server: its unread Home chat conversations (people and channels),
+ *  from Home chat's summary; absent = not known (native keeps its own). */
+const homeChatUnread = new Map<string, number>();
+
+/** Home chat's summary says `n` conversations are unread on `serverId`
+ *  (null: not known). A change writes the badge again: a chat read here
+ *  lowers it without waiting for K2's next push. */
+export function noteHomeChatUnread(serverId: string, n: number | null): void {
+  if (n === null || !Number.isFinite(n) || n < 0) {
+    homeChatUnread.delete(serverId);
+    return;
+  }
+  const v = Math.floor(n);
+  if (homeChatUnread.get(serverId) === v) return;
+  homeChatUnread.set(serverId, v);
+  const slice = useUnreadStore.getState().servers[serverId];
+  if (slice?.loaded) pushTotals(serverId, slice);
+}
+
 function pushTotals(serverId: string, t: UnreadTotals): void {
-  setServerTotals(serverId, { unread: t.total, waiting: t.waitingTotal });
+  const st = useUnreadStore.getState();
+  let scope: ReturnType<typeof homeBadgeScopeFor> = null;
+  // A Voice & Chat only login keeps its own total (its shared agents).
+  if (unreadSupported(serverId)) {
+    scope = homeBadgeScopeFor(serverId, st.servers[serverId], st.addrs[serverId], badgeStateOf(serverId));
+  }
+  if (scope?.unmapped.length) {
+    void ensureHomeAddrs(serverId, scope.unmapped, (id, addr, conv) => useUnreadStore.getState().noteAddr(id, addr, conv));
+  }
+  const wire = scope
+    ? {
+        addrs: scope.addrs,
+        convs: scope.convs,
+        unread: scope.unread,
+        asOf: scope.asOf,
+        ...(scope.fresh ? { fresh: scope.fresh } : {}),
+      }
+    : null;
+  const home = homeChatUnread.get(serverId);
+  setServerTotals(serverId, {
+    unread: t.total,
+    waiting: t.waitingTotal,
+    ...(home !== undefined ? { home } : {}),
+    scope: wire,
+  });
+}
+
+/** Write every loaded server's badge again (the Homes or an addr changed). */
+export function republishBadge(): void {
+  const { servers } = useUnreadStore.getState();
+  for (const [id, slice] of Object.entries(servers)) {
+    if (slice.loaded) pushTotals(id, slice);
+  }
 }
 
 type Mem = {
@@ -166,13 +238,17 @@ export const useUnreadStore = create<State>((set, get) => {
 
   const apply = (serverId: string, entry: UnreadEntry, totals: UnreadTotals | null) => {
     memOf(serverId).gen += 1;
+    touch(serverId, entry.kind, entry.id);
     set((s) => ({
       servers: {
         ...s.servers,
         [serverId]: withEntry(s.servers[serverId] ?? EMPTY_SERVER_UNREAD, entry, totals),
       },
     }));
+    // No totals (an older frame): the Home count may still have moved.
+    const after = get().servers[serverId];
     if (totals) pushTotals(serverId, totals);
+    else if (after?.loaded) pushTotals(serverId, after);
     void clearDelivered(serverId, planForEntry(entry, totals));
   };
 
@@ -213,13 +289,23 @@ export const useUnreadStore = create<State>((set, get) => {
         // A frame or reply landed meanwhile: this answer may be older.
         const fresh = memOf(serverId).gen === gen;
         if (!fresh) m.again = true;
+        // The badge's state time: this summary, and what was told since.
+        const b = badgeStateOf(serverId);
+        if (startedAt > b.asOf) {
+          b.asOf = startedAt;
+          for (const [c, at] of Object.entries(b.fresh)) if (at <= startedAt) delete b.fresh[c];
+        }
         // Unchanged (the usual poll): no store write, no list re-render.
         if (!sameServerUnread(get().servers[serverId], next)) {
           set((s) => ({ servers: { ...s.servers, [serverId]: next } }));
         }
         pushTotals(serverId, next);
-        // Notifications older than the read: only what's still unread stays.
-        if (fresh) void clearDelivered(serverId, planForSummary(next), startedAt);
+        // Notifications older than the read: only what's still unread stays
+        // (in Home mode, only Home chats' and cards').
+        if (fresh) {
+          const home = homeConvsForSweep(serverId, get().addrs[serverId]);
+          void clearDelivered(serverId, planForSummary(next, home), startedAt);
+        }
       })()
         .catch(() => {
           /* what is shown stays; the next trigger reads again */
@@ -259,7 +345,15 @@ export const useUnreadStore = create<State>((set, get) => {
       }
       const slot: { pending: number | null | undefined } = { pending: undefined };
       readsInFlight.set(slotKey, slot);
+      // Read here: the badge drops and the chat's notifications go at once
+      // (up to what was read; a card's alert stays until it is answered).
+      touch(serverId, before.kind, before.id);
       patch(serverId, optimisticRead(get().servers[serverId] ?? EMPTY_SERVER_UNREAD, key, seq));
+      const readTo = seq ?? before.lastSeq;
+      void clearDelivered(serverId, {
+        mode: "read",
+        chats: [{ kind: before.kind, id: before.id, ...(readTo > 0 ? { seq: readTo } : {}) }],
+      });
       let acked = -1;
       try {
         const scope = scopeFor(serverId);
@@ -422,6 +516,8 @@ export const useUnreadStore = create<State>((set, get) => {
 // `badgeTotals` clear its share).
 onServerForget((id) => {
   mem.delete(id);
+  badgeState.delete(id);
+  homeChatUnread.delete(id);
   for (const k of [...readsInFlight.keys()]) if (k.startsWith(`${id}|`)) readsInFlight.delete(k);
   for (const k of [...sharedCursors.keys()]) if (k.startsWith(`${id}|`)) sharedCursors.delete(k);
   const s = useUnreadStore.getState();
@@ -452,6 +548,8 @@ export function useRowEntry(serverId: string | null | undefined, ref: RowRef | n
 /** Tests only. */
 export function __resetUnreadStoreForTests(): void {
   mem.clear();
+  badgeState.clear();
+  homeChatUnread.clear();
   readsInFlight.clear();
   sharedCursors.clear();
   sharedReads.clear();
