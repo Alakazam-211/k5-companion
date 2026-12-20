@@ -245,7 +245,7 @@ describe("task boxes", () => {
     const checked = rule(".k2-task-box:checked");
     expect(checked).toMatch(/background-color: var\(--task-fill\);/);
     expect(checked).toMatch(/border-color: var\(--task-fill-edge\);/);
-    // The tick: two bands, each stroke in the tick colour.
+    // The tick: two bands, each stroke in the tick color.
     expect(checked.match(/var\(--task-tick\)/g)).toHaveLength(4);
     // The primary button wears the same pair.
     const button = rule(".k2-filled-button");
@@ -276,7 +276,7 @@ type Rgb = [number, number, number];
 
 function hex(value: string): Rgb {
   const m = /^#([0-9a-f]{6})$/i.exec(value.trim());
-  if (!m) throw new Error(`not a #rrggbb colour: ${value}`);
+  if (!m) throw new Error(`not a #rrggbb color: ${value}`);
   return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) as Rgb;
 }
 
@@ -293,7 +293,7 @@ function contrast(a: Rgb, b: Rgb): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** A theme property as the colour it paints, following var() references. */
+/** A theme property as the color it paints, following var() references. */
 function color(vars: Record<string, string>, name: string, depth = 0): Rgb {
   const v = (vars[name] ?? "").trim();
   if (depth > 8) throw new Error(`${name}: too deep`);
