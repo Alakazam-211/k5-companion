@@ -105,7 +105,7 @@ describe("useUnreadSync", () => {
     expect(subs.map((s) => s.id)).toEqual(["s1", "s1"]);
     expect(subs[1].match({ kind: "activity_changed" })).toBe(true);
     expect(subs[1].match({ kind: "thread_read" })).toBe(false);
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 2, waiting: 0, scope: null, tickets: 0, ticketsOn: false });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 2, waiting: 0, scope: null, chats: null, tickets: 0, ticketsOn: false });
   });
 
   it("after the reads settle (mount, return to the app), only signed-in servers' badge entries are kept", async () => {
@@ -143,7 +143,7 @@ describe("useUnreadSync", () => {
       sub.onFrame?.({ kind: "thread_read", id: "c1", lastReadSeq: 2, lastSeq: 2, unread: 0, waiting: 0, muted: false, total: 0, waitingTotal: 0 });
     });
     expect(useUnreadStore.getState().servers.s1.total).toBe(0);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 0, waiting: 0, scope: null, tickets: 0, ticketsOn: false });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 0, waiting: 0, scope: null, chats: null, tickets: 0, ticketsOn: false });
   });
 
   it("re-reads on a socket re-pull, a healthy pool check (throttled), a badge push and foreground", async () => {

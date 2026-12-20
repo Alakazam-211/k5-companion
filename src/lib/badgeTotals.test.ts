@@ -673,3 +673,44 @@ describe("Home only badge (the owner's rule)", () => {
     expect(calls.filter((c) => c.cmd === "set_server_totals")).toHaveLength(2);
   });
 });
+
+describe("the server's own count (home-badge-chats-v1)", () => {
+  it("rides the write for native: the server's numbers, or back to the phone's rule; none keeps what's stored", async () => {
+    setServerTotals("s1", { unread: 4529, home: 1, chats: { homeChats: 2, homeScope: "home" } });
+    setServerTotals("s2", { unread: 7, scope: null, chats: null });
+    await flushBadgeTotals();
+    expect(calls).toEqual([
+      { cmd: "set_server_totals", args: { key: "riley", unread: 4529, home: 1, chatsMode: "server", homeChats: 2, homeScope: "home" } },
+      { cmd: "set_server_totals", args: { key: "bob", unread: 7, mode: "server", chatsMode: "phone" } },
+    ]);
+    calls = [];
+    setServerTotals("s1", { unread: 3 });
+    await flushBadgeTotals();
+    expect(calls).toEqual([{ cmd: "set_server_totals", args: { key: "riley", unread: 3 } }]);
+  });
+
+  it("homeScope all rides as sent (native lets a Home scope narrow it)", async () => {
+    const scope = { addrs: ["atlas"], convs: ["c1"], unread: ["c1"], asOf: 100 };
+    setServerTotals("s1", { unread: 9, scope, chats: { homeChats: "45", homeScope: "all" } });
+    await flushBadgeTotals();
+    expect(calls[0].args).toMatchObject({ mode: "home", scope, chatsMode: "server", homeChats: 45, homeScope: "all" });
+  });
+
+  it("numbers that are missing, negative, non-numeric, fractional or huge keep what's stored", async () => {
+    const bad: { homeChats: unknown; homeScope: unknown }[] = [
+      { homeChats: undefined, homeScope: "home" },
+      { homeChats: -1, homeScope: "home" },
+      { homeChats: "abc", homeScope: "home" },
+      { homeChats: 1.5, homeScope: "home" },
+      { homeChats: 2 ** 31, homeScope: "home" },
+      { homeChats: 2, homeScope: "mine" },
+    ];
+    for (const chats of bad) {
+      calls = [];
+      setServerTotals("s1", { unread: 3 + bad.indexOf(chats), chats });
+      await flushBadgeTotals();
+      expect(calls[0].args).not.toHaveProperty("chatsMode");
+      expect(calls[0].args).not.toHaveProperty("homeChats");
+    }
+  });
+});

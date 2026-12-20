@@ -94,5 +94,113 @@ let enc = try! JSONEncoder().encode(totals)
 let back = try? JSONDecoder().decode(K2BadgeStore.Totals.self, from: enc)
 check(back.map(K2BadgeStore.sum) == 6, "a scoped file round-trips")
 
+// ── The server's own count (K5 0.47.7 home-badge-chats-v1) ─────────────
+typealias C = K2BadgeStore.ServerChats
+let homeC = C(homeChats: 2, homeScope: "home")
+let allC = C(homeChats: 45, homeScope: "all")
+
+// What a server adds with it.
+check(K2BadgeStore.counted(T(unread: 4529, waiting: 3, at: 0, home: 1, scope: scope, serverChats: homeC)) == 3,
+  "homeScope home: the server's homeChats (2) + Home chat (1), whatever the phone's scope says")
+check(K2BadgeStore.counted(T(unread: 4529, waiting: 3, at: 0, serverChats: homeC)) == 2,
+  "homeScope home, no phone scope: the server's homeChats, never the 4529")
+check(K2BadgeStore.counted(T(unread: 4529, waiting: 0, at: 0, home: 1, scope: scope, serverChats: allC)) == 2,
+  "homeScope all with the phone's Home: the phone narrows it (1 Home chat + Home chat's 1), not 45")
+check(K2BadgeStore.counted(T(unread: 4529, waiting: 0, at: 0, serverChats: allC)) == 45,
+  "homeScope all, no Home on the phone: every chat, one each (45), not 4529 messages")
+check(K2BadgeStore.usesServerChats(T(unread: 0, waiting: 0, at: 0, serverChats: homeC))
+  && !K2BadgeStore.usesServerChats(T(unread: 0, waiting: 0, at: 0, scope: scope, serverChats: allC))
+  && !K2BadgeStore.usesServerChats(T(unread: 0, waiting: 0, at: 0)), "usesServerChats follows the rule")
+var mixed = K2BadgeStore.Totals(version: 1, servers: [
+  "new": T(unread: 4000, waiting: 0, at: 0, home: 2, scope: scope, tickets: 4, serverChats: homeC),
+  "old": T(unread: 5, waiting: 0, at: 0, tickets: 1),
+])
+check(K2BadgeStore.sum(mixed) == 9, "a server with the key (2+2) beside one without (5): \(K2BadgeStore.sum(mixed))")
+mixed.ticketsOn = true
+check(K2BadgeStore.sum(mixed) == 14, "tickets on: each server's tickets add on top")
+
+// Bounds: missing, negative, non-numeric, fractional, boolean or huge are not counts.
+check(K2BadgeStore.serverChats(homeChats: "3", homeScope: "home") == C(homeChats: 3, homeScope: "home"), "a string count")
+check(K2BadgeStore.serverChats(homeChats: NSNumber(value: 3), homeScope: "all") == C(homeChats: 3, homeScope: "all"), "a number")
+for bad: Any? in [nil, "-1", "abc", "", "1.5", NSNumber(value: -1), NSNumber(value: 1.5), NSNumber(value: true),
+  "2147483647", "99999999999999999999", NSNumber(value: 1e12)] {
+  check(K2BadgeStore.serverChats(homeChats: bad, homeScope: "home") == nil, "not a count: \(String(describing: bad))")
+}
+for word: Any? in [nil, "", "Home", "everything", NSNumber(value: 1)] {
+  check(K2BadgeStore.serverChats(homeChats: "2", homeScope: word) == nil, "not a scope word: \(String(describing: word))")
+}
+check(K2BadgeStore.serverChats(homeChats: "2147483646", homeScope: "home")?.homeChats == 2147483646, "the largest kept")
+
+// The push lanes (custom keys at the top level, as the NSE / plugin see them).
+let base: [AnyHashable: Any] = ["badgeKey": "bk1", "subdomain": "zed", "unreadTotal": "4529", "waitingTotal": "1"]
+func lane(_ extra: [AnyHashable: Any]) -> [AnyHashable: Any] { base.merging(extra) { _, b in b } }
+let counts: [AnyHashable: Any] = ["chats": "45", "homeChats": "3", "homeScope": "home"]
+let lanes: [(String, [AnyHashable: Any], K2BadgeStore.Source)] = [
+  ("thread alert", lane(["kind": "thread", "addr": "atlas", "conversationId": "c-atlas", "msgKind": "text"]).merging(counts) { a, _ in a }, .alert),
+  ("permission card", lane(["kind": "thread", "addr": "atlas", "conversationId": "c-atlas", "msgKind": "choice", "permission": "1", "requestId": "pr_1"]).merging(counts) { a, _ in a }, .alert),
+  ("project chat", lane(["kind": "project", "groupId": "g1", "projectId": "p1"]).merging(counts) { a, _ in a }, .alert),
+  ("Home chat", lane(["kind": "home_chat", "conversationId": "dm1", "homeUnread": "1"]).merging(counts) { a, _ in a }, .alert),
+  ("generic lane", lane(["kind": "thread", "instanceId": "i1"]).merging(counts) { a, _ in a }, .alert),
+  ("badge push", lane(["kind": "badge"]).merging(counts) { a, _ in a }, .silent),
+  ("format-2 nudge (opened)", lane(["kind": "badge", "read": "t:c-x:4", "homeUnread": "0"]).merging(counts) { a, _ in a }, .silent),
+]
+let optedIn = T(unread: 10, waiting: 0, at: 0, home: 1, scope: scope, tickets: 2, serverChats: homeC)
+for (name, info, source) in lanes {
+  let t = K2BadgeStore.totals(fromPush: info)
+  check(t?.chats == C(homeChats: 3, homeScope: "home"), "\(name): carries homeChats + homeScope")
+  if let t = t {
+    let next = K2BadgeStore.pushed(t, info: info, source: source, read: [], prev: optedIn, now: 500)
+    check(next.serverChats == C(homeChats: 3, homeScope: "home") && next.tickets == 2,
+      "\(name): replaces the server's count (tickets kept)")
+    let fresh = K2BadgeStore.pushed(t, info: info, source: source, read: [], prev: T(unread: 10, waiting: 0, at: 0), now: 500)
+    check(fresh.serverChats == nil, "\(name): never turns it on by itself (the app does, from an answer)")
+  }
+}
+// Format-1 nudges have no room for them; approval cards don't carry them.
+let f1 = lane(["kind": "badge"])
+let approval = lane(["kind": "thread", "addr": "atlas", "conversationId": "c-atlas", "approval": "1", "requestId": "ar_1"])
+for (name, info, source) in [("format-1 nudge", f1, K2BadgeStore.Source.silent), ("approval card", approval, .alert)] {
+  guard let t = K2BadgeStore.totals(fromPush: info) else { check(false, "\(name): totals"); continue }
+  check(t.chats == nil, "\(name): no chat counts")
+  let next = K2BadgeStore.pushed(t, info: info, source: source, read: [], prev: optedIn, now: 500)
+  check(next.serverChats == homeC && K2BadgeStore.counted(next) == K2BadgeStore.counted(optedIn),
+    "\(name): the stored count stays (\(K2BadgeStore.counted(next)))")
+}
+// A push with bad numbers keeps what is stored.
+for bad in [["homeChats": "-2", "homeScope": "home"], ["homeChats": "x", "homeScope": "home"],
+  ["homeChats": "3", "homeScope": "nope"], ["homeChats": "99999999999", "homeScope": "all"]] {
+  let info = lane(["kind": "badge"]).merging(bad) { a, _ in a }
+  let t = K2BadgeStore.totals(fromPush: info)!
+  check(K2BadgeStore.pushed(t, info: info, source: .silent, read: [], prev: optedIn, now: 1).serverChats == homeC,
+    "bad push numbers keep the stored count: \(bad)")
+}
+// homeScope all on a push: stored as sent; the phone's Home scope still decides there.
+let allPush = lane(["kind": "thread", "addr": "nova", "conversationId": "c-nova", "chats": "7", "homeChats": "7", "homeScope": "all"])
+let allNext = K2BadgeStore.pushed(K2BadgeStore.totals(fromPush: allPush)!, info: allPush, source: .alert, read: [], prev: optedIn, now: 600)
+check(allNext.serverChats == C(homeChats: 7, homeScope: "all") && K2BadgeStore.counted(allNext) == 2 + 1,
+  "an all push with the phone's Home: the alert adds its Home chat (2) + Home chat (1), not 7: \(K2BadgeStore.counted(allNext))")
+// A server without the key: today's rule exactly (pushes carry nothing new).
+let oldPush = lane(["kind": "thread", "addr": "nova", "conversationId": "c-nova"])
+let oldNext = K2BadgeStore.pushed(K2BadgeStore.totals(fromPush: oldPush)!, info: oldPush, source: .alert, read: [],
+  prev: T(unread: 10, waiting: 0, at: 0, scope: scope), now: 700)
+check(oldNext.serverChats == nil && Set(oldNext.scope!.unread) == ["c-atlas", "c-nova"] && K2BadgeStore.counted(oldNext) == 2,
+  "no key: the alert adds its Home chat as before")
+
+// App writes: on with the numbers, off, or kept.
+let w1 = K2BadgeStore.written(prev: nil, unread: 9, waiting: 0, home: nil, scope: .keep, chats: .server(homeC), tickets: nil, now: 1)
+check(w1.serverChats == homeC && K2BadgeStore.counted(w1) == 2, "an app write turns it on with its numbers")
+let w2 = K2BadgeStore.written(prev: w1, unread: 9, waiting: nil, home: nil, scope: .keep, chats: .keep, tickets: nil, now: 2)
+check(w2.serverChats == homeC, "a write that says nothing keeps it")
+let w3 = K2BadgeStore.written(prev: w1, unread: 9, waiting: nil, home: nil, scope: .keep, chats: .phone, tickets: nil, now: 3)
+check(w3.serverChats == nil && K2BadgeStore.counted(w3) == 9, "phone: back to the phone's rule (the server lost the key)")
+let w4 = K2BadgeStore.written(prev: w1, unread: 9, waiting: nil, home: nil, scope: .keep, chats: .server(C(homeChats: 1, homeScope: "home")), tickets: nil, now: 4)
+check(K2BadgeStore.counted(w4) == 1, "the app's guess after a read here lowers it at once")
+
+// Older files decode; new ones round-trip.
+let withChats = K2BadgeStore.Totals(version: 1, servers: ["k": T(unread: 1, waiting: 0, at: 0, serverChats: allC)])
+let rt = try? JSONDecoder().decode(K2BadgeStore.Totals.self, from: try! JSONEncoder().encode(withChats))
+check(rt?.servers["k"]?.serverChats == allC, "the server's count round-trips")
+check(dec?.servers["zed"]?.serverChats == nil, "a file from before has no server count")
+
 print(fails == 0 ? "ALL OK" : "\(fails) FAILED")
 exit(fails == 0 ? 0 : 1)
