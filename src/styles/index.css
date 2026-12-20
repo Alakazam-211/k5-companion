@@ -1390,8 +1390,25 @@ html[data-corner-engine="native"] .k2-filled-button::before {
 .chat-markdown ul,
 .chat-markdown ol {
   margin: 0 0 6px 0;
-  padding-left: 1.2em;
   color: var(--color-text-primary);
+}
+/* Every list keeps exactly the room its own markers need (the desktop's
+   rule), so none clips (a bubble cuts its sides: "10." lost its 1 in a
+   fixed 1.2em) and none sits far in. The marker is the number (or the
+   bullet), then ". ": `--md-ol-digits` characters (components/Markdown
+   writes it on each numbered list, from its widest number) plus 2, in `ch`,
+   the font's own digit width, so it holds in the system font and in Meslo,
+   at any Text Size. A bullet list takes a one-digit list's room, so bullets
+   and numbers at one level start their words together, and a nested list
+   steps in by the same rule. The variable is set again on each list (the
+   inline value wins on a numbered one), so a nested list never takes its
+   parent's width. A task list keeps its own room (.contains-task-list). */
+.markdown-content ul,
+.markdown-content ol,
+.chat-markdown ul,
+.chat-markdown ol {
+  --md-ol-digits: 1;
+  padding-left: calc(var(--md-ol-digits) * 1ch + 2ch);
 }
 .chat-markdown li { margin: 2px 0; }
 .chat-markdown pre {
@@ -1411,19 +1428,84 @@ html[data-corner-engine="native"] .k2-filled-button::before {
 .chat-markdown pre {
   font-family: var(--chat-font-mono);
 }
-/* Task lists: no bullets; a disabled checkbox in the accent colour. */
+/* Task lists: no bullets, no room for one: the box sits at the words'
+   edge, as on the desktop. Each item hangs: its box is pulled back into
+   the item's own room (the space after it is dropped by components/
+   Markdown), so a line that wraps starts under the first line's words, not
+   under the box. */
+.markdown-content .contains-task-list,
 .chat-markdown .contains-task-list {
   list-style: none;
   padding-left: 0;
 }
+.markdown-content .contains-task-list > li,
 .chat-markdown .contains-task-list > li {
   list-style: none;
+  padding-left: calc(var(--task-box-size) + var(--task-box-gap));
 }
-.chat-markdown .task-list-item input[type="checkbox"] {
-  accent-color: var(--color-accent);
-  margin: 0 0.4em 0 0;
-  vertical-align: -0.1em;
+/* A task box (`- [x]`), marked by components/Markdown: the desktop's task
+   box, not the system's box in the system accent. Its edge is the control
+   edge; checked, it takes the primary button's fill and edge, under the
+   on-accent tick (dark on Dusk's gold, white on blue), so the tick reads as
+   the button's label does. It is read-only, so it stays at full strength
+   (no dimming, no hover, the default cursor). An input draws no ::after in
+   WebKit, so the tick is two background bands, one per stroke of the
+   desktop's path M3 7.2 L5.8 10 L11 4 (a 14-unit box, 1.6 wide). Sized to
+   the words (never under the 16px control), so it grows with Text Size;
+   its item's room (above) holds it. */
+:root {
+  /* A task box's side and the gap after it, in the words' own em (the box
+     takes the words' font), never under the 16px control. */
+  --task-box-size: max(var(--control-check, 16px), 0.95em);
+  --task-box-gap: 0.6em;
+}
+.k2-task-box {
+  --task-edge: var(--color-control-edge);
+  --task-fill: var(--color-accent-fill);
+  --task-fill-edge: var(--color-accent-edge, var(--color-accent-fill));
+  --task-tick: var(--color-on-accent);
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  /* An input's font is the system's small control font, not the words'. */
+  font: inherit;
+  width: var(--task-box-size);
+  height: var(--task-box-size);
+  margin: 0 var(--task-box-gap) 0 calc(-1 * (var(--task-box-size) + var(--task-box-gap)));
+  padding: 0;
+  vertical-align: -0.15em;
+  background-color: transparent;
+  border: 1px solid var(--task-edge);
+  border-radius: var(--radius-mark);
+  cursor: default;
   opacity: 1;
+}
+.k2-task-box:checked {
+  background-color: var(--task-fill);
+  border-color: var(--task-fill-edge);
+  background-image:
+    linear-gradient(45deg, transparent 34.43%, var(--task-tick) 39%, var(--task-tick) 58.81%, transparent 63.38%),
+    linear-gradient(130.9deg, transparent 32.54%, var(--task-tick) 35.46%, var(--task-tick) 48.11%, transparent 51.03%);
+  background-size: 24.34% 41.95%, 48.99% 55.56%;
+  background-position: 22.98% 65.22%, 81.8% 54.57%;
+  background-repeat: no-repeat;
+}
+.k2-task-box:disabled {
+  opacity: 1;
+}
+/* In a message bubble the control edge is a faint wash on the bubble
+   (about 2.8:1 on the agent bubble), so the edge is the bubble's quieter
+   words (4.2:1 or more). Your own bubble is the accent fill, so there the
+   box turns over: the bubble's words draw the edge and the fill, and the
+   tick is the bubble. Tickets mark their rows data-mine="1" or "0". */
+[data-bubble-body] .k2-task-box {
+  --task-edge: var(--color-text-muted);
+}
+[data-mine]:not([data-mine="0"]) [data-bubble-body] .k2-task-box {
+  --task-edge: var(--color-on-accent);
+  --task-fill: var(--color-on-accent);
+  --task-fill-edge: var(--color-on-accent);
+  --task-tick: var(--color-accent-fill);
 }
 /* A fenced block and its Copy button (components/chat/chatCopy): always
    shown (touch has no hover) and drawn small at the block's top right, in
