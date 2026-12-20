@@ -39,6 +39,7 @@ import {
   noteShareSend,
   onShareSent,
   parseShareConversationId,
+  pruneShareDonations,
   SHARE_SEED_RECENT_MS,
   refreshKnownShareDonations,
   refreshShareDonations,
@@ -51,6 +52,7 @@ import {
   type ShareServer,
 } from "./shareTargets";
 import { __setAvatarCacheDepsForTests, flushAvatarCache, queueShareAvatars, shareAvatarKey } from "./avatarCache";
+import { __resetShareReadsForTests, noteShareAgentsRead, noteShareChatRead, SHARE_READ_FRESH_MS } from "./shareReads";
 
 const S1: ShareServer = { id: "s1", url: "https://box.k2.dev", label: "Box", role: null, attachments: true, clientMsgId: true, homeChatFiles: true };
 const S2: ShareServer = { id: "s2", url: "https://other.example.com", label: "other.example.com", role: "voice_chat", attachments: false, clientMsgId: false };
@@ -61,6 +63,7 @@ function inputs(over: Partial<ShareInputs> = {}): ShareInputs {
 
 beforeEach(() => {
   __resetShareTargetsForTests();
+  __resetShareReadsForTests();
   core.invoke.mockClear();
   core.invoke.mockImplementation(async () => ({ ok: true }));
 });
@@ -461,5 +464,90 @@ describe("keeping the suggestions current (rename, new picture)", () => {
     expect(shareRefreshTarget({ ...c, title: "  " }, {}, NOW)).toBeNull();
     expect(shareRefreshTarget({ ...c, id: "nope" }, {}, NOW)).toBeNull();
     expect(shareRefreshTarget({ ...c, lastAt: null }, {}, NOW)).not.toHaveProperty("seed");
+  });
+});
+
+describe("suggestions of conversations that no longer exist (prune)", () => {
+  const NOW = 1_800_000_000_000;
+  const DAY = 24 * 60 * 60 * 1000;
+  const SIGNED_IN = new Set(["s1", "s2"]);
+
+  /** The agent was renamed from `k2-companion` to `k5-companion` (a new
+   *  address): the app's lists, and so its snapshot, know only the new one. */
+  function snap() {
+    return buildShareSnapshot(
+      inputs({
+        now: NOW,
+        agents: [
+          { serverId: "s1", addr: "k5-companion", name: "K5 Companion", color: "#123456", lastAt: NOW - DAY },
+          { serverId: "s2", addr: "atlas", name: "Atlas", lastAt: NOW - DAY },
+        ],
+        dms: [{ serverId: "s1", conv: "42", ext: "k2:connect:ana", name: "Ana", lastAt: NOW - 2 * DAY }],
+      })
+    ).conversations;
+  }
+
+  function prunes() {
+    return core.invoke.mock.calls
+      .filter((c) => (c[1] as { op?: string } | undefined)?.op === "prune")
+      .map((c) => c[1] as Record<string, unknown> & { targets: Record<string, unknown>[] });
+  }
+
+  it("a complete agent read goes to the native prune with the addresses that exist and that server's look", () => {
+    __setShareIosForTests(true);
+    refreshShareDonations(snap(), NOW);
+    noteShareAgentsRead("s1", ["k5-companion", "helper"], NOW - 1_000);
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(1);
+    const [p] = prunes();
+    expect(p).toMatchObject({
+      op: "prune",
+      server: "s1",
+      kinds: ["agent"],
+      keep: ["s1|agent|k5-companion", "s1|agent|helper"],
+      readAt: NOW - 1_000,
+    });
+    // The old address is not kept: natively, its suggestion is deleted.
+    expect(p.keep).not.toContain("s1|agent|k2-companion");
+    // Only this server's conversations, as the refresh names them (the
+    // one-time cleanup donates them again with these).
+    expect(p.targets.map((t) => t.id).sort()).toEqual(["s1|agent|k5-companion", "s1|dm|42"]);
+    expect(p.targets.find((t) => t.id === "s1|agent|k5-companion")).toMatchObject({ title: "K5 Companion", seed: "in" });
+  });
+
+  it("each read goes once; a newer read goes again", () => {
+    __setShareIosForTests(true);
+    noteShareAgentsRead("s1", ["k5-companion"], NOW);
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(1);
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(0);
+    noteShareChatRead("s1", "live", [{ conv: "42" }], NOW + 1);
+    expect(pruneShareDonations(SIGNED_IN, NOW + 2)).toBe(1);
+    expect(prunes()[1]).toMatchObject({ server: "s1", kinds: ["dm", "channel"], keep: ["s1|dm|42", "s1|channel|42"] });
+  });
+
+  it("never for a signed-out server, a stale read, or off iOS", () => {
+    noteShareAgentsRead("s1", ["k5-companion"], NOW);
+    __setShareIosForTests(false);
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(0);
+    __setShareIosForTests(true);
+    expect(pruneShareDonations(new Set(["s2"]), NOW)).toBe(0);
+    expect(pruneShareDonations(SIGNED_IN, NOW + SHARE_READ_FRESH_MS + 1)).toBe(0);
+    expect(prunes()).toEqual([]);
+  });
+
+  it("a failed or refused call is tried again with the next snapshot", async () => {
+    __setShareIosForTests(true);
+    noteShareAgentsRead("s1", ["k5-companion"], NOW);
+    core.invoke.mockImplementation(async () => {
+      throw new Error("no plugin");
+    });
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
+    core.invoke.mockImplementation(async () => ({ ok: false }));
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
+    core.invoke.mockImplementation(async () => ({ ok: true }));
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(0);
   });
 });

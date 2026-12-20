@@ -7,6 +7,7 @@ import {
   buildShareSnapshot,
   forgetShareServer,
   onShareSent,
+  pruneShareDonations,
   refreshShareDonations,
   shareSentAt,
   withShareAvatars,
@@ -30,6 +31,7 @@ import { canAttachFiles, type HomeChatPerson } from "../api/homeChatPure";
 import { useAgentPictures } from "./agentPictureStore";
 import { usePersonPictures } from "./homeChat/personPictures";
 import { queueSharePictures, startSharePictures } from "./sharePictures";
+import { forgetShareReads, onShareRead } from "../lib/shareReads";
 
 // The share sheet's snapshot (lib/shareTargets.ts), kept current from the
 // app's own stores: the saved servers with a login, each server's agents
@@ -39,7 +41,10 @@ import { queueSharePictures, startSharePictures } from "./sharePictures";
 // moment after any of them changes (debounced), and after each send. Each
 // write also queues the conversations' pictures (zen/sharePictures.ts) and
 // refreshes the share sheet's suggestions whose name or picture changed (a
-// renamed agent, a new picture: lib/shareTargets `refreshShareDonations`).
+// renamed agent, a new picture: lib/shareTargets `refreshShareDonations`),
+// then deletes those of conversations a complete, fresh list read no longer
+// lists (an agent at a new address or removed, a channel left:
+// `pruneShareDonations`, lib/shareReads.ts).
 
 export const SHARE_SNAPSHOT_DELAY_MS = 2_000;
 
@@ -159,6 +164,9 @@ function writeShareNow(): void {
   // The snapshot first: the notification extension reads its picture keys.
   void writeShareSnapshot(snap);
   refreshShareDonations(snap.conversations);
+  // Only signed-in servers (the snapshot's): a signed-out server's reads
+  // were dropped, and the native side checks the snapshot again.
+  pruneShareDonations(new Set(snap.servers.map((s) => s.id)));
 }
 
 /** Write the snapshot a moment from now (one write for a burst). */
@@ -180,6 +188,12 @@ export function startShareTargets(): () => void {
   const stops: (() => void)[] = [];
   const kick = () => scheduleShareSnapshot();
   stops.push(useServersStore.subscribe((s, p) => {
+    if (s.tokens !== p.tokens) {
+      // Signed out or in again: reads made with the old login go.
+      for (const id of new Set([...Object.keys(s.tokens), ...Object.keys(p.tokens)])) {
+        if ((s.tokens[id] ?? "") !== (p.tokens[id] ?? "")) forgetShareReads(id);
+      }
+    }
     if (s.servers !== p.servers || s.tokens !== p.tokens) kick();
   }));
   stops.push(useZenStore.subscribe((s, p) => {
@@ -201,8 +215,10 @@ export function startShareTargets(): () => void {
   }));
   stops.push(startSharePictures());
   stops.push(onShareSent(kick));
+  stops.push(onShareRead(kick));
   stops.push(
     onServerForget((id) => {
+      forgetShareReads(id);
       void forgetShareServer(id);
       kick();
     })

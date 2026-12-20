@@ -42,6 +42,7 @@ import { useHomesStore } from "../homes";
 import { entryMatchesHomeHost } from "../homeServerIds";
 import { notePeoplePictures } from "./personPictures";
 import { applyHomeChatReceiptFrame, noteHomeChatSummaryReceipts } from "./homeChatReceipts";
+import { noteShareChatRead } from "../../lib/shareReads";
 
 export interface HomeChatServerState {
   /** Null until read. */
@@ -176,9 +177,13 @@ export function refreshChatChannels(serverId: string, force = false): Promise<vo
 export function refreshChatSummary(serverId: string): Promise<void> {
   return once(`summary|${serverId}`, async () => {
     if (!chatServer(serverId).gate?.offered) return;
+    const askedAt = Date.now();
     const r = await fetchHomeChatSummary(scopeFor(serverId));
     if (r.ok) {
       patch(serverId, { summary: { chat: r.chat, convs: r.convs }, summaryError: null });
+      // Every DM and channel (with the chat link live): the share sheet
+      // drops suggestions of conversations gone.
+      noteShareChatRead(serverId, r.chat, r.convs, askedAt);
       // Read receipts ride the same answer (only where the server has them).
       noteHomeChatSummaryReceipts(scopeFor(serverId), r);
     }

@@ -4,6 +4,7 @@ import { avatarKey, personAvatarKey, queuedAvatarRev, shareAvatarKey, subdomainO
 import { useServersStore } from "../stores/servers";
 import { skinInitials } from "../zen/agentRow";
 import { uploadDirOf, workspaceHandleOf } from "../zen/composerAttach";
+import { markSharePruneSent, sharePruneRequests, unmarkSharePruneSent } from "./shareReads";
 
 // iOS share sheet targets (the Share extension, K2Share; docs/ios-share-extension.md).
 //
@@ -37,6 +38,16 @@ import { uploadDirOf, workspaceHandleOf } from "../zen/composerAttach";
 // again (K2ShareDonations.swift). Here, a conversation is sent only when
 // how it looks changed since this launch last sent it, and not while its
 // new picture is still on its way.
+//
+// A conversation that no longer exists keeps its suggestion until its
+// donations are deleted: an agent renamed to a new address shows under its
+// old name (and picture) next to the new one. So after each snapshot, each
+// complete, fresh list read of a signed-in server (lib/shareReads.ts) goes
+// to the plugin's `prune` (`pruneShareDonations`): natively, the logged
+// conversations of that server and kind the read doesn't list lose their
+// suggestions, one by one; the server's donations from before that could
+// only go together are deleted once and the conversations still there
+// donated again (K2ShareDonations.swift `prune`).
 //
 // This module is pure apart from the native calls; zen/shareTargetsWiring.ts
 // reads the stores and schedules the snapshot.
@@ -564,6 +575,36 @@ export function refreshShareDonations(conversations: ReadonlyArray<ShareConversa
       for (const t of out) if (refreshed.get(t.id) === looks(t)) refreshed.delete(t.id);
     });
     return out.length;
+  } catch {
+    return 0;
+  }
+}
+
+/** Send each complete, fresh list read of a signed-in server not sent yet
+ *  to the native `prune`, with that server's snapshot conversations (how
+ *  they look now, for the one-time cleanup's donations). iOS only; never
+ *  throws. Returns how many went. */
+export function pruneShareDonations(signedIn: ReadonlySet<string>, now = Date.now()): number {
+  try {
+    if (!onIos()) return 0;
+    const reqs = sharePruneRequests(signedIn, now);
+    if (!reqs.length) return 0;
+    const sent = readSent();
+    for (const req of reqs) {
+      markSharePruneSent(req);
+      const targets: ShareRefreshTarget[] = [];
+      for (const c of lastConversations) {
+        if (c.server !== req.server) continue;
+        const t = shareRefreshTarget(c, sent, now);
+        if (t) targets.push(t);
+      }
+      void invoke<{ ok?: boolean }>(PLUGIN, { op: "prune", ...req, targets })
+        .then((r) => {
+          if (!r?.ok) unmarkSharePruneSent(req);
+        })
+        .catch(() => unmarkSharePruneSent(req));
+    }
+    return reqs.length;
   } catch {
     return 0;
   }

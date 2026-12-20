@@ -55,6 +55,7 @@ import { isVoiceChatScope } from "../../api/serverRole";
 import { loadSharedRows } from "../sharedChat";
 import { useUnreadStore } from "../unreadStore";
 import { afterListScroll, dropHeldListWork } from "../../lib/listScroll";
+import { noteShareAgentsRead } from "../../lib/shareReads";
 
 /** A slice older than this is re-read on the next good pool check. */
 export const ROWS_MAX_AGE_MS = 60_000;
@@ -190,6 +191,7 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
       // A Voice & Chat only login: only its shared agents (`/cli/shared`);
       // K2 refuses it the four list reads.
       if (isVoiceChatScope(scope)) {
+        const sharedAskedAt = now();
         const shared = await loadSharedRows(scope);
         if ((gens.get(serverId) ?? 0) !== gen) return;
         if (!shared.ok) {
@@ -205,6 +207,7 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
         }
         // The list's own unread (voice-chat-push-v1): this server's dots.
         if (shared.counts.length) useUnreadStore.getState().noteSharedCounts(serverId, shared.counts, shared.unreadTotal);
+        noteShareAgentsRead(serverId, shared.agents.map((a) => a.addr ?? ""), sharedAskedAt);
         patch(serverId, (prev) => ({
           ...prev,
           status: "live",
@@ -222,6 +225,7 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
         }));
         return;
       }
+      const listAskedAt = now();
       const [rAgents, rProjectsRead, rGroups, rSessions] = await Promise.all([
         getAgentList(scope),
         getCliProjectsList(scope),
@@ -252,6 +256,7 @@ export function loadServerRows(serverId: string, now: () => number = Date.now): 
         return;
       }
       writeRememberedSidecars(serverId, built.remember);
+      noteShareAgentsRead(serverId, built.addresses, listAskedAt);
       let focus: FocusState | null = null;
       try {
         focus = await readFocus(scope);

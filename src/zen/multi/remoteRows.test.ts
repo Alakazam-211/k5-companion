@@ -30,6 +30,7 @@ import { fetchProjectGroups } from "../../api/projectGroups";
 import { __resetScopesForTests, noteBootStatus } from "../../api/scope";
 import { useServersStore } from "../../stores/servers";
 import { __resetListScrollForTests, noteListScroll, settleListScroll } from "../../lib/listScroll";
+import { __resetShareReadsForTests, sharePruneRequests } from "../../lib/shareReads";
 import { hideSidecarAddr } from "../overlayExtras";
 import { rememberSidecar } from "../sidecarRows";
 import {
@@ -193,6 +194,27 @@ describe("S3b: why a first load failed (picker section states)", () => {
     okAll();
     await loadServerRows("sb");
     expect(useRemoteRows.getState().byServer.sb.errorKind).toBe(null);
+  });
+});
+
+describe("loadServerRows: the share sheet's complete reads", () => {
+  it("a complete load notes every address on B, asked when the load began", async () => {
+    __resetShareReadsForTests();
+    await loadServerRows("sb", () => 1_800_000_000_000);
+    expect(sharePruneRequests(new Set(["sb"]), 1_800_000_000_000)).toEqual([
+      { server: "sb", kinds: ["agent"], keep: expect.arrayContaining(["sb|agent|k2", "sb|agent|docs"]), readAt: 1_800_000_000_000 },
+    ]);
+  });
+
+  it("a load whose agent or workspace list failed notes nothing (no suggestion is lost)", async () => {
+    __resetShareReadsForTests();
+    vi.mocked(getCliProjectsList).mockResolvedValue({ ok: false, error: "down", status: 502 });
+    await loadServerRows("sb", () => 1_800_000_000_000);
+    expect(sharePruneRequests(new Set(["sb"]), 1_800_000_000_000)).toEqual([]);
+    okAll();
+    vi.mocked(getAgentList).mockResolvedValue({ ok: false, error: "down", status: 502 });
+    await loadServerRows("sb", () => 1_800_000_000_000);
+    expect(sharePruneRequests(new Set(["sb"]), 1_800_000_000_000)).toEqual([]);
   });
 });
 

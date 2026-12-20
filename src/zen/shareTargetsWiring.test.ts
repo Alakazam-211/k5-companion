@@ -10,12 +10,14 @@ const share = vi.hoisted(() => ({
   writeShareSnapshot: vi.fn(async (..._a: unknown[]) => true),
   forgetShareServer: vi.fn(async (..._a: unknown[]) => {}),
   refreshShareDonations: vi.fn((..._a: unknown[]) => 0),
+  pruneShareDonations: vi.fn((..._a: unknown[]) => 0),
 }));
 vi.mock("../lib/shareTargets", async (orig) => ({
   ...(await orig<typeof import("../lib/shareTargets")>()),
   writeShareSnapshot: share.writeShareSnapshot,
   forgetShareServer: share.forgetShareServer,
   refreshShareDonations: share.refreshShareDonations,
+  pruneShareDonations: share.pruneShareDonations,
 }));
 
 import { useServersStore, type ServerEntry } from "../stores/servers";
@@ -27,6 +29,7 @@ import { personColor } from "./homeChat/homeChatModel";
 import { setZenScope } from "../test/zenScopeMock";
 import { fakeScope } from "../test/fakeScope";
 import type { StubAgent } from "./stubData";
+import { __resetShareReadsForTests, noteShareAgentsRead, sharePruneRequests } from "../lib/shareReads";
 
 const entry = (id: string, url: string, nickname = ""): ServerEntry => ({
   id,
@@ -51,6 +54,8 @@ beforeEach(() => {
   share.writeShareSnapshot.mockClear();
   share.forgetShareServer.mockClear();
   share.refreshShareDonations.mockClear();
+  share.pruneShareDonations.mockClear();
+  __resetShareReadsForTests();
   setZenScope(fakeScope({ id: "s1", username: "sam", label: "Box" }));
   useServersStore.setState({
     servers: [entry("s1", "https://box.k2.dev", "Box"), entry("s2", "https://out.k2.dev")],
@@ -145,6 +150,30 @@ describe("keeping it current", () => {
     expect(share.refreshShareDonations).toHaveBeenCalledTimes(2);
     const second = share.refreshShareDonations.mock.calls[1][0] as ShareSnapshot["conversations"];
     expect(second.find((c) => c.id === "s1|agent|atlas")).toMatchObject({ title: "Atlas Prime", initials: "AP" });
+    stop();
+  });
+
+  it("after the refresh, suggestions of conversations gone are pruned, for signed-in servers only", async () => {
+    const stop = startShareTargets();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(share.pruneShareDonations).toHaveBeenCalledTimes(1);
+    expect(share.pruneShareDonations.mock.calls[0][0]).toEqual(new Set(["s1"]));
+    // A complete read writes the snapshot (and so prunes) a moment later.
+    noteShareAgentsRead("s1", ["atlas", "nova"], Date.now());
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(share.pruneShareDonations).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("signing out, or in as someone else, drops that server's reads", async () => {
+    const stop = startShareTargets();
+    noteShareAgentsRead("s1", ["atlas"], Date.now());
+    expect(sharePruneRequests(new Set(["s1"]), Date.now())).toHaveLength(1);
+    useServersStore.setState({ tokens: { s1: "another" } });
+    expect(sharePruneRequests(new Set(["s1"]), Date.now())).toEqual([]);
+    noteShareAgentsRead("s1", ["atlas"], Date.now());
+    useServersStore.setState({ tokens: {} });
+    expect(sharePruneRequests(new Set(["s1"]), Date.now())).toEqual([]);
     stop();
   });
 

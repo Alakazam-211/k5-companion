@@ -133,9 +133,11 @@
 // sends there, so iOS suggests one conversation, not two. The saved server
 // id is the push's `k2ServerId` (sealed pushes), else the saved server
 // whose address has the push's `subdomain` (the app's share snapshot).
-// When neither is known, the old ids stay (`thread:…`, `hc:…`). The
-// donation's `groupIdentifier` is the saved server id, so removing a
-// server deletes its suggestions.
+// When neither is known, the old ids stay (`thread:…`, `hc:…`). A
+// donation noted in the log (below) has its conversation id as its
+// `groupIdentifier`, so the app deletes it alone once the conversation is
+// gone (K2ShareDonations `prune`); any other has the saved server id, so
+// removing a server deletes it.
 //
 // The picture: the one the app last chose for that conversation (the
 // snapshot's `avatarKey`, K2ShareTargets `snapshotPicture`: the share
@@ -258,7 +260,7 @@ final class NotificationService: UNNotificationServiceExtension {
         self.lock.unlock()
         let interaction = INInteraction(intent: built, response: nil)
         interaction.direction = .incoming
-        if let server = Self.savedServerId(hc.userInfo) { interaction.groupIdentifier = server }
+        if let group = note?.id ?? Self.savedServerId(hc.userInfo) { interaction.groupIdentifier = group }
         interaction.donate { [weak self] error in
           if error == nil { note?.record() }
           self?.deliver(updated)
@@ -295,7 +297,7 @@ final class NotificationService: UNNotificationServiceExtension {
 
     let interaction = INInteraction(intent: built, response: nil)
     interaction.direction = .incoming
-    if let server = Self.savedServerId(incoming.userInfo) { interaction.groupIdentifier = server }
+    if let group = note?.id ?? Self.savedServerId(incoming.userInfo) { interaction.groupIdentifier = group }
     interaction.donate { [weak self] error in
       if error == nil { note?.record() }
       // A failed donation still leaves a valid updated content.
@@ -553,9 +555,12 @@ final class NotificationService: UNNotificationServiceExtension {
     let title: String
     /// The cached picture it carried (nil: initials).
     let picture: Data?
+    /// How it was drawn, for a donation again (the app's own look wins).
+    var look = K2ShareTargets.DonatedLook()
 
+    /// Its interaction's group is `id` (see `groupIdentifier` above).
     func record() {
-      K2ShareTargets.noteDonated(id: id, title: title, picture: picture, incoming: true)
+      K2ShareTargets.noteDonated(id: id, title: title, picture: picture, incoming: true, grouped: true, look: look)
     }
   }
 
@@ -637,7 +642,9 @@ final class NotificationService: UNNotificationServiceExtension {
       // A DM is the sender; a channel is named by its name, and its
       // picture is initials (the sender's picture isn't the channel's).
       dm
-        ? DonationNote(id: id, title: name, picture: picture)
+        ? DonationNote(
+          id: id, title: name, picture: picture,
+          look: K2ShareTargets.DonatedLook(color: personColorHex(name), ext: ext.isEmpty ? nil : ext))
         : (channelName.isEmpty ? nil : DonationNote(id: id, title: channelName, picture: nil))
     }
     return (intent, note)
@@ -741,7 +748,14 @@ final class NotificationService: UNNotificationServiceExtension {
       intent.setImage(image, forParameterNamed: \.sender)
     }
     // A sidecar's push (`<agent>/<session>`) isn't a share sheet target.
-    let note = shareId.flatMap { addr.contains("/") ? nil : DonationNote(id: $0, title: title, picture: cached) }
+    let agentColor = string(info, "agentColor")
+    let note = shareId.flatMap {
+      addr.contains("/")
+        ? nil
+        : DonationNote(
+          id: $0, title: title, picture: cached,
+          look: K2ShareTargets.DonatedLook(color: agentColor.isEmpty ? nil : agentColor))
+    }
     return (intent, note)
   }
 

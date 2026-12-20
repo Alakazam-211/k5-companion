@@ -4,7 +4,10 @@
 // Picked from the suggestions row, the sheet opens on that conversation
 // (`extensionContext.intent` is the INSendMessageIntent the app or the
 // notification extension donated; its `conversationIdentifier` is the
-// shared id, K2ShareTargets). Picked as K2, the person first chooses a
+// shared id, K2ShareTargets). A suggestion iOS still shows for a
+// conversation that is gone (the app found it gone: an agent renamed or
+// removed, a channel left), for a server this phone isn't signed in to, or
+// with an id from an older version opens the list instead, saying so. Picked as K2, the person first chooses a
 // conversation from the app's snapshot, grouped by server and searchable.
 // Then: the target, an optional note, a preview of what's shared, Send.
 // It sends from here (ShareSender.swift) without opening the app; a
@@ -56,7 +59,7 @@ final class ShareViewController: UIViewController {
       nav.setViewControllers([empty], animated: false)
       return
     }
-    let picker = PickerViewController(snapshot: snap)
+    let picker = PickerViewController(snapshot: snap, notice: staleSuggestion(snap))
     picker.onClose = { [weak self] in self?.cancel() }
     picker.onPick = { [weak self] c in self?.compose(c, payload: payload) }
     if let picked = preselected(snap) {
@@ -74,16 +77,58 @@ final class ShareViewController: UIViewController {
       snap.server(parsed.server) != nil
     else { return nil }
     if let hit = snap.conversation(id) { return hit }
+    // Found gone by the app: never sent to (`staleSuggestion` says why).
+    if K2ShareTargets.conversationGone(id) { return nil }
     // A suggestion older than the snapshot's list: enough to send to.
-    let name =
-      intent.speakableGroupName?.spokenPhrase ?? intent.recipients?.first?.displayName
-      ?? intent.sender?.displayName ?? parsed.key
-    let title = parsed.kind == .channel && name.hasPrefix("#") ? String(name.dropFirst()) : name
+    let title = Self.suggestionName(intent, kind: parsed.kind, key: parsed.key)
     return K2ShareTargets.Conversation(
       id: id, kind: parsed.kind, server: parsed.server, title: title, avatarKey: nil, color: nil,
       initials: K2ShareTargets.initials(title), lastAt: nil,
       addr: parsed.kind == .agent ? parsed.key : nil, workspace: nil, uploadDir: nil,
       conv: parsed.kind == .agent ? nil : parsed.key, ext: nil)
+  }
+
+  /// The name a suggestion showed (a channel without its `#`).
+  private static func suggestionName(_ intent: INSendMessageIntent, kind: K2ShareTargets.Kind?, key: String) -> String {
+    let name =
+      intent.speakableGroupName?.spokenPhrase ?? intent.recipients?.first?.displayName
+      ?? intent.sender?.displayName ?? key
+    return kind == .channel && name.hasPrefix("#") ? String(name.dropFirst()) : name
+  }
+
+  /// Why the suggestion picked can't be sent to, said over the list (nil:
+  /// none was picked, or it can be).
+  private func staleSuggestion(_ snap: K2ShareTargets.Snapshot) -> String? {
+    guard let intent = extensionContext?.intent as? INSendMessageIntent, let id = intent.conversationIdentifier,
+      !id.isEmpty
+    else { return nil }
+    return Self.staleNotice(
+      id: id, name: { kind, key in Self.suggestionName(intent, kind: kind, key: key) }, snapshot: snap,
+      gone: K2ShareTargets.conversationGone)
+  }
+
+  /// `staleSuggestion`'s words (pure apart from `gone`).
+  static func staleNotice(
+    id: String, name: (K2ShareTargets.Kind?, String) -> String, snapshot snap: K2ShareTargets.Snapshot,
+    gone: (String) -> Bool
+  ) -> String? {
+    let pick = "Choose where to send this."
+    guard let parsed = K2ShareTargets.parse(id) else {
+      return "That suggestion is from an older version of K5 and can't be sent to. \(pick)"
+    }
+    guard let server = snap.server(parsed.server) else {
+      return "You're not signed in to the server that suggestion is for. \(pick) Or open K5 to sign in."
+    }
+    guard snap.conversation(id) == nil, gone(id) else { return nil }
+    let who = name(parsed.kind, parsed.key)
+    switch parsed.kind {
+    case .agent:
+      return "\(who) isn't on \(server.label) anymore: it was renamed or removed. \(pick)"
+    case .dm:
+      return "Your chat with \(who) on \(server.label) is gone. \(pick)"
+    case .channel:
+      return "#\(who) is gone from \(server.label): you left it, or it was removed. \(pick)"
+    }
   }
 
   private func makeCompose(_ c: K2ShareTargets.Conversation, payload: SharedPayload) -> ComposeViewController {
@@ -174,11 +219,14 @@ final class PickerViewController: UITableViewController, UISearchResultsUpdating
   var onClose: (() -> Void)?
   var onPick: ((K2ShareTargets.Conversation) -> Void)?
   private let snapshot: K2ShareTargets.Snapshot
+  /// Why the suggestion picked opened the list (`staleSuggestion`).
+  private let notice: String?
   private var sections: [(server: K2ShareTargets.Server, rows: [K2ShareTargets.Conversation])] = []
   private let search = UISearchController(searchResultsController: nil)
 
-  init(snapshot: K2ShareTargets.Snapshot) {
+  init(snapshot: K2ShareTargets.Snapshot, notice: String? = nil) {
     self.snapshot = snapshot
+    self.notice = notice
     super.init(style: .insetGrouped)
     title = "Send to"
   }
@@ -201,7 +249,47 @@ final class PickerViewController: UITableViewController, UISearchResultsUpdating
     navigationItem.searchController = search
     navigationItem.hidesSearchBarWhenScrolling = false
     definesPresentationContext = true
+    if let notice = notice { tableView.tableHeaderView = noticeHeader(notice) }
     rebuild(filter: "")
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    if let notice = notice { UIAccessibility.post(notification: .announcement, argument: notice) }
+  }
+
+  // The notice above the list, sized to its words.
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    guard let header = tableView.tableHeaderView else { return }
+    let width = tableView.bounds.width
+    let height = header.systemLayoutSizeFitting(
+      CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+      withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+    ).height
+    if header.frame.width != width || header.frame.height != height {
+      header.frame = CGRect(x: 0, y: 0, width: width, height: height)
+      tableView.tableHeaderView = header
+    }
+  }
+
+  private func noticeHeader(_ text: String) -> UIView {
+    let box = UIView()
+    let label = UILabel()
+    label.text = text
+    label.numberOfLines = 0
+    label.font = ShareStyle.body(15)
+    label.textColor = ShareStyle.warn
+    label.adjustsFontForContentSizeCategory = true
+    label.translatesAutoresizingMaskIntoConstraints = false
+    box.addSubview(label)
+    NSLayoutConstraint.activate([
+      label.topAnchor.constraint(equalTo: box.topAnchor, constant: 12),
+      label.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -4),
+      label.leadingAnchor.constraint(equalTo: box.layoutMarginsGuide.leadingAnchor, constant: 4),
+      label.trailingAnchor.constraint(equalTo: box.layoutMarginsGuide.trailingAnchor, constant: -4),
+    ])
+    return box
   }
 
   func updateSearchResults(for searchController: UISearchController) {

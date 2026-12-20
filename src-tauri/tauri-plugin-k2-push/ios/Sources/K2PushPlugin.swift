@@ -957,6 +957,12 @@ class K2PushPlugin: Plugin {
   /// `{op: "refresh", targets: [{id, title, avatarKey?, color?, initials?,
   /// ext?, seed?}]}` donates again each conversation iOS was told about
   /// whose name or picture changed (K2ShareDonations `refresh`);
+  /// `{op: "prune", server, kinds, keep, readAt, targets}`: a complete,
+  /// fresh list read of one server (kinds "agent", or "dm" and "channel";
+  /// `keep` the conversation ids that exist; `readAt` ms when it was
+  /// asked): the suggestions of logged conversations it doesn't list are
+  /// deleted, and the server's one-time cleanup runs (K2ShareDonations
+  /// `prune`);
   /// `{op: "forget", server}` deletes a removed server's suggestions;
   /// `{op: "clear"}` deletes the snapshot and every suggestion.
   @objc public func shareOp(_ invoke: Invoke) {
@@ -991,6 +997,31 @@ class K2PushPlugin: Plugin {
       }
       K2PushPlugin.shareQueue.async {
         invoke.resolve(["ok": true, "donated": K2ShareDonations.refresh(targets)])
+      }
+    case "prune":
+      let kinds = Set((args.kinds ?? []).compactMap { K2ShareTargets.Kind(rawValue: $0) })
+      let server = (args.server ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !server.isEmpty, !kinds.isEmpty, let readAt = args.readAt, readAt > 0 else {
+        invoke.resolve(["ok": false])
+        return
+      }
+      let req = K2ShareTargets.PruneRequest(
+        server: server, kinds: kinds, keep: Set(args.keep ?? []), readAt: readAt / 1000)
+      let targets = (args.targets ?? []).map {
+        K2ShareDonations.Target(
+          id: $0.id, title: $0.title, avatarKey: $0.avatarKey, color: $0.color, initials: $0.initials, ext: $0.ext,
+          seed: $0.seed)
+      }
+      K2PushPlugin.shareQueue.async {
+        // Only a server the app's snapshot lists (signed in; written
+        // before this on the same queue).
+        guard K2ShareTargets.readSnapshot()?.server(server) != nil else {
+          invoke.resolve(["ok": false])
+          return
+        }
+        K2ShareDonations.prune(req, targets: targets) { r in
+          invoke.resolve(["ok": true, "gone": r.gone, "cleaned": r.cleaned, "redonated": r.redonated])
+        }
       }
     case "forget":
       K2ShareDonations.forget(server: args.server ?? "") { ok in invoke.resolve(["ok": ok]) }
@@ -1686,10 +1717,16 @@ private struct ShareOpArgs: Decodable {
   let color: String?
   let initials: String?
   let ext: String?
-  /// `forget`: the saved server id.
+  /// `forget`, `prune`: the saved server id.
   let server: String?
-  /// `refresh`: the conversations as the app names them now.
+  /// `refresh`, `prune`: the conversations as the app names them now.
   let targets: [ShareTargetArg]?
+  /// `prune`: the kinds the read lists ("agent", "dm", "channel").
+  let kinds: [String]?
+  /// `prune`: the conversation ids of those kinds that exist.
+  let keep: [String]?
+  /// `prune`: when the read was asked, ms since 1970.
+  let readAt: Double?
 }
 
 private struct ShareTargetArg: Decodable {

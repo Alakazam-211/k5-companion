@@ -271,11 +271,19 @@ public enum K2ShareTargets {
   // shows only after a newer donation. Every donation (the app's and
   // K2Share's sends, the notification extension's received messages, the
   // app's refreshes) is noted here, per conversation id: the name, a
-  // fingerprint of the cached picture (empty for initials) and whether it
-  // was sent or received. The app compares its current names and pictures
-  // with this log and donates again only what changed (K2ShareDonations
-  // `refresh`). `<App Group>/share/donated.json`, under a file lock (three
-  // processes write it). No message text.
+  // fingerprint of the cached picture (empty for initials), whether it was
+  // sent or received, and how it was drawn (picture key, color, initials,
+  // the person's ext) so it can be donated again. The app compares its
+  // current names and pictures with this log and donates again only what
+  // changed (K2ShareDonations `refresh`). `<App Group>/share/donated.json`,
+  // under a file lock (three processes write it). No message text.
+  //
+  // Each interaction's `groupIdentifier` is its conversation id (`g`), so
+  // the suggestion of a conversation that no longer exists (a renamed or
+  // removed agent, a left channel) can be deleted alone, keeping the others'
+  // history (`planPrune`). Donations from before that carried the server id
+  // as their group: each server's are deleted once and the conversations
+  // still there donated again (`cleaned`).
 
   public struct Donated: Codable, Equatable {
     /// The name donated.
@@ -286,6 +294,30 @@ public enum K2ShareTargets {
     public var d: String
     /// Seconds since 1970.
     public var at: Double
+    /// Donated with the conversation id as its group (nil: the server id,
+    /// from before; deleted only with the server's group).
+    public var g: Bool?
+    /// How it was drawn: the avatar cache key, the initials' color, the
+    /// initials and a DM's ext (nil when not known).
+    public var k: String?
+    public var c: String?
+    public var i: String?
+    public var x: String?
+
+    public init(
+      t: String, p: String, d: String, at: Double, g: Bool? = nil, k: String? = nil, c: String? = nil,
+      i: String? = nil, x: String? = nil
+    ) {
+      self.t = t
+      self.p = p
+      self.d = d
+      self.at = at
+      self.g = g
+      self.k = k
+      self.c = c
+      self.i = i
+      self.x = x
+    }
   }
 
   public struct DonatedLog: Codable, Equatable {
@@ -298,6 +330,34 @@ public enum K2ShareTargets {
     /// "Received" seeds donated so far (capped).
     public var seededIn: Int?
     public var entries: [String: Donated]
+    /// Server id → when its donations grouped by the server id (from
+    /// before conversation groups) were deleted and the conversations still
+    /// there donated again. Once per server.
+    public var cleaned: [String: Double]?
+    /// True when no donation grouped by a server id can be left (every
+    /// suggestion was deleted since): no server needs the cleanup.
+    public var legacyFree: Bool?
+    /// Conversation id → when it was found gone (pruned): K2Share says so
+    /// when its suggestion is still picked. Capped (`goneMax`).
+    public var gone: [String: Double]?
+    /// Conversation ids that left `entries` for room (`donatedMax`) while
+    /// their interactions, grouped by the id, may still be there: a removed
+    /// server deletes them too. Capped (`evictedMax`).
+    public var ev: [String]?
+
+    public init(
+      v: Int = 1, seededAt: Double? = nil, seededIn: Int? = nil, entries: [String: Donated] = [:],
+      cleaned: [String: Double]? = nil, legacyFree: Bool? = nil, gone: [String: Double]? = nil, ev: [String]? = nil
+    ) {
+      self.v = v
+      self.seededAt = seededAt
+      self.seededIn = seededIn
+      self.entries = entries
+      self.cleaned = cleaned
+      self.legacyFree = legacyFree
+      self.gone = gone
+      self.ev = ev
+    }
   }
 
   /// How long the one-time refresh stays open after it began.
@@ -305,6 +365,10 @@ public enum K2ShareTargets {
 
   /// Conversations kept in the log (oldest donation goes first).
   public static let donatedMax = 300
+  /// Gone conversations remembered (newest kept).
+  public static let goneMax = 200
+  /// Evicted conversation ids remembered (newest kept).
+  public static let evictedMax = 500
 
   /// A stable fingerprint of picture bytes ("" for none). FNV-1a 64; only
   /// a change detector.
@@ -316,6 +380,29 @@ public enum K2ShareTargets {
       hash = hash &* 0x0000_0100_0000_01b3
     }
     return String(format: "%016llx-%llx", hash, UInt64(data.count))
+  }
+
+  /// The log's size limits, after any change: the oldest donations leave
+  /// `entries` (those grouped by their id are remembered in `ev`), the
+  /// oldest gone ids leave `gone`.
+  public static func capDonatedLog(_ log: inout DonatedLog) {
+    if log.entries.count > donatedMax {
+      let extra = log.entries.count - donatedMax
+      var ev = log.ev ?? []
+      for (key, entry) in log.entries.sorted(by: { $0.value.at < $1.value.at }).prefix(extra) {
+        log.entries[key] = nil
+        if entry.g == true {
+          ev.removeAll { $0 == key }
+          ev.append(key)
+        }
+      }
+      if ev.count > evictedMax { ev.removeFirst(ev.count - evictedMax) }
+      log.ev = ev.isEmpty ? nil : ev
+    }
+    if let gone = log.gone, gone.count > goneMax {
+      let kept = gone.sorted { $0.value > $1.value }.prefix(goneMax)
+      log.gone = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+    }
   }
 
   /// Read, change and write the log under a lock. Nil when there is no App
@@ -335,46 +422,206 @@ public enum K2ShareTargets {
     let url = dir.appendingPathComponent("donated.json")
     let before =
       (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(DonatedLog.self, from: $0) }
-      ?? DonatedLog(v: 1, seededAt: nil, seededIn: nil, entries: [:])
+      ?? DonatedLog()
     var log = before
     let out = body(&log)
-    if log.entries.count > donatedMax {
-      let extra = log.entries.count - donatedMax
-      for (key, _) in log.entries.sorted(by: { $0.value.at < $1.value.at }).prefix(extra) {
-        log.entries[key] = nil
-      }
-    }
+    capDonatedLog(&log)
     if log != before, let data = try? JSONEncoder().encode(log) {
       try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
     return out
   }
 
-  /// One donation iOS took. `picture`: the cached picture it carried (nil:
-  /// initials). Ids that aren't ours are ignored.
-  public static func noteDonated(id: String, title: String, picture: Data?, incoming: Bool) {
+  /// How a donation was drawn (`Donated` k, c, i, x).
+  public struct DonatedLook: Equatable {
+    public var avatarKey: String?
+    public var color: String?
+    public var initials: String?
+    public var ext: String?
+
+    public init(avatarKey: String? = nil, color: String? = nil, initials: String? = nil, ext: String? = nil) {
+      self.avatarKey = avatarKey
+      self.color = color
+      self.initials = initials
+      self.ext = ext
+    }
+  }
+
+  /// Note one donation in `log` (pure; `noteDonated` locks the file).
+  /// `grouped`: its group is the conversation id.
+  public static func noteDonated(
+    _ log: inout DonatedLog, id: String, title: String, picture: Data?, incoming: Bool, grouped: Bool,
+    look: DonatedLook = DonatedLook(), at: Double
+  ) {
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard parse(id) != nil, !name.isEmpty else { return }
-    let fp = pictureFingerprint(picture)
+    func keep(_ s: String?) -> String? {
+      guard let v = s?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
+      return v
+    }
+    log.entries[id] = Donated(
+      t: name, p: pictureFingerprint(picture), d: incoming ? "in" : "out", at: at, g: grouped ? true : nil,
+      k: keep(look.avatarKey), c: keep(look.color), i: keep(look.initials), x: keep(look.ext))
+    // Donated again: it is there after all (an agent back under its old
+    // address, a DM reopened).
+    if log.gone?[id] != nil {
+      log.gone?[id] = nil
+      if log.gone?.isEmpty == true { log.gone = nil }
+    }
+    log.ev?.removeAll { $0 == id }
+    if log.ev?.isEmpty == true { log.ev = nil }
+  }
+
+  /// One donation iOS took. `picture`: the cached picture it carried (nil:
+  /// initials). Ids that aren't ours are ignored.
+  public static func noteDonated(
+    id: String, title: String, picture: Data?, incoming: Bool, grouped: Bool = true, look: DonatedLook = DonatedLook()
+  ) {
     withDonatedLog { log in
-      log.entries[id] = Donated(t: name, p: fp, d: incoming ? "in" : "out", at: Date().timeIntervalSince1970)
+      noteDonated(
+        &log, id: id, title: title, picture: picture, incoming: incoming, grouped: grouped, look: look,
+        at: Date().timeIntervalSince1970)
     }
   }
 
-  /// A removed server's conversations leave the log.
-  public static func forgetDonated(server: String) {
-    let prefix = server.trimmingCharacters(in: .whitespacesAndNewlines) + "|"
-    guard prefix.count > 1 else { return }
-    withDonatedLog { log in
-      for key in log.entries.keys where key.hasPrefix(prefix) { log.entries[key] = nil }
+  // ── Conversations that no longer exist (prune) ───────────────────────
+
+  /// One complete, fresh list read for a server, from the app: the
+  /// conversations of `kinds` on `server` that exist (`keep`), as read at
+  /// `readAt` (seconds since 1970, when the read was asked).
+  public struct PruneRequest: Equatable {
+    public var server: String
+    public var kinds: Set<Kind>
+    public var keep: Set<String>
+    public var readAt: Double
+
+    public init(server: String, kinds: Set<Kind>, keep: Set<String>, readAt: Double) {
+      self.server = server
+      self.kinds = kinds
+      self.keep = keep
+      self.readAt = readAt
     }
   }
 
-  /// Every suggestion was deleted: nothing donated, nothing to refresh.
+  /// What a prune does once the log is updated.
+  public struct PrunePlan: Equatable {
+    /// Conversations found gone (left the log, noted in `gone`).
+    public var gone: [String] = []
+    /// Interaction groups to delete (gone conversations donated with their
+    /// own group).
+    public var deleteGroups: [String] = []
+    /// The server's one-time cleanup is due: delete its server-id group,
+    /// then donate `redonate` again (and mark it `cleaned`).
+    public var cleanup = false
+    /// The server's conversations still there whose interactions were
+    /// grouped by the server id (oldest donation first).
+    public var redonate: [String] = []
+    /// Their entries as logged (before the cleanup donates them again).
+    public var redonateEntries: [String: Donated] = [:]
+    /// Every conversation of the server the log still knows (the cleanup
+    /// seeds only others).
+    public var known: Set<String> = []
+  }
+
+  /// Plan a prune and update `log` (pure apart from `now`). A logged
+  /// conversation of the read's server and kinds that the read doesn't
+  /// list, and that wasn't donated after the read was asked, is gone. Never
+  /// touches another server, another kind, or a conversation donated since.
+  public static func planPrune(_ log: inout DonatedLog, _ req: PruneRequest, now: Double) -> PrunePlan {
+    var plan = PrunePlan()
+    let server = req.server.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !server.isEmpty, !server.contains("|") else { return plan }
+    func isGone(_ id: String) -> Bool {
+      guard let p = parse(id), p.server == server, req.kinds.contains(p.kind) else { return false }
+      return !req.keep.contains(id)
+    }
+    for (id, entry) in log.entries.sorted(by: { $0.key < $1.key }) where isGone(id) && entry.at < req.readAt {
+      log.entries[id] = nil
+      plan.gone.append(id)
+      if entry.g == true { plan.deleteGroups.append(id) }
+    }
+    // Evicted ids grouped by themselves: their interactions may be there.
+    if let ev = log.ev {
+      let goneEv = ev.filter(isGone)
+      if !goneEv.isEmpty {
+        plan.deleteGroups.append(contentsOf: goneEv)
+        log.ev = ev.filter { !goneEv.contains($0) }
+        if log.ev?.isEmpty == true { log.ev = nil }
+      }
+    }
+    if !plan.gone.isEmpty {
+      var gone = log.gone ?? [:]
+      for id in plan.gone { gone[id] = now }
+      log.gone = gone
+    }
+    if log.legacyFree != true && log.cleaned?[server] == nil {
+      plan.cleanup = true
+      let prefix = server + "|"
+      let legacy = log.entries.filter { $0.key.hasPrefix(prefix) && $0.value.g != true }
+      plan.redonate = legacy.sorted { ($0.value.at, $0.key) < ($1.value.at, $1.key) }.map { $0.key }
+      plan.redonateEntries = legacy
+      plan.known = Set(log.entries.keys.filter { $0.hasPrefix(prefix) })
+    }
+    return plan
+  }
+
+  /// The server's one-time cleanup is done (its server-id group deleted).
+  public static func noteCleaned(_ log: inout DonatedLog, server: String, at: Double) {
+    var cleaned = log.cleaned ?? [:]
+    cleaned[server] = at
+    log.cleaned = cleaned
+  }
+
+  /// Was this conversation found gone (and not donated again since)?
+  public static func isGone(_ id: String, in log: DonatedLog) -> Bool {
+    log.gone?[id] != nil && log.entries[id] == nil
+  }
+
+  /// `isGone` from the App Group's log (K2Share).
+  public static func conversationGone(_ id: String) -> Bool {
+    withDonatedLog { isGone(id, in: $0) } ?? false
+  }
+
+  /// A removed server's conversations leave the log; returns the interaction
+  /// groups to delete (its conversations', besides the server's own).
+  public static func forgetDonated(_ log: inout DonatedLog, server: String) -> [String] {
+    let s = server.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !s.isEmpty else { return [] }
+    let prefix = s + "|"
+    var groups: [String] = []
+    for key in log.entries.keys.sorted() where key.hasPrefix(prefix) {
+      if log.entries[key]?.g == true { groups.append(key) }
+      log.entries[key] = nil
+    }
+    if let ev = log.ev {
+      groups.append(contentsOf: ev.filter { $0.hasPrefix(prefix) })
+      log.ev = ev.filter { !$0.hasPrefix(prefix) }
+      if log.ev?.isEmpty == true { log.ev = nil }
+    }
+    if let gone = log.gone {
+      log.gone = gone.filter { !$0.key.hasPrefix(prefix) }
+      if log.gone?.isEmpty == true { log.gone = nil }
+    }
+    // Signed in to again later: nothing of it is grouped by the server id.
+    noteCleaned(&log, server: s, at: Date().timeIntervalSince1970)
+    return groups
+  }
+
+  /// A removed server's conversations leave the log (see above).
+  @discardableResult
+  public static func forgetDonated(server: String) -> [String] {
+    withDonatedLog { forgetDonated(&$0, server: server) } ?? []
+  }
+
+  /// Every suggestion was deleted: nothing donated, nothing to refresh,
+  /// nothing grouped by a server id.
   public static func clearDonated() {
     withDonatedLog { log in
       log.entries = [:]
       log.seededAt = 0
+      log.ev = nil
+      log.gone = nil
+      log.legacyFree = true
     }
   }
 

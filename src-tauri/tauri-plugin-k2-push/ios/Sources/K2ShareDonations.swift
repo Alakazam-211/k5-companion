@@ -12,8 +12,21 @@
 //   - a channel or an agent: a group name (the channel's `#name`, the
 //     agent's name) with the picture on it; an agent is also the recipient.
 //
-// Every donation carries the saved server id as its `groupIdentifier`, so
-// removing a server deletes its suggestions (`forget`).
+// Every donation carries its conversation id as its `groupIdentifier`
+// (before, the saved server id). So a conversation that no longer exists
+// (an agent renamed to a new address or removed, a channel left, a DM
+// gone) has its suggestion deleted alone (`prune`), after a complete,
+// fresh list read in the app, and the others keep the history iOS ranks
+// them by. Removing a server deletes its conversations' groups and the
+// server's (`forget`).
+//
+// Donations from before carried the server id as their group and can't be
+// deleted one by one (nor those from before the log, which it doesn't
+// know). So each server gets ONE cleanup, at its first prune: its
+// server-id group is deleted, then the logged conversations still there
+// and the app's recent ones (`seed`) are donated again with their own
+// groups. Their ranking history starts again once; a suggestion left from
+// an old name is gone for good.
 //
 // Names and pictures change (an agent renamed, a new picture). iOS shows a
 // suggestion as its LAST donation had it, so the app calls `refresh` with
@@ -158,7 +171,7 @@ public enum K2ShareDonations {
   }
 
   static func donate(_ t: Target, incoming: Bool, cached: Data?, done: ((Bool) -> Void)? = nil) {
-    guard let parsed = K2ShareTargets.parse(t.id),
+    guard K2ShareTargets.parse(t.id) != nil,
       let intent = incoming ? incomingIntent(t, cached: cached) : outgoingIntent(t, cached: cached)
     else {
       done?(false)
@@ -166,10 +179,14 @@ public enum K2ShareDonations {
     }
     let interaction = INInteraction(intent: intent, response: nil)
     interaction.direction = incoming ? .incoming : .outgoing
-    interaction.groupIdentifier = parsed.server
+    // Its own group: deleted alone when the conversation is gone.
+    interaction.groupIdentifier = t.id
     let title = t.title
+    let look = K2ShareTargets.DonatedLook(avatarKey: t.avatarKey, color: t.color, initials: t.initials, ext: t.ext)
     interaction.donate { error in
-      if error == nil { K2ShareTargets.noteDonated(id: t.id, title: title, picture: cached, incoming: incoming) }
+      if error == nil {
+        K2ShareTargets.noteDonated(id: t.id, title: title, picture: cached, incoming: incoming, look: look)
+      }
       done?(error == nil)
     }
   }
@@ -218,15 +235,129 @@ public enum K2ShareDonations {
     return plan.count
   }
 
-  /// A removed server: its suggestions go.
+  /// What a prune did (for the app's diagnostics and tests).
+  public struct PruneResult {
+    public var gone: Int
+    public var cleaned: Bool
+    public var redonated: Int
+  }
+
+  /// A complete, fresh list read of one server (`req`): delete the
+  /// suggestions of its logged conversations that the read doesn't list
+  /// (`K2ShareTargets.planPrune`), each by its own group. At the server's
+  /// first prune, its one-time cleanup: delete its server-id group (the
+  /// donations from before conversation groups), then donate again, the
+  /// way each was last donated, its logged conversations still there that
+  /// were grouped that way, and the app's `seed`ed ones the log doesn't
+  /// know (`targets`: the app's current names and pictures).
+  public static func prune(
+    _ req: K2ShareTargets.PruneRequest, targets: [Target] = [], now: Date = Date(),
+    done: ((PruneResult) -> Void)? = nil
+  ) {
+    let t0 = now.timeIntervalSince1970
+    guard let plan = K2ShareTargets.withDonatedLog({ K2ShareTargets.planPrune(&$0, req, now: t0) }) else {
+      done?(PruneResult(gone: 0, cleaned: false, redonated: 0))
+      return
+    }
+    let wait = DispatchGroup()
+    for group in plan.deleteGroups {
+      wait.enter()
+      INInteraction.delete(with: group) { _ in wait.leave() }
+    }
+    guard plan.cleanup else {
+      wait.notify(queue: .global(qos: .utility)) {
+        done?(PruneResult(gone: plan.gone.count, cleaned: false, redonated: 0))
+      }
+      return
+    }
+    let server = req.server
+    var redonated = 0
+    var cleaned = false
+    wait.enter()
+    INInteraction.delete(with: server) { error in
+      defer { wait.leave() }
+      // Not deleted: tried again at the next prune.
+      guard error == nil else { return }
+      cleaned = true
+      K2ShareTargets.withDonatedLog { K2ShareTargets.noteCleaned(&$0, server: server, at: t0) }
+      let again = cleanupDonations(plan, server: server, targets: targets)
+      for (t, incoming) in again {
+        wait.enter()
+        donate(t, incoming: incoming, cached: cachedPicture(t)) { _ in wait.leave() }
+      }
+      redonated = again.count
+    }
+    wait.notify(queue: .global(qos: .utility)) {
+      done?(PruneResult(gone: plan.gone.count, cleaned: cleaned, redonated: redonated))
+    }
+  }
+
+  /// What the cleanup donates again (pure): each logged conversation still
+  /// there whose interactions were grouped by the server id, oldest first,
+  /// as it was last donated, drawn the way the app names it now (else as
+  /// logged); then the app's seeded conversations the log doesn't know
+  /// ("out" sent to, "in" recent, at most `seedIncomingMax`). A channel's
+  /// received messages name their sender, so they aren't redone.
+  public static func cleanupDonations(
+    _ plan: K2ShareTargets.PrunePlan, server: String, targets: [Target]
+  ) -> [(Target, Bool)] {
+    let current = Dictionary(targets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    var out: [(Target, Bool)] = []
+    var done = Set<String>()
+    for id in plan.redonate {
+      guard let e = plan.redonateEntries[id], let parsed = K2ShareTargets.parse(id) else { continue }
+      let incoming = e.d == "in"
+      if incoming && parsed.kind == .channel { continue }
+      let t =
+        current[id].map { Target(id: id, title: $0.title, avatarKey: $0.avatarKey, color: $0.color, initials: $0.initials, ext: $0.ext) }
+        ?? Target(id: id, title: e.t, avatarKey: e.k, color: e.c, initials: e.i, ext: e.x)
+      guard !t.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+      out.append((t, incoming))
+      done.insert(id)
+    }
+    var seededIn = 0
+    for t in targets {
+      guard let parsed = K2ShareTargets.parse(t.id), parsed.server == server, !done.contains(t.id),
+        !plan.known.contains(t.id), !plan.gone.contains(t.id), let seed = t.seed,
+        !t.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      else { continue }
+      if seed == "out" {
+        out.append((t, false))
+      } else if seed == "in", parsed.kind != .channel, seededIn < seedIncomingMax {
+        seededIn += 1
+        out.append((t, true))
+      } else {
+        continue
+      }
+      done.insert(t.id)
+    }
+    return out
+  }
+
+  /// A removed server: its suggestions go (its conversations' groups, and
+  /// the server's own from before conversation groups).
   public static func forget(server: String, done: ((Bool) -> Void)? = nil) {
     let s = server.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !s.isEmpty else {
       done?(false)
       return
     }
-    K2ShareTargets.forgetDonated(server: s)
-    INInteraction.delete(with: s) { error in done?(error == nil) }
+    let groups = K2ShareTargets.forgetDonated(server: s)
+    let wait = DispatchGroup()
+    var ok = true
+    let lock = NSLock()
+    for group in [s] + groups {
+      wait.enter()
+      INInteraction.delete(with: group) { error in
+        if error != nil {
+          lock.lock()
+          ok = false
+          lock.unlock()
+        }
+        wait.leave()
+      }
+    }
+    wait.notify(queue: .global(qos: .utility)) { done?(ok) }
   }
 
   /// Every suggestion (no saved server left).

@@ -14,7 +14,7 @@ sheet; the app doesn't open.
 | Snapshot | `src/lib/shareTargets.ts` (builder), `src/zen/shareTargetsWiring.ts` (stores → snapshot) | The app writes `<App Group>/share/targets.json` a moment after its lists change |
 | Donations | `noteShareSend` (app), `K2ShareDonations.swift` (native) | An outgoing `INSendMessageIntent` each time the person sends in a Thread, DM or channel |
 | Shared Swift | `tauri-plugin-k2-push/ios/Sources/K2ShareTargets.swift`, `K2ShareDonations.swift`, `K2SecureTokens.swift` | Compiled into the plugin, and into the extensions that need them (project.yml) |
-| Native command | `plugin:k2-push\|share_op` (iOS `shareOp`) | `snapshot`, `donate`, `refresh`, `forget`, `clear` |
+| Native command | `plugin:k2-push\|share_op` (iOS `shareOp`) | `snapshot`, `donate`, `refresh`, `prune`, `forget`, `clear` |
 
 ## The conversation id
 
@@ -31,9 +31,11 @@ of every donation: the app's (sent) and the notification extension's
 (received). Both feed one suggestion. The notification extension learns the
 saved server from a sealed push's `k2ServerId`, else from the snapshot (the
 saved server whose address has the push's tunnel label). When it can't tell,
-it keeps its old ids (`thread:…`, `hc:…`). Every donation's
-`groupIdentifier` is the saved server id, so removing a server deletes its
-suggestions (`INInteraction.delete(with:)`).
+it keeps its old ids (`thread:…`, `hc:…`). A donation under one of these
+ids has its conversation id as its `groupIdentifier`, so one conversation's
+suggestion can be deleted alone (`INInteraction.delete(with:)`); any other
+has the saved server id. Removing a server deletes its conversations'
+groups and the server's.
 
 A Voice & Chat login's agent uses the shared agent's address (what
 `/cli/shared/thread/post` takes as `agent`), the same address the app's list
@@ -92,7 +94,43 @@ keeps the old one there.
 - The notification extension shows the picture the snapshot names for the
   conversation (the share picture) before its own subdomain key, so a push,
   the suggestion and the Share extension agree.
-- A removed server's entries leave the log (`forget`); `clear` empties it.
+- A removed server's entries leave the log, and their groups and the
+  server's are deleted (`forget`); `clear` empties it.
+
+## Conversations that no longer exist
+
+An agent's id is its address, so an agent given a new address (a renamed
+handle) is a new conversation: the old suggestion stays, under the old name
+and picture, and nothing reads it. Likewise a removed agent, a channel left,
+a DM gone.
+
+- The list loaders note each COMPLETE read (`src/lib/shareReads.ts`): the
+  agent list and the workspace list both read and understood, with every
+  agent joined to its workspace (`buildServerRows` `addresses`), or a Voice
+  & Chat login's whole shared list; Home chat's summary with its chat link
+  `live`. A failed or partial read notes nothing, so an agent that only
+  failed to load keeps its suggestion.
+- After each snapshot write, each such read of a signed-in server, asked at
+  most 2 minutes ago and not sent yet, goes to `share_op` `prune` (server,
+  kinds, the ids that exist, when it was asked) with that server's snapshot
+  conversations. The plugin refuses a server the snapshot doesn't list.
+- `prune` drops from the log the conversations of that server and kind the
+  read doesn't list, unless donated after the read was asked, and deletes
+  each one's group. Others keep their interactions and ranking history.
+  They are noted as gone, so K2Share says so if their suggestion is still
+  picked ("… isn't on <server> anymore: it was renamed or removed").
+- Donations from before conversation groups (grouped by the server id) and
+  from before the log can't be deleted one by one. So each server's first
+  `prune` deletes its server-id group once, then donates again the logged
+  conversations still there that were grouped that way (the way each was
+  last donated, drawn as the app names it now) and the conversations the
+  app would seed (sent to, or active in the last 14 days, at most 20
+  received). Their ranking history starts over once; a suggestion left
+  from an old name is gone. A received channel message isn't redone (it
+  names its sender): that channel comes back with its next message.
+- Not covered: donations from before the share sheet (ids `thread:…`,
+  `hc:…` without a group) can only go with `clear`; K2Share opens the list
+  for them, saying the suggestion is from an older version.
 
 Agents come from the Agents list (main agents only: no groups, no sidecar
 sessions). DMs and channels come from Home chat's summary, people and

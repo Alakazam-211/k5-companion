@@ -81,6 +81,14 @@ export type ServerRowsResult =
       remember: RememberedSidecar[];
       /** Partial failures, shown under the list. */
       notices: string[];
+      /** Every agent address on the server when both the agent list and
+       *  the workspace list were read and understood, else null: the rows'
+       *  addresses, every workspace handle and every agent list name (an
+       *  agent's address; a row that didn't join its workspace still
+       *  counts). The share sheet deletes the suggestions of addresses not
+       *  in it (lib/shareReads.ts), so an agent in either list keeps its
+       *  suggestion. */
+      addresses: string[] | null;
     }
   | { ok: false; error: string };
 
@@ -106,6 +114,8 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
     live: boolean | null;
   }[] = [];
   let book: { name: string; path: string; handle: string | null }[] = [];
+  let agentsRead = false;
+  let projectsRead = false;
 
   if (!rAgents.ok) {
     notices.push(rAgents.error || "GET /cli/agent/list failed");
@@ -117,6 +127,7 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
           `Check that the address is your ${APP_NAME} server; if it is, the server may need an update. (GET /cli/agent/list)`
       );
     } else {
+      agentsRead = true;
       for (const raw of parsed) {
         const row = ownerAgentOf(raw);
         if (row)
@@ -143,6 +154,7 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
           `Check that the address is your ${APP_NAME} server; if it is, the server may need an update. (GET /cli/projects/list)`
       );
     } else {
+      projectsRead = true;
       for (const raw of parsed) {
         const row = cliProjectOf(raw);
         if (row) book.push(row);
@@ -239,6 +251,18 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
         ...(a.launch ? { launch: a.launch } : {}),
       }));
   const agents: StubAgent[] = [...groups, ...mapped];
+  let addresses: string[] | null = null;
+  if (agentsRead && projectsRead) {
+    const all = new Set<string>();
+    const add = (v: string | null | undefined) => {
+      const t = (v ?? "").trim();
+      if (t) all.add(t);
+    };
+    for (const a of mapped) add(a.addr);
+    for (const b of book) add(b.handle);
+    for (const f of fleet) add(f.name);
+    addresses = [...all];
+  }
   return {
     ok: true,
     agents,
@@ -246,6 +270,7 @@ export function buildServerRows(input: ServerRowsInput): ServerRowsResult {
     chatSessions,
     remember,
     notices,
+    addresses,
   };
 }
 
