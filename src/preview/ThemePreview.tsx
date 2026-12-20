@@ -17,7 +17,8 @@
 // a notice with Send again, `logo=1` agents with a see-through logo,
 // `search=<words>` the Thread's search open, `unread=<n>` Back's count,
 // `sheet=<name>` one sheet or page over it, its fields filled (sheets.tsx),
-// `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the
+// `md=lists|breaks|boxes` the markdown cases (markdownCases.ts; `mine=1`
+// in your own bubble), `text=large` the Text Size and `font=meslo` the font, `turn=1` pulls the
 // working drawer out (`turn=needs`: the agent needs you; `open=1` expands
 // it) and `focus=1` focuses the composer; `many=1` has 40
 // rows and 100 messages (for timing); `chrome=0` hides the fake status bar and

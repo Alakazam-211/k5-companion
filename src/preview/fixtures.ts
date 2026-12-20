@@ -38,6 +38,7 @@ import { CHANNEL_CONV, seedHomeChat } from "./homeChatFixtures";
 import { useHomeChatNotify } from "../zen/homeChat/homeChatNotify";
 import { convKey } from "../zen/homeChat/homeChatModel";
 import type { StashItem } from "../zen/stash/stashModel";
+import { markdownCases } from "./markdownCases";
 
 export const SERVER_ID = "preview";
 const SERVER: ServerEntry = {
@@ -357,6 +358,16 @@ export function deliveryFixture(name: string): ThreadMessage[] {
   return [...lead, me(12, name === "wrap" ? "Gold." : "Gold, please. Ship it once that's in.", state)];
 }
 
+/** `md=lists|breaks|boxes`: the markdown cases (markdownCases.ts), one per
+ *  message; `mine=1` puts the lists and breaks in your own bubble. */
+export function markdownFixture(name: string, mine: boolean): ThreadMessage[] {
+  return markdownCases(name).map((c, i) =>
+    (c.mine ?? mine) ? msg(i + 1, c.text, { mine: true, from: "sam" }) : msg(i + 1, c.text)
+  );
+}
+
+const markdownPreview = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("md");
+const markdownMine = typeof location !== "undefined" && new URLSearchParams(location.search).get("mine") === "1";
 const systemPreview = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("system");
 const deliveryPreview = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("delivery");
 
@@ -644,7 +655,7 @@ export function seedStores(screen: PreviewScreen): void {
     threadAddr: thread ? "aspen" : null,
     threadGroupId: null,
     threadConversationId: thread ? "conv-aspen" : null,
-    thread: thread ? (systemPreview === "cards" ? settledCardsFixture() : systemPreview ? noticesFixture() : CARDS ? (MANY ? repeated(cardsFixture()) : cardsFixture()) : deliveryPreview ? deliveryFixture(deliveryPreview) : MANY ? repeated(threadFixture()) : threadFixture()) : [],
+    thread: thread ? (markdownPreview ? markdownFixture(markdownPreview, markdownMine) : systemPreview === "cards" ? settledCardsFixture() : systemPreview ? noticesFixture() : CARDS ? (MANY ? repeated(cardsFixture()) : cardsFixture()) : deliveryPreview ? deliveryFixture(deliveryPreview) : MANY ? repeated(threadFixture()) : threadFixture()) : [],
     threadSource: thread ? "live" : "stub",
     threadError: null,
     outbox: [],

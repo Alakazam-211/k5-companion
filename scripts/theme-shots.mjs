@@ -79,6 +79,9 @@ const SCREENS = [
 // Settings with tickets on the app icon's count: `settings-tickets` (the
 // second switch shows), `settings-tickets-mine` (both on); `-large` at the
 // end: large text.
+// Markdown in chat bodies (src/preview/markdownCases.ts): `md-lists`,
+// `md-breaks`, `md-boxes`; `-mine` puts the lists and breaks in your own
+// bubble; `-large` at the end: large text. Tall: give them a --height.
 // One sheet or page of src/preview/sheets.tsx: `sheet-<name>`, for example
 // `sheet-server-sounds`, `sheet-agent-sound-user`; `-large` and `-meslo` at
 // the end: large text, the widest font.
@@ -202,6 +205,14 @@ function urlFor({ screen, palette, accent, corners }) {
       name = name.slice(0, -"-large".length);
     }
     q.set("sheet", name);
+    if (accent !== "default") q.set("accent", accent);
+    return `${BASE}?${q}`;
+  }
+  if (screen.startsWith("md-")) {
+    const parts = screen.slice("md-".length).split("-");
+    const q = new URLSearchParams({ palette, screen: "thread", md: parts[0], draft: "" });
+    if (parts.includes("mine")) q.set("mine", "1");
+    if (parts.includes("large")) q.set("text", "large");
     if (accent !== "default") q.set("accent", accent);
     return `${BASE}?${q}`;
   }
