@@ -7,31 +7,42 @@ import { BackArrowButton } from "./BackArrowButton";
 import { AgentAccessPanel, InfoGroup, useProjectRow } from "./AgentAccessPanel";
 import { agentPermissionRows, agentSettingRows } from "./agentSettings";
 import { AgentSoundGroup } from "./ComputerSounds";
+import { AdminAgentSwitch, showAdminAgentSwitch } from "./AdminAgentSwitch";
 
 const MUTED = "var(--color-text-muted)";
 
 /** An agent's settings and permissions body: the Settings rows, this
- *  person's own sound switch for it (K5 0.47.7, ComputerSounds), the
- *  twelve switches (AgentAccessPanel) and the permissions beyond them.
- *  Shared by this page and the agent drawer's Agent tab. */
+ *  person's own sound switch for it (K5 0.47.7, ComputerSounds), its K5
+ *  Admin Agent switch for the Owner (AdminAgentSwitch: the drawer's top
+ *  row of Permissions, `compact`, or its own group here), the twelve
+ *  switches (AgentAccessPanel) and the permissions beyond them. Shared by
+ *  this page and the agent drawer's Agent tab. */
 export function AgentSettingsBody({
   scope,
   row,
   name,
   identity,
   onChanged,
+  compact = false,
 }: {
   scope: ServerScope;
   row: Record<string, unknown>;
   name: string;
   identity: { owner?: boolean; role?: string | null; unverified?: boolean } | null;
   onChanged: () => Promise<unknown> | void;
+  /** The agent drawer (labels as the desktop's drawer). */
+  compact?: boolean;
 }) {
+  const projectId = typeof row.id === "string" ? row.id : "";
+  const admin = !!projectId && showAdminAgentSwitch(scope, identity) ? (
+    <AdminAgentSwitch key={`${scope.id}:${projectId}`} scope={scope} projectId={projectId} agentName={name} compact={compact} />
+  ) : null;
   return (
     <>
       <InfoGroup label="Settings" rows={agentSettingRows(row, notifySoundOn(scope))} testId="agent-settings-group" />
-      <AgentSoundGroup scope={scope} projectId={typeof row.id === "string" ? row.id : ""} />
-      <AgentAccessPanel scope={scope} row={row} agentName={name} identity={identity} onChanged={onChanged} />
+      <AgentSoundGroup scope={scope} projectId={projectId} />
+      {compact ? null : admin}
+      <AgentAccessPanel scope={scope} row={row} agentName={name} identity={identity} onChanged={onChanged} topRow={compact ? admin : null} />
       <InfoGroup label="More permissions" rows={agentPermissionRows(row)} testId="agent-more-permissions-group" />
     </>
   );

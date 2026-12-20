@@ -12,6 +12,7 @@ import { usePushPreviewsStore } from "../stores/pushPreviews";
 import { hostLabel, isPairedServer, signOutServer, useServersStore, type RecoveryState } from "../stores/servers";
 import { BadgeDiagnosticsRow } from "./BadgeDiagnostics";
 import { ServerSoundsGroup } from "./ComputerSounds";
+import { AdminAgentsGroup, showAdminAgentsSwitch } from "./AdminAgentSwitch";
 import { ChatTimingRow } from "./ChatTimingDiagnostics";
 import { NetRow } from "./NetDiagnostics";
 import { KeyboardDragRow } from "./KeyboardDragDiagnostics";
@@ -57,7 +58,8 @@ export function identityRole(
 /** Server settings (Servers card → gear): one saved server's nickname,
  *  address, who this phone is signed in as and with which role, its
  *  connection state, its K2 version and remote update (`ServerUpdateSection`,
- *  Owner / Admin), shortcuts to its notifications and Usage, this person's
+ *  Owner / Admin), its K5 Admin Agents switch (`AdminAgentsGroup`, the
+ *  Owner only), shortcuts to its notifications and Usage, this person's
  *  computer sounds there (`ServerSoundsGroup`, K5 0.47.7), Home sync
  *  (`HomeSyncSection`, K2 0.46.1 `homes-sync-v1`), and
  *  sign out / remove. A full page over the Servers sheet like Usage: the
@@ -197,6 +199,8 @@ export function ServerSettingsPage({
         <Group label={`${product} version`} testId="server-settings-version">
           <ServerUpdateSection serverId={serverId} scope={scope} role={role} />
         </Group>
+
+        {token && showAdminAgentsSwitch(scope, identity) ? <AdminAgentsGroup key={`${serverId}:${identity?.username ?? ""}`} scope={scope} /> : null}
 
         <ShortcutsGroup serverId={serverId} label={label} hasToken={!!token} onOpenUsage={onOpenUsage} />
 

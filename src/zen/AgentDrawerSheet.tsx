@@ -148,7 +148,7 @@ export function AgentDrawerSheet({
                 ) : null}
               </div>
               {row ? (
-                <AgentSettingsBody scope={scope} row={row} name={name} identity={identity} onChanged={reload} />
+                <AgentSettingsBody scope={scope} row={row} name={name} identity={identity} onChanged={reload} compact />
               ) : failed ? (
                 <Failed />
               ) : null}

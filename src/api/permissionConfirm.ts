@@ -68,8 +68,16 @@ export function confirmErrorText(code: ConfirmErrorCode): string {
   }
 }
 
-async function post(scope: ServerScope, path: string, body: Record<string, unknown>) {
-  return scopedFetch(scope, path, { method: "POST", body: JSON.stringify(body), timeoutMs: 15_000, revive: false });
+/** `password`: the body carries one, so a redirect never resends it
+ *  elsewhere. */
+async function post(scope: ServerScope, path: string, body: Record<string, unknown>, password = false) {
+  return scopedFetch(scope, path, {
+    method: "POST",
+    body: JSON.stringify(body),
+    timeoutMs: 15_000,
+    revive: false,
+    ...(password ? { noRedirects: true } : {}),
+  });
 }
 
 function mapFailure(status: number, text: string): { ok: false; code: ConfirmErrorCode; text: string } {
@@ -81,6 +89,8 @@ function mapFailure(status: number, text: string): { ok: false; code: ConfirmErr
   else if (c === "confirm_locked" || c === "rate_limited") code = "locked";
   else if (c === "owner_only") code = "owner_only";
   else if (c === "bad_secret_id") code = "not_waiting";
+  // No check this login can use on this server (a 409 from start).
+  else if (c === "vault_presence_required" && status === 409) code = "unavailable";
   else if (status === 429) code = "locked";
   else if (status === 401 || /password|mismatch|invalid_credentials/i.test(c)) code = "wrong_password";
   else if (status === 403) code = "forbidden";
@@ -118,7 +128,7 @@ export async function confirmFinish(
   method: string = CONFIRM_METHOD_LOGIN
 ): Promise<ConfirmResult<{ token: string }>> {
   try {
-    const r = await post(scope, "/cli/vault/confirm/finish", { action, secretId, method, password });
+    const r = await post(scope, "/cli/vault/confirm/finish", { action, secretId, method, password }, true);
     if (!r.ok) return mapFailure(r.status, r.text);
     const j = JSON.parse(r.text || "{}") as Record<string, unknown>;
     const token = str(j.token);
@@ -131,9 +141,10 @@ export async function confirmFinish(
 
 /** The method the password sheet uses: the login's own password when the
  *  server offers it, else the vault password; null when neither (the card
- *  says "Approve on your desktop"). */
-export function pickConfirmMethod(methods: readonly string[]): string | null {
+ *  says "Approve on your desktop"). `loginOnly`: steps the vault password
+ *  never confirms (K5 0.47.0: the Admin Agent switches). */
+export function pickConfirmMethod(methods: readonly string[], loginOnly = false): string | null {
   if (methods.includes(CONFIRM_METHOD_LOGIN)) return CONFIRM_METHOD_LOGIN;
-  if (methods.includes(CONFIRM_METHOD_VAULT)) return CONFIRM_METHOD_VAULT;
+  if (!loginOnly && methods.includes(CONFIRM_METHOD_VAULT)) return CONFIRM_METHOD_VAULT;
   return null;
 }

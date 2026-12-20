@@ -96,6 +96,9 @@ const ACCESS_SWITCH: Record<string, string> = {
   // whoami failed: the line over the switches, no tap.
   "unverified-top": "",
   desktop: "agents_hire",
+  // K5 Admin Agents (the Owner): the agent's switch, and its confirm.
+  admin: "",
+  "admin-confirm": "",
 };
 const accessState = (name: string) => name.replace(/^access-(drawer-)?/, "");
 const accessSteps = (name: string): readonly Step[] => {
@@ -121,6 +124,36 @@ for (const state of Object.keys(ACCESS_SWITCH)) {
   STEPS[`access-${state}`] = accessSteps(`access-${state}`);
   STEPS[`access-drawer-${state}`] = accessSteps(`access-drawer-${state}`);
 }
+const ADMIN_SWITCH = "[data-testid=admin-agent-row-switch]";
+const CONFIRM_STEPS: readonly Step[] = [
+  { show: "[data-testid=permission-confirm-password]" },
+  { type: "correct-horse", in: "[data-testid=permission-confirm-password]" },
+];
+STEPS["access-admin"] = [{ show: "[data-testid=admin-agent-row]" }];
+STEPS["access-drawer-admin"] = [{ show: "[data-testid=admin-agent-row]" }];
+STEPS["access-admin-confirm"] = [{ show: ADMIN_SWITCH }, { tap: ADMIN_SWITCH }, ...CONFIRM_STEPS];
+STEPS["access-drawer-admin-confirm"] = [{ show: ADMIN_SWITCH }, { tap: ADMIN_SWITCH }, ...CONFIRM_STEPS];
+// The server's Admin Agents switch (the Owner), and its confirm.
+STEPS["server-admin-agents"] = [{ show: "[data-testid=admin-agents-group]" }];
+STEPS["server-admin-agents-confirm"] = [
+  { show: "[data-testid=admin-agents-row-switch]" },
+  { tap: "[data-testid=admin-agents-row-switch]" },
+  ...CONFIRM_STEPS,
+];
+
+/** `server-admin-agents…`: a server that can have Admin Agents, its switch
+ *  off, and the Owner signed in. */
+function seedAdminAgents(name: string): void {
+  noteBootStatus(SERVER_ID, { version: "0.47.7", productName: "K5", features: ["companion-pairing-v1", "admin-agent-setup-v1"] });
+  answerPreview("/cli/admin-agent/beta", { ok: true, on: false, available: true, ready: true, notReady: [] });
+  if (name.endsWith("-confirm")) {
+    refusePreview("POST", "/cli/admin-agent/beta", 403, {
+      ok: false,
+      error: { code: "vault_presence_required", hint: "turning Admin Agents on or off for this server needs a check" },
+      confirm: { action: "admin-agents", secretId: "beta-on" },
+    });
+  }
+}
 
 /** `access-…`: an iPhone (the 0.46.20 fallback's approval is native
  *  there), a server with both switch capabilities (none for `desktop`),
@@ -132,10 +165,30 @@ function seedAccess(name: string): void {
   } catch {
     /* the preview's own agent */
   }
+  const admin = state.startsWith("admin");
   noteBootStatus(SERVER_ID, {
-    version: "0.47.6",
-    features: state === "desktop" ? ["companion-pairing-v1"] : ["companion-pairing-v1", "agent-access-write-v1", "agent-access-signed-on-v1"],
+    version: admin ? "0.47.7" : "0.47.6",
+    ...(admin ? { productName: "K5" } : {}),
+    features:
+      state === "desktop"
+        ? ["companion-pairing-v1"]
+        : [
+            "companion-pairing-v1",
+            "agent-access-write-v1",
+            "agent-access-signed-on-v1",
+            ...(admin ? ["admin-agents-v1", "admin-agent-setup-v1"] : []),
+          ],
   });
+  if (admin) {
+    answerPreview("/cli/admin-agent/list", { ok: true, on: true, agents: [{ workspace: "p-beta", direct: [] }] });
+    if (state === "admin-confirm") {
+      refusePreview("POST", "/cli/admin-agent/switch", 403, {
+        ok: false,
+        error: { code: "vault_presence_required", hint: "turning one agent's Admin Agent switch on or off needs a check" },
+        confirm: { action: "admin-agent", secretId: "p-alpha:on" },
+      });
+    }
+  }
   answerPreview("/cli/projects/list", [
     {
       id: "p-alpha",
@@ -219,6 +272,8 @@ const SHEETS: Record<string, () => ReactNode> = {
   "edit-server": () => <OverlayAddServer editingId={SERVER_ID} onCancel={noop} />,
   "server-remove": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
   "server-sounds": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "server-admin-agents": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
+  "server-admin-agents-confirm": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
   "server-sounds-default": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
   "server-sounds-confirm": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
   "server-sounds-refused": () => <ServerSettingsPage serverId={SERVER_ID} onBack={noop} onOpenUsage={noop} />,
@@ -286,6 +341,7 @@ export function seedSheet(name: string | null): void {
   // (The app has a few requests out at once: one that never answers holds its place.)
   answerPreview("/cli/auth/whoami", { username: "sam", role: "owner", mustChangePassword: false });
   if (name.startsWith("access-")) seedAccess(name);
+  if (name.startsWith("server-admin-agents")) seedAdminAgents(name);
   answerPreview("/cli/vault/confirm/start", { methods: ["connect-password"], expiresIn: 60 });
   answerPreview("/cli/feedback/show", ticket());
   answerPreview("/cli/feedback/users", { users: ["sam", "ana", "ben"] });

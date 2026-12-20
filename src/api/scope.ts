@@ -64,6 +64,16 @@ export const FEATURE_AGENT_ACCESS_WRITE = "agent-access-write-v1" as const;
  *  (zen/agentAccess `signedOnFallback`). */
 export const FEATURE_AGENT_ACCESS_SIGNED_ON = "agent-access-signed-on-v1" as const;
 
+/** K5 0.47.x: the server's Admin Agents switch reads on (listed only then).
+ *  The agent's Permissions show its Admin Agent switch to the Owner
+ *  (zen/AdminAgentSwitch); absent → no switch, nothing asked. */
+export const FEATURE_ADMIN_AGENTS = "admin-agents-v1" as const;
+
+/** K5 0.47.x: this server can have Admin Agents (its switch may be off).
+ *  The server's settings show the Owner its Admin Agents switch with it or
+ *  with `admin-agents-v1`; absent → no switch, nothing asked. */
+export const FEATURE_ADMIN_AGENT_SETUP = "admin-agent-setup-v1" as const;
+
 /** K2: Postal friend requests take the 6-digit code from a phone
  *  (`GET /cli/postal/code`, `POST /cli/postal/decide`). Not
  *  `postal-label`. Absent → the friend card says to set it up in K2 on a
@@ -289,6 +299,12 @@ export const DAEMON_FEATURES = [
   // switches (zen/ComputerSounds, stores/notifyPrefs); absent → no switch,
   // and `sound` is never sent (an older server drops it and answers 200).
   FEATURE_NOTIFY_SOUND,
+  // K5 0.47.x: Admin Agents. `admin-agents-v1` while the server's switch
+  // is on (the agent's own switch, zen/AdminAgentSwitch);
+  // `admin-agent-setup-v1` while it can be turned on (the server's
+  // switch). Owner only; absent → neither switch shows, nothing is asked.
+  FEATURE_ADMIN_AGENTS,
+  FEATURE_ADMIN_AGENT_SETUP,
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];
@@ -987,6 +1003,25 @@ export function permissionCardTiersOn(scope: ServerScope): boolean {
 export function agentAccessWriteOn(scope: ServerScope): boolean {
   try {
     return !!scope.id && scope.supports(FEATURE_AGENT_ACCESS_WRITE);
+  } catch {
+    return false;
+  }
+}
+
+/** Is the server's Admin Agents switch on (`admin-agents-v1`)? Unknown /
+ *  removed → false. */
+export function adminAgentsOn(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && scope.supports(FEATURE_ADMIN_AGENTS);
+  } catch {
+    return false;
+  }
+}
+
+/** Can this server have Admin Agents (the switch on, or able to be)? */
+export function adminAgentsAvailable(scope: ServerScope): boolean {
+  try {
+    return !!scope.id && (scope.supports(FEATURE_ADMIN_AGENTS) || scope.supports(FEATURE_ADMIN_AGENT_SETUP));
   } catch {
     return false;
   }
