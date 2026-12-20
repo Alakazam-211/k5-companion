@@ -64,20 +64,27 @@ export function accessWorkspaceOf(row: Record<string, unknown>): string {
   return typeof row.path === "string" ? row.path : "";
 }
 
-type Identity = { owner?: boolean; role?: string | null } | null;
+/** `unverified`: whoami couldn't be read (lib/sessionAuthor's fallback);
+ *  the role is not known. */
+type Identity = { owner?: boolean; role?: string | null; unverified?: boolean } | null;
 
 const roleOf = (identity: Identity) => (identity?.role || "").trim().toLowerCase();
 
 /** The server's owner: the owner token or an Owner login. */
 export function isServerOwner(identity: Identity): boolean {
-  return !!identity && (identity.owner === true || roleOf(identity) === "owner");
+  return !!identity && !identity.unverified && (identity.owner === true || roleOf(identity) === "owner");
 }
+
+/** Raises only the server's owner makes (K2's `owner_only_on`: the Apps
+ *  switches and the App cores); an Admin may still turn them off. */
+const OWNER_ONLY_ON: readonly string[] = ["apps_build", "apps_manage_full", "app_core", "app_users"];
 
 /** A known role at or above `required`. Unlike the read gates (unknown is
  *  allowed there, the daemon has the last word), a write needs the role
- *  known: a server with the write capability always says it. */
+ *  known: a server with the write capability always says it. An identity
+ *  whoami didn't confirm knows nothing. */
 export function knownRoleAtLeast(identity: Identity, required: "member" | "admin" | "owner"): boolean {
-  if (!identity) return false;
+  if (!identity || identity.unverified) return false;
   if (identity.owner === true) return true;
   if (!roleOf(identity)) return false;
   return canCreateWorkspace(identity, required);
@@ -90,7 +97,23 @@ export function isMemberRole(identity: Identity): boolean {
 }
 
 export const TURN_ON_FROM_DESKTOP = "Turn it on from the desktop.";
+export const TURN_OFF_FROM_DESKTOP = "Turn it off from the desktop.";
 export const OWNER_ONLY_NOTE = "Only the server's owner can change this.";
+export const OWNER_ONLY_ON_NOTE = "Only the server's owner can turn this on.";
+export const ADMIN_ONLY_NOTE = "Only the server's owner or an admin can change this.";
+export const IDENTITY_CHECKING = "Still checking who you are on this server. Try again in a moment.";
+export const IDENTITY_FAILED = "Couldn't check who you are on this server. Try again.";
+/** Over the switches while whoami hasn't read (a "Try again" follows). */
+export const IDENTITY_UNREAD = "Couldn't check who you are on this server, so these can't be changed yet.";
+export const WORKSPACE_UNKNOWN = "Couldn't tell which workspace this agent is in. Try again.";
+export const ASKING_SERVER = "Asking the server…";
+export const ONE_AT_A_TIME = "Wait for the change in progress to finish.";
+export const UNREACHABLE = "Couldn't reach the server. Try again.";
+
+/** A switch under an OFF parent: what a tap says. */
+export function parentOffText(parentLabel: string): string {
+  return `Turn on \u201c${parentLabel}\u201d first.`;
+}
 export const MASTER_ALLOWED_NOTE = "Allowed for all agents by the server setting";
 
 export type SwitchGate = {
@@ -112,19 +135,41 @@ export type GateContext = OnContext & {
 /** May this login change `sw` from the phone, and what to say. `all` is
  *  the whole list (for the parent's state). */
 export function switchGate(sw: AccessSwitch, all: readonly AccessSwitch[], ctx: GateContext): SwitchGate {
+  const g = decide(sw, all, ctx);
+  return { tappable: g.tappable, disabled: g.disabled, note: g.note };
+}
+
+/** What a tap on a switch that can't be changed says (under it, in the
+ *  note style); null when the switch takes the tap. Never null for a
+ *  switch `switchGate` calls not tappable: a tap is never ignored without
+ *  a word. */
+export function switchTapReason(sw: AccessSwitch, all: readonly AccessSwitch[], ctx: GateContext): string | null {
+  return decide(sw, all, ctx).why;
+}
+
+function decide(sw: AccessSwitch, all: readonly AccessSwitch[], ctx: GateContext): SwitchGate & { why: string | null } {
   const parent = sw.parent ? all.find((s) => s.id === sw.parent) : undefined;
   const disabled = !!parent && !parent.on;
-  const readOnly = (note: string | null = null): SwitchGate => ({ tappable: false, disabled, note });
-  if (!ctx.writeOn) return readOnly();
-  const roleMay = sw.ownerOnly ? isServerOwner(ctx.identity) : knownRoleAtLeast(ctx.identity, "admin");
-  if (!roleMay) return readOnly(sw.ownerOnly && knownRoleAtLeast(ctx.identity, "admin") ? OWNER_ONLY_NOTE : null);
-  if (disabled) return readOnly();
-  if (!sw.on) {
-    if (canTurnOn(sw.toggle, ctx)) return { tappable: true, disabled: false, note: null };
-    return readOnly(TURN_ON_FROM_DESKTOP);
+  const readOnly = (why: string, note: string | null = null) => ({ tappable: false, disabled, note, why });
+  const fromDesktop = sw.on ? TURN_OFF_FROM_DESKTOP : TURN_ON_FROM_DESKTOP;
+  if (!ctx.writeOn) return readOnly(fromDesktop);
+  const id = ctx.identity;
+  // Who this login is: not read yet, or whoami failed (no role known).
+  if (!id) return readOnly(IDENTITY_CHECKING);
+  if (id.unverified || (id.owner !== true && !roleOf(id))) return readOnly(IDENTITY_FAILED);
+  if (sw.ownerOnly && !isServerOwner(id)) {
+    return readOnly(OWNER_ONLY_NOTE, knownRoleAtLeast(id, "admin") ? OWNER_ONLY_NOTE : null);
   }
-  if (!phoneMayWrite(sw.toggle, false)) return readOnly();
-  return { tappable: true, disabled: false, note: null };
+  if (!knownRoleAtLeast(id, "admin")) return readOnly(ADMIN_ONLY_NOTE);
+  if (disabled && parent) return readOnly(parentOffText(parent.label));
+  if (!sw.on) {
+    // Stricter than the server never looser: an Admin can't raise these.
+    if (OWNER_ONLY_ON.includes(sw.toggle) && !isServerOwner(id)) return readOnly(OWNER_ONLY_ON_NOTE, OWNER_ONLY_ON_NOTE);
+    if (canTurnOn(sw.toggle, ctx)) return { tappable: true, disabled: false, note: null, why: null };
+    return readOnly(TURN_ON_FROM_DESKTOP, TURN_ON_FROM_DESKTOP);
+  }
+  if (!phoneMayWrite(sw.toggle, false)) return readOnly(TURN_OFF_FROM_DESKTOP);
+  return { tappable: true, disabled: false, note: null, why: null };
 }
 
 export type AccessOnRequestBody = {
@@ -263,6 +308,11 @@ export function noEnrolledKeyText(hint: string, login?: string, cli?: string | n
   );
 }
 
+/** request-on from a sign-in that isn't this phone's own (a session made
+ *  before the server named phones at sign-in, or the server's token). */
+export const PHONE_SIGN_IN_ONLY =
+  "This sign-in can't approve changes from this phone. Sign out of this server and sign in again, or turn it on from the desktop.";
+
 const ON_REFUSALS: Record<string, string> = {
   desktop_only: TURN_ON_FROM_DESKTOP,
   not_a_phone_switch: TURN_ON_FROM_DESKTOP,
@@ -271,8 +321,12 @@ const ON_REFUSALS: Record<string, string> = {
   workspace_not_found: REFUSALS.workspace_not_found,
   approval_too_many_waiting: "Finish or decline the approval already waiting first.",
   approval_rate_limited: "Too many requests. Try again shortly.",
-  phone_only: "Use the phone app for this.",
+  phone_only: PHONE_SIGN_IN_ONLY,
 };
+
+/** Codes whose own line beats the server's hint (the hint is written for a
+ *  desktop client: routes and commands a person here can't use). */
+const ON_CODE_FIRST = new Set(["phone_only", "desktop_only", "not_a_phone_switch"]);
 
 /** A refused request-on as one plain line: the two-step note for
  *  no_enrolled_key, else the server's hint, else a line for its code,
@@ -286,6 +340,7 @@ export function requestOnRefusalText(
 ): string {
   const { code, hint } = refusalOf(text);
   if (code === "no_enrolled_key") return noEnrolledKeyText(hint, login, cli);
+  if (ON_CODE_FIRST.has(code)) return ON_REFUSALS[code];
   if (hint) return hint;
   if (ON_REFUSALS[code]) return ON_REFUSALS[code];
   if (status === 403) return REFUSALS.role_required;

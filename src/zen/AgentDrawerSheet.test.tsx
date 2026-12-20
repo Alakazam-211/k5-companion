@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 const fetchMock = vi.hoisted(() => vi.fn());
 vi.mock("../api/scopedFetch", () => ({ scopedFetch: fetchMock }));
-const who = vi.hoisted(() => ({ identity: { username: "a", owner: false, role: "admin" } as { username: string; owner: boolean; role?: string | null } | null }));
+const who = vi.hoisted(() => ({
+  identity: { username: "a", owner: false, role: "admin" } as { username: string; owner: boolean; role?: string | null; unverified?: true } | null,
+}));
 vi.mock("../lib/useSessionIdentity", () => ({ useSessionIdentity: () => who.identity }));
 const device = vi.hoisted(() => ({ check: vi.fn() }));
 vi.mock("../lib/localAuth", async (orig) => ({
@@ -16,6 +18,11 @@ vi.mock("../lib/nativePicker", async (orig) => ({
   ...(await orig<typeof import("../lib/nativePicker")>()),
   isIosWebView: () => native.ios,
 }));
+const idRetry = vi.hoisted(() => vi.fn());
+vi.mock("../lib/sessionAuthor", async (orig) => ({
+  ...(await orig<typeof import("../lib/sessionAuthor")>()),
+  ensureIdentity: (...a: unknown[]) => idRetry(...a),
+}));
 vi.mock("./approvals", async (orig) => ({
   ...(await orig<typeof import("./approvals")>()),
   openApproval: (...a: unknown[]) => native.open(...a),
@@ -23,6 +30,14 @@ vi.mock("./approvals", async (orig) => ({
 
 import type { ServerScope } from "../api/scope";
 import { AgentDrawerSheet } from "./AgentDrawerSheet";
+import {
+  ONE_AT_A_TIME,
+  OWNER_ONLY_NOTE,
+  PHONE_SIGN_IN_ONLY,
+  TURN_ON_FROM_DESKTOP,
+  UNREACHABLE,
+  WORKSPACE_UNKNOWN,
+} from "./agentAccess";
 import type { StubAgent } from "./stubData";
 
 const agent: StubAgent = {
@@ -285,7 +300,8 @@ describe("agent drawer: Agent tab, ON through a signed approval", () => {
     expect(posts()).toHaveLength(0);
   });
 
-  it("a core sub-switch asks with its core", async () => {
+  it("a core sub-switch asks with its core (the owner: raising a core is hers)", async () => {
+    who.identity = { username: "o", owner: true, role: "owner" };
     open(SIGNED);
     await screen.findByTestId("agent-access-switches");
     fireEvent.click(switchOf("app_core:files"));
@@ -372,6 +388,192 @@ describe("agent drawer: Agent tab, ON through a signed approval", () => {
     expect(row$("dns_manage").dataset.tappable).toBe("0");
     fireEvent.click(switchOf("dns_manage"));
     expect(requests()).toHaveLength(0);
+  });
+});
+
+describe("agent drawer: every tap says something, under its own switch", () => {
+  const SIGNED = {
+    id: "s1",
+    supports: (f: string) => f === "agent-access-write-v1" || f === "agent-access-signed-on-v1",
+    httpBase: () => "https://s1.example",
+    username: () => "alex",
+    cliName: () => "k5",
+  } as unknown as ServerScope;
+  const requests = () => calls("/cli/agent-access/request-on");
+  const SIDECARS_OFF = { ...ROW, agentsCanManageAgents: 0, agentsCanHireAgents: 1, agentsCanManageVault: 0, agentsCanUseCompute: 1 };
+  let onAnswer: () => unknown = () => ok({ ok: true, id: "ap_0123456789abcdef" });
+  beforeEach(() => {
+    native.ios = true;
+    row = SIDECARS_OFF;
+    onAnswer = () => ok({ ok: true, id: "ap_0123456789abcdef" });
+    routes["/cli/agent-access/request-on"] = () => onAnswer();
+    idRetry.mockReset();
+    idRetry.mockResolvedValue(null);
+  });
+  const lineIn = (id: string) => within(row$(id)).queryByTestId("agent-access-error")?.textContent ?? null;
+  const whyIn = (id: string) => within(row$(id)).queryByTestId("agent-access-why")?.textContent ?? null;
+
+  it("sidecars OFF → request-on refused (no approver key): the steps show under that switch, not off-screen", async () => {
+    onAnswer = () =>
+      refused(403, { ok: false, error: { code: "no_enrolled_key", hint: "this phone has no Face ID approver key on this server yet. run k5 approve keys enrol --login <you>" } });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(lineIn("agents_manage")).toContain("set up approver keys"));
+    expect(lineIn("agents_manage")).toContain("k5 approve keys enrol --login alex.");
+    expect(native.open).not.toHaveBeenCalled();
+    expect(switchOf("agents_manage").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("request-on from a sign-in that isn't this phone's (phone_only): the phone's words, not the server's route", async () => {
+    onAnswer = () =>
+      refused(403, { ok: false, error: { code: "phone_only", hint: "request-on is for a paired phone's sign-in; at the desktop, turn a permission on with POST /cli/agent-access/set" } });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(lineIn("agents_manage")).toBe(PHONE_SIGN_IN_ONLY));
+    expect(lineIn("agents_manage")).not.toContain("/cli/");
+  });
+
+  it("while it asks: 'Asking the server…' under it; another tap says to wait; one request only", async () => {
+    let answer!: (v: unknown) => void;
+    onAnswer = () => new Promise((r) => (answer = r));
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(whyIn("agents_manage")).toBe("Asking the server…"));
+    fireEvent.click(switchOf("agents_manage"));
+    fireEvent.click(switchOf("agents_hire"));
+    expect(whyIn("agents_hire")).toBe(ONE_AT_A_TIME);
+    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
+    expect(requests()).toHaveLength(1);
+    answer(ok({ ok: true, id: "ap_0123456789abcdef" }));
+    await waitFor(() => expect(native.open).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(whyIn("agents_manage")).toBeNull());
+  });
+
+  it("no answer from the server: a line, and the next tap asks again (never stuck)", async () => {
+    onAnswer = () => {
+      throw new Error("offline");
+    };
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(lineIn("agents_manage")).toBe(UNREACHABLE));
+    onAnswer = () => ok({ ok: true, id: "ap_0123456789abcdef" });
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(requests()).toHaveLength(2));
+    await waitFor(() => expect(native.open).toHaveBeenCalledTimes(1));
+  });
+
+  it("the approval screen ends without a result: a line, and the switch stays off", async () => {
+    native.open.mockResolvedValue({ outcome: "failed" });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(lineIn("agents_manage")).toBe("Couldn't finish the approval."));
+    expect(switchOf("agents_manage").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("a re-read that fails afterwards doesn't lock the switches", async () => {
+    native.open.mockResolvedValue({ outcome: "declined" });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (sc: unknown, path: string, o: unknown) => {
+      if (path === "/cli/projects/list") throw new Error("gone");
+      return base(sc, path, o);
+    });
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(lineIn("agents_manage")).toBe("Not changed."));
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(requests()).toHaveLength(2));
+  });
+
+  it("a row with no workspace path: says so, sends nothing", async () => {
+    row = { ...SIDECARS_OFF, path: undefined };
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    await waitFor(() => expect(lineIn("agents_manage")).toBe(WORKSPACE_UNKNOWN));
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("ON → OFF: Face ID canceled and a refusal both show under the switch, which stays on", async () => {
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    device.check.mockResolvedValueOnce("cancelled");
+    fireEvent.click(switchOf("agents_hire"));
+    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
+    await waitFor(() => expect(lineIn("agents_hire")).toBe("Not changed: Face ID was canceled."));
+    setAnswer = () => refused(403, { ok: false, error: { code: "role_required", hint: "" } });
+    fireEvent.click(switchOf("agents_hire"));
+    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
+    await waitFor(() => expect(lineIn("agents_hire")).toBe("Your account can't change this agent's switches."));
+    expect(switchOf("agents_hire").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("read-only switches: a tap says why under it, sends nothing, and doesn't look tappable", async () => {
+    row = { ...SIDECARS_OFF, agentsCanManageSkin: 0, agentsCanManageAppsFull: 0 };
+    who.identity = { username: "a", owner: false, role: "admin" };
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    // Desktop-only for ON.
+    fireEvent.click(switchOf("vault_manage"));
+    expect(whyIn("vault_manage")).toBe(TURN_ON_FROM_DESKTOP);
+    // A child under an OFF parent (disabled, yet the tap arrives).
+    expect(switchOf("apps_manage_full").hasAttribute("disabled")).toBe(false);
+    expect(switchOf("apps_manage_full").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(switchOf("apps_manage_full"));
+    expect(whyIn("apps_manage_full")).toBe("Turn on \u201cBuild and run Apps (Beta)\u201d first.");
+    // Owner-only for an Admin, both ways.
+    fireEvent.click(switchOf("app_users"));
+    expect(whyIn("app_users")).toBe(OWNER_ONLY_NOTE);
+    fireEvent.click(switchOf("apps_build"));
+    expect(whyIn("apps_build")).toBe("Only the server's owner can turn this on.");
+    for (const id of ["vault_manage", "apps_manage_full", "app_users", "apps_build"]) {
+      expect(row$(id).dataset.tappable).toBe("0");
+      expect(switchOf(id).getAttribute("aria-readonly")).toBe("true");
+    }
+    expect(requests()).toHaveLength(0);
+    expect(posts()).toHaveLength(0);
+    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
+  });
+
+  it("a Member: every tap says only an owner or an admin can change it", async () => {
+    who.identity = { username: "m", owner: false, role: "member" };
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    for (const id of ["agents_manage", "agents_hire", "remote_instruct"]) {
+      fireEvent.click(switchOf(id));
+      expect(whyIn(id)).toBe("Only the server's owner or an admin can change this.");
+    }
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("who you are couldn't be read: a tap says so and asks the server again", async () => {
+    who.identity = { username: "a", owner: false, unverified: true } as typeof who.identity;
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    expect(whyIn("agents_manage")).toBe("Couldn't check who you are on this server. Try again.");
+    expect(idRetry).toHaveBeenCalledWith(SIGNED, { fresh: true });
+    expect(requests()).toHaveLength(0);
+    // Said over the switches too, without a tap, with a way to ask again.
+    expect(screen.getByTestId("agent-access-identity").textContent).toContain("Couldn't check who you are on this server");
+    idRetry.mockClear();
+    fireEvent.click(screen.getByTestId("agent-access-identity-retry"));
+    expect(idRetry).toHaveBeenCalledWith(SIGNED, { fresh: true });
+  });
+
+  it("an older server without the write capability: a tap says to use the desktop", async () => {
+    open(OLD);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("agents_manage"));
+    expect(whyIn("agents_manage")).toBe(TURN_ON_FROM_DESKTOP);
+    fireEvent.click(switchOf("agents_hire"));
+    expect(whyIn("agents_hire")).toBe("Turn it off from the desktop.");
+    expect(posts()).toHaveLength(0);
   });
 });
 

@@ -24,7 +24,7 @@ export function AgentSettingsBody({
   scope: ServerScope;
   row: Record<string, unknown>;
   name: string;
-  identity: { owner?: boolean; role?: string | null } | null;
+  identity: { owner?: boolean; role?: string | null; unverified?: boolean } | null;
   onChanged: () => Promise<unknown> | void;
 }) {
   return (

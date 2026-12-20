@@ -10,15 +10,24 @@ import {
   accessWorkspaceOf,
   APPROVAL_FAILED,
   approvalOutcomeText,
+  ASKING_SERVER,
   confirmOffTitle,
   deviceReason,
+  IDENTITY_UNREAD,
   isMemberRole,
   MASTER_ALLOWED_NOTE,
+  ONE_AT_A_TIME,
   requestOnIdOf,
   requestOnRefusalText,
   switchGate,
+  switchTapReason,
+  TURN_OFF_FROM_DESKTOP,
+  TURN_ON_FROM_DESKTOP,
+  UNREACHABLE,
+  WORKSPACE_UNKNOWN,
   type SwitchGate,
 } from "./agentAccess";
+import { ensureIdentity } from "../lib/sessionAuthor";
 import { openApproval } from "./approvals";
 import { cliNameOf, productNameOf } from "../lib/serverBrand";
 import { confirmWithDevice, deviceCheckText } from "../lib/localAuth";
@@ -36,7 +45,7 @@ const MUTED = "var(--color-text-muted)";
 const HAIRLINE = "0.5px solid var(--color-wash-2)";
 
 type Row = Record<string, unknown>;
-type Identity = { owner?: boolean; role?: string | null } | null;
+type Identity = { owner?: boolean; role?: string | null; unverified?: boolean } | null;
 
 /** This workspace's `/cli/projects/list` row, read once and again on
  *  `reload` (after a switch write). */
@@ -159,19 +168,29 @@ function ConfirmOff({ title, busy, onYes, onNo }: { title: string; busy: boolean
   );
 }
 
+/** A line under one switch: why a tap did nothing (note style), what's
+ *  happening, or what went wrong (error style). */
+type RowLine = { text: string; tone: "note" | "error" };
+
 function SwitchRow({
   sw,
   divider,
   gate,
+  line,
   onAsk,
+  onExplain,
 }: {
   sw: AccessSwitch;
   divider: boolean;
   gate: SwitchGate;
+  line: RowLine | null;
   onAsk: () => void;
+  onExplain: () => void;
 }) {
   const labelId = `agent-access-${sw.id.replace(/[^a-z0-9_-]/gi, "-")}`;
   const sub = !!sw.parent || !!sw.group;
+  // The tap's line replaces the standing note while it shows.
+  const note = line ? null : gate.note;
   return (
     <div
       className="flex flex-col text-[15px]"
@@ -191,6 +210,7 @@ function SwitchRow({
           readOnly={!gate.tappable}
           labelledBy={labelId}
           onToggle={onAsk}
+          onExplain={onExplain}
           testId={`agent-access-switch-${sw.id}`}
         />
       </div>
@@ -199,9 +219,19 @@ function SwitchRow({
           {MASTER_ALLOWED_NOTE}
         </span>
       ) : null}
-      {gate.note ? (
+      {note ? (
         <span className="text-[12px]" style={{ color: MUTED, paddingBottom: 6, lineHeight: 1.3 }} data-testid="agent-access-note">
-          {gate.note}
+          {note}
+        </span>
+      ) : null}
+      {line?.tone === "note" ? (
+        <span role="status" className="text-[12px]" style={{ color: MUTED, paddingBottom: 6, lineHeight: 1.3 }} data-testid="agent-access-why">
+          {line.text}
+        </span>
+      ) : null}
+      {line?.tone === "error" ? (
+        <span role="alert" className="text-[13px]" style={{ color: "var(--color-status-error-text)", paddingBottom: 6, lineHeight: 1.35 }} data-testid="agent-access-error">
+          {line.text}
         </span>
       ) : null}
     </div>
@@ -214,7 +244,9 @@ function SwitchRow({
  *  `agent-access-signed-on-v1` too, on iOS, an OFF switch may be turned ON
  *  through a signed approval: request-on, then the native approval screen
  *  (it is the confirm, and runs Face ID itself). Every write, done or
- *  refused, re-reads the row (`onChanged`). */
+ *  refused, re-reads the row (`onChanged`). Every tap says something under
+ *  its own switch: why it can't change, that it's asking, or what the
+ *  server or the approval answered. */
 export function AgentAccessPanel({
   scope,
   row,
@@ -236,16 +268,46 @@ export function AgentAccessPanel({
   const ctx = { writeOn, signedOn, ios, identity };
   const [ask, setAsk] = useState<AccessSwitch | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The one line shown, under the switch it is about.
+  const [said, setSaid] = useState<{ id: string; line: RowLine } | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
   const workspace = accessWorkspaceOf(row);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const say = (id: string, text: string | null, tone: RowLine["tone"] = "error") => {
+    if (live.current) setSaid(text ? { id, line: { text, tone } } : null);
+  };
+  const reread = async () => {
+    try {
+      await onChanged();
+    } catch {
+      /* the row keeps what it shows */
+    }
+  };
 
   const asking = useRef(false);
   const turnOn = async (sw: AccessSwitch) => {
-    // One request at a time (a second tap while the screen is up is ignored).
-    if (asking.current || busy) return;
+    // One request at a time: a tap while one is out says so.
+    if (asking.current || busy) {
+      if (pending !== sw.id) say(sw.id, ONE_AT_A_TIME, "note");
+      return;
+    }
     // Re-checked at the moment of sending.
-    const body = switchGate(sw, switches, ctx).tappable ? accessOnRequestBody(workspace, sw, ctx) : null;
-    if (!body) return;
+    if (!switchGate(sw, switches, ctx).tappable) {
+      say(sw.id, switchTapReason(sw, switches, ctx) ?? TURN_ON_FROM_DESKTOP, "note");
+      return;
+    }
+    const body = accessOnRequestBody(workspace, sw, ctx);
+    if (!body) {
+      say(sw.id, workspace ? TURN_ON_FROM_DESKTOP : WORKSPACE_UNKNOWN);
+      void reread();
+      return;
+    }
     asking.current = true;
     let url = "";
     let login = "";
@@ -256,7 +318,9 @@ export function AgentAccessPanel({
       /* no saved entry: the failure line below */
     }
     setBusy(true);
-    setError(null);
+    setSaid(null);
+    setPending(sw.id);
+    let line: string | null = null;
     try {
       const r = await scopedFetch(scope, "/cli/agent-access/request-on", {
         method: "POST",
@@ -265,59 +329,90 @@ export function AgentAccessPanel({
         timeoutMs: 15000,
       });
       if (!r.ok) {
-        setError(requestOnRefusalText(r.text, r.status, login, cliNameOf(scope)));
+        line = requestOnRefusalText(r.text, r.status, login, cliNameOf(scope));
       } else {
         const id = requestOnIdOf(r.text);
         if (!id || !url) {
-          setError(APPROVAL_FAILED);
+          line = APPROVAL_FAILED;
         } else {
           // No confirm and no localAuth here: the native screen is the
           // confirm and runs Face ID itself.
+          if (live.current) setPending(null);
           const done = await openApproval(scope.id, url, id);
-          setError(approvalOutcomeText(done.outcome));
+          line = approvalOutcomeText(done.outcome);
         }
       }
     } catch {
-      setError("Couldn't reach the server. Try again.");
+      line = UNREACHABLE;
+    } finally {
+      asking.current = false;
+      if (live.current) {
+        setBusy(false);
+        setPending(null);
+      }
     }
-    asking.current = false;
-    setBusy(false);
-    await onChanged();
+    say(sw.id, line);
+    await reread();
   };
 
   const turnOff = async (sw: AccessSwitch) => {
     // Re-checked at the moment of sending: never anything but OFF.
-    const body = switchGate(sw, switches, ctx).tappable ? accessOffBody(workspace, sw) : null;
+    const gated = switchGate(sw, switches, ctx).tappable;
+    const body = gated ? accessOffBody(workspace, sw) : null;
     if (!body) {
       setAsk(null);
+      if (!gated) say(sw.id, switchTapReason(sw, switches, ctx) ?? TURN_OFF_FROM_DESKTOP, "note");
+      else {
+        say(sw.id, WORKSPACE_UNKNOWN);
+        void reread();
+      }
       return;
     }
     setBusy(true);
-    setError(null);
-    // The device owner confirms (Face ID, passcode fallback) after the
-    // confirm and before anything is sent. Not passed: nothing is sent and
-    // the switch stays on.
-    const check = await confirmWithDevice(deviceReason(sw.label, agentName));
-    if (check !== "ok") {
-      setError(deviceCheckText(check));
-      setBusy(false);
-      setAsk(null);
+    setSaid(null);
+    let line: string | null = null;
+    try {
+      // The device owner confirms (Face ID, passcode fallback) after the
+      // confirm and before anything is sent. Not passed: nothing is sent
+      // and the switch stays on.
+      const check = await confirmWithDevice(deviceReason(sw.label, agentName));
+      if (check !== "ok") {
+        say(sw.id, deviceCheckText(check));
+        return;
+      }
+      try {
+        const r = await scopedFetch(scope, "/cli/agent-access/set", {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json" },
+          timeoutMs: 15000,
+        });
+        if (!r.ok) line = accessRefusalText(r.text, r.status);
+      } catch {
+        line = UNREACHABLE;
+      }
+      say(sw.id, line);
+      await reread();
+    } finally {
+      if (live.current) {
+        setBusy(false);
+        setAsk(null);
+      }
+    }
+  };
+
+  /** A tap on a switch that can't change: say why under it. When who this
+   *  is isn't known, ask the server again. */
+  const explain = (sw: AccessSwitch) => {
+    if (busy || asking.current) {
+      // Its own request is out: "Asking the server…" already shows.
+      if (pending !== sw.id) say(sw.id, ONE_AT_A_TIME, "note");
       return;
     }
-    try {
-      const r = await scopedFetch(scope, "/cli/agent-access/set", {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: { "Content-Type": "application/json" },
-        timeoutMs: 15000,
-      });
-      if (!r.ok) setError(accessRefusalText(r.text, r.status));
-    } catch {
-      setError("Couldn't reach the server. Try again.");
+    say(sw.id, switchTapReason(sw, switches, ctx) ?? (sw.on ? TURN_OFF_FROM_DESKTOP : TURN_ON_FROM_DESKTOP), "note");
+    if (writeOn && (!identity || identity.unverified)) {
+      void ensureIdentity(scope, { fresh: true }).catch(() => undefined);
     }
-    setBusy(false);
-    setAsk(null);
-    await onChanged();
   };
 
   if (!switches.length) return null;
@@ -327,6 +422,22 @@ export function AgentAccessPanel({
       <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
         Permissions
       </h2>
+      {writeOn && identity?.unverified ? (
+        // whoami failed: every switch is locked until it reads. Said once
+        // here (not only on a tap), with a way to ask again.
+        <p className="text-[13px]" style={{ color: MUTED, padding: "0 16px 8px", lineHeight: 1.35 }} data-testid="agent-access-identity">
+          {IDENTITY_UNREAD}{" "}
+          <button
+            type="button"
+            className="bg-transparent border-0 p-0 text-[13px]"
+            style={{ color: "var(--color-accent-text)" }}
+            onClick={() => void ensureIdentity(scope, { fresh: true }).catch(() => undefined)}
+            data-testid="agent-access-identity-retry"
+          >
+            Try again
+          </button>
+        </p>
+      ) : null}
       <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
         {switches.map((sw, i) => {
           // 5d: one heading over its per-core sub-switches.
@@ -343,17 +454,19 @@ export function AgentAccessPanel({
                 sw={sw}
                 divider={i > 0 && !coresStart && !inCores}
                 gate={switchGate(sw, switches, ctx)}
-                onAsk={() => (sw.on ? setAsk(sw) : void turnOn(sw))}
+                line={pending === sw.id ? { text: ASKING_SERVER, tone: "note" } : said?.id === sw.id ? said.line : null}
+                onAsk={() => {
+                  if (busy) return explain(sw);
+                  setSaid(null);
+                  if (sw.on) setAsk(sw);
+                  else void turnOn(sw);
+                }}
+                onExplain={() => explain(sw)}
               />
             </div>
           );
         })}
       </div>
-      {error ? (
-        <p role="alert" className="text-[13px]" style={{ color: "var(--color-status-error-text)", padding: "8px 16px 0", lineHeight: 1.35 }} data-testid="agent-access-error">
-          {error}
-        </p>
-      ) : null}
       {!writeOn ? (
         <p className="text-[13px]" style={{ color: MUTED, padding: "8px 16px 0", lineHeight: 1.35 }} data-testid="agent-access-desktop-line">
           To change these, use {product} on your desktop.

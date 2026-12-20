@@ -612,6 +612,7 @@ export function Switch({
   labelledBy,
   describedBy,
   readOnly = false,
+  onExplain,
   testId,
 }: {
   on: boolean;
@@ -622,8 +623,13 @@ export function Switch({
   /** Shows its state at full strength but takes no tap (a switch only
    *  the desktop changes). */
   readOnly?: boolean;
+  /** A tap on a read-only or disabled switch: say why it can't change.
+   *  The switch still looks and reads as it does without it (dimmed when
+   *  disabled, `aria-disabled` in place of `disabled` so the tap arrives). */
+  onExplain?: () => void;
   testId?: string;
 }) {
+  const explains = !!onExplain && (readOnly || disabled);
   return (
     <button
       type="button"
@@ -632,11 +638,12 @@ export function Switch({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       aria-readonly={readOnly || undefined}
-      disabled={disabled}
-      onClick={readOnly ? undefined : onToggle}
+      aria-disabled={explains && disabled ? true : undefined}
+      disabled={disabled && !explains}
+      onClick={explains ? onExplain : readOnly || disabled ? undefined : onToggle}
       // 51×31 iOS track inside a 44px-tall hit area.
       className="flex items-center justify-center"
-      style={{ height: 44, opacity: disabled ? 0.5 : 1, cursor: readOnly ? "default" : undefined }}
+      style={{ height: 44, opacity: disabled ? 0.5 : 1, cursor: readOnly || disabled ? "default" : undefined }}
       data-testid={testId}
     >
       <span

@@ -13,6 +13,16 @@ import {
   TURN_ON_FROM_DESKTOP,
 } from "./agentAccess";
 import {
+  ADMIN_ONLY_NOTE,
+  IDENTITY_CHECKING,
+  IDENTITY_FAILED,
+  OWNER_ONLY_ON_NOTE,
+  parentOffText,
+  PHONE_SIGN_IN_ONLY,
+  switchTapReason,
+  TURN_OFF_FROM_DESKTOP,
+} from "./agentAccess";
+import {
   accessOnRequestBody,
   accessWorkspaceOf,
   APPROVAL_FAILED,
@@ -173,7 +183,10 @@ describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
 
   it("an OFF switch is tappable only with both capabilities, on iOS, with no note", () => {
     expect(gate("dns_manage", { ...ON, identity: admin })).toEqual({ tappable: true, disabled: false, note: null });
-    expect(gate("app_core:files", { ...ON, identity: admin }).tappable).toBe(true);
+    // Raising an App core is the owner's (K2 owner_only_on); an Admin's
+    // tap says so.
+    expect(gate("app_core:files", { ...ON, identity: owner }).tappable).toBe(true);
+    expect(gate("app_core:files", { ...ON, identity: admin }).tappable).toBe(false);
     for (const off of [
       { writeOn: true, signedOn: false, ios: true },
       { writeOn: false, signedOn: true, ios: true },
@@ -320,7 +333,7 @@ describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
     expect(line("workspace_not_found")).toBe(accessRefusalText(JSON.stringify({ error: { code: "workspace_not_found" } })));
     expect(line("approval_too_many_waiting")).toBe("Finish or decline the approval already waiting first.");
     expect(line("approval_rate_limited")).toBe("Too many requests. Try again shortly.");
-    expect(line("phone_only")).toBe("Use the phone app for this.");
+    expect(line("phone_only")).toBe(PHONE_SIGN_IN_ONLY);
     expect(requestOnRefusalText(JSON.stringify({ error: { code: "owner_only", hint: "Only the owner turns this on." } }))).toBe(
       "Only the owner turns this on."
     );
@@ -330,5 +343,127 @@ describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
       expect(line(code)).not.toMatch(/[{}"]/);
       expect(line(code)).not.toContain(code);
     }
+  });
+});
+
+describe("a tap on a switch that can't change always says why (switchTapReason)", () => {
+  const ON = { writeOn: true, signedOn: true, ios: true };
+  // Every family off, so both directions show: masters, route toggles,
+  // the Apps parent and child, owner-only, the cores, desktop-only for ON.
+  const OFF_ROW = {
+    ...ROW,
+    allowRemoteInstruct: 0,
+    agentsCanManageSkin: 0,
+    agentsCanManageAppsFull: 0,
+    agentsCanManageAppUsers: 0,
+    appCores: "[]",
+    agentsCanManageAgents: 0,
+    agentsCanHireAgents: 0,
+    agentsCanManageVault: 0,
+    agentsCanUseCompute: 0,
+    agentsCanOperateCompute: 0,
+    agentsCanManageProjects: 0,
+    agentsCanCreateConnections: 0,
+    mailManageEnabled: 0,
+    dbAgentAccess: "off",
+  };
+  const ON_ROW = {
+    ...ROW,
+    allowRemoteInstruct: 1,
+    dnsManageEnabled: 1,
+    agentsCanManageSkin: 1,
+    agentsCanManageAppsFull: 1,
+    agentsCanManageAppUsers: 1,
+    appCores: '["db","files","thread","mail","sew"]',
+    agentsCanManageAgents: 1,
+    agentsCanHireAgents: 1,
+    agentsCanManageVault: 1,
+    agentsCanUseCompute: 1,
+    agentsCanOperateCompute: 1,
+    agentsCanManageProjects: 1,
+    agentsCanCreateConnections: 1,
+    mailManageEnabled: 1,
+    dbAgentAccess: "write",
+  };
+  const lists = [agentAccessSwitches(OFF_ROW, false), agentAccessSwitches(ON_ROW, false)];
+  const identities = [owner, admin, member, null, { owner: false, role: null }, { username: "a", owner: false, unverified: true }];
+  const contexts = [ON, { writeOn: true }, { writeOn: false }, { writeOn: true, signedOn: true, ios: false }];
+
+  it("every switch, both ways, every login, every server: tappable, or a reason", () => {
+    let checked = 0;
+    for (const list of lists) {
+      for (const s of list) {
+        for (const identity of identities) {
+          for (const c of contexts) {
+            const ctx = { ...c, identity };
+            const g = switchGate(s, list, ctx);
+            const why = switchTapReason(s, list, ctx);
+            if (g.tappable) expect(why, `${s.id} ${JSON.stringify(ctx)}`).toBeNull();
+            else expect(why, `${s.id} ${JSON.stringify(ctx)}`).toMatch(/\S/);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
+
+  const offAll = lists[0];
+  const onAll = lists[1];
+  const why = (list: AccessSwitch[], id: string, ctx: Parameters<typeof switchGate>[2]) =>
+    switchTapReason(list.find((s) => s.id === id) as AccessSwitch, list, ctx);
+
+  it("no write capability: change it from the desktop, by its direction", () => {
+    expect(why(offAll, "agents_manage", { writeOn: false, identity: owner })).toBe(TURN_ON_FROM_DESKTOP);
+    expect(why(onAll, "agents_manage", { writeOn: false, identity: owner })).toBe(TURN_OFF_FROM_DESKTOP);
+  });
+
+  it("who you are: still checking, or the read failed", () => {
+    expect(why(offAll, "agents_manage", { ...ON, identity: null })).toBe(IDENTITY_CHECKING);
+    expect(why(offAll, "agents_manage", { ...ON, identity: { owner: false, unverified: true } })).toBe(IDENTITY_FAILED);
+    expect(why(onAll, "agents_hire", { ...ON, identity: { owner: false, role: null } })).toBe(IDENTITY_FAILED);
+    // An unverified identity is never taken as a role, whatever it carries.
+    expect(switchGate(onAll.find((s) => s.id === "agents_hire")!, onAll, { ...ON, identity: { owner: true, role: "owner", unverified: true } }).tappable).toBe(false);
+  });
+
+  it("a Member: only an owner or an admin can change it", () => {
+    for (const id of ["agents_manage", "remote_instruct", "compute", "app_core:db"]) {
+      expect(why(offAll, id, { ...ON, identity: member })).toBe(ADMIN_ONLY_NOTE);
+      expect(why(onAll, id, { ...ON, identity: member })).toBe(ADMIN_ONLY_NOTE);
+    }
+  });
+
+  it("owner-only: Apps' users either way; the Apps switches and cores ON (an Admin may turn them off)", () => {
+    expect(why(offAll, "app_users", { ...ON, identity: admin })).toBe(OWNER_ONLY_NOTE);
+    expect(why(onAll, "app_users", { ...ON, identity: admin })).toBe(OWNER_ONLY_NOTE);
+    for (const id of ["apps_build", "app_core:db", "app_core:sew"]) {
+      const s = offAll.find((x) => x.id === id) as AccessSwitch;
+      expect(switchGate(s, offAll, { ...ON, identity: admin }), id).toEqual({ tappable: false, disabled: false, note: OWNER_ONLY_ON_NOTE });
+      expect(why(offAll, id, { ...ON, identity: owner }), id).toBeNull();
+      expect(why(onAll, id, { ...ON, identity: admin }), id).toBeNull();
+    }
+  });
+
+  it("a child under an OFF parent: turn the parent on first", () => {
+    expect(why(offAll, "apps_manage_full", { ...ON, identity: owner })).toBe(parentOffText("Build and run Apps (Beta)"));
+  });
+
+  it("desktop-only for ON, and ON off iOS or without signed approvals", () => {
+    expect(why(offAll, "vault_manage", { ...ON, identity: owner })).toBe(TURN_ON_FROM_DESKTOP);
+    expect(why(offAll, "compute_operate", { ...ON, identity: owner })).toBe(TURN_ON_FROM_DESKTOP);
+    expect(why(onAll, "vault_manage", { ...ON, identity: owner })).toBeNull();
+    expect(why(offAll, "agents_manage", { writeOn: true, signedOn: true, ios: false, identity: owner })).toBe(TURN_ON_FROM_DESKTOP);
+  });
+
+  it("the switch in the report: sidecars OFF takes the tap for the owner and an Admin", () => {
+    for (const identity of [owner, admin]) {
+      expect(switchGate(offAll.find((s) => s.id === "agents_manage")!, offAll, { ...ON, identity }).tappable).toBe(true);
+    }
+  });
+
+  it("request-on refusals written for a desktop client get the phone's own line", () => {
+    const hint = "request-on is for a paired phone's sign-in; at the desktop, turn a permission on with POST /cli/agent-access/set";
+    expect(requestOnRefusalText(JSON.stringify({ ok: false, error: { code: "phone_only", hint } }), 403)).toBe(PHONE_SIGN_IN_ONLY);
+    expect(requestOnRefusalText(JSON.stringify({ ok: false, error: { code: "not_a_phone_switch", hint: "\"x\" is not one" } }), 400)).toBe(TURN_ON_FROM_DESKTOP);
   });
 });

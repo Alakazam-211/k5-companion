@@ -7,6 +7,7 @@ import type { FeedbackShow } from "../api/feedback";
 import { noteBootStatus, scopeFor } from "../api/scope";
 import { useFeedbackStore } from "../stores/feedback";
 import { AgentIconSheet } from "../zen/AgentIconSheet";
+import { AgentDrawerSheet } from "../zen/AgentDrawerSheet";
 import { AgentSettingsPage } from "../zen/AgentSettingsPage";
 import { FocusGroupPicker } from "../zen/FocusGroupPicker";
 import { GitAccessSetupSheet } from "../zen/GitAccessSetupSheet";
@@ -74,6 +75,104 @@ const STEPS: Record<string, readonly Step[]> = {
   "ticket-agreed": [{ tap: "[data-testid=ticket-status]" }, { tap: "[data-testid=status-answered]" }],
 };
 
+// `access-<state>`: an agent's Permissions (the full settings page), and
+// `access-drawer-<state>` the same in the chat's agent drawer. The state's
+// tap is made, then the tapped switch is scrolled into view.
+const ACCESS_SWITCH: Record<string, string> = {
+  owner: "",
+  "no-key": "agents_manage",
+  "phone-only": "agents_manage",
+  asking: "agents_manage",
+  member: "agents_manage",
+  parent: "apps_manage_full",
+  "owner-on": "apps_build",
+  unverified: "agents_manage",
+  // whoami failed: the line over the switches, no tap.
+  "unverified-top": "",
+  desktop: "agents_hire",
+  "desktop-only": "vault_manage",
+};
+const accessState = (name: string) => name.replace(/^access-(drawer-)?/, "");
+const accessSteps = (name: string): readonly Step[] => {
+  const id = ACCESS_SWITCH[accessState(name)];
+  const sel = (x: string) => `[data-testid=agent-access-switch-${x}]`;
+  if (accessState(name) === "unverified-top") return [{ show: "[data-testid=agent-access-identity]" }];
+  if (!id) return [{ show: sel("agents_manage") }];
+  return [{ show: sel(id) }, { tap: sel(id) }, { show: sel(id) }];
+};
+const accessPage = () => <AgentSettingsPage scope={scopeFor(SERVER_ID)} projectId="p-alpha" name="Alpha" onBack={noop} />;
+const accessDrawer = () => (
+  <div style={{ position: "absolute", inset: 0 }}>
+    <AgentDrawerSheet
+      scope={scopeFor(SERVER_ID)}
+      agent={useZenStore.getState().agents[0]}
+      target={{ projectId: "p-alpha", path: "/Users/alpha/alpha", name: "Alpha" }}
+      onChangeIcon={noop}
+      onClose={noop}
+    />
+  </div>
+);
+for (const state of Object.keys(ACCESS_SWITCH)) {
+  STEPS[`access-${state}`] = accessSteps(`access-${state}`);
+  STEPS[`access-drawer-${state}`] = accessSteps(`access-drawer-${state}`);
+}
+
+/** `access-…`: an iPhone (ON goes through the native approval there), a
+ *  server with both switch capabilities (none for `desktop`), the agent's
+ *  row, and who this login is. */
+function seedAccess(name: string): void {
+  const state = accessState(name);
+  try {
+    Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" });
+  } catch {
+    /* the preview's own agent */
+  }
+  noteBootStatus(SERVER_ID, {
+    version: "0.47.6",
+    features: state === "desktop" ? ["companion-pairing-v1"] : ["companion-pairing-v1", "agent-access-write-v1", "agent-access-signed-on-v1"],
+  });
+  answerPreview("/cli/projects/list", [
+    {
+      id: "p-alpha",
+      path: "/Users/alpha/alpha",
+      handle: "alpha",
+      defaultAgent: "claude",
+      completionSoundEnabled: 1,
+      allowRemoteInstruct: 1,
+      dnsManageEnabled: 0,
+      mailManageEnabled: 0,
+      dbAgentAccess: "write",
+      agentsCanManageSkin: 0,
+      agentsCanManageAppsFull: 0,
+      agentsCanManageAppUsers: 0,
+      appCores: "[]",
+      agentsCanManageAgents: 0,
+      agentsCanHireAgents: 1,
+      agentsCanManageVault: 0,
+      agentsCanUseCompute: 1,
+      agentsCanOperateCompute: 0,
+      agentsCanManageProjects: 1,
+      agentsCanCreateConnections: 0,
+      masterAllows: ["remote_instruct"],
+    },
+  ]);
+  const role = state === "member" ? "member" : state === "owner-on" ? "admin" : "owner";
+  answerPreview("/cli/auth/whoami", { username: "alpha", owner: false, role, mustChangePassword: false });
+  if (state.startsWith("unverified")) refusePreview("GET", "/cli/auth/whoami", 503, { ok: false, error: { code: "unavailable", hint: "" } });
+  if (state === "no-key") {
+    refusePreview("POST", "/cli/agent-access/request-on", 403, {
+      ok: false,
+      error: { code: "no_enrolled_key", hint: "this phone has no Face ID approver key on this server yet. run k5 approve keys enrol --login <you> and follow it" },
+    });
+  }
+  if (state === "phone-only") {
+    refusePreview("POST", "/cli/agent-access/request-on", 403, {
+      ok: false,
+      error: { code: "phone_only", hint: "request-on is for a paired phone's sign-in; at the desktop, turn a permission on with POST /cli/agent-access/set" },
+    });
+  }
+}
+
 const SHEETS: Record<string, () => ReactNode> = {
   "add-server": () => <OverlayAddServer onCancel={noop} />,
   pair: () => <OverlayAddServer onCancel={noop} />,
@@ -112,6 +211,10 @@ const SHEETS: Record<string, () => ReactNode> = {
     />
   ),
   git: () => <GitAccessSetupSheet scope={scopeFor(SERVER_ID)} onDone={noop} onCancel={noop} />,
+  ...Object.fromEntries(Object.keys(ACCESS_SWITCH).flatMap((state) => [
+    [`access-${state}`, accessPage],
+    [`access-drawer-${state}`, accessDrawer],
+  ])),
   ticket: () => <TicketView id="t1" linked onBack={noop} />,
   "ticket-agreed": () => <TicketView id="t1" linked onBack={noop} />,
 };
@@ -157,6 +260,7 @@ export function seedSheet(name: string | null): void {
   else noteBootStatus(SERVER_ID, { version: "0.48.0", features: ["companion-pairing-v1"] });
   // (The app has a few requests out at once: one that never answers holds its place.)
   answerPreview("/cli/auth/whoami", { username: "sam", role: "owner", mustChangePassword: false });
+  if (name.startsWith("access-")) seedAccess(name);
   answerPreview("/cli/vault/confirm/start", { methods: ["connect-password"], expiresIn: 60 });
   answerPreview("/cli/feedback/show", ticket());
   answerPreview("/cli/feedback/users", { users: ["sam", "ana", "ben"] });
