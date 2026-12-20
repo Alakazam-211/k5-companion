@@ -1464,6 +1464,7 @@ html[data-corner-engine="native"] .k2-filled-button::before {
   --task-fill: var(--color-accent-fill);
   --task-fill-edge: var(--color-accent-edge, var(--color-accent-fill));
   --task-tick: var(--color-on-accent);
+  --task-tick-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   -webkit-appearance: none;
   appearance: none;
   box-sizing: border-box;
@@ -1483,12 +1484,22 @@ html[data-corner-engine="native"] .k2-filled-button::before {
 .k2-task-box:checked {
   background-color: var(--task-fill);
   border-color: var(--task-fill-edge);
-  background-image:
-    linear-gradient(45deg, transparent 34.43%, var(--task-tick) 39%, var(--task-tick) 58.81%, transparent 63.38%),
-    linear-gradient(130.9deg, transparent 32.54%, var(--task-tick) 35.46%, var(--task-tick) 48.11%, transparent 51.03%);
-  background-size: 24.34% 41.95%, 48.99% 55.56%;
-  background-position: 22.98% 65.22%, 81.8% 54.57%;
-  background-repeat: no-repeat;
+}
+/* The tick: one stroke, so its two arms meet in a clean point (two bands
+   left a sliver of the fill between them). A mask over the tick color, as a
+   picture can't take a theme variable. */
+.k2-task-box::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: var(--task-tick);
+  -webkit-mask: var(--task-tick-shape) center / 78% no-repeat;
+  mask: var(--task-tick-shape) center / 78% no-repeat;
+  visibility: hidden;
+}
+.k2-task-box:checked::before {
+  visibility: visible;
 }
 .k2-task-box:disabled {
   opacity: 1;

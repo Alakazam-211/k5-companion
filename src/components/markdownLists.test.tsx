@@ -245,8 +245,9 @@ describe("task boxes", () => {
     const checked = rule(".k2-task-box:checked");
     expect(checked).toMatch(/background-color: var\(--task-fill\);/);
     expect(checked).toMatch(/border-color: var\(--task-fill-edge\);/);
-    // The tick: two bands, each stroke in the tick color.
-    expect(checked.match(/var\(--task-tick\)/g)).toHaveLength(4);
+    // The tick: one stroke (a mask) in the tick color, shown only when checked.
+    expect(css).toMatch(/\.k2-task-box::before \{[^}]*background-color: var\(--task-tick\);[^}]*mask: var\(--task-tick-shape\)/);
+    expect(css).toMatch(/\.k2-task-box:checked::before \{\s*visibility: visible;/);
     // The primary button wears the same pair.
     const button = rule(".k2-filled-button");
     expect(button).toMatch(/--k2-button: var\(--color-accent-fill\);/);
