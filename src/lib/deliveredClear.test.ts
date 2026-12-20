@@ -57,6 +57,30 @@ describe("what a read clears", () => {
       ],
     });
   });
+
+  it("Home mode: a Thread outside Home keeps nothing unless a card waits there; project chats as before", () => {
+    const s: ServerUnread = {
+      loaded: true,
+      total: 300,
+      waitingTotal: 1,
+      byKey: {
+        "thread:c1": entry({ unread: 5, lastReadSeq: 2 }),
+        "thread:c9": entry({ id: "c9", unread: 100, lastReadSeq: 1 }),
+        "thread:c8": entry({ id: "c8", waiting: 1, lastReadSeq: 3 }),
+        "project:g1": entry({ kind: "project", id: "g1", unread: 2, lastReadSeq: 4 }),
+      },
+    };
+    expect(planForSummary(s, new Set(["c1"]))).toEqual({
+      mode: "keepOnly",
+      chats: [
+        { kind: "thread", id: "c1", seq: 2 },
+        { kind: "thread", id: "c8" },
+        { kind: "project", id: "g1", seq: 4 },
+      ],
+    });
+    // Not every Home agent mapped yet (null): as before.
+    expect(planForSummary(s, null).chats).toHaveLength(4);
+  });
 });
 
 describe("clearDelivered", () => {

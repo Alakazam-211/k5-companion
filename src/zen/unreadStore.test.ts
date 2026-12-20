@@ -21,7 +21,8 @@ import * as badge from "../lib/badgeTotals";
 import * as delivered from "../lib/deliveredClear";
 import { __resetScopesForTests, noteBootStatus } from "../api/scope";
 import { useServersStore } from "../stores/servers";
-import { __resetUnreadStoreForTests, unreadSupported, useUnreadStore } from "./unreadStore";
+import { __resetUnreadStoreForTests, noteHomeChatUnread, republishBadge, unreadSupported, useUnreadStore } from "./unreadStore";
+import { useHomesStore } from "./homes";
 import { badgeKeyOf } from "../lib/badgeKeys";
 
 const FEATURES = { features: ["thread-read-v1"] };
@@ -58,6 +59,7 @@ beforeEach(() => {
   noteBootStatus("s1", FEATURES);
   noteBootStatus("s2", { features: ["thread-latest"] });
   vi.mocked(api.getThreadUnread).mockResolvedValue({ ok: true, data: summary });
+  useHomesStore.setState({ homes: [{ id: "g1", name: "Group 1", rows: [] }], selectedId: "g1" });
 });
 
 describe("gating", () => {
@@ -94,7 +96,7 @@ describe("fetch", () => {
     expect(s.total).toBe(6);
     expect(s.byKey["thread:c1"].unread).toBe(5);
     expect(vi.mocked(api.getThreadUnread).mock.calls[0][0].id).toBe("s1");
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 6, waiting: 1 });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 6, waiting: 1, scope: null });
   });
 
   it("learns the summary's badgeKey before feeding the badge (K2 0.46.1)", async () => {
@@ -142,7 +144,7 @@ describe("frames", () => {
     const s = useUnreadStore.getState().servers.s1;
     expect(s.byKey["thread:c1"]).toBeUndefined();
     expect(s.total).toBe(1);
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 1, waiting: 1 });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 1, waiting: 1, scope: null });
   });
 
   it("a project frame with a new message adds the row", async () => {
@@ -191,7 +193,7 @@ describe("markRead", () => {
     const s = useUnreadStore.getState().servers.s1;
     expect(s.byKey["thread:c1"].unread).toBe(1);
     expect(s.total).toBe(2);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 2, waiting: 1 });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 2, waiting: 1, scope: null });
   });
 
   it("nothing unread there: no POST; waiting is not cleared by reading", async () => {
@@ -339,7 +341,7 @@ describe("an unchanged summary", () => {
     off();
     expect(writes).not.toHaveBeenCalled();
     expect(useUnreadStore.getState().servers).toBe(before);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 6, waiting: 1 });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 6, waiting: 1, scope: null });
   });
 
   it("a changed one is written", async () => {
@@ -351,5 +353,98 @@ describe("an unchanged summary", () => {
     await useUnreadStore.getState().refresh("s1");
     expect(useUnreadStore.getState().servers.s1?.total).toBe(7);
     expect(useUnreadStore.getState().servers.s1?.byKey["thread:c1"]?.unread).toBe(6);
+  });
+});
+
+describe("the badge counts Home (the owner's rule)", () => {
+  // Thousands unread across the server; Home holds one agent.
+  const big = {
+    ...summary,
+    total: 4529,
+    byConversation: [
+      ...summary.byConversation,
+      { kind: "thread", id: "c9", projectId: "p9", seq: 0, lastReadSeq: 0, lastSeq: 100, unread: 100, waiting: 0, muted: false },
+    ],
+  };
+  beforeEach(() => {
+    vi.mocked(api.getThreadUnread).mockResolvedValue({ ok: true, data: big });
+    useHomesStore.setState({
+      homes: [{ id: "g1", name: "Group 1", rows: [{ address: "aspen::dune.k2.dev", workspaceId: null, label: "Aspen" }] }],
+      selectedId: "g1",
+    });
+    useUnreadStore.getState().noteAddr("s1", "aspen", "c1");
+  });
+
+  const lastWrite = () => {
+    const calls = vi.mocked(badge.setServerTotals).mock.calls;
+    return calls[calls.length - 1];
+  };
+
+  it("each write carries the server's Home chats, not its 4529", async () => {
+    const t0 = Date.now();
+    await useUnreadStore.getState().refresh("s1");
+    const [id, w] = lastWrite();
+    expect(id).toBe("s1");
+    expect(w.unread).toBe(4529);
+    expect(w.scope).toMatchObject({ addrs: ["aspen"], convs: ["c1"], unread: ["c1"] });
+    expect(w.scope!.asOf).toBeGreaterThanOrEqual(t0);
+  });
+
+  it("no agent in any Home group: the server's total, as before", async () => {
+    useHomesStore.setState({ homes: [{ id: "g1", name: "Group 1", rows: [] }] });
+    await useUnreadStore.getState().refresh("s1");
+    expect(lastWrite()[1].scope).toBeNull();
+  });
+
+  it("reading a Home chat here: the badge drops and its notifications go at once, before K2 answers", async () => {
+    await useUnreadStore.getState().refresh("s1");
+    vi.mocked(delivered.clearDelivered).mockClear();
+    vi.mocked(api.postThreadRead).mockReturnValue(new Promise(() => {}) as ReturnType<typeof api.postThreadRead>);
+    void useUnreadStore.getState().markRead("s1", { kind: "thread", addr: "aspen" }, 7);
+    expect(delivered.clearDelivered).toHaveBeenCalledWith("s1", { mode: "read", chats: [{ kind: "thread", id: "c1", seq: 7 }] });
+    const w = lastWrite()[1];
+    expect(w.scope!.unread).toEqual([]);
+    // Read after the summary: native drops an alert for it from before now.
+    expect(Object.keys(w.scope!.fresh ?? {})).toEqual(["c1"]);
+  });
+
+  it("the summary sweeps notifications of agents outside Home", async () => {
+    await useUnreadStore.getState().refresh("s1");
+    const plan = vi.mocked(delivered.clearDelivered).mock.calls.find((c) => c[1]?.mode === "keepOnly")![1]!;
+    expect(plan.chats).toEqual([
+      { kind: "thread", id: "c1", seq: 2 },
+      { kind: "project", id: "g1" },
+    ]);
+  });
+
+  it("a Home agent whose conversation isn't known yet: no sweep", async () => {
+    useHomesStore.setState({
+      homes: [{ id: "g1", name: "Group 1", rows: [
+        { address: "aspen::dune.k2.dev", workspaceId: null, label: "Aspen" },
+        { address: "ghost::dune.k2.dev", workspaceId: null, label: "Ghost" },
+      ] }],
+    });
+    await useUnreadStore.getState().refresh("s1");
+    const plan = vi.mocked(delivered.clearDelivered).mock.calls.find((c) => c[1]?.mode === "keepOnly")![1]!;
+    expect(plan.chats.map((c) => c.id)).toContain("c9");
+  });
+
+  it("Home chat's count rides the writes, and a change writes again", async () => {
+    await useUnreadStore.getState().refresh("s1");
+    noteHomeChatUnread("s1", 2);
+    expect(lastWrite()[1].home).toBe(2);
+    vi.mocked(badge.setServerTotals).mockClear();
+    noteHomeChatUnread("s1", 2);
+    expect(badge.setServerTotals).not.toHaveBeenCalled();
+    noteHomeChatUnread("s1", 0);
+    expect(lastWrite()[1].home).toBe(0);
+  });
+
+  it("a Homes change writes every loaded server again", async () => {
+    await useUnreadStore.getState().refresh("s1");
+    vi.mocked(badge.setServerTotals).mockClear();
+    useHomesStore.setState({ homes: [{ id: "g1", name: "Group 1", rows: [] }] });
+    republishBadge();
+    expect(lastWrite()).toEqual(["s1", expect.objectContaining({ unread: 4529, scope: null })]);
   });
 });

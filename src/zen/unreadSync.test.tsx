@@ -19,6 +19,7 @@ const badgeCbs: ((e: { serverId: string | null; subdomain: string; unread: numbe
 vi.mock("../lib/badgeTotals", () => ({
   setServerTotals: vi.fn(),
   clearServerTotals: vi.fn(),
+  pruneBadgeTotals: vi.fn(),
   onBadgeTotals: vi.fn(async (cb) => {
     badgeCbs.push(cb);
     return () => {};
@@ -104,7 +105,20 @@ describe("useUnreadSync", () => {
     expect(subs.map((s) => s.id)).toEqual(["s1", "s1"]);
     expect(subs[1].match({ kind: "activity_changed" })).toBe(true);
     expect(subs[1].match({ kind: "thread_read" })).toBe(false);
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 2, waiting: 0 });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 2, waiting: 0, scope: null });
+  });
+
+  it("after the reads settle (mount, return to the app), only signed-in servers' badge entries are kept", async () => {
+    renderHook(() => useUnreadSync());
+    await act(async () => {});
+    expect(badge.pruneBadgeTotals).toHaveBeenCalledTimes(1);
+    const order = vi.mocked(badge.pruneBadgeTotals).mock.invocationCallOrder[0];
+    expect(order).toBeGreaterThan(vi.mocked(badge.setServerTotals).mock.invocationCallOrder[0]);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(badge.pruneBadgeTotals).toHaveBeenCalledTimes(2);
   });
 
   it("applies read frames at once and feeds the badge", async () => {
@@ -117,7 +131,7 @@ describe("useUnreadSync", () => {
       sub.onFrame?.({ kind: "thread_read", id: "c1", lastReadSeq: 2, lastSeq: 2, unread: 0, waiting: 0, muted: false, total: 0, waitingTotal: 0 });
     });
     expect(useUnreadStore.getState().servers.s1.total).toBe(0);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 0, waiting: 0 });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 0, waiting: 0, scope: null });
   });
 
   it("re-reads on a socket re-pull, a healthy pool check (throttled), a badge push and foreground", async () => {

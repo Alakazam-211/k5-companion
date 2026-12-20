@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ServerEntry } from "../stores/servers";
+import type { Home } from "./homes";
+import type { ServerUnread, UnreadEntry } from "./unread";
+import {
+  HOME_ADDR_RETRY_MS,
+  __setHomeBadgeDepsForTests,
+  ensureHomeAddrs,
+  homeHandlesByServer,
+  homeModeOn,
+  homeScopeOf,
+} from "./homeBadge";
+
+const servers: ServerEntry[] = [
+  { id: "s1", nickname: "", url: "https://dune.k2.dev", username: "bob", rememberPassword: false },
+  { id: "s2", nickname: "", url: "https://old.k2.dev", username: "bob", rememberPassword: false },
+];
+
+const entry = (over: Partial<UnreadEntry>): UnreadEntry => ({
+  kind: "thread",
+  id: "c1",
+  projectId: "p1",
+  lastReadSeq: 0,
+  lastSeq: 9,
+  unread: 0,
+  waiting: 0,
+  muted: false,
+  mutedUntil: null,
+  ...over,
+});
+
+const home = (rows: Home["rows"]): Home => ({ id: "g1", name: "Group 1", rows });
+
+describe("Home mode", () => {
+  it("is on once any group holds an agent; people and channels alone don't turn it on", () => {
+    expect(homeModeOn([])).toBe(false);
+    expect(homeModeOn([home([])])).toBe(false);
+    expect(homeModeOn([home([{ kind: "person", address: "k2:owner::dune.k2.dev", workspaceId: null, label: "Me" }])])).toBe(false);
+    expect(homeModeOn([home([]), home([{ address: "atlas::dune.k2.dev", workspaceId: null, label: "Atlas" }])])).toBe(true);
+  });
+});
+
+describe("Home agents by server", () => {
+  it("every group's agents, by the saved server their host names; signed-out servers and people left out", () => {
+    const homes = [
+      home([
+        { address: "atlas::dune.k2.dev", workspaceId: null, label: "Atlas" },
+        { address: "Nova::dune.k2.dev", workspaceId: null, label: "Nova" },
+        { kind: "person", address: "k2:owner::dune.k2.dev", workspaceId: null, label: "Me" },
+        { address: "zed::nowhere.example", workspaceId: null, label: "Zed" },
+      ]),
+      { ...home([{ address: "atlas::dune.k2.dev", workspaceId: null, label: "Atlas" }, { address: "rex::old.k2.dev", workspaceId: null, label: "Rex" }]), id: "g2" },
+    ];
+    const by = homeHandlesByServer(homes, servers, { s1: "tok" });
+    expect([...by.keys()]).toEqual(["s1"]);
+    expect([...by.get("s1")!].sort()).toEqual(["atlas", "nova"]);
+    // Signed in to the second server too: its agent counts there.
+    expect([...(homeHandlesByServer(homes, servers, { s1: "tok", s2: "tok" }).get("s2") ?? [])]).toEqual(["rex"]);
+  });
+});
+
+describe("one server's Home scope", () => {
+  const slice: ServerUnread = {
+    loaded: true,
+    total: 4529,
+    waitingTotal: 1,
+    byKey: {
+      "thread:c-atlas": entry({ id: "c-atlas", unread: 100 }),
+      "thread:c-nova": entry({ id: "c-nova", unread: 3, muted: true }),
+      "thread:c-card": entry({ id: "c-card", waiting: 1 }),
+      "thread:c-side": entry({ id: "c-side", unread: 7 }),
+      "thread:c-other": entry({ id: "c-other", unread: 100 }),
+    },
+  };
+  const addrs = { atlas: "c-atlas", nova: "c-nova", card: "c-card", "atlas/side": "c-side", other: "c-other" };
+
+  it("counts each Home chat once: unread and not muted, or a card waiting; nothing outside Home", () => {
+    const s = homeScopeOf(new Set(["atlas", "nova", "card"]), slice, addrs, { asOf: 50 });
+    expect(s.addrs).toEqual(["atlas", "card", "nova"]);
+    expect(s.convs.sort()).toEqual(["c-atlas", "c-card", "c-nova"]);
+    expect(s.unread.sort()).toEqual(["c-atlas", "c-card"]);
+    expect(s.asOf).toBe(50);
+    expect(s.unmapped).toEqual([]);
+    expect(s.fresh).toBeUndefined();
+  });
+
+  it("a handle with no known conversation is left for the native addr match and listed to map", () => {
+    const s = homeScopeOf(new Set(["atlas", "ghost"]), slice, addrs, { asOf: 0 });
+    expect(s.unread).toEqual(["c-atlas"]);
+    expect(s.addrs).toEqual(["atlas", "ghost"]);
+    expect(s.unmapped).toEqual(["ghost"]);
+  });
+
+  it("no summary yet: nothing counted, nothing guessed", () => {
+    expect(homeScopeOf(new Set(["atlas"]), undefined, addrs, { asOf: 0 }).unread).toEqual([]);
+  });
+
+  it("passes on only Home chats told about after the summary", () => {
+    const s = homeScopeOf(new Set(["atlas", "nova"]), slice, addrs, {
+      asOf: 100,
+      fresh: { "c-atlas": 150, "c-nova": 90, "c-other": 200 },
+    });
+    expect(s.fresh).toEqual({ "c-atlas": 150 });
+  });
+});
+
+describe("mapping Home handles to conversations", () => {
+  let now = 1_000_000;
+  let calls: string[][] = [];
+  beforeEach(() => {
+    now = 1_000_000;
+    calls = [];
+    __setHomeBadgeDepsForTests({
+      batched: () => true,
+      latest: async (_id, list) => {
+        calls.push(list);
+        return list.map((a) => (a === "gone" ? { addr: a, error: { code: "no_thread" } } : { addr: a, conversationId: `c-${a}` }));
+      },
+      now: () => now,
+    });
+  });
+
+  it("asks thread/latest once for the unmapped handles and notes each answer", async () => {
+    const note = vi.fn();
+    await ensureHomeAddrs("s1", ["atlas", "gone"], note);
+    expect(calls).toEqual([["atlas", "gone"]]);
+    expect(note.mock.calls).toEqual([["s1", "atlas", "c-atlas"]]);
+    await ensureHomeAddrs("s1", ["atlas", "gone"], note);
+    expect(calls).toHaveLength(1);
+    now += HOME_ADDR_RETRY_MS;
+    await ensureHomeAddrs("s1", ["gone"], note);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("a server without thread/latest is not asked; a failed read is asked again", async () => {
+    const note = vi.fn();
+    let batched = false;
+    let answer: "fail" | "ok" = "fail";
+    __setHomeBadgeDepsForTests({
+      batched: () => batched,
+      latest: async (_id, list) => {
+        calls.push(list);
+        return answer === "fail" ? null : list.map((a) => ({ addr: a, conversationId: "c9" }));
+      },
+      now: () => now,
+    });
+    await ensureHomeAddrs("s1", ["atlas"], note);
+    expect(calls).toEqual([]);
+    batched = true;
+    await ensureHomeAddrs("s1", ["atlas"], note);
+    expect(note).not.toHaveBeenCalled();
+    answer = "ok";
+    await ensureHomeAddrs("s1", ["atlas"], note);
+    expect(calls).toEqual([["atlas"], ["atlas"]]);
+    expect(note).toHaveBeenCalledWith("s1", "atlas", "c9");
+  });
+});

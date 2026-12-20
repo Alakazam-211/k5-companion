@@ -28,6 +28,7 @@ import {
   localDayKey,
   badgeStoreKey,
   onBadgeTotals,
+  pruneBadgeTotals,
   serverForBadgeEvent,
   setServerTotals,
   summarizeBadgeDiagnostics,
@@ -575,5 +576,67 @@ describe("badgeTotals event → server (K2 0.46.1)", () => {
       { subdomain: "riley", badgeKey: "bkM", unread: 3, waiting: 0, sum: 3, serverId: "mem" },
       { subdomain: "", badgeKey: "bkO", unread: 1, waiting: null, sum: 4, serverId: "own" },
     ]);
+  });
+});
+
+describe("Home only badge (the owner's rule)", () => {
+  const scope = { addrs: ["atlas"], convs: ["c1"], unread: ["c1"], asOf: 100 };
+
+  it("a Home scope rides the write; null says count the server's total; none keeps what's stored", async () => {
+    setServerTotals("s1", { unread: 4529, waiting: 0, home: 2, scope });
+    setServerTotals("s2", { unread: 7, scope: null });
+    await flushBadgeTotals();
+    expect(calls).toEqual([
+      { cmd: "set_server_totals", args: { key: "riley", unread: 4529, waiting: 0, home: 2, mode: "home", scope } },
+      { cmd: "set_server_totals", args: { key: "bob", unread: 7, mode: "server" } },
+    ]);
+    calls = [];
+    setServerTotals("s1", { unread: 3 });
+    await flushBadgeTotals();
+    expect(calls).toEqual([{ cmd: "set_server_totals", args: { key: "riley", unread: 3 } }]);
+  });
+
+  it("the same write again within 30 s is not sent twice; a change is", async () => {
+    vi.useFakeTimers();
+    setServerTotals("s1", { unread: 4, scope });
+    await vi.advanceTimersByTimeAsync(15);
+    setServerTotals("s1", { unread: 4, scope });
+    await vi.advanceTimersByTimeAsync(15);
+    expect(calls).toHaveLength(1);
+    setServerTotals("s1", { unread: 4, scope: { ...scope, unread: [] } });
+    await vi.advanceTimersByTimeAsync(15);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    setServerTotals("s1", { unread: 4, scope: { ...scope, unread: [] } });
+    await vi.advanceTimersByTimeAsync(15);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("prune keeps only the signed-in servers' keys, after the queued writes", async () => {
+    keys.s2 = "bkBob";
+    install({ signedIn: () => (id: string) => id === "s1" || id === "s2" });
+    setServerTotals("s1", { unread: 1 });
+    pruneBadgeTotals();
+    await flushBadgeTotals();
+    expect(calls).toEqual([
+      { cmd: "set_server_totals", args: { key: "riley", unread: 1 } },
+      { cmd: "clear_server_totals", args: { keep: ["riley", "bkBob"] } },
+    ]);
+  });
+
+  it("a signed-out server's key is not kept", async () => {
+    install({ signedIn: () => (id: string) => id === "s2" });
+    pruneBadgeTotals();
+    await flushBadgeTotals();
+    expect(calls).toEqual([{ cmd: "clear_server_totals", args: { keep: ["bob"] } }]);
+  });
+
+  it("never prunes before the servers have loaded, or with nothing signed in", async () => {
+    install({ signedIn: () => null });
+    pruneBadgeTotals();
+    install({ signedIn: () => () => false });
+    pruneBadgeTotals();
+    await flushBadgeTotals();
+    expect(calls).toEqual([]);
   });
 });
