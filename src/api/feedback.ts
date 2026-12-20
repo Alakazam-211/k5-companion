@@ -181,7 +181,7 @@ export function commentFeedback(
 
 /** K2 0.46.0+: `waiting-count?me=1` counts only the calling login's
  *  tickets (its names worked out by the server, `my_assignee_names`). */
-export const FEATURE_TICKETS_BADGE_ME = "tickets-badge-me";
+export const FEATURE_TICKETS_BADGE_ME = "tickets-badge-me" as const;
 
 /** `GET /cli/feedback/waiting-count[?me=1]`: tickets waiting on an answer
  *  (waiting + needs discussion) on that server, or only the ones assigned

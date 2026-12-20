@@ -107,6 +107,8 @@ export function sidecarSpawnAddressSupported(scope: ServerScope): boolean {
 export const DAEMON_FEATURES = [
   "spawn-attach-only",
   "tickets-list-all",
+  // `waiting-count?me=1` counts the caller's tickets (the badge's only mine).
+  "tickets-badge-me",
   "zen-v1",
   "zen-gardens-v1",
   "zen-chrome-v1",
