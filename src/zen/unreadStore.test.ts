@@ -106,7 +106,7 @@ describe("fetch", () => {
     expect(s.total).toBe(6);
     expect(s.byKey["thread:c1"].unread).toBe(5);
     expect(vi.mocked(api.getThreadUnread).mock.calls[0][0].id).toBe("s1");
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 6, waiting: 1, scope: null, tickets: 0, ticketsOn: false });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 6, waiting: 1, scope: null, chats: null, tickets: 0, ticketsOn: false });
   });
 
   it("learns the summary's badgeKey before feeding the badge (K2 0.46.1)", async () => {
@@ -154,7 +154,7 @@ describe("frames", () => {
     const s = useUnreadStore.getState().servers.s1;
     expect(s.byKey["thread:c1"]).toBeUndefined();
     expect(s.total).toBe(1);
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 1, waiting: 1, scope: null, tickets: 0, ticketsOn: false });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 1, waiting: 1, scope: null, chats: null, tickets: 0, ticketsOn: false });
   });
 
   it("a project frame with a new message adds the row", async () => {
@@ -352,7 +352,7 @@ describe("an unchanged summary", () => {
     off();
     expect(writes).not.toHaveBeenCalled();
     expect(useUnreadStore.getState().servers).toBe(before);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 6, waiting: 1, scope: null, tickets: 0, ticketsOn: false });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 6, waiting: 1, scope: null, chats: null, tickets: 0, ticketsOn: false });
   });
 
   it("a changed one is written", async () => {
