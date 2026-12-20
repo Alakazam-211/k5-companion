@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  accessOffBody,
   accessRefusalText,
+  accessSetBody,
   canTurnOn,
-  confirmOffTitle,
   knownRoleAtLeast,
   OWNER_ONLY_NOTE,
+  ownerOnlyChange,
   PHONE_DESKTOP_ONLY,
   phoneMayWrite,
   REFUSAL_FALLBACK,
+  refusalCodeOf,
+  SIGNED_OUT_PAIR,
+  SIGNED_OUT_SIGN_IN,
+  signedOnFallback,
   switchGate,
   TURN_ON_FROM_DESKTOP,
 } from "./agentAccess";
@@ -16,6 +20,7 @@ import {
   ADMIN_ONLY_NOTE,
   IDENTITY_CHECKING,
   IDENTITY_FAILED,
+  OWNER_ONLY_OFF_NOTE,
   OWNER_ONLY_ON_NOTE,
   parentOffText,
   PHONE_SIGN_IN_ONLY,
@@ -33,6 +38,7 @@ import {
   requestOnIdOf,
   requestOnRefusalText,
 } from "./agentAccess";
+import { OWNER_KEEP_SHORT } from "../lib/ownerKeep";
 import { agentAccessSwitches, type AccessSwitch } from "./agentSettings";
 import { agentAccessSignedOnOn, FEATURE_AGENT_ACCESS_SIGNED_ON, FEATURE_AGENT_ACCESS_WRITE } from "../api/scope";
 import { fakeScope } from "../test/fakeScope";
@@ -58,7 +64,12 @@ const all = agentAccessSwitches(ROW, false);
 const sw = (id: string) => all.find((s) => s.id === id) as AccessSwitch;
 const gate = (id: string, ctx: Parameters<typeof switchGate>[2]) => switchGate(sw(id), all, ctx);
 
-describe("agent switch gate (OFF only, capability-gated)", () => {
+describe("agent switch gate: one tap, by role (K5 0.47.0)", () => {
+  const W = { writeOn: true };
+  const OFF_ROW = { ...ROW, allowRemoteInstruct: 0, agentsCanManageVault: 0, agentsCanOperateCompute: 0, agentsCanManageAppUsers: 0 };
+  const offAll = agentAccessSwitches(OFF_ROW, false);
+  const offGate = (id: string, ctx: Parameters<typeof switchGate>[2]) => switchGate(offAll.find((s) => s.id === id) as AccessSwitch, offAll, ctx);
+
   it("without agent-access-write-v1 every switch is read-only, whoever asks", () => {
     for (const s of all) {
       for (const identity of [owner, admin, member, null]) {
@@ -80,23 +91,66 @@ describe("agent switch gate (OFF only, capability-gated)", () => {
     expect(gate("remote_instruct", { writeOn: true, identity: { owner: false, role: null } }).tappable).toBe(false);
   });
 
-  it("an Admin may turn an ON switch off", () => {
-    expect(gate("remote_instruct", { writeOn: true, identity: admin })).toEqual({ tappable: true, disabled: false, note: null });
-    expect(gate("app_core:db", { writeOn: true, identity: admin }).tappable).toBe(true);
+  it("an Admin turns an ON switch off and an OFF switch on, with no note", () => {
+    expect(gate("remote_instruct", { ...W, identity: admin })).toEqual({ tappable: true, disabled: false, note: null });
+    expect(gate("dns_manage", { ...W, identity: admin })).toEqual({ tappable: true, disabled: false, note: null });
+    expect(gate("app_core:db", { ...W, identity: admin }).tappable).toBe(true);
   });
 
-  it("an OFF switch is never tappable: turn it on from the desktop", () => {
+  it("ON needs only the write capability: not signed-on, not iOS", () => {
     for (const identity of [owner, admin]) {
-      expect(gate("dns_manage", { writeOn: true, identity })).toEqual({ tappable: false, disabled: false, note: TURN_ON_FROM_DESKTOP });
-      expect(gate("app_core:files", { writeOn: true, identity }).tappable).toBe(false);
+      expect(gate("dns_manage", { writeOn: true, identity }).tappable).toBe(true);
+      expect(gate("dns_manage", { writeOn: true, signedOn: false, ios: false, identity }).tappable).toBe(true);
     }
+    expect(canTurnOn("dns_manage", { writeOn: true })).toBe(true);
+    expect(canTurnOn("dns_manage", { writeOn: false })).toBe(false);
     expect(canTurnOn("dns_manage")).toBe(false);
   });
 
+  it("the phone's own extra limits are gone: vault, compute operate ON tap like the rest", () => {
+    expect(offGate("vault_manage", { ...W, identity: admin })).toEqual({ tappable: true, disabled: false, note: null });
+    expect(offGate("compute_operate", { ...W, identity: owner })).toEqual({ tappable: true, disabled: false, note: null });
+    expect(gate("vault_manage", { ...W, identity: admin }).tappable).toBe(true);
+    for (const [toggle, value] of [["vault_manage", true], ["compute_operate", true], ["compute_manage", true], ["fence", false]] as const) {
+      expect(phoneMayWrite(toggle, value), `${toggle} ${value}`).toBe(true);
+    }
+  });
+
+  it("PHONE_DESKTOP_ONLY is the one list the gate reads: the vault send allowlist only", () => {
+    expect(PHONE_DESKTOP_ONLY).toEqual([{ toggle: "vault_send_allowlist" }]);
+    expect(phoneMayWrite("vault_send_allowlist", true)).toBe(false);
+    expect(phoneMayWrite("vault_send_allowlist", false)).toBe(false);
+    expect(canTurnOn("vault_send_allowlist", W)).toBe(false);
+  });
+
+  it("the server's owner-only rules, as 0.47.x refuses an Admin", () => {
+    for (const t of ["app_users", "compute_manage"]) {
+      expect(ownerOnlyChange(t, true), t).toBe(true);
+      expect(ownerOnlyChange(t, false), t).toBe(true);
+    }
+    for (const t of ["apps_build", "apps_manage", "apps_manage_full", "app_core", "db_upgrade", "voice_transcripts", "org_chart_manage"]) {
+      expect(ownerOnlyChange(t, true), t).toBe(true);
+      expect(ownerOnlyChange(t, false), t).toBe(false);
+    }
+    expect(ownerOnlyChange("fence", false)).toBe(true);
+    expect(ownerOnlyChange("fence", true)).toBe(false);
+    for (const t of ["remote_instruct", "dns_manage", "agents_manage", "agents_hire", "vault_manage", "compute", "compute_operate", "projects_manage"]) {
+      expect(ownerOnlyChange(t, true), t).toBe(false);
+      expect(ownerOnlyChange(t, false), t).toBe(false);
+    }
+  });
+
   it("Apps' users: the owner only, both ways", () => {
-    expect(gate("app_users", { writeOn: true, identity: admin })).toEqual({ tappable: false, disabled: false, note: OWNER_ONLY_NOTE });
-    expect(gate("app_users", { writeOn: true, identity: owner }).tappable).toBe(true);
-    expect(gate("app_users", { writeOn: true, identity: { owner: true } }).tappable).toBe(true);
+    expect(gate("app_users", { ...W, identity: admin })).toEqual({ tappable: false, disabled: false, note: OWNER_ONLY_NOTE });
+    expect(gate("app_users", { ...W, identity: owner }).tappable).toBe(true);
+    expect(gate("app_users", { ...W, identity: { owner: true } }).tappable).toBe(true);
+  });
+
+  it("raising an App core or the Apps switches is the owner's; an Admin may lower them", () => {
+    expect(gate("app_core:files", { ...W, identity: admin })).toEqual({ tappable: false, disabled: false, note: OWNER_ONLY_ON_NOTE });
+    expect(gate("app_core:files", { ...W, identity: owner }).tappable).toBe(true);
+    expect(gate("app_core:db", { ...W, identity: admin }).tappable).toBe(true);
+    expect(gate("apps_manage_full", { ...W, identity: admin }).tappable).toBe(false);
   });
 
   it("5b under an OFF 5a shows disabled and takes no tap", () => {
@@ -106,72 +160,96 @@ describe("agent switch gate (OFF only, capability-gated)", () => {
     expect(gate("apps_manage_full", { writeOn: false, identity: owner }).disabled).toBe(true);
   });
 
-  it("vault_manage ON stays desktop-only to turn on, but may be turned off", () => {
-    expect(gate("vault_manage", { writeOn: true, identity: admin }).tappable).toBe(true);
-    expect(phoneMayWrite("vault_manage", true)).toBe(false);
-  });
-
-  it("PHONE_DESKTOP_ONLY is the one list the gate reads", () => {
-    expect(PHONE_DESKTOP_ONLY.map((e) => e.toggle)).toEqual(["fence", "vault_send_allowlist", "compute_manage", "compute_operate", "vault_manage"]);
-    expect(phoneMayWrite("fence", false)).toBe(false);
-    expect(phoneMayWrite("vault_send_allowlist", false)).toBe(false);
-    expect(phoneMayWrite("compute_manage", true)).toBe(false);
-    // Nothing turns on from a phone in v1.
-    for (const s of all) expect(phoneMayWrite(s.toggle, true)).toBe(false);
-  });
-
   it("role rank: owner > admin > member", () => {
     expect(knownRoleAtLeast(owner, "admin")).toBe(true);
     expect(knownRoleAtLeast(admin, "admin")).toBe(true);
     expect(knownRoleAtLeast(member, "admin")).toBe(false);
     expect(knownRoleAtLeast({ role: "OWNER" }, "owner")).toBe(true);
   });
+
+  it("the 0.46.20 fallback is there only with both capabilities, on iOS", () => {
+    expect(signedOnFallback({ writeOn: true, signedOn: true, ios: true })).toBe(true);
+    expect(signedOnFallback({ writeOn: true, signedOn: true, ios: false })).toBe(false);
+    expect(signedOnFallback({ writeOn: true, signedOn: false, ios: true })).toBe(false);
+    expect(signedOnFallback({ writeOn: false, signedOn: true, ios: true })).toBe(false);
+    expect(signedOnFallback(null)).toBe(false);
+  });
 });
 
 describe("the write", () => {
-  it("the body is exactly {workspace, toggle, value:false}; 5d adds core", () => {
-    expect(accessOffBody("/w/alpha", sw("remote_instruct"))).toEqual({ workspace: "/w/alpha", toggle: "remote_instruct", value: false });
-    expect(accessOffBody("/w/alpha", sw("app_core:db"))).toEqual({ workspace: "/w/alpha", toggle: "app_core", value: false, core: "db" });
-    expect(accessOffBody("", sw("remote_instruct"))).toBeNull();
-    for (const s of all) expect(accessOffBody("/w/alpha", s)?.value ?? false).toBe(false);
+  it("the body is exactly {workspace, toggle, value}; 5d adds core", () => {
+    expect(accessSetBody("/w/alpha", sw("remote_instruct"), false)).toEqual({ workspace: "/w/alpha", toggle: "remote_instruct", value: false });
+    expect(accessSetBody("/w/alpha", sw("dns_manage"), true)).toEqual({ workspace: "/w/alpha", toggle: "dns_manage", value: true });
+    expect(accessSetBody("/w/alpha", sw("app_core:db"), false)).toEqual({ workspace: "/w/alpha", toggle: "app_core", value: false, core: "db" });
+    expect(accessSetBody("/w/alpha", sw("app_core:files"), true)).toEqual({ workspace: "/w/alpha", toggle: "app_core", value: true, core: "files" });
+    expect(accessSetBody("", sw("remote_instruct"), false)).toBeNull();
+    // Nothing in the body asks for a confirm.
+    for (const s of all) expect(Object.keys(accessSetBody("/w/alpha", s, true) ?? {})).not.toContain("confirmToken");
   });
 
-  it("the confirm names the switch and the agent", () => {
-    expect(confirmOffTitle("Let this agent manage DNS", "Alpha")).toBe("Turn off Let this agent manage DNS for Alpha?");
+  const body = (code: string, hint = "", extra: Record<string, unknown> = {}) => JSON.stringify({ ok: false, error: { code, hint, ...extra } });
+
+  it("each 0.47.x refusal in the phone's own words, never the server's desktop hint", () => {
+    const desktopHint = "only the server's owner may turn \"Let this agent manage compute nodes\" on or off (Settings → Workspaces / Agents → <agent> → Permissions → Compute, or k5 compute manage on|off --workspace <ws>)";
+    expect(accessRefusalText(body("owner_only", desktopHint), 403, { value: true })).toBe("Only the server's owner can change this.");
+    expect(accessRefusalText(body("owner_only"), 403, { value: false })).toBe(OWNER_ONLY_NOTE);
+    expect(accessRefusalText(body("open_switch_retired", "\"…and publish open Apps\" is retired: k5 app approvals"), 410, { value: true })).toBe(
+      "This switch is retired and can't be turned on."
+    );
+    // 0.46.20's desktop-only set, by direction.
+    expect(accessRefusalText(body("desktop_only", "made at the desktop only"), 403, { value: true })).toBe(TURN_ON_FROM_DESKTOP);
+    expect(accessRefusalText(body("desktop_only", "made at the desktop only"), 403, { value: false })).toBe(TURN_OFF_FROM_DESKTOP);
+    // Without the fallback here (Android, no signed-on): the desktop line.
+    expect(accessRefusalText(body("phone_on_needs_signed_approval", "use request-on"), 403, { value: true })).toBe(TURN_ON_FROM_DESKTOP);
   });
 
-  it("a refusal shows the server's hint, else a plain line per code, never raw JSON", () => {
-    expect(accessRefusalText(JSON.stringify({ error: { code: "owner_only", hint: "Only the owner, from Settings." } }))).toBe("Only the owner, from Settings.");
+  it("device_session_ended: the owner must keep this phone, or the sign-in-again path", () => {
+    const keep = JSON.stringify({ ok: false, code: "device_session_ended", reason: "owner_keep_required", error: { code: "device_session_ended", hint: "ask the owner", details: { reason: "owner_keep_required" } } });
+    expect(accessRefusalText(keep, 403, { value: true })).toBe(OWNER_KEEP_SHORT);
+    const ended = body("device_session_ended", "this phone's pairing ended: pair it again with a new code");
+    expect(accessRefusalText(ended, 403, { value: true, signIn: true })).toBe(SIGNED_OUT_SIGN_IN);
+    expect(accessRefusalText(ended, 403, { value: true })).toBe(SIGNED_OUT_PAIR);
+  });
+
+  it("every known code has a plain line; unknown codes show the hint, else a fallback; never raw JSON", () => {
     const codes = [
       "role_required",
+      "forbidden",
+      "person_required",
       "owner_only",
       "bad_request",
+      "bad_switch_value",
       "workspace_not_found",
       "parent_switch_off",
       "open_switch_retired",
       "fence_unavailable",
       "store_unavailable",
       "phone_on_needs_signed_approval",
+      "desktop_only",
+      "device_session_ended",
     ];
     for (const code of codes) {
-      const line = accessRefusalText(JSON.stringify({ error: { code, hint: "" } }));
+      const line = accessRefusalText(body(code, "{\"raw\": true} see /cli/agent-access/set"), 403);
       expect(line, code).not.toBe(REFUSAL_FALLBACK);
       expect(line).not.toMatch(/[{}"]/);
       expect(line).not.toContain(code);
+      expect(line).not.toContain("/cli/");
     }
+    expect(accessRefusalText(body("something_new", "The server says no."))).toBe("The server says no.");
     expect(accessRefusalText(JSON.stringify({ error: { code: "something_new" } }))).toBe(REFUSAL_FALLBACK);
     expect(accessRefusalText("<html>bad gateway</html>", 502)).toBe(REFUSAL_FALLBACK);
     expect(accessRefusalText("", 403)).toBe(accessRefusalText(JSON.stringify({ error: { code: "role_required" } })));
     expect(accessRefusalText(JSON.stringify({ error: "owner_only" }))).toBe(OWNER_ONLY_NOTE);
+    expect(refusalCodeOf(body("phone_on_needs_signed_approval"))).toBe("phone_on_needs_signed_approval");
+    expect(refusalCodeOf("<html>")).toBe("");
   });
 });
 
-describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
+describe("the 0.46.20 fallback: request-on and the approval screen", () => {
   const ON = { writeOn: true, signedOn: true, ios: true };
   const OFF_ROW = { ...ROW, agentsCanManageVault: 0, agentsCanOperateCompute: 0, agentsCanManageAppUsers: 0 };
   const offAll = agentAccessSwitches(OFF_ROW, false);
   const offSw = (id: string) => offAll.find((s) => s.id === id) as AccessSwitch;
-  const offGate = (id: string, ctx: Parameters<typeof switchGate>[2]) => switchGate(offSw(id), offAll, ctx);
 
   it("the capability: both features, a known server", () => {
     expect(agentAccessSignedOnOn(fakeScope({ features: [FEATURE_AGENT_ACCESS_WRITE, FEATURE_AGENT_ACCESS_SIGNED_ON] }))).toBe(true);
@@ -181,56 +259,21 @@ describe("ON through a signed approval (agent-access-signed-on-v1)", () => {
     expect(agentAccessSignedOnOn(fakeScope({ id: "", features: [FEATURE_AGENT_ACCESS_WRITE, FEATURE_AGENT_ACCESS_SIGNED_ON] }))).toBe(false);
   });
 
-  it("an OFF switch is tappable only with both capabilities, on iOS, with no note", () => {
-    expect(gate("dns_manage", { ...ON, identity: admin })).toEqual({ tappable: true, disabled: false, note: null });
-    // Raising an App core is the owner's (K2 owner_only_on); an Admin's
-    // tap says so.
-    expect(gate("app_core:files", { ...ON, identity: owner }).tappable).toBe(true);
-    expect(gate("app_core:files", { ...ON, identity: admin }).tappable).toBe(false);
-    for (const off of [
-      { writeOn: true, signedOn: false, ios: true },
-      { writeOn: false, signedOn: true, ios: true },
-      { writeOn: true, signedOn: true, ios: false },
-      { writeOn: true },
-    ]) {
-      const g = gate("dns_manage", { ...off, identity: admin });
-      expect(g.tappable, JSON.stringify(off)).toBe(false);
+  it("an OFF switch's tap doesn't depend on the fallback: the same with or without it", () => {
+    for (const ctx of [ON, { writeOn: true }, { writeOn: true, signedOn: true, ios: false }]) {
+      expect(gate("dns_manage", { ...ctx, identity: admin }), JSON.stringify(ctx)).toEqual({ tappable: true, disabled: false, note: null });
     }
-    // Off iOS (or without signed-on) the desktop line stays.
-    expect(gate("dns_manage", { writeOn: true, signedOn: true, ios: false, identity: admin }).note).toBe(TURN_ON_FROM_DESKTOP);
-    expect(gate("dns_manage", { writeOn: true, signedOn: false, ios: true, identity: admin }).note).toBe(TURN_ON_FROM_DESKTOP);
-    expect(canTurnOn("dns_manage", ON)).toBe(true);
-    expect(canTurnOn("dns_manage", { writeOn: true, signedOn: true, ios: false })).toBe(false);
-    expect(canTurnOn("dns_manage")).toBe(false);
   });
 
-  it("roles: the same rules as OFF (Admin floor, Apps' users owner only, unknown = no)", () => {
-    expect(gate("dns_manage", { ...ON, identity: member }).tappable).toBe(false);
-    expect(gate("dns_manage", { ...ON, identity: null }).tappable).toBe(false);
-    expect(gate("dns_manage", { ...ON, identity: { owner: false, role: null } }).tappable).toBe(false);
-    expect(gate("dns_manage", { ...ON, identity: owner }).tappable).toBe(true);
-    expect(offGate("app_users", { ...ON, identity: admin })).toEqual({ tappable: false, disabled: false, note: OWNER_ONLY_NOTE });
-    expect(offGate("app_users", { ...ON, identity: owner }).tappable).toBe(true);
-  });
-
-  it("desktop-only for ON (PHONE_DESKTOP_ONLY): vault_manage keeps the desktop line", () => {
-    expect(offGate("vault_manage", { ...ON, identity: owner })).toEqual({ tappable: false, disabled: false, note: TURN_ON_FROM_DESKTOP });
-    expect(canTurnOn("vault_manage", ON)).toBe(false);
-    expect(canTurnOn("compute_manage", ON)).toBe(false);
-    expect(canTurnOn("vault_send_allowlist", ON)).toBe(false);
-    // Operating compute nodes ON is desktop-only too, with the desktop
-    // line; OFF stays a tap.
-    expect(canTurnOn("compute_operate", ON)).toBe(false);
-    expect(offGate("compute_operate", { ...ON, identity: owner })).toEqual({ tappable: false, disabled: false, note: TURN_ON_FROM_DESKTOP });
-    expect(accessOnRequestBody("/w/alpha", offSw("compute_operate"), ON)).toBeNull();
-    expect(phoneMayWrite("compute_operate", false, ON)).toBe(true);
-    expect(phoneMayWrite("vault_manage", true, ON)).toBe(false);
-    expect(phoneMayWrite("dns_manage", true, ON)).toBe(true);
-    expect(accessOnRequestBody("/w/alpha", offSw("vault_manage"), ON)).toBeNull();
+  it("request-on's body only with the fallback here; vault_send_allowlist never", () => {
+    expect(accessOnRequestBody("/w/alpha", offSw("vault_manage"), ON)).toEqual({ workspace: "/w/alpha", toggle: "vault_manage" });
+    expect(accessOnRequestBody("/w/alpha", offSw("compute_operate"), ON)).toEqual({ workspace: "/w/alpha", toggle: "compute_operate" });
+    expect(accessOnRequestBody("/w/alpha", offSw("dns_manage"), { writeOn: true })).toBeNull();
+    expect(accessOnRequestBody("/w/alpha", offSw("dns_manage"), { ...ON, ios: false })).toBeNull();
   });
 
   it("5b under an OFF 5a stays disabled; under an ON 5a it may be turned on", () => {
-    const under = offGate("apps_manage_full", { ...ON, identity: owner });
+    const under = switchGate(offSw("apps_manage_full"), offAll, { ...ON, identity: owner });
     expect(under.disabled).toBe(true);
     expect(under.tappable).toBe(false);
     const row5a = { ...OFF_ROW, agentsCanManageSkin: 1, agentsCanManageAppsFull: 0 };
@@ -448,11 +491,19 @@ describe("a tap on a switch that can't change always says why (switchTapReason)"
     expect(why(offAll, "apps_manage_full", { ...ON, identity: owner })).toBe(parentOffText("Build and run Apps (Beta)"));
   });
 
-  it("desktop-only for ON, and ON off iOS or without signed approvals", () => {
-    expect(why(offAll, "vault_manage", { ...ON, identity: owner })).toBe(TURN_ON_FROM_DESKTOP);
-    expect(why(offAll, "compute_operate", { ...ON, identity: owner })).toBe(TURN_ON_FROM_DESKTOP);
+  it("ON taps everywhere the role allows: not desktop-only, and not only on iOS", () => {
+    expect(why(offAll, "vault_manage", { ...ON, identity: owner })).toBeNull();
+    expect(why(offAll, "compute_operate", { ...ON, identity: owner })).toBeNull();
     expect(why(onAll, "vault_manage", { ...ON, identity: owner })).toBeNull();
-    expect(why(offAll, "agents_manage", { writeOn: true, signedOn: true, ios: false, identity: owner })).toBe(TURN_ON_FROM_DESKTOP);
+    expect(why(offAll, "agents_manage", { writeOn: true, signedOn: true, ios: false, identity: owner })).toBeNull();
+    expect(why(offAll, "agents_manage", { writeOn: true, identity: admin })).toBeNull();
+  });
+
+  it("an owner-only OFF (the fence) says the owner turns it off", () => {
+    const fence = { id: "fence", label: "Folder fence", toggle: "fence" as AccessSwitch["toggle"], on: true, masterAllowed: false };
+    expect(switchGate(fence, [fence], { ...ON, identity: admin })).toEqual({ tappable: false, disabled: false, note: OWNER_ONLY_OFF_NOTE });
+    expect(switchGate(fence, [fence], { ...ON, identity: owner }).tappable).toBe(true);
+    expect(switchGate({ ...fence, on: false }, [fence], { ...ON, identity: admin }).tappable).toBe(true);
   });
 
   it("the switch in the report: sidecars OFF takes the tap for the owner and an Admin", () => {

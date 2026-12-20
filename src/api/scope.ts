@@ -50,15 +50,18 @@ import {
  *  view, whatever its tier switch says. */
 export const FEATURE_PERMISSION_CARD_TIERS = "cards-v3" as const;
 
-/** K2: the agent drawer's Agent tab changes switches through
- *  `POST /cli/agent-access/set`; zen/agentAccess decides which. Absent →
- *  every switch read-only, as before. */
+/** K2 0.46.20+: the agent drawer's Agent tab changes switches through
+ *  `POST /cli/agent-access/set`, one tap on or off (K5 0.47.0: the role
+ *  decides, no confirm); zen/agentAccess decides which. Absent → every
+ *  switch read-only, as before. */
 export const FEATURE_AGENT_ACCESS_WRITE = "agent-access-write-v1" as const;
 
 /** K2 0.46.20: a switch can be turned ON from a phone with a signed
  *  approval (`POST /cli/agent-access/request-on`, then the native approval
- *  screen signs a `k2.agent.access` payload with the Face ID key). Absent →
- *  OFF switches stay read-only, as before (zen/agentAccess `canTurnOn`). */
+ *  screen signs a `k2.agent.access` payload with the Face ID key). Used
+ *  only as the fallback after `/set` answers 403
+ *  `phone_on_needs_signed_approval`, which only 0.46.20 sends
+ *  (zen/agentAccess `signedOnFallback`). */
 export const FEATURE_AGENT_ACCESS_SIGNED_ON = "agent-access-signed-on-v1" as const;
 
 /** K2: Postal friend requests take the 6-digit code from a phone
@@ -261,13 +264,14 @@ export const DAEMON_FEATURES = [
   // the server's switch says.
   FEATURE_PERMISSION_CARD_TIERS,
   // K2: the agent drawer's switches through one route
-  // (`/cli/agent-access/set`). Read by the drawer's Agent tab
-  // (zen/agentAccess); absent → read-only switches, nothing sent.
+  // (`/cli/agent-access/set`), one tap on or off. Read by the drawer's
+  // Agent tab (zen/agentAccess); absent → read-only switches, nothing sent.
   FEATURE_AGENT_ACCESS_WRITE,
   // K2 0.46.20: ON from a phone through a signed approval
-  // (`/cli/agent-access/request-on` + the native approval screen). Read by
-  // the drawer's Agent tab (zen/agentAccess); absent → OFF switches stay
-  // read-only.
+  // (`/cli/agent-access/request-on` + the native approval screen), only
+  // after `/set` answers `phone_on_needs_signed_approval` (0.46.20 alone
+  // sends it). Read by the drawer's Agent tab (zen/agentAccess); absent →
+  // that answer says to turn it on from the desktop.
   FEATURE_AGENT_ACCESS_SIGNED_ON,
   // K2: Postal. Read by the friend card's code box (zen/PostalCodeBox);
   // absent → Allow is refused `postal_code_needed` and the card says to

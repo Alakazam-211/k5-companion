@@ -38,6 +38,7 @@ import {
   UNREACHABLE,
   WORKSPACE_UNKNOWN,
 } from "./agentAccess";
+import { OWNER_KEEP_SHORT } from "../lib/ownerKeep";
 import type { StubAgent } from "./stubData";
 
 const agent: StubAgent = {
@@ -135,106 +136,11 @@ describe("agent drawer: Agent tab", () => {
     expect(within(row$("dns_manage")).queryByTestId("agent-access-master")).toBeNull();
   });
 
-  it("confirm, then Face ID, then POST exactly {workspace, toggle, value:false}, then a re-read", async () => {
+  it("an Admin can't change Apps' users (owner only)", async () => {
     open(WRITE);
     await screen.findByTestId("agent-access-switches");
-    expect(calls("/cli/projects/list")).toHaveLength(1);
-    fireEvent.click(switchOf("remote_instruct"));
-    expect(screen.getByTestId("agent-access-confirm-title").textContent).toBe(
-      "Turn off Let agents on other servers message this agent for Alpha?"
-    );
-    expect(device.check).not.toHaveBeenCalled();
-    expect(posts()).toHaveLength(0);
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(device.check).toHaveBeenCalledWith("Turn off Let agents on other servers message this agent for Alpha");
-    const [, , opts] = posts()[0];
-    expect(opts.method).toBe("POST");
-    expect(JSON.parse(opts.body)).toEqual({ workspace: "/w/alpha", toggle: "remote_instruct", value: false });
-    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
-    await waitFor(() => expect(screen.queryByTestId("agent-access-confirm")).toBeNull());
-  });
-
-  it("a core sub-switch sends its core", async () => {
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("app_core:db"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(JSON.parse(posts()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "app_core", value: false, core: "db" });
-  });
-
-  it("Face ID cancelled: nothing is sent, the switch stays on, a plain line says so", async () => {
-    device.check.mockResolvedValue("cancelled");
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("remote_instruct"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Not changed: Face ID was canceled.");
-    expect(posts()).toHaveLength(0);
-    expect(switchOf("remote_instruct").getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("no Face ID or passcode on this phone: nothing is sent", async () => {
-    device.check.mockResolvedValue("unavailable");
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("remote_instruct"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    expect(await screen.findByTestId("agent-access-error")).toHaveProperty(
-      "textContent",
-      "This phone needs Face ID or a passcode to change permissions."
-    );
-    expect(posts()).toHaveLength(0);
-  });
-
-  it("Cancel on the confirm sends nothing and asks no Face ID", async () => {
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("remote_instruct"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-cancel"));
-    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
-    expect(device.check).not.toHaveBeenCalled();
-    expect(posts()).toHaveLength(0);
-  });
-
-  it("a refusal shows a plain line (never raw JSON) and re-reads", async () => {
-    setAnswer = () => refused(403, { error: { code: "owner_only", hint: "" } });
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("remote_instruct"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    const line = await screen.findByTestId("agent-access-error");
-    expect(line.textContent).toBe("Only the server's owner can change this.");
-    expect(line.textContent).not.toContain("{");
-    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
-  });
-
-  it("an OFF switch never turns on: no confirm, no POST, 'Turn it on from the desktop.'", async () => {
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    expect(row$("dns_manage").dataset.tappable).toBe("0");
-    expect(within(row$("dns_manage")).getByTestId("agent-access-note").textContent).toBe("Turn it on from the desktop.");
-    fireEvent.click(switchOf("dns_manage"));
-    fireEvent.click(switchOf("app_core:files"));
-    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
-    expect(posts()).toHaveLength(0);
-  });
-
-  it("never sends value:true, whatever is tapped", async () => {
-    who.identity = { username: "o", owner: true, role: "owner" };
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    for (const r of screen.getAllByTestId("agent-access-row")) {
-      fireEvent.click(within(r).getByRole("switch"));
-      const confirm = screen.queryByTestId("agent-access-confirm-off");
-      if (confirm) {
-        fireEvent.click(confirm);
-        await waitFor(() => expect(screen.queryByTestId("agent-access-confirm")).toBeNull());
-      }
-    }
-    expect(posts().length).toBeGreaterThan(0);
-    for (const c of posts()) expect(JSON.parse(c[2].body).value).toBe(false);
+    expect(row$("app_users").dataset.tappable).toBe("0");
+    expect(row$("compute_operate").dataset.tappable).toBe("1");
   });
 
   it("without agent-access-write-v1 every switch is read-only, as before", async () => {
@@ -244,7 +150,6 @@ describe("agent drawer: Agent tab", () => {
       expect(r.dataset.tappable).toBe("0");
       fireEvent.click(within(r).getByRole("switch"));
     }
-    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
     expect(screen.getByTestId("agent-access-desktop-line")).toBeTruthy();
     expect(screen.queryByTestId("agent-access-note")).toBeNull();
     expect(posts()).toHaveLength(0);
@@ -256,142 +161,173 @@ describe("agent drawer: Agent tab", () => {
     await screen.findByTestId("agent-access-switches");
     expect(screen.getAllByTestId("agent-access-row").every((r) => r.dataset.tappable === "0")).toBe(true);
     expect(screen.getAllByTestId("agent-access-row").some((r) => r.dataset.switch === "compute_operate")).toBe(false);
-  });
-
-  it("an Admin can't change Apps' users (owner only)", async () => {
-    open(WRITE);
-    await screen.findByTestId("agent-access-switches");
-    expect(row$("app_users").dataset.tappable).toBe("0");
-    expect(row$("compute_operate").dataset.tappable).toBe("1");
+    for (const r of screen.getAllByTestId("agent-access-row")) fireEvent.click(within(r).getByRole("switch"));
+    expect(posts()).toHaveLength(0);
   });
 });
 
-describe("agent drawer: Agent tab, ON through a signed approval", () => {
-  const SIGNED = {
-    id: "s1",
-    supports: (f: string) => f === "agent-access-write-v1" || f === "agent-access-signed-on-v1",
-    httpBase: () => "https://s1.example",
-    username: () => "alex",
-  } as unknown as ServerScope;
+describe("agent drawer: one tap, on and off (K5 0.47.0)", () => {
   const requests = () => calls("/cli/agent-access/request-on");
-  let onAnswer: () => unknown = () => ok({ ok: true, id: "ap_0123456789abcdef", kind: "k2.agent.access" });
-  beforeEach(() => {
-    native.ios = true;
-    onAnswer = () => ok({ ok: true, id: "ap_0123456789abcdef", kind: "k2.agent.access" });
-    routes["/cli/agent-access/request-on"] = () => onAnswer();
-  });
+  const lineIn = (id: string) => within(row$(id)).queryByTestId("agent-access-error")?.textContent ?? null;
+  const whyIn = (id: string) => within(row$(id)).queryByTestId("agent-access-why")?.textContent ?? null;
+  const noConfirmEver = () => {
+    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
+    expect(device.check).not.toHaveBeenCalled();
+    expect(native.open).not.toHaveBeenCalled();
+    expect(requests()).toHaveLength(0);
+  };
 
-  it("tap an OFF switch: POST request-on exactly, open the approval with its id, then re-read", async () => {
-    open(SIGNED);
+  it("ON: one tap POSTs exactly {workspace, toggle, value:true}, with no confirm, Face ID or approval; then a re-read", async () => {
+    setAnswer = () => {
+      row = { ...row, dnsManageEnabled: 1 };
+      return ok({ ok: true });
+    };
+    open(WRITE);
     await screen.findByTestId("agent-access-switches");
     expect(row$("dns_manage").dataset.tappable).toBe("1");
     expect(within(row$("dns_manage")).queryByTestId("agent-access-note")).toBeNull();
+    expect(calls("/cli/projects/list")).toHaveLength(1);
     fireEvent.click(switchOf("dns_manage"));
-    await waitFor(() => expect(requests()).toHaveLength(1));
-    const [, , opts] = requests()[0];
-    expect(opts.method).toBe("POST");
-    expect(JSON.parse(opts.body)).toEqual({ workspace: "/w/alpha", toggle: "dns_manage" });
-    await waitFor(() => expect(native.open).toHaveBeenCalledWith("s1", "https://s1.example", "ap_0123456789abcdef"));
-    // No extra confirm, no localAuth: the native screen is both.
-    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
-    expect(device.check).not.toHaveBeenCalled();
-    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
-    expect(screen.queryByTestId("agent-access-error")).toBeNull();
-    expect(posts()).toHaveLength(0);
-  });
-
-  it("a core sub-switch asks with its core (the owner: raising a core is hers)", async () => {
-    who.identity = { username: "o", owner: true, role: "owner" };
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("app_core:files"));
-    await waitFor(() => expect(requests()).toHaveLength(1));
-    expect(JSON.parse(requests()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "app_core", core: "files" });
-  });
-
-  it("declined: 'Not changed.' and a re-read", async () => {
-    native.open.mockResolvedValue({ outcome: "declined" });
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("dns_manage"));
-    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Not changed.");
-    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
-  });
-
-  it("failed: 'Couldn't finish the approval.' and nothing raw", async () => {
-    native.open.mockResolvedValue({ outcome: "failed", detail: "Error: plugin boom {\"x\":1}" });
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("dns_manage"));
-    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Couldn't finish the approval.");
-  });
-
-  it("a malformed id never opens the screen: 'Couldn't finish the approval.' and a re-read", async () => {
-    onAnswer = () => ok({ ok: true, id: "ap_a/b" });
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("dns_manage"));
-    expect(await screen.findByTestId("agent-access-error")).toHaveProperty("textContent", "Couldn't finish the approval.");
-    expect(native.open).not.toHaveBeenCalled();
-    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
-  });
-
-  it("no_enrolled_key: the two-step note; no approval screen; a re-read", async () => {
-    onAnswer = () =>
-      refused(403, { error: { code: "no_enrolled_key", hint: "At your computer, run k2 approve keys enrol --login <you> and follow it" } });
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("dns_manage"));
-    expect(await screen.findByTestId("agent-access-error")).toHaveProperty(
-      "textContent",
-      "To turn permissions on from this phone, set up approver keys: 1) here, Settings → Approvals → Approver keys; 2) on your computer: k2 approve keys enrol --login alex."
-    );
-    expect(native.open).not.toHaveBeenCalled();
-    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
-  });
-
-  it("an ON switch still turns off the OFF way (confirm, Face ID, /set)", async () => {
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("remote_instruct"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
     await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(JSON.parse(posts()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "remote_instruct", value: false });
-    expect(requests()).toHaveLength(0);
+    const [, , opts] = posts()[0];
+    expect(opts.method).toBe("POST");
+    expect(JSON.parse(opts.body)).toEqual({ workspace: "/w/alpha", toggle: "dns_manage", value: true });
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+    await waitFor(() => expect(switchOf("dns_manage").getAttribute("aria-checked")).toBe("true"));
+    expect(lineIn("dns_manage")).toBeNull();
+    noConfirmEver();
   });
 
-  it("desktop-only for ON keeps the desktop line (vault_manage)", async () => {
-    row = { ...ROW, agentsCanManageVault: 0 };
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    expect(row$("vault_manage").dataset.tappable).toBe("0");
-    expect(within(row$("vault_manage")).getByTestId("agent-access-note").textContent).toBe("Turn it on from the desktop.");
-    fireEvent.click(switchOf("vault_manage"));
-    expect(requests()).toHaveLength(0);
-  });
-
-  it("without agent-access-signed-on-v1 OFF switches stay non-tappable, as today", async () => {
+  it("OFF: one tap POSTs exactly {workspace, toggle, value:false}, with no confirm or Face ID", async () => {
+    setAnswer = () => {
+      row = { ...row, allowRemoteInstruct: 0 };
+      return ok({ ok: true });
+    };
     open(WRITE);
     await screen.findByTestId("agent-access-switches");
-    expect(row$("dns_manage").dataset.tappable).toBe("0");
-    expect(within(row$("dns_manage")).getByTestId("agent-access-note").textContent).toBe("Turn it on from the desktop.");
-    fireEvent.click(switchOf("dns_manage"));
-    fireEvent.click(switchOf("app_core:files"));
-    expect(requests()).toHaveLength(0);
-    expect(native.open).not.toHaveBeenCalled();
+    fireEvent.click(switchOf("remote_instruct"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "remote_instruct", value: false });
+    await waitFor(() => expect(switchOf("remote_instruct").getAttribute("aria-checked")).toBe("false"));
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+    noConfirmEver();
   });
 
-  it("off iOS ON stays read-only", async () => {
-    native.ios = false;
-    open(SIGNED);
+  it("a core sub-switch sends its core, both ways (the owner raises a core)", async () => {
+    who.identity = { username: "o", owner: true, role: "owner" };
+    open(WRITE);
     await screen.findByTestId("agent-access-switches");
-    expect(row$("dns_manage").dataset.tappable).toBe("0");
+    fireEvent.click(switchOf("app_core:db"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "app_core", value: false, core: "db" });
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+    fireEvent.click(switchOf("app_core:files"));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(JSON.parse(posts()[1][2].body)).toEqual({ workspace: "/w/alpha", toggle: "app_core", value: true, core: "files" });
+  });
+
+  it("the switches the phone used to keep for the desktop take one tap now (vault, operate compute)", async () => {
+    row = { ...ROW, agentsCanManageVault: 0, agentsCanOperateCompute: 0 };
+    open(WRITE);
+    await screen.findByTestId("agent-access-switches");
+    expect(row$("vault_manage").dataset.tappable).toBe("1");
+    expect(row$("compute_operate").dataset.tappable).toBe("1");
+    fireEvent.click(switchOf("vault_manage"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "vault_manage", value: true });
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+    fireEvent.click(switchOf("compute_operate"));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(JSON.parse(posts()[1][2].body)).toEqual({ workspace: "/w/alpha", toggle: "compute_operate", value: true });
+    noConfirmEver();
+  });
+
+  it("while it's sent: the switch shows the asked-for state, dimmed, 'Saving…'; another tap waits; one request only", async () => {
+    let answer!: (v: unknown) => void;
+    setAnswer = () => new Promise((r) => (answer = r));
+    open(WRITE);
+    await screen.findByTestId("agent-access-switches");
     fireEvent.click(switchOf("dns_manage"));
-    expect(requests()).toHaveLength(0);
+    await waitFor(() => expect(whyIn("dns_manage")).toBe("Saving…"));
+    expect(switchOf("dns_manage").getAttribute("aria-checked")).toBe("true");
+    expect(switchOf("dns_manage").getAttribute("aria-busy")).toBe("true");
+    expect(row$("dns_manage").dataset.busy).toBe("1");
+    fireEvent.click(switchOf("dns_manage"));
+    fireEvent.click(switchOf("remote_instruct"));
+    expect(whyIn("remote_instruct")).toBe(ONE_AT_A_TIME);
+    expect(posts()).toHaveLength(1);
+    answer(ok({ ok: true }));
+    await waitFor(() => expect(whyIn("dns_manage")).toBeNull());
+    expect(switchOf("dns_manage").getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("the server took it: the switch shows that even when the re-read afterwards fails", async () => {
+    open(WRITE);
+    await screen.findByTestId("agent-access-switches");
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (sc: unknown, path: string, o: unknown) => {
+      if (path === "/cli/projects/list") throw new Error("gone");
+      return base(sc, path, o);
+    });
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    await waitFor(() => expect(switchOf("dns_manage").getAttribute("aria-checked")).toBe("true"));
+    expect(switchOf("dns_manage").getAttribute("aria-busy")).toBeNull();
+    // And it isn't stuck: the next tap turns it off again.
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(JSON.parse(posts()[1][2].body).value).toBe(false);
+  });
+
+  const refusals: [string, () => unknown, string][] = [
+    ["owner_only (an Admin, 403)", () => refused(403, { ok: false, error: { code: "owner_only", hint: "only the server's owner may turn \"x\" on or off (Settings → Workspaces / Agents → <agent> → Permissions, or k5 compute manage on|off)" } }), "Only the server's owner can change this."],
+    ["open_switch_retired (410)", () => refused(410, { ok: false, error: { code: "open_switch_retired", hint: "\"…and publish open Apps\" is retired: k5 app approvals" } }), "This switch is retired and can't be turned on."],
+    ["device_session_ended, owner_keep_required", () => refused(403, { ok: false, code: "device_session_ended", reason: "owner_keep_required", error: { code: "device_session_ended", hint: "This phone needs one step", details: { reason: "owner_keep_required" } } }), OWNER_KEEP_SHORT],
+    ["device_session_ended, a session that ended", () => refused(403, { ok: false, error: { code: "device_session_ended", hint: "this phone's pairing ended: pair it again with a new code" } }), "This phone was signed out of this server. Pair it again."],
+    ["desktop_only (0.46.20)", () => refused(403, { ok: false, error: { code: "desktop_only", hint: "made at the desktop only" } }), TURN_ON_FROM_DESKTOP],
+    ["phone_on_needs_signed_approval with no fallback here", () => refused(403, { ok: false, error: { code: "phone_on_needs_signed_approval", hint: "use request-on" } }), TURN_ON_FROM_DESKTOP],
+    ["role_required", () => refused(403, { ok: false, error: { code: "role_required", hint: "" } }), "Your account can't change this agent's switches."],
+    ["no answer", () => { throw new Error("offline"); }, UNREACHABLE],
+  ];
+  for (const [name, answer, words] of refusals) {
+    it(`refused, ${name}: the switch goes back, and a plain line says why under it`, async () => {
+      setAnswer = answer;
+      open(WRITE);
+      await screen.findByTestId("agent-access-switches");
+      fireEvent.click(switchOf("dns_manage"));
+      await waitFor(() => expect(lineIn("dns_manage")).toBe(words));
+      expect(lineIn("dns_manage")).not.toMatch(/[{}]|\/cli\//);
+      expect(switchOf("dns_manage").getAttribute("aria-checked")).toBe("false");
+      expect(switchOf("dns_manage").getAttribute("aria-busy")).toBeNull();
+      expect(posts()).toHaveLength(1);
+      noConfirmEver();
+      // Never stuck: the next tap asks again.
+      setAnswer = () => ok({ ok: true });
+      fireEvent.click(switchOf("dns_manage"));
+      await waitFor(() => expect(posts()).toHaveLength(2));
+    });
+  }
+
+  it("OFF refused: the switch goes back on", async () => {
+    setAnswer = () => refused(403, { ok: false, error: { code: "owner_only", hint: "" } });
+    open(WRITE);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("remote_instruct"));
+    await waitFor(() => expect(lineIn("remote_instruct")).toBe(OWNER_ONLY_NOTE));
+    expect(switchOf("remote_instruct").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("a row with no workspace path: says so, sends nothing", async () => {
+    row = { ...ROW, path: undefined };
+    open(WRITE);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toBe(WORKSPACE_UNKNOWN));
+    expect(posts()).toHaveLength(0);
   });
 });
 
-describe("agent drawer: every tap says something, under its own switch", () => {
+describe("agent drawer: the 0.46.20 fallback, only after phone_on_needs_signed_approval", () => {
   const SIGNED = {
     id: "s1",
     supports: (f: string) => f === "agent-access-write-v1" || f === "agent-access-signed-on-v1",
@@ -400,179 +336,194 @@ describe("agent drawer: every tap says something, under its own switch", () => {
     cliName: () => "k5",
   } as unknown as ServerScope;
   const requests = () => calls("/cli/agent-access/request-on");
-  const SIDECARS_OFF = { ...ROW, agentsCanManageAgents: 0, agentsCanHireAgents: 1, agentsCanManageVault: 0, agentsCanUseCompute: 1 };
-  let onAnswer: () => unknown = () => ok({ ok: true, id: "ap_0123456789abcdef" });
+  const phoneOn = () => refused(403, { ok: false, error: { code: "phone_on_needs_signed_approval", hint: "turning this on from a phone takes a signed approval: POST /cli/agent-access/request-on" } });
+  const lineIn = (id: string) => within(row$(id)).queryByTestId("agent-access-error")?.textContent ?? null;
+  let onAnswer: () => unknown = () => ok({ ok: true, id: "ap_0123456789abcdef", kind: "k2.agent.access" });
   beforeEach(() => {
     native.ios = true;
-    row = SIDECARS_OFF;
-    onAnswer = () => ok({ ok: true, id: "ap_0123456789abcdef" });
+    onAnswer = () => ok({ ok: true, id: "ap_0123456789abcdef", kind: "k2.agent.access" });
     routes["/cli/agent-access/request-on"] = () => onAnswer();
-    idRetry.mockReset();
-    idRetry.mockResolvedValue(null);
   });
-  const lineIn = (id: string) => within(row$(id)).queryByTestId("agent-access-error")?.textContent ?? null;
-  const whyIn = (id: string) => within(row$(id)).queryByTestId("agent-access-why")?.textContent ?? null;
 
-  it("sidecars OFF → request-on refused (no approver key): the steps show under that switch, not off-screen", async () => {
+  it("a 0.47 server takes /set: no request-on, no approval screen, even with the capability on iOS", async () => {
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+    expect(requests()).toHaveLength(0);
+    expect(native.open).not.toHaveBeenCalled();
+  });
+
+  it("/set answers phone_on_needs_signed_approval: request-on exactly, the approval with its id, then a re-read", async () => {
+    setAnswer = phoneOn;
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    expect(JSON.parse(posts()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "dns_manage", value: true });
+    expect(JSON.parse(requests()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "dns_manage" });
+    await waitFor(() => expect(native.open).toHaveBeenCalledWith("s1", "https://s1.example", "ap_0123456789abcdef"));
+    expect(device.check).not.toHaveBeenCalled();
+    await waitFor(() => expect(calls("/cli/projects/list")).toHaveLength(2));
+    expect(lineIn("dns_manage")).toBeNull();
+  });
+
+  it("a core asks request-on with its core", async () => {
+    who.identity = { username: "o", owner: true, role: "owner" };
+    setAnswer = phoneOn;
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("app_core:files"));
+    await waitFor(() => expect(requests()).toHaveLength(1));
+    expect(JSON.parse(requests()[0][2].body)).toEqual({ workspace: "/w/alpha", toggle: "app_core", core: "files" });
+  });
+
+  it("any other refusal never starts the fallback", async () => {
+    for (const code of ["owner_only", "desktop_only", "role_required"]) {
+      setAnswer = () => refused(403, { ok: false, error: { code, hint: "" } });
+      cleanup();
+      fetchMock.mockClear();
+      open(SIGNED);
+      await screen.findByTestId("agent-access-switches");
+      fireEvent.click(switchOf("dns_manage"));
+      await waitFor(() => expect(lineIn("dns_manage")).not.toBeNull());
+      expect(requests(), code).toHaveLength(0);
+    }
+    expect(native.open).not.toHaveBeenCalled();
+  });
+
+  it("OFF never goes to request-on, whatever /set answers", async () => {
+    setAnswer = phoneOn;
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("remote_instruct"));
+    await waitFor(() => expect(lineIn("remote_instruct")).toBe(TURN_ON_FROM_DESKTOP));
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("off iOS, or without the capability: the desktop line, no request-on", async () => {
+    setAnswer = phoneOn;
+    native.ios = false;
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toBe(TURN_ON_FROM_DESKTOP));
+    expect(requests()).toHaveLength(0);
+    cleanup();
+    native.ios = true;
+    open(WRITE);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toBe(TURN_ON_FROM_DESKTOP));
+    expect(requests()).toHaveLength(0);
+  });
+
+  it("declined: 'Not changed.'; failed: 'Couldn't finish the approval.'", async () => {
+    setAnswer = phoneOn;
+    native.open.mockResolvedValue({ outcome: "declined" });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toBe("Not changed."));
+    native.open.mockResolvedValue({ outcome: "failed", detail: "Error: plugin boom {\"x\":1}" });
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toBe("Couldn't finish the approval."));
+  });
+
+  it("a malformed id never opens the screen", async () => {
+    setAnswer = phoneOn;
+    onAnswer = () => ok({ ok: true, id: "ap_a/b" });
+    open(SIGNED);
+    await screen.findByTestId("agent-access-switches");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toBe("Couldn't finish the approval."));
+    expect(native.open).not.toHaveBeenCalled();
+  });
+
+  it("no_enrolled_key: the two-step note under the switch, with the server's command name", async () => {
+    setAnswer = phoneOn;
     onAnswer = () =>
       refused(403, { ok: false, error: { code: "no_enrolled_key", hint: "this phone has no Face ID approver key on this server yet. run k5 approve keys enrol --login <you>" } });
     open(SIGNED);
     await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(lineIn("agents_manage")).toContain("set up approver keys"));
-    expect(lineIn("agents_manage")).toContain("k5 approve keys enrol --login alex.");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toContain("set up approver keys"));
+    expect(lineIn("dns_manage")).toContain("k5 approve keys enrol --login alex.");
     expect(native.open).not.toHaveBeenCalled();
-    expect(switchOf("agents_manage").getAttribute("aria-checked")).toBe("false");
   });
 
-  it("request-on from a sign-in that isn't this phone's (phone_only): the phone's words, not the server's route", async () => {
+  it("phone_only: the phone's words, not the server's route", async () => {
+    setAnswer = phoneOn;
     onAnswer = () =>
       refused(403, { ok: false, error: { code: "phone_only", hint: "request-on is for a paired phone's sign-in; at the desktop, turn a permission on with POST /cli/agent-access/set" } });
     open(SIGNED);
     await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(lineIn("agents_manage")).toBe(PHONE_SIGN_IN_ONLY));
-    expect(lineIn("agents_manage")).not.toContain("/cli/");
+    fireEvent.click(switchOf("dns_manage"));
+    await waitFor(() => expect(lineIn("dns_manage")).toBe(PHONE_SIGN_IN_ONLY));
   });
+});
 
-  it("while it asks: 'Asking the server…' under it; another tap says to wait; one request only", async () => {
-    let answer!: (v: unknown) => void;
-    onAnswer = () => new Promise((r) => (answer = r));
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(whyIn("agents_manage")).toBe("Asking the server…"));
-    fireEvent.click(switchOf("agents_manage"));
-    fireEvent.click(switchOf("agents_hire"));
-    expect(whyIn("agents_hire")).toBe(ONE_AT_A_TIME);
-    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
-    expect(requests()).toHaveLength(1);
-    answer(ok({ ok: true, id: "ap_0123456789abcdef" }));
-    await waitFor(() => expect(native.open).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(whyIn("agents_manage")).toBeNull());
-  });
-
-  it("no answer from the server: a line, and the next tap asks again (never stuck)", async () => {
-    onAnswer = () => {
-      throw new Error("offline");
-    };
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(lineIn("agents_manage")).toBe(UNREACHABLE));
-    onAnswer = () => ok({ ok: true, id: "ap_0123456789abcdef" });
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(requests()).toHaveLength(2));
-    await waitFor(() => expect(native.open).toHaveBeenCalledTimes(1));
-  });
-
-  it("the approval screen ends without a result: a line, and the switch stays off", async () => {
-    native.open.mockResolvedValue({ outcome: "failed" });
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(lineIn("agents_manage")).toBe("Couldn't finish the approval."));
-    expect(switchOf("agents_manage").getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("a re-read that fails afterwards doesn't lock the switches", async () => {
-    native.open.mockResolvedValue({ outcome: "declined" });
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    const base = fetchMock.getMockImplementation()!;
-    fetchMock.mockImplementation(async (sc: unknown, path: string, o: unknown) => {
-      if (path === "/cli/projects/list") throw new Error("gone");
-      return base(sc, path, o);
-    });
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(lineIn("agents_manage")).toBe("Not changed."));
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(requests()).toHaveLength(2));
-  });
-
-  it("a row with no workspace path: says so, sends nothing", async () => {
-    row = { ...SIDECARS_OFF, path: undefined };
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    await waitFor(() => expect(lineIn("agents_manage")).toBe(WORKSPACE_UNKNOWN));
-    expect(requests()).toHaveLength(0);
-  });
-
-  it("ON → OFF: Face ID canceled and a refusal both show under the switch, which stays on", async () => {
-    open(SIGNED);
-    await screen.findByTestId("agent-access-switches");
-    device.check.mockResolvedValueOnce("cancelled");
-    fireEvent.click(switchOf("agents_hire"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    await waitFor(() => expect(lineIn("agents_hire")).toBe("Not changed: Face ID was canceled."));
-    setAnswer = () => refused(403, { ok: false, error: { code: "role_required", hint: "" } });
-    fireEvent.click(switchOf("agents_hire"));
-    fireEvent.click(screen.getByTestId("agent-access-confirm-off"));
-    await waitFor(() => expect(lineIn("agents_hire")).toBe("Your account can't change this agent's switches."));
-    expect(switchOf("agents_hire").getAttribute("aria-checked")).toBe("true");
+describe("agent drawer: a switch that can't change says why, under it", () => {
+  const whyIn = (id: string) => within(row$(id)).queryByTestId("agent-access-why")?.textContent ?? null;
+  beforeEach(() => {
+    idRetry.mockReset();
+    idRetry.mockResolvedValue(null);
   });
 
   it("read-only switches: a tap says why under it, sends nothing, and doesn't look tappable", async () => {
-    row = { ...SIDECARS_OFF, agentsCanManageSkin: 0, agentsCanManageAppsFull: 0 };
-    who.identity = { username: "a", owner: false, role: "admin" };
-    open(SIGNED);
+    row = { ...ROW, agentsCanManageSkin: 0, agentsCanManageAppsFull: 0 };
+    open(WRITE);
     await screen.findByTestId("agent-access-switches");
-    // Desktop-only for ON.
-    fireEvent.click(switchOf("vault_manage"));
-    expect(whyIn("vault_manage")).toBe(TURN_ON_FROM_DESKTOP);
     // A child under an OFF parent (disabled, yet the tap arrives).
     expect(switchOf("apps_manage_full").hasAttribute("disabled")).toBe(false);
     expect(switchOf("apps_manage_full").getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(switchOf("apps_manage_full"));
     expect(whyIn("apps_manage_full")).toBe("Turn on \u201cBuild and run Apps (Beta)\u201d first.");
-    // Owner-only for an Admin, both ways.
+    // Owner-only for an Admin, both ways; raising the Apps switch.
     fireEvent.click(switchOf("app_users"));
     expect(whyIn("app_users")).toBe(OWNER_ONLY_NOTE);
     fireEvent.click(switchOf("apps_build"));
     expect(whyIn("apps_build")).toBe("Only the server's owner can turn this on.");
-    for (const id of ["vault_manage", "apps_manage_full", "app_users", "apps_build"]) {
+    for (const id of ["apps_manage_full", "app_users", "apps_build"]) {
       expect(row$(id).dataset.tappable).toBe("0");
       expect(switchOf(id).getAttribute("aria-readonly")).toBe("true");
     }
-    expect(requests()).toHaveLength(0);
     expect(posts()).toHaveLength(0);
-    expect(screen.queryByTestId("agent-access-confirm")).toBeNull();
   });
 
   it("a Member: every tap says only an owner or an admin can change it", async () => {
     who.identity = { username: "m", owner: false, role: "member" };
-    open(SIGNED);
+    open(WRITE);
     await screen.findByTestId("agent-access-switches");
-    for (const id of ["agents_manage", "agents_hire", "remote_instruct"]) {
+    for (const id of ["app_core:db", "remote_instruct", "dns_manage"]) {
       fireEvent.click(switchOf(id));
       expect(whyIn(id)).toBe("Only the server's owner or an admin can change this.");
     }
-    expect(requests()).toHaveLength(0);
+    expect(posts()).toHaveLength(0);
   });
 
   it("who you are couldn't be read: a tap says so and asks the server again", async () => {
     who.identity = { username: "a", owner: false, unverified: true } as typeof who.identity;
-    open(SIGNED);
+    open(WRITE);
     await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    expect(whyIn("agents_manage")).toBe("Couldn't check who you are on this server. Try again.");
-    expect(idRetry).toHaveBeenCalledWith(SIGNED, { fresh: true });
-    expect(requests()).toHaveLength(0);
-    // Said over the switches too, without a tap, with a way to ask again.
+    fireEvent.click(switchOf("dns_manage"));
+    expect(whyIn("dns_manage")).toBe("Couldn't check who you are on this server. Try again.");
+    expect(idRetry).toHaveBeenCalledWith(WRITE, { fresh: true });
+    expect(posts()).toHaveLength(0);
     expect(screen.getByTestId("agent-access-identity").textContent).toContain("Couldn't check who you are on this server");
     idRetry.mockClear();
     fireEvent.click(screen.getByTestId("agent-access-identity-retry"));
-    expect(idRetry).toHaveBeenCalledWith(SIGNED, { fresh: true });
+    expect(idRetry).toHaveBeenCalledWith(WRITE, { fresh: true });
   });
 
   it("an older server without the write capability: a tap says to use the desktop", async () => {
     open(OLD);
     await screen.findByTestId("agent-access-switches");
-    fireEvent.click(switchOf("agents_manage"));
-    expect(whyIn("agents_manage")).toBe(TURN_ON_FROM_DESKTOP);
-    fireEvent.click(switchOf("agents_hire"));
-    expect(whyIn("agents_hire")).toBe("Turn it off from the desktop.");
+    fireEvent.click(switchOf("dns_manage"));
+    expect(whyIn("dns_manage")).toBe(TURN_ON_FROM_DESKTOP);
+    fireEvent.click(switchOf("remote_instruct"));
+    expect(whyIn("remote_instruct")).toBe("Turn it off from the desktop.");
     expect(posts()).toHaveLength(0);
   });
 });

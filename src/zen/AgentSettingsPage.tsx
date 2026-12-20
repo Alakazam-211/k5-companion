@@ -37,9 +37,10 @@ export function AgentSettingsBody({
   );
 }
 
-/** An agent's settings and permissions, to read (owner 2026-11-09),
- *  opened from its profile picture. On a server that takes phone writes
- *  (`agent-access-write-v1`) an Admin may turn a switch off here. */
+/** An agent's settings and permissions (owner 2026-11-09), opened from
+ *  its profile picture. On a server that takes phone writes
+ *  (`agent-access-write-v1`) an Owner or Admin turns a switch on or off
+ *  here with one tap. */
 export function AgentSettingsPage({
   scope,
   projectId,

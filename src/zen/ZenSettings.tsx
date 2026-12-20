@@ -676,6 +676,7 @@ export function Switch({
   labelledBy,
   describedBy,
   readOnly = false,
+  busy = false,
   onExplain,
   testId,
 }: {
@@ -691,9 +692,12 @@ export function Switch({
    *  The switch still looks and reads as it does without it (dimmed when
    *  disabled, `aria-disabled` in place of `disabled` so the tap arrives). */
   onExplain?: () => void;
+  /** Its change is on its way: dimmed, `aria-busy`, and a tap goes to
+   *  `onExplain` (it waits), never `onToggle`. */
+  busy?: boolean;
   testId?: string;
 }) {
-  const explains = !!onExplain && (readOnly || disabled);
+  const explains = !!onExplain && (readOnly || disabled || busy);
   return (
     <button
       type="button"
@@ -703,11 +707,12 @@ export function Switch({
       aria-describedby={describedBy}
       aria-readonly={readOnly || undefined}
       aria-disabled={explains && disabled ? true : undefined}
+      aria-busy={busy || undefined}
       disabled={disabled && !explains}
-      onClick={explains ? onExplain : readOnly || disabled ? undefined : onToggle}
+      onClick={explains ? onExplain : readOnly || disabled || busy ? undefined : onToggle}
       // 51×31 iOS track inside a 44px-tall hit area.
       className="flex items-center justify-center"
-      style={{ height: 44, opacity: disabled ? 0.5 : 1, cursor: readOnly || disabled ? "default" : undefined }}
+      style={{ height: 44, opacity: disabled ? 0.5 : busy ? 0.6 : 1, cursor: readOnly || disabled ? "default" : busy ? "progress" : undefined }}
       data-testid={testId}
     >
       <span

@@ -33,6 +33,26 @@ describe("AgentSettingsPage", () => {
     expect(onBack).toHaveBeenCalled();
   });
 
+  it("with agent-access-write-v1 the Owner turns a switch on with one tap: /set value true, nothing to confirm", async () => {
+    scoped.mockReset();
+    scoped.mockImplementation(async (_s: unknown, path: string) =>
+      path === "/cli/projects/list"
+        ? { ok: true, status: 200, text: JSON.stringify([{ id: "p1", path: "/w/sew", handle: "sew", allowRemoteInstruct: 1, dnsManageEnabled: 0 }]) }
+        : { ok: true, status: 200, text: JSON.stringify({ ok: true }) }
+    );
+    const writer = { id: "s1", supports: (f: string) => f === "agent-access-write-v1" } as never;
+    render(<AgentSettingsPage scope={writer} projectId="p1" name="Sew" onBack={() => {}} />);
+    await screen.findByTestId("agent-permissions-group");
+    const dns = within(screen.getByTestId("agent-permissions-group")).getByRole("switch", { name: "Let this agent manage DNS" });
+    expect(dns.getAttribute("aria-readonly")).toBeNull();
+    fireEvent.click(dns);
+    await waitFor(() => expect(scoped.mock.calls.some((c) => c[1] === "/cli/agent-access/set")).toBe(true));
+    const set = scoped.mock.calls.find((c) => c[1] === "/cli/agent-access/set")!;
+    expect(JSON.parse((set[2] as { body: string }).body)).toEqual({ workspace: "/w/sew", toggle: "dns_manage", value: true });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(scoped.mock.calls.some((c) => c[1] === "/cli/agent-access/request-on")).toBe(false);
+  });
+
   it("says so when the row can't be read", async () => {
     scoped.mockResolvedValue({ ok: false, text: "" });
     render(<AgentSettingsPage scope={scope} projectId="p1" name="Sew" onBack={() => {}} />);

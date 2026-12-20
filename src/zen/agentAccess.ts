@@ -1,59 +1,59 @@
 // What the phone may do with an agent's switches (the agent drawer's
 // Agent tab). Pure: no fetches here.
 //
-// v1 is OFF only, on a server listing `agent-access-write-v1`:
+// On a server listing `agent-access-write-v1` (K2 0.46.20 and later):
+//   - a switch this login's role may change takes ONE TAP, on and off:
+//     `POST /cli/agent-access/set {workspace, toggle, value, core?}`. No
+//     confirm, no Face ID, no approver key (K5 0.47.0: "a person's role
+//     turns an agent's switches on, with no confirm"; a paired phone's
+//     Owner or Admin login counts as that person). The server has the last
+//     word and its refusals show under the switch;
 //   - without the capability every switch is read-only, as before;
-//   - with it, a switch that is ON and that this login's role may change
-//     (Admin floor; Apps' users: the owner only) can be turned OFF, after a
-//     confirm and then Face ID or the passcode (lib/localAuth; owner's
-//     call), through `POST /cli/agent-access/set {workspace, toggle,
-//     value:false}`;
-//   - a switch that is OFF is not tappable ("Turn it on from the
-//     desktop.") unless `canTurnOn` says so. Nothing here ever builds
-//     `value: true`.
-// ON (K2 0.46.20, `agent-access-signed-on-v1` as well, iOS only): an OFF
-// switch this login may change, that isn't desktop-only for ON, asks the
-// server for a signed approval (`POST /cli/agent-access/request-on`
-// {workspace, toggle, core?}); the native approval screen shows the signed
-// words, runs Face ID and answers. The server verifies the signature and
-// turns the switch on itself. `canTurnOn` is the one seam.
+//   - Members, Voice & Chat logins and an identity whoami couldn't read:
+//     read-only, with the reason.
+// 0.46.20 (the one server that answers it) refuses ON from a phone through
+// `/set` with 403 `phone_on_needs_signed_approval` before any write. Only
+// then, and only with `agent-access-signed-on-v1` on iOS, the phone falls
+// back to its signed approval (`POST /cli/agent-access/request-on`, the
+// native approval screen). No capability tells 0.47 from 0.46.20, so the
+// phone always calls `/set` first.
 
 import type { AccessSwitch, AccessToggle, AppCore } from "./agentSettings";
 import { canCreateWorkspace } from "./newWorkspace";
 import { DEFAULT_CLI_NAME, parseCliName } from "../lib/serverBrand";
+import { deviceKeepRequired, OWNER_KEEP_SHORT } from "../lib/ownerKeep";
 
-/** Switches this app leaves to the desktop: the fence OFF, the vault
- *  send allowlist (either way), compute_manage ON, compute_operate ON
- *  and vault_manage ON. The one list the gate below reads. `value`
- *  absent = either way. */
-export const PHONE_DESKTOP_ONLY: readonly { toggle: string; value?: boolean }[] = [
-  { toggle: "fence", value: false },
-  { toggle: "vault_send_allowlist" },
-  { toggle: "compute_manage", value: true },
-  { toggle: "compute_operate", value: true },
-  { toggle: "vault_manage", value: true },
-];
+/** Changes the server takes only from the desktop, never from a phone (it
+ *  answers 403 `desktop_only`): the vault send allowlist, either way. The
+ *  one list the gate below reads. `value` absent = either way. */
+export const PHONE_DESKTOP_ONLY: readonly { toggle: string; value?: boolean }[] = [{ toggle: "vault_send_allowlist" }];
 
 function desktopOnly(toggle: string, value: boolean): boolean {
   return PHONE_DESKTOP_ONLY.some((e) => e.toggle === toggle && (e.value === undefined || e.value === value));
 }
 
-/** What ON needs besides the role: the server lists both
- *  `agent-access-write-v1` and `agent-access-signed-on-v1`, and this is
- *  iOS (the approval screen is native there only). */
+/** Where ON may go. `writeOn`: the server lists `agent-access-write-v1`.
+ *  `signedOn` + `ios`: the 0.46.20 fallback (request-on and the native
+ *  approval screen) is there if `/set` asks for it. */
 export type OnContext = { writeOn: boolean; signedOn?: boolean; ios?: boolean };
 
-/** The seam for turning a switch ON from the phone (a signed approval):
- *  both capabilities, iOS, and not desktop-only for ON. The role and the
- *  parent switch are the gate's (switchGate). No context → false. */
+/** May the phone ask to turn this switch on at all (role and parent
+ *  aside, which are the gate's): the write capability, and not
+ *  desktop-only. No context → false. */
 export function canTurnOn(toggle: string, on?: OnContext | null): boolean {
-  if (!on || !on.writeOn || !on.signedOn || !on.ios) return false;
+  if (!on || !on.writeOn) return false;
   return !desktopOnly(toggle, true);
 }
 
+/** The 0.46.20 fallback after `/set` answered
+ *  `phone_on_needs_signed_approval`: both capabilities, on iOS (the
+ *  approval screen is native there only). */
+export function signedOnFallback(on?: OnContext | null): boolean {
+  return !!on && on.writeOn && !!on.signedOn && !!on.ios;
+}
+
 /** May the phone send this toggle with this value at all? */
-export function phoneMayWrite(toggle: string, value: boolean, on?: OnContext | null): boolean {
-  if (value && !canTurnOn(toggle, on)) return false;
+export function phoneMayWrite(toggle: string, value: boolean): boolean {
   return !desktopOnly(toggle, value);
 }
 
@@ -75,9 +75,26 @@ export function isServerOwner(identity: Identity): boolean {
   return !!identity && !identity.unverified && (identity.owner === true || roleOf(identity) === "owner");
 }
 
-/** Raises only the server's owner makes (K2's `owner_only_on`: the Apps
- *  switches and the App cores); an Admin may still turn them off. */
-const OWNER_ONLY_ON: readonly string[] = ["apps_build", "apps_manage_full", "app_core", "app_users"];
+/** What only the server's owner changes, as K5 0.47.x's `/set` refuses
+ *  an Admin with 403 `owner_only`: both ways, turning on, turning off. The
+ *  phone shows these up front for an Admin; the server checks them again. */
+const OWNER_ONLY_BOTH: readonly string[] = ["app_users", "compute_manage"];
+const OWNER_ONLY_ON: readonly string[] = [
+  "apps_build",
+  "apps_manage",
+  "apps_manage_full",
+  "app_core",
+  "db_upgrade",
+  "voice_transcripts",
+  "org_chart_manage",
+];
+const OWNER_ONLY_OFF: readonly string[] = ["fence"];
+
+/** Is turning `toggle` to `value` the server owner's alone? */
+export function ownerOnlyChange(toggle: string, value: boolean): boolean {
+  if (OWNER_ONLY_BOTH.includes(toggle)) return true;
+  return value ? OWNER_ONLY_ON.includes(toggle) : OWNER_ONLY_OFF.includes(toggle);
+}
 
 /** A known role at or above `required`. Unlike the read gates (unknown is
  *  allowed there, the daemon has the last word), a write needs the role
@@ -100,6 +117,7 @@ export const TURN_ON_FROM_DESKTOP = "Turn it on from the desktop.";
 export const TURN_OFF_FROM_DESKTOP = "Turn it off from the desktop.";
 export const OWNER_ONLY_NOTE = "Only the server's owner can change this.";
 export const OWNER_ONLY_ON_NOTE = "Only the server's owner can turn this on.";
+export const OWNER_ONLY_OFF_NOTE = "Only the server's owner can turn this off.";
 export const ADMIN_ONLY_NOTE = "Only the server's owner or an admin can change this.";
 export const IDENTITY_CHECKING = "Still checking who you are on this server. Try again in a moment.";
 export const IDENTITY_FAILED = "Couldn't check who you are on this server. Try again.";
@@ -107,6 +125,8 @@ export const IDENTITY_FAILED = "Couldn't check who you are on this server. Try a
 export const IDENTITY_UNREAD = "Couldn't check who you are on this server, so these can't be changed yet.";
 export const WORKSPACE_UNKNOWN = "Couldn't tell which workspace this agent is in. Try again.";
 export const ASKING_SERVER = "Asking the server…";
+/** Under a switch while its one-tap change is on its way. */
+export const SAVING = "Saving…";
 export const ONE_AT_A_TIME = "Wait for the change in progress to finish.";
 export const UNREACHABLE = "Couldn't reach the server. Try again.";
 
@@ -117,8 +137,7 @@ export function parentOffText(parentLabel: string): string {
 export const MASTER_ALLOWED_NOTE = "Allowed for all agents by the server setting";
 
 export type SwitchGate = {
-  /** Tapping it asks to turn it off (an ON switch) or on (an OFF one,
-   *  through a signed approval). */
+  /** One tap changes it (on or off), through `/set`. */
   tappable: boolean;
   /** Greyed: its parent switch is off (5b under 5a). */
   disabled: boolean;
@@ -152,23 +171,25 @@ function decide(sw: AccessSwitch, all: readonly AccessSwitch[], ctx: GateContext
   const disabled = !!parent && !parent.on;
   const readOnly = (why: string, note: string | null = null) => ({ tappable: false, disabled, note, why });
   const fromDesktop = sw.on ? TURN_OFF_FROM_DESKTOP : TURN_ON_FROM_DESKTOP;
+  const value = !sw.on;
   if (!ctx.writeOn) return readOnly(fromDesktop);
   const id = ctx.identity;
   // Who this login is: not read yet, or whoami failed (no role known).
   if (!id) return readOnly(IDENTITY_CHECKING);
   if (id.unverified || (id.owner !== true && !roleOf(id))) return readOnly(IDENTITY_FAILED);
-  if (sw.ownerOnly && !isServerOwner(id)) {
+  // The owner's alone, both ways (Apps' users): said before the role floor.
+  if ((sw.ownerOnly || OWNER_ONLY_BOTH.includes(sw.toggle)) && !isServerOwner(id)) {
     return readOnly(OWNER_ONLY_NOTE, knownRoleAtLeast(id, "admin") ? OWNER_ONLY_NOTE : null);
   }
   if (!knownRoleAtLeast(id, "admin")) return readOnly(ADMIN_ONLY_NOTE);
   if (disabled && parent) return readOnly(parentOffText(parent.label));
-  if (!sw.on) {
-    // Stricter than the server never looser: an Admin can't raise these.
-    if (OWNER_ONLY_ON.includes(sw.toggle) && !isServerOwner(id)) return readOnly(OWNER_ONLY_ON_NOTE, OWNER_ONLY_ON_NOTE);
-    if (canTurnOn(sw.toggle, ctx)) return { tappable: true, disabled: false, note: null, why: null };
-    return readOnly(TURN_ON_FROM_DESKTOP, TURN_ON_FROM_DESKTOP);
+  // The server's owner-only rules for this direction (an Admin may still
+  // make the other one).
+  if (ownerOnlyChange(sw.toggle, value) && !isServerOwner(id)) {
+    const note = value ? OWNER_ONLY_ON_NOTE : OWNER_ONLY_OFF_NOTE;
+    return readOnly(note, note);
   }
-  if (!phoneMayWrite(sw.toggle, false)) return readOnly(TURN_OFF_FROM_DESKTOP);
+  if (!phoneMayWrite(sw.toggle, value)) return readOnly(fromDesktop, fromDesktop);
   return { tappable: true, disabled: false, note: null, why: null };
 }
 
@@ -178,11 +199,12 @@ export type AccessOnRequestBody = {
   core?: AppCore;
 };
 
-/** `POST /cli/agent-access/request-on`'s body: {workspace, toggle, core?}.
- *  No `value` (the server signs `value: true` itself). Null when the
- *  phone may not ask. */
+/** The 0.46.20 fallback's `POST /cli/agent-access/request-on` body:
+ *  {workspace, toggle, core?}. No `value` (the server signs `value: true`
+ *  itself). Null when the phone may not ask (no fallback here, an ON
+ *  switch, desktop-only). */
 export function accessOnRequestBody(workspace: string, sw: AccessSwitch, on: OnContext): AccessOnRequestBody | null {
-  if (!workspace || sw.on || !canTurnOn(sw.toggle, on)) return null;
+  if (!workspace || sw.on || !signedOnFallback(on) || !canTurnOn(sw.toggle, on)) return null;
   return { workspace, toggle: sw.toggle, ...(sw.core ? { core: sw.core } : {}) };
 }
 
@@ -204,43 +226,49 @@ export function requestOnIdOf(text: string | null | undefined): string | null {
 export type AccessSetBody = {
   workspace: string;
   toggle: AccessToggle;
-  value: false;
+  value: boolean;
   core?: AppCore;
 };
 
-/** The one write's body. Always `value: false`; null when the phone may
- *  not send it. */
-export function accessOffBody(workspace: string, sw: AccessSwitch): AccessSetBody | null {
-  if (!workspace || !phoneMayWrite(sw.toggle, false)) return null;
-  return { workspace, toggle: sw.toggle, value: false, ...(sw.core ? { core: sw.core } : {}) };
+/** The one-tap write's body: `{workspace, toggle, value, core?}`, `value`
+ *  the switch's new state. Null when the phone may not send it (no
+ *  workspace, desktop-only). */
+export function accessSetBody(workspace: string, sw: AccessSwitch, value: boolean): AccessSetBody | null {
+  if (!workspace || !phoneMayWrite(sw.toggle, value)) return null;
+  return { workspace, toggle: sw.toggle, value, ...(sw.core ? { core: sw.core } : {}) };
 }
 
-/** The confirm's title. */
-export function confirmOffTitle(label: string, agent: string): string {
-  return `Turn off ${label} for ${agent}?`;
-}
+/** The 403 only 0.46.20 sends, before any write, for ON from a phone
+ *  through `/set`. The one answer that starts the request-on fallback. */
+export const PHONE_ON_CODE = "phone_on_needs_signed_approval";
 
-/** What the Face ID / passcode prompt says (after the confirm). */
-export function deviceReason(label: string, agent: string): string {
-  return `Turn off ${label} for ${agent}`;
-}
+/** This phone was signed out of the server (403 `device_session_ended`
+ *  with no reason): the way back is the password, or pairing again. */
+export const SIGNED_OUT_SIGN_IN = "This phone was signed out of this server. Sign in again.";
+export const SIGNED_OUT_PAIR = "This phone was signed out of this server. Pair it again.";
 
 const REFUSALS: Record<string, string> = {
   role_required: "Your account can't change this agent's switches.",
+  forbidden: "Your account can't change this agent's switches.",
+  person_required: "Your account can't change this agent's switches.",
   owner_only: OWNER_ONLY_NOTE,
   bad_request: "The server didn't accept that change.",
+  bad_switch_value: "The server didn't accept that change.",
   workspace_not_found: "This agent's workspace isn't on the server any more.",
   parent_switch_off: "The switch this one hangs under is off.",
-  open_switch_retired: "This server no longer uses that switch.",
+  open_switch_retired: "This switch is retired and can't be turned on.",
   fence_unavailable: "The server couldn't check this change right now. Try again.",
   store_unavailable: "The server couldn't save that right now. Try again.",
-  phone_on_needs_signed_approval: TURN_ON_FROM_DESKTOP,
 };
 
-export const REFUSAL_FALLBACK = "Couldn't turn it off.";
+/** Codes whose plain line beats the server's hint: the hint is written for
+ *  the desktop (Settings paths, terminal commands a person here can't
+ *  use). */
+const CODE_FIRST = new Set(Object.keys(REFUSALS));
 
-/** A refused write as one plain line: the server's hint, else a line for
- *  its code, else a fallback. Never the raw body. */
+export const REFUSAL_FALLBACK = "Couldn't change this switch.";
+
+/** A refused write's code and hint. Never the raw body. */
 function refusalOf(text: string | null | undefined): { code: string; hint: string } {
   let code = "";
   let hint = "";
@@ -259,10 +287,34 @@ function refusalOf(text: string | null | undefined): { code: string; hint: strin
   return { code, hint };
 }
 
-export function accessRefusalText(text: string | null | undefined, status?: number): string {
+/** The refusal's code ("" when there is none). */
+export function refusalCodeOf(text: string | null | undefined): string {
+  return refusalOf(text).code;
+}
+
+export type RefusalContext = {
+  /** The value that was asked for (the desktop line's direction). */
+  value?: boolean;
+  /** An ended session's way back is the password (not pairing). */
+  signIn?: boolean;
+};
+
+/** A refused `/set` as one plain line: the phone's words for a code it
+ *  knows, else the server's hint, else a fallback. Never the raw body. */
+export function accessRefusalText(text: string | null | undefined, status?: number, ctx: RefusalContext = {}): string {
   const { code, hint } = refusalOf(text);
+  if (code === "device_session_ended") {
+    // A phone paired before 0.46.20 the owner never kept: its sign-in is
+    // alive, the owner keeps it (or the person pairs again).
+    if (deviceKeepRequired(403, text)) return OWNER_KEEP_SHORT;
+    return ctx.signIn ? SIGNED_OUT_SIGN_IN : SIGNED_OUT_PAIR;
+  }
+  // 0.46.20: the desktop-only set, and ON from a phone without the
+  // fallback here (Android, or no signed-on capability).
+  if (code === "desktop_only") return ctx.value === false ? TURN_OFF_FROM_DESKTOP : TURN_ON_FROM_DESKTOP;
+  if (code === PHONE_ON_CODE) return TURN_ON_FROM_DESKTOP;
+  if (CODE_FIRST.has(code)) return REFUSALS[code];
   if (hint) return hint;
-  if (REFUSALS[code]) return REFUSALS[code];
   if (status === 403) return REFUSALS.role_required;
   return REFUSAL_FALLBACK;
 }

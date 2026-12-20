@@ -80,9 +80,15 @@ const STEPS: Record<string, readonly Step[]> = {
 // tap is made, then the tapped switch is scrolled into view.
 const ACCESS_SWITCH: Record<string, string> = {
   owner: "",
+  // One tap, while the server hasn't answered yet: "Saving…".
+  saving: "agents_manage",
+  // An Admin's one tap the server refuses (owner_only).
+  refused: "agents_manage",
+  // A phone paired before 0.46.20 the owner never kept.
+  "session-keep": "agents_manage",
+  // 0.46.20: /set asks for the signed approval, then request-on refuses.
   "no-key": "agents_manage",
   "phone-only": "agents_manage",
-  asking: "agents_manage",
   member: "agents_manage",
   parent: "apps_manage_full",
   "owner-on": "apps_build",
@@ -90,7 +96,6 @@ const ACCESS_SWITCH: Record<string, string> = {
   // whoami failed: the line over the switches, no tap.
   "unverified-top": "",
   desktop: "agents_hire",
-  "desktop-only": "vault_manage",
 };
 const accessState = (name: string) => name.replace(/^access-(drawer-)?/, "");
 const accessSteps = (name: string): readonly Step[] => {
@@ -117,9 +122,9 @@ for (const state of Object.keys(ACCESS_SWITCH)) {
   STEPS[`access-drawer-${state}`] = accessSteps(`access-drawer-${state}`);
 }
 
-/** `access-…`: an iPhone (ON goes through the native approval there), a
- *  server with both switch capabilities (none for `desktop`), the agent's
- *  row, and who this login is. */
+/** `access-…`: an iPhone (the 0.46.20 fallback's approval is native
+ *  there), a server with both switch capabilities (none for `desktop`),
+ *  the agent's row, who this login is, and what `/set` answers. */
 function seedAccess(name: string): void {
   const state = accessState(name);
   try {
@@ -156,9 +161,29 @@ function seedAccess(name: string): void {
       masterAllows: ["remote_instruct"],
     },
   ]);
-  const role = state === "member" ? "member" : state === "owner-on" ? "admin" : "owner";
+  const role = state === "member" ? "member" : state === "owner-on" || state === "refused" ? "admin" : "owner";
   answerPreview("/cli/auth/whoami", { username: "alpha", owner: false, role, mustChangePassword: false });
   if (state.startsWith("unverified")) refusePreview("GET", "/cli/auth/whoami", 503, { ok: false, error: { code: "unavailable", hint: "" } });
+  if (state === "refused") {
+    refusePreview("POST", "/cli/agent-access/set", 403, {
+      ok: false,
+      error: { code: "owner_only", hint: "only the server's owner turns this on (Settings → Workspaces / Agents → <agent> → Permissions)" },
+    });
+  }
+  if (state === "session-keep") {
+    refusePreview("POST", "/cli/agent-access/set", 403, {
+      ok: false,
+      code: "device_session_ended",
+      reason: "owner_keep_required",
+      error: { code: "device_session_ended", hint: "This phone needs one step", details: { reason: "owner_keep_required" } },
+    });
+  }
+  if (state === "no-key" || state === "phone-only") {
+    refusePreview("POST", "/cli/agent-access/set", 403, {
+      ok: false,
+      error: { code: "phone_on_needs_signed_approval", hint: "turning this on from a phone takes a signed approval" },
+    });
+  }
   if (state === "no-key") {
     refusePreview("POST", "/cli/agent-access/request-on", 403, {
       ok: false,
