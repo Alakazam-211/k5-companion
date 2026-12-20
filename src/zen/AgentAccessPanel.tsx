@@ -48,13 +48,21 @@ type Row = Record<string, unknown>;
 type Identity = { owner?: boolean; role?: string | null; unverified?: boolean } | null;
 
 /** This workspace's `/cli/projects/list` row, read once and again on
- *  `reload` (after a switch write). */
+ *  `reload` (after a switch write). Tied to the server and the agent it was
+ *  read for: another agent (or server) shown starts from nothing, and an
+ *  answer that comes back after that, or after a newer read began, is
+ *  dropped. A slow answer never shows one agent's switches under
+ *  another's name. */
 export function useProjectRow(scope: ServerScope, projectId: string) {
-  const [row, setRow] = useState<Row | null>(null);
-  const [failed, setFailed] = useState(false);
+  const key = `${scope.id}\u0000${projectId}`;
+  const [held, setHeld] = useState<{ key: string; row: Row | null; failed: boolean }>({ key, row: null, failed: false });
   const live = useRef(true);
-  const shown = useRef(false);
+  /** The key now asked for, and the newest read's number. */
+  const now = useRef(key);
+  now.current = key;
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     let next: Row | null = null;
     try {
       const r = await scopedFetch(scope, "/cli/projects/list", { timeoutMs: 15000 });
@@ -62,16 +70,16 @@ export function useProjectRow(scope: ServerScope, projectId: string) {
     } catch {
       next = null;
     }
-    if (!live.current) return;
-    if (next) {
-      shown.current = true;
-      setRow(next);
-      setFailed(false);
-    } else if (!shown.current) {
+    // Gone, another agent now, or a newer read already out: not this one's.
+    if (!live.current || now.current !== key || mine !== latest.current) return;
+    setHeld((h) => {
+      const same = h.key === key;
+      if (next) return { key, row: next, failed: false };
       // A failed re-read keeps what was shown.
-      setFailed(true);
-    }
-  }, [scope, projectId]);
+      if (same && h.row) return h;
+      return { key, row: null, failed: true };
+    });
+  }, [scope, projectId, key]);
   useEffect(() => {
     live.current = true;
     void load();
@@ -79,7 +87,9 @@ export function useProjectRow(scope: ServerScope, projectId: string) {
       live.current = false;
     };
   }, [load]);
-  return { row, failed, reload: load };
+  // Only what was read for this server and agent.
+  const mine = held.key === key;
+  return { row: mine ? held.row : null, failed: mine && held.failed, reload: load };
 }
 
 /** A titled tile of label / value rows (read-only). */
