@@ -6,6 +6,7 @@ import { onLoginEnd } from "../stores/serverLogin";
 import { isAgentRow, parseHomeAddress, useHomesStore, type Home } from "./homes";
 import { savedServerForHost } from "./homeView";
 import { addrKey, unreadKey, type AddrMap, type ServerUnread } from "./unread";
+import { chatIsNew } from "./serverChats";
 
 // The app-icon badge counts what Home shows (the owner's rule, 12-19: "notifications
 // should only come from Home now"). Before, each server's share was K2's
@@ -21,6 +22,14 @@ import { addrKey, unreadKey, type AddrMap, type ServerUnread } from "./unread";
 //     project chats and agents outside Home add nothing.
 //   - Home chat (people and channels) adds K2's own count (`homeUnread`),
 //     as before.
+//   - What still makes the phone buzz outside Home counts too, so the badge
+//     is never 0 after a buzz (the server counts the same, K5 0.47.7
+//     `home-badge-chats-v1`): a project chat the person is in with
+//     something new (`p:<group>`, one each), and every card waiting on the
+//     person (permission, approval, a choice) from an agent outside Home,
+//     one per card (`card:<conversation>|<n>`). A Home chat with a card
+//     waiting counts once (its own key), a Home agent's sidecar card counts
+//     as that Home chat. Tickets stay with the badge's own setting.
 //   - A Voice & Chat only login keeps its own total (its shared agents).
 // Native keeps the rule between app runs (K2BadgeStore `HomeScope`): the
 // NSE adds a Home chat on its alert, a silent push's read hints take one
@@ -54,14 +63,27 @@ export function homeModeOn(homes: readonly Home[]): boolean {
   return homes.some((h) => h.rows.some(isAgentRow));
 }
 
+/** Most cards one conversation adds (one per card). */
+export const MAX_CARDS_PER_CHAT = 100;
+/** Most `fresh` entries one write carries (the newest). */
+export const MAX_FRESH = 2000;
+
+/** A project chat's key in the Home scope's counted set. */
+export const projectChatKey = (groupId: string) => `p:${groupId}`;
+/** One waiting card's key (native keys an alert's card by its request). */
+export const cardKey = (conv: string, n: number | string) => `card:${conv}|${n}`;
+
 /** One server's Home scope: its Home handles, their known conversations,
- *  and the ones counted now. `unmapped`: handles whose conversation is not
- *  known yet (their alerts still count natively, by addr). Pure. */
+ *  and the ones counted now (Home chats, project chats, and cards waiting
+ *  outside Home). `unmapped`: handles whose conversation is not known yet
+ *  (their alerts still count natively, by addr). `projectOf`: a Thread's
+ *  workspace when the slice doesn't say. Pure. */
 export function homeScopeOf(
   handles: ReadonlySet<string>,
   slice: ServerUnread | undefined,
   addrs: AddrMap | undefined,
-  state: { asOf: number; fresh?: Record<string, number> }
+  state: { asOf: number; fresh?: Record<string, number> },
+  projectOf?: (conv: string) => string | null
 ): HomeBadgeScope & { unmapped: string[] } {
   const convs: string[] = [];
   const unread: string[] = [];
@@ -75,13 +97,37 @@ export function homeScopeOf(
     if (convs.includes(conv)) continue;
     convs.push(conv);
     const e = slice?.byKey[unreadKey("thread", conv)];
-    if (e && ((!e.muted && e.unread > 0) || e.waiting > 0)) unread.push(conv);
+    if (e && chatIsNew(e)) unread.push(conv);
   }
-  const fresh: Record<string, number> = {};
+  // Home agents by workspace: a sidecar's card counts as its Home chat.
+  const homeByProject = new Map<string, string>();
   for (const c of convs) {
-    const at = state.fresh?.[c];
-    if (typeof at === "number" && at > state.asOf) fresh[c] = at;
+    const p = slice?.byKey[unreadKey("thread", c)]?.projectId ?? projectOf?.(c) ?? null;
+    if (p && !homeByProject.has(p)) homeByProject.set(p, c);
   }
+  const outside = Object.entries(slice?.byKey ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [, e] of outside) {
+    if (e.kind === "project") {
+      if (chatIsNew(e)) unread.push(projectChatKey(e.id));
+      continue;
+    }
+    if (convs.includes(e.id) || e.waiting <= 0) continue;
+    const p = e.projectId ?? projectOf?.(e.id) ?? null;
+    const homeConv = p ? homeByProject.get(p) : undefined;
+    if (homeConv) {
+      if (!unread.includes(homeConv)) unread.push(homeConv);
+      continue;
+    }
+    for (let n = 0; n < Math.min(e.waiting, MAX_CARDS_PER_CHAT); n++) unread.push(cardKey(e.id, n));
+  }
+  // What the app was told after the summary (any conversation: a card or
+  // project chat counts too), so native drops its own alert-added keys.
+  const fresh: Record<string, number> = {};
+  const told = Object.entries(state.fresh ?? {})
+    .filter(([, at]) => typeof at === "number" && at > state.asOf)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_FRESH);
+  for (const [c, at] of told) fresh[c] = at;
   return {
     addrs: [...handles].sort(),
     convs,
@@ -99,13 +145,14 @@ export function homeBadgeScopeFor(
   serverId: string,
   slice: ServerUnread | undefined,
   addrs: AddrMap | undefined,
-  state: { asOf: number; fresh?: Record<string, number> }
+  state: { asOf: number; fresh?: Record<string, number> },
+  projectOf?: (conv: string) => string | null
 ): (HomeBadgeScope & { unmapped: string[] }) | null {
   const homes = useHomesStore.getState().homes;
   if (!homeModeOn(homes)) return null;
   const { servers, tokens } = useServersStore.getState();
   const handles = homeHandlesByServer(homes, servers, tokens).get(serverId) ?? new Set<string>();
-  return homeScopeOf(handles, slice, addrs, state);
+  return homeScopeOf(handles, slice, addrs, state, projectOf);
 }
 
 /** The Home conversations on a server when every Home handle there is

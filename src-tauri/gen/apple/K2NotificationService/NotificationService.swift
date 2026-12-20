@@ -27,6 +27,11 @@
 // project.yml) and set the
 // delivered content's `badge` to the sum across servers. No totals = the
 // badge is left alone. Servers never send `aps.badge`.
+// K5 0.47.7 (`home-badge-chats-v1`): Thread, permission card, project,
+// Home chat and generic-lane alerts also carry `chats`, `homeChats` and
+// `homeScope`; the same store takes them for a server the app said counts
+// its chats (K2BadgeStore `pushed`), so the badge here is that server's
+// count too.
 //
 // Home only: on a server the app gave a Home scope, a Thread message from
 // an agent outside the person's Home groups adds nothing to the badge and is
@@ -675,10 +680,12 @@ final class NotificationService: UNNotificationServiceExtension {
   /// message from an agent outside the person's Home groups, on a server
   /// the app gave a Home scope (K2BadgeStore), is delivered quietly: no
   /// sound, no screen wake, still in Notification Center. A card (a choice,
-  /// a secret, a permission) is never quieted: it waits on the person.
+  /// a secret, a permission, an approval) is never quieted: it waits on the
+  /// person.
   static func quietOutsideHome(_ info: [AnyHashable: Any]) -> Bool {
-    let msgKind = string(info, "msgKind")
-    guard msgKind.isEmpty || msgKind == "text", string(info, "permission") != "1" else { return false }
+    // A card (permission, approval, choice, secret) is never quieted, and
+    // the badge counts it (K2BadgeStore `buzzes`, the same rule).
+    guard !K2BadgeStore.isCard(info) else { return false }
     return K2BadgeStore.outsideHome(info) == true
   }
 

@@ -4,6 +4,7 @@ import { subdomainOfServerUrl } from "./avatarCache";
 import { serversForPush } from "./hostedZones";
 import { badgeKeyOf, normalizeBadgeKey, onBadgeKeyChange } from "./badgeKeys";
 import { PUSH_PLUGIN, pushAvailability, type Availability } from "./pushAvailability";
+import { chatCount, homeScopeWord, type HomeScopeWord } from "./chatCounts";
 
 // App-icon badge totals — iOS (K2 0.46.1 contract; dormant until it lands).
 //
@@ -35,6 +36,16 @@ import { PUSH_PLUGIN, pushAvailability, type Availability } from "./pushAvailabi
 // Thread there, which reached the thousands). `scope: null` = count the
 // server's total (no Home groups); absent = as stored.
 //
+// The server's own count (K5 0.47.7 `home-badge-chats-v1`, `./chatCounts`):
+// a server that lists the key gets `chats: {homeChats, homeScope}` on each
+// write (the server's number, moved by what changed here since), and native
+// counts `homeChats` (+ Home chat's count, + tickets when on) for it, with
+// one exception: `homeScope` "all" (the server doesn't keep the Home) and a
+// Home scope from the phone, where the phone's Home narrows it as before
+// (`zen/serverChats` explains). Pushes from that server update the number
+// (the NSE and the silent handler, `K2BadgeStore.swift`). `chats: null` =
+// the phone's own rule (no key); absent = as stored.
+//
 // Signed-in servers only (`pruneBadgeTotals`, on every return to the app):
 // native keeps only the signed-in servers' keys and ignores pushes under
 // any other (a signed-out server, an old badgeKey, a label left from before
@@ -51,12 +62,16 @@ export type ServerTotals = {
   unread: number;
   waiting: number;
   at: number;
-  /** "home": the badge counts this server's Home chats (`counted`). */
-  mode?: "home" | "server";
+  /** "home": the badge counts this server's Home chats (`counted`);
+   *  "chats": the server's own count (`homeChats`). */
+  mode?: "home" | "server" | "chats";
   /** What this server adds to the badge now. */
   counted?: number;
   home?: number;
   tickets?: number;
+  /** The server's own count (`home-badge-chats-v1`), when it keeps one. */
+  homeChats?: number;
+  homeScope?: HomeScopeWord;
 };
 
 /** One server's Home chats for the badge (native `K2BadgeStore.HomeScope`). */
@@ -84,7 +99,13 @@ type PendingSet = {
   tickets?: number;
   /** Settings → Notifications: tickets count toward the badge. */
   ticketsOn?: boolean;
+  /** undefined = keep; null = the phone's own rule; else the server's
+   *  count (`home-badge-chats-v1`). */
+  chats?: ServerChatsWrite | null;
 };
+
+/** A server's own count of the badge's chats, for native. */
+export type ServerChatsWrite = { homeChats: number; homeScope: HomeScopeWord };
 
 export type BadgeTotals = {
   available: boolean;
@@ -265,7 +286,9 @@ function arm(): void {
 /** One server's totals (a live frame, a list fetch, app open). Coalesced;
  *  `waiting` / `home` omitted keep the stored values. `scope`: that
  *  server's Home chats (the badge counts them, not `unread`); null = count
- *  `unread`; omitted = as stored. Never throws. */
+ *  `unread`; omitted = as stored. `chats`: the server's own count
+ *  (`home-badge-chats-v1`); null = the phone's rule; omitted, or numbers
+ *  out of bounds = as stored. Never throws. */
 export function setServerTotals(
   serverId: string,
   totals: {
@@ -273,6 +296,7 @@ export function setServerTotals(
     waiting?: unknown;
     home?: unknown;
     scope?: HomeBadgeScope | null;
+    chats?: { homeChats: unknown; homeScope: unknown } | null;
     tickets?: unknown;
     ticketsOn?: boolean;
   }
@@ -296,6 +320,12 @@ export function setServerTotals(
     if (waiting !== null) value.waiting = waiting;
     if (home !== null) value.home = home;
     if (totals.scope !== undefined) value.scope = totals.scope;
+    if (totals.chats === null) value.chats = null;
+    else if (totals.chats) {
+      const homeChats = chatCount(totals.chats.homeChats);
+      const homeScope = homeScopeWord(totals.chats.homeScope);
+      if (homeChats !== null && homeScope !== null) value.chats = { homeChats, homeScope };
+    }
     const tickets = count(totals.tickets);
     if (tickets !== null) value.tickets = tickets;
     if (typeof totals.ticketsOn === "boolean") value.ticketsOn = totals.ticketsOn;
@@ -314,6 +344,12 @@ function setArgs(key: string, v: PendingSet): Record<string, unknown> {
   else if (v.scope) {
     args.mode = "home";
     args.scope = v.scope;
+  }
+  if (v.chats === null) args.chatsMode = "phone";
+  else if (v.chats) {
+    args.chatsMode = "server";
+    args.homeChats = v.chats.homeChats;
+    args.homeScope = v.chats.homeScope;
   }
   if (v.tickets !== undefined) args.tickets = v.tickets;
   if (v.ticketsOn !== undefined) args.ticketsOn = v.ticketsOn;

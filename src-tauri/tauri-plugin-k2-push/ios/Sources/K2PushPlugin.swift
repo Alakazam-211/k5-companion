@@ -49,7 +49,9 @@
 //     fetches, server removed / signed out). JS also gives each server's
 //     Home scope (`mode` "home" + `scope`: the badge counts Home chats, not
 //     the server's total) or `mode` "server", and the signed-in servers'
-//     keys (`clearServerTotals {keep}`: every other entry goes).
+//     keys (`clearServerTotals {keep}`: every other entry goes). A server
+//     that counts the badge's chats itself (K5 0.47.7) gets `chatsMode`
+//     "server" with `homeChats` + `homeScope`; "phone" = it doesn't.
 // Each sets the icon badge to the new sum and emits `badgeTotals`
 // `{key, subdomain?, badgeKey?, unread, waiting, sum}` so a running UI can
 // update. The store key is the push's `badgeKey` (K2 0.46.1) when present,
@@ -485,7 +487,7 @@ class K2PushPlugin: Plugin {
       if let key = K2BadgeStore.commandKey(key: args.key, subdomain: args.subdomain) {
         sum = K2BadgeStore.set(
           key: key, unread: max(0, args.unread), waiting: args.waiting.map { max(0, $0) },
-          home: args.home.map { max(0, $0) }, scope: args.scopeWrite,
+          home: args.home.map { max(0, $0) }, scope: args.scopeWrite, chats: args.chatsWrite,
           tickets: args.tickets.map { max(0, $0) }, ticketsOn: args.ticketsOn)
       } else {
         sum = K2BadgeStore.currentSum()
@@ -562,10 +564,15 @@ class K2PushPlugin: Plugin {
       }
       var servers: JsonObject = [:]
       for (key, t) in totals.servers {
+        let mode = K2BadgeStore.usesServerChats(t) ? "chats" : (t.scope == nil ? "server" : "home")
         var row: JsonObject = [
           "unread": t.unread, "waiting": t.waiting, "at": Double(t.at),
-          "mode": t.scope == nil ? "server" : "home", "counted": K2BadgeStore.counted(t),
+          "mode": mode, "counted": K2BadgeStore.counted(t),
         ]
+        if let c = t.serverChats {
+          row["homeChats"] = c.homeChats
+          row["homeScope"] = c.homeScope
+        }
         if let home = t.home { row["home"] = home }
         if let tickets = t.tickets { row["tickets"] = tickets }
         servers[key] = row
@@ -1182,9 +1189,12 @@ class K2PushPlugin: Plugin {
         push = u.userInfo
         push["kind"] = "badge"
       }
-      // K2 0.46.8 read hints: a Home-scoped server's badge drops those chats.
+      // K2 0.46.8 read hints: a Home-scoped server's badge drops those chats
+      // (a project chat under its scope key, `p:<group>`).
       let hints = K2DeliveredClear.parseReadHints(push["read"])
-      let readThreads = hints.filter { $0.kind == "thread" }.map { $0.id }
+      let readThreads = hints.compactMap { h -> String? in
+        h.kind == "thread" ? h.id : h.kind == "project" ? "p:" + h.id : nil
+      }
       guard let applied = K2BadgeStore.apply(push: push, source: .silent, read: readThreads) else {
         pushLog("badge push without usable totals, or from a server not signed in here")
         completion(.noData)
@@ -1793,6 +1803,23 @@ private struct ServerTotalsArgs: Decodable {
   let tickets: Int?
   /// Settings → Notifications: tickets count toward the badge (nil = keep).
   let ticketsOn: Bool?
+  /// "server" (with `homeChats` + `homeScope`: the server's own count of
+  /// the badge's chats, K5 0.47.7) or "phone" (it keeps none); nil = keep.
+  let chatsMode: String?
+  let homeChats: Int?
+  let homeScope: String?
+
+  var chatsWrite: K2BadgeStore.ChatsWrite {
+    switch chatsMode {
+    case "phone": return .phone
+    case "server":
+      // Out of bounds or no scope word: not a count, keep what is stored.
+      guard let c = K2BadgeStore.serverChats(homeChats: homeChats.map { NSNumber(value: $0) }, homeScope: homeScope)
+      else { return .keep }
+      return .server(c)
+    default: return .keep
+    }
+  }
 
   var scopeWrite: K2BadgeStore.ScopeWrite {
     switch mode {

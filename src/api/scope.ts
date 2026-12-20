@@ -305,6 +305,10 @@ export const DAEMON_FEATURES = [
   // switch). Owner only; absent → neither switch shows, nothing is asked.
   FEATURE_ADMIN_AGENTS,
   FEATURE_ADMIN_AGENT_SETUP,
+  // K5 0.47.7: the server counts the badge's chats itself (`chats`,
+  // `homeChats`, `homeScope` on the unread answers and pushes). Read by
+  // zen/unreadStore (lib/chatCounts); absent → the phone's own count.
+  "home-badge-chats-v1",
 ] as const;
 
 export type DaemonFeature = (typeof DAEMON_FEATURES)[number];

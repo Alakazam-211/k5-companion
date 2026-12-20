@@ -10,9 +10,11 @@ import {
 } from "../api/threadRead";
 import { learnBadgeKey } from "../lib/badgeKeys";
 import { clearServerTotals, setServerTotals } from "../lib/badgeTotals";
+import { FEATURE_HOME_BADGE_CHATS, parseChatCounts, type ChatCounts, type HomeScopeWord } from "../lib/chatCounts";
 import { clearDelivered, planForEntry, planForSummary } from "../lib/deliveredClear";
-import { ensureHomeAddrs, homeBadgeScopeFor, homeConvsForSweep } from "./homeBadge";
+import { ensureHomeAddrs, homeBadgeScopeFor, homeConvsForSweep, projectChatKey } from "./homeBadge";
 import { badgeTicketsMode, forgetTicketCount, refreshTicketCount, ticketCountFor } from "./badgeTickets";
+import { chatIsNew, countedChats, guessHomeChats, homeChatGroups, newChats, type NewChat } from "./serverChats";
 import { onServerForget, useServersStore } from "../stores/servers";
 import { loginOf, onLoginEnd, signedIn, stillLogin, type Login } from "../stores/serverLogin";
 import {
@@ -28,6 +30,7 @@ import {
   parseUnreadSummary,
   rowKeyOf,
   sameServerUnread,
+  unreadKey,
   withEntry,
   type AddrMap,
   type RowRef,
@@ -56,6 +59,13 @@ import {
 // (or that has no login here) is never asked anything; its slice is
 // dropped and its badge share cleared, so it shows no dots and is left
 // out of the badge.
+//
+// A server that counts the badge's chats itself (K5 0.47.7
+// `home-badge-chats-v1`, `./serverChats`): its summary and read / mute
+// replies carry `homeChats` and `homeScope`, and each write carries the
+// server's number, moved by what changed here since (a read here lowers
+// it at once; the reply's numbers replace the guess). Without the key,
+// the write says so (`chats: null`) and the phone's own rule stays.
 
 export const FEATURE = "thread-read-v1" as const;
 
@@ -151,10 +161,88 @@ function badgeStateOf(serverId: string): { asOf: number; fresh: Record<string, n
 }
 
 function touch(serverId: string, kind: string, id: string): void {
-  if (kind !== "thread" || !id) return;
-  // Told after the summary began, even within the same millisecond.
+  if ((kind !== "thread" && kind !== "project") || !id) return;
+  // Told after the summary began, even within the same millisecond. A
+  // project chat under its Home scope key (`p:<group>`).
   const b = badgeStateOf(serverId);
-  b.fresh[id] = Math.max(Date.now(), b.asOf + 1);
+  b.fresh[kind === "project" ? projectChatKey(id) : id] = Math.max(Date.now(), b.asOf + 1);
+}
+
+/** Does `serverId` count the badge's chats itself (`home-badge-chats-v1`)?
+ *  Only for a login that takes the read routes: a Voice & Chat only login
+ *  keeps its own total (its read route carries no chat counts). */
+export function serverCountsChats(serverId: string | null | undefined): boolean {
+  if (!serverId || !unreadSupported(serverId)) return false;
+  try {
+    return scopeFor(serverId).supports(FEATURE_HOME_BADGE_CHATS);
+  } catch {
+    return false;
+  }
+}
+
+/** Per server: the server's chat counts from its last answer, and the
+ *  conversations with something new then. */
+const chatBase = new Map<string, { counts: ChatCounts; chats: NewChat[] }>();
+/** Per server: Thread conversation → workspace, as answers told (one
+ *  agent's Threads are one chat). Bounded: past this it starts again. */
+const convProjects = new Map<string, Map<string, string>>();
+export const MAX_CONV_PROJECTS = 5000;
+
+function learnProjects(serverId: string, slice: ServerUnread | undefined): void {
+  if (!slice) return;
+  let m = convProjects.get(serverId);
+  for (const e of Object.values(slice.byKey)) {
+    if (e.kind !== "thread" || !e.projectId) continue;
+    if (!m) convProjects.set(serverId, (m = new Map()));
+    if (m.get(e.id) === e.projectId) continue;
+    if (m.size >= MAX_CONV_PROJECTS) m.clear();
+    m.set(e.id, e.projectId);
+  }
+}
+
+function projectOfFor(serverId: string): (conv: string) => string | null {
+  return (conv) => convProjects.get(serverId)?.get(conv) ?? null;
+}
+
+/** The server's numbers in an answer (summary, read or mute reply), for
+ *  the state `slice` now holds. A read still in flight here (not the one
+ *  answered) counts as not read yet on the server: its drop stays in the
+ *  guess until its own reply. Missing or bad numbers change nothing. */
+function noteChatCounts(serverId: string, raw: unknown, slice: ServerUnread | undefined, answered?: string): void {
+  const counts = parseChatCounts(raw);
+  if (!counts) return;
+  learnProjects(serverId, slice);
+  const chats = new Map(newChats(slice).map((c) => [c.key, c.waiting]));
+  for (const [k, slot] of readsInFlight) {
+    if (!k.startsWith(`${serverId}|`) || !slot.wasNew) continue;
+    const key = k.slice(serverId.length + 1);
+    if (key !== answered && !chats.has(key)) chats.set(key, 0);
+  }
+  chatBase.set(serverId, { counts, chats: [...chats].map(([key, waiting]) => ({ key, waiting })) });
+}
+
+/** This server's share as the server counts it: null = the phone's own
+ *  rule (no key, or a login without the read routes); undefined = keep
+ *  what native has (key listed, no usable answer yet); else the server's
+ *  last `homeChats`, moved by what changed here since. `homeConvs`: the
+ *  phone's Home agents' conversations there (null: no Home on the phone).
+ *  Later (`home-agents-v1`, K5 0.47.8): a server that says "all" can be
+ *  told the phone's Home agents here (see `./serverChats`). */
+function chatsWrite(
+  serverId: string,
+  slice: ServerUnread | undefined,
+  homeConvs: readonly string[] | null
+): { homeChats: number; homeScope: HomeScopeWord } | null | undefined {
+  if (!serverCountsChats(serverId)) return null;
+  const b = chatBase.get(serverId);
+  if (!b) return undefined;
+  learnProjects(serverId, slice);
+  const projectOf = projectOfFor(serverId);
+  const word = b.counts.homeScope;
+  const home = word === "home" && homeConvs ? homeChatGroups(homeConvs, projectOf) : null;
+  const before = countedChats(b.chats, word, home, projectOf);
+  const now = countedChats(newChats(slice), word, home, projectOf);
+  return { homeChats: guessHomeChats(b.counts.homeChats, before, now), homeScope: word };
 }
 
 /** Per server: its unread Home chat conversations (people and channels),
@@ -188,7 +276,10 @@ function pushTotals(serverId: string, t: UnreadTotals): void {
   let scope: ReturnType<typeof homeBadgeScopeFor> = null;
   // A Voice & Chat only login keeps its own total (its shared agents).
   if (unreadSupported(serverId)) {
-    scope = homeBadgeScopeFor(serverId, st.servers[serverId], st.addrs[serverId], badgeStateOf(serverId));
+    learnProjects(serverId, st.servers[serverId]);
+    scope = homeBadgeScopeFor(
+      serverId, st.servers[serverId], st.addrs[serverId], badgeStateOf(serverId), projectOfFor(serverId)
+    );
   }
   if (scope?.unmapped.length) {
     void ensureHomeAddrs(serverId, scope.unmapped, (id, addr, conv) => useUnreadStore.getState().noteAddr(id, addr, conv));
@@ -203,6 +294,9 @@ function pushTotals(serverId: string, t: UnreadTotals): void {
       }
     : null;
   const home = homeChatUnread.get(serverId);
+  // The server's own count, where it keeps one (native picks between it
+  // and the Home scope: K2BadgeStore `counted`).
+  const chats = chatsWrite(serverId, st.servers[serverId], scope ? scope.convs : null);
   // Tickets only while Settings says so (off by default).
   const mode = badgeTicketsMode();
   setServerTotals(serverId, {
@@ -210,6 +304,7 @@ function pushTotals(serverId: string, t: UnreadTotals): void {
     waiting: t.waitingTotal,
     ...(home !== undefined ? { home } : {}),
     scope: wire,
+    ...(chats !== undefined ? { chats } : {}),
     tickets: ticketCountFor(serverId, mode),
     ticketsOn: mode !== "off",
   });
@@ -253,13 +348,16 @@ function memOf(serverId: string): Mem {
 }
 
 /** `${serverId}|${key}` → the newest seq asked while a read POST runs
- *  (`null` = "newest now"; `undefined` = nothing more). */
-const readsInFlight = new Map<string, { pending: number | null | undefined }>();
+ *  (`null` = "newest now"; `undefined` = nothing more), and whether that
+ *  chat had something new before this read (`noteChatCounts`). */
+type ReadSlot = { pending: number | null | undefined; wasNew: boolean };
+const readsInFlight = new Map<string, ReadSlot>();
 
 export const useUnreadStore = create<State>((set, get) => {
   /** Forget a server that lost the feature or its login: no dots, and its
    *  share leaves the badge. */
   const drop = (serverId: string) => {
+    chatBase.delete(serverId);
     if (!get().servers[serverId]) return;
     set((s) => {
       const servers = { ...s.servers };
@@ -269,7 +367,8 @@ export const useUnreadStore = create<State>((set, get) => {
     clearServerTotals(serverId);
   };
 
-  const apply = (serverId: string, entry: UnreadEntry, totals: UnreadTotals | null) => {
+  /** `answer`: a read or mute reply (its chat counts replace the guess). */
+  const apply = (serverId: string, entry: UnreadEntry, totals: UnreadTotals | null, answer?: unknown) => {
     memOf(serverId).gen += 1;
     touch(serverId, entry.kind, entry.id);
     set((s) => ({
@@ -278,6 +377,9 @@ export const useUnreadStore = create<State>((set, get) => {
         [serverId]: withEntry(s.servers[serverId] ?? EMPTY_SERVER_UNREAD, entry, totals),
       },
     }));
+    if (answer !== undefined && serverCountsChats(serverId)) {
+      noteChatCounts(serverId, answer, get().servers[serverId], unreadKey(entry.kind, entry.id));
+    }
     // No totals (an older frame): the Home count may still have moved.
     const after = get().servers[serverId];
     if (totals) pushTotals(serverId, totals);
@@ -333,6 +435,10 @@ export const useUnreadStore = create<State>((set, get) => {
         if (!sameServerUnread(get().servers[serverId], next)) {
           set((s) => ({ servers: { ...s.servers, [serverId]: next } }));
         }
+        // The server's own chat count (home-badge-chats-v1): taken only
+        // from an answer no frame or reply overtook (the next read takes it).
+        if (!serverCountsChats(serverId)) chatBase.delete(serverId);
+        else if (fresh) noteChatCounts(serverId, r.data, next);
         pushTotals(serverId, next);
         // Tickets on the badge (only when switched on): read alongside.
         void refreshBadgeTickets(serverId);
@@ -379,7 +485,7 @@ export const useUnreadStore = create<State>((set, get) => {
         running.pending = seq === undefined || p === null ? null : Math.max(p ?? 0, seq);
         return;
       }
-      const slot: { pending: number | null | undefined } = { pending: undefined };
+      const slot: ReadSlot = { pending: undefined, wasNew: chatIsNew(before) };
       readsInFlight.set(slotKey, slot);
       const login = loginOf(serverId);
       // Read here: the badge drops and the chat's notifications go at once
@@ -406,7 +512,7 @@ export const useUnreadStore = create<State>((set, get) => {
         const entry = parseUnreadEntry(r.data, ref.kind);
         if (entry && sameLoginNow(serverId, login)) {
           acked = entry.lastReadSeq;
-          apply(serverId, entry, parseTotals(r.data));
+          apply(serverId, entry, parseTotals(r.data), r.data);
         }
       } catch {
         // Put the truth back.
@@ -531,7 +637,7 @@ export const useUnreadStore = create<State>((set, get) => {
         const entry = parseUnreadEntry(r.data, ref.kind);
         if (entry && sameLoginNow(serverId, login)) {
           if (ref.kind === "thread" && ref.addr) get().noteAddr(serverId, ref.addr, entry.id);
-          apply(serverId, entry, parseTotals(r.data));
+          apply(serverId, entry, parseTotals(r.data), r.data);
         }
         return true;
       } catch {
@@ -557,6 +663,8 @@ function dropLogin(id: string): void {
   mem.delete(id);
   badgeState.delete(id);
   homeChatUnread.delete(id);
+  chatBase.delete(id);
+  convProjects.delete(id);
   forgetTicketCount(id);
   for (const k of [...readsInFlight.keys()]) if (k.startsWith(`${id}|`)) readsInFlight.delete(k);
   for (const k of [...sharedCursors.keys()]) if (k.startsWith(`${id}|`)) sharedCursors.delete(k);
@@ -601,6 +709,8 @@ export function __resetUnreadStoreForTests(): void {
   mem.clear();
   badgeState.clear();
   homeChatUnread.clear();
+  chatBase.clear();
+  convProjects.clear();
   readsInFlight.clear();
   sharedCursors.clear();
   sharedReads.clear();
