@@ -128,6 +128,17 @@ a DM gone.
   received). Their ranking history starts over once; a suggestion left
   from an old name is gone. A received channel message isn't redone (it
   names its sender): that channel comes back with its next message.
+- One at a time: the app queues one server's prunes and forgets one
+  after the other, and the plugin holds its share queue until a prune
+  (with its cleanup's donations), a forget or a clear is done. Only one
+  cleanup per server is in flight (`cleaning`, released after 2 minutes
+  if it never finished), and when its delete is done it donates from the
+  log as it is then: nothing another prune found gone or a forget removed
+  meanwhile, and nothing for a server no longer in the snapshot.
+- A read counts only for the login that asked it: one that lands after a
+  sign-out or a sign-in as someone else notes nothing. A login ending (not
+  the same person's new token) drops its reads and deletes the server's
+  suggestions (`forget`).
 - Not covered: donations from before the share sheet (ids `thread:…`,
   `hc:…` without a group) can only go with `clear`; K2Share opens the list
   for them, saying the suggestion is from an older version.

@@ -132,6 +132,55 @@ do {
   check(other.cleanup, "another server has its own cleanup")
 }
 
+// ── Two prunes of one server while its cleanup is in flight ────────────
+// The agents read starts the one-time cleanup (it will donate the legacy
+// entries again once the server group is deleted); the chat read prunes a
+// DM meanwhile. That DM must not come back, and no second cleanup starts.
+
+do {
+  var log = T.DonatedLog()
+  log.entries = [
+    "s1|dm|gone-dm": entry("Old DM", "in", at: 10, g: nil),
+    "s1|agent|kept": entry("Kept", at: 20, g: nil),
+  ]
+  let a = T.planPrune(&log, T.PruneRequest(server: "s1", kinds: [.agent], keep: ["s1|agent|kept"], readAt: 100), now: 200)
+  check(a.cleanup && a.redonate.contains("s1|dm|gone-dm"), "race: the first prune plans the cleanup")
+  let b = T.planPrune(&log, T.PruneRequest(server: "s1", kinds: [.dm, .channel], keep: [], readAt: 100), now: 201)
+  check(b.gone == ["s1|dm|gone-dm"], "race: the second prune finds the DM gone")
+  check(!b.cleanup, "race: no second cleanup while one is in flight")
+  // The first prune's delete is done: it donates from the log as it is now.
+  let aNow = T.cleanupNow(a, log: log, server: "s1")
+  check(aNow.redonate == ["s1|agent|kept"], "race: the DM found gone meanwhile isn't donated again (\(aNow.redonate))")
+  let seeds = K2ShareDonations.cleanupDonations(
+    aNow, server: "s1", targets: [K2ShareDonations.Target(id: "s1|dm|gone-dm", title: "Old DM", seed: "in")])
+  check(seeds.map { $0.0.id } == ["s1|agent|kept"], "race: nor seeded again (\(seeds.map { $0.0.id }))")
+  T.noteCleaned(&log, server: "s1", at: 300)
+  check(log.cleaning == nil && log.cleaned?["s1"] == 300, "race: cleanup done, marker cleared")
+  check(T.isGone("s1|dm|gone-dm", in: log), "race: the DM stays gone")
+}
+
+do {
+  // A forget during the cleanup: nothing of the server is donated again.
+  var log = T.DonatedLog()
+  log.entries = ["s1|agent|kept": entry("Kept", at: 20, g: nil)]
+  let a = T.planPrune(&log, T.PruneRequest(server: "s1", kinds: [.agent], keep: ["s1|agent|kept"], readAt: 100), now: 200)
+  _ = T.forgetDonated(&log, server: "s1")
+  check(T.cleanupNow(a, log: log, server: "s1").redonate.isEmpty, "forget mid-cleanup: nothing donated again")
+  check(log.cleaning == nil, "forget mid-cleanup: marker cleared")
+
+  // A failed delete, or a cleanup that never finished, lets the next one run.
+  var l2 = T.DonatedLog()
+  l2.entries = ["s1|agent|kept": entry("Kept", at: 20, g: nil)]
+  _ = T.planPrune(&l2, T.PruneRequest(server: "s1", kinds: [.agent], keep: ["s1|agent|kept"], readAt: 100), now: 200)
+  T.noteCleanupFailed(&l2, server: "s1")
+  check(T.planPrune(&l2, T.PruneRequest(server: "s1", kinds: [.agent], keep: ["s1|agent|kept"], readAt: 100), now: 210).cleanup,
+    "failed delete: the next prune cleans up")
+  check(!T.planPrune(&l2, T.PruneRequest(server: "s1", kinds: [.agent], keep: ["s1|agent|kept"], readAt: 100), now: 220).cleanup,
+    "in flight again: no second")
+  check(T.planPrune(&l2, T.PruneRequest(server: "s1", kinds: [.agent], keep: ["s1|agent|kept"], readAt: 100), now: 210 + T.cleanupStaleAfter).cleanup,
+    "a cleanup that never finished stops holding the next one back")
+}
+
 // ── After `clear` nothing is grouped by a server id ────────────────────
 
 do {
@@ -181,6 +230,8 @@ do {
   ]
   log.ev = ["s1|agent|old", "s2|agent|old"]
   log.gone = ["s1|agent|z": 5, "s2|agent|z": 5]
+  check(T.forgetDonated(&log, server: "s1|agent").isEmpty, "forget: a server id with | is refused")
+  check(log.entries.count == 3, "forget refused: nothing removed")
   let groups = T.forgetDonated(&log, server: "s1")
   check(groups == ["s1|agent|a", "s1|agent|old"], "forget: its conversations' groups (\(groups))")
   check(log.entries.keys.sorted() == ["s2|agent|c"], "forget: only the other server stays")

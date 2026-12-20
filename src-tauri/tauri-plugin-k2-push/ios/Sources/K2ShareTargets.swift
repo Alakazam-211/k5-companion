@@ -344,10 +344,14 @@ public enum K2ShareTargets {
     /// their interactions, grouped by the id, may still be there: a removed
     /// server deletes them too. Capped (`evictedMax`).
     public var ev: [String]?
+    /// Server id → when its one-time cleanup began and hasn't finished: no
+    /// other prune starts one meanwhile (`cleanupStaleAfter`).
+    public var cleaning: [String: Double]?
 
     public init(
       v: Int = 1, seededAt: Double? = nil, seededIn: Int? = nil, entries: [String: Donated] = [:],
-      cleaned: [String: Double]? = nil, legacyFree: Bool? = nil, gone: [String: Double]? = nil, ev: [String]? = nil
+      cleaned: [String: Double]? = nil, legacyFree: Bool? = nil, gone: [String: Double]? = nil, ev: [String]? = nil,
+      cleaning: [String: Double]? = nil
     ) {
       self.v = v
       self.seededAt = seededAt
@@ -357,8 +361,13 @@ public enum K2ShareTargets {
       self.legacyFree = legacyFree
       self.gone = gone
       self.ev = ev
+      self.cleaning = cleaning
     }
   }
+
+  /// A cleanup that began this long ago and never finished (the app was
+  /// stopped) no longer holds the next one back.
+  public static let cleanupStaleAfter: TimeInterval = 2 * 60
 
   /// How long the one-time refresh stays open after it began.
   public static let seedWindow: TimeInterval = 10 * 60
@@ -554,8 +563,12 @@ public enum K2ShareTargets {
       for id in plan.gone { gone[id] = now }
       log.gone = gone
     }
-    if log.legacyFree != true && log.cleaned?[server] == nil {
+    let inFlight = log.cleaning?[server].map { now - $0 < cleanupStaleAfter } ?? false
+    if log.legacyFree != true && log.cleaned?[server] == nil && !inFlight {
       plan.cleanup = true
+      var cleaning = log.cleaning ?? [:]
+      cleaning[server] = now
+      log.cleaning = cleaning
       let prefix = server + "|"
       let legacy = log.entries.filter { $0.key.hasPrefix(prefix) && $0.value.g != true }
       plan.redonate = legacy.sorted { ($0.value.at, $0.key) < ($1.value.at, $1.key) }.map { $0.key }
@@ -570,6 +583,35 @@ public enum K2ShareTargets {
     var cleaned = log.cleaned ?? [:]
     cleaned[server] = at
     log.cleaned = cleaned
+    endCleaning(&log, server: server)
+  }
+
+  /// The cleanup's delete failed: the next prune tries again.
+  public static func noteCleanupFailed(_ log: inout DonatedLog, server: String) {
+    endCleaning(&log, server: server)
+  }
+
+  static func endCleaning(_ log: inout DonatedLog, server: String) {
+    log.cleaning?[server] = nil
+    if log.cleaning?.isEmpty == true { log.cleaning = nil }
+  }
+
+  /// The cleanup's donations as the log stands when its delete is done
+  /// (pure): only entries still logged, still grouped by the server id and
+  /// not found gone. Another prune of the server, a forget or a newer
+  /// donation may have changed the log since `planPrune`.
+  public static func cleanupNow(_ plan: PrunePlan, log: DonatedLog, server: String) -> PrunePlan {
+    var now = plan
+    let prefix = server + "|"
+    now.redonate = plan.redonate.filter { id in
+      guard let e = log.entries[id] else { return false }
+      return e.g != true && log.gone?[id] == nil
+    }
+    now.redonateEntries = Dictionary(uniqueKeysWithValues: now.redonate.compactMap { id in log.entries[id].map { (id, $0) } })
+    now.known = Set(log.entries.keys.filter { $0.hasPrefix(prefix) })
+    let goneNow = (log.gone ?? [:]).keys.filter { $0.hasPrefix(prefix) }
+    now.gone = plan.gone + goneNow.filter { !plan.gone.contains($0) }.sorted()
+    return now
   }
 
   /// Was this conversation found gone (and not donated again since)?
@@ -586,7 +628,7 @@ public enum K2ShareTargets {
   /// groups to delete (its conversations', besides the server's own).
   public static func forgetDonated(_ log: inout DonatedLog, server: String) -> [String] {
     let s = server.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !s.isEmpty else { return [] }
+    guard !s.isEmpty, !s.contains("|") else { return [] }
     let prefix = s + "|"
     var groups: [String] = []
     for key in log.entries.keys.sorted() where key.hasPrefix(prefix) {
@@ -621,6 +663,7 @@ public enum K2ShareTargets {
       log.seededAt = 0
       log.ev = nil
       log.gone = nil
+      log.cleaning = nil
       log.legacyFree = true
     }
   }

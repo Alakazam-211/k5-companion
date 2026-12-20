@@ -165,15 +165,28 @@ describe("keeping it current", () => {
     stop();
   });
 
-  it("signing out, or in as someone else, drops that server's reads", async () => {
+  it("signing out drops that server's reads and its suggestions", async () => {
     const stop = startShareTargets();
     noteShareAgentsRead("s1", ["atlas"], Date.now());
     expect(sharePruneRequests(new Set(["s1"]), Date.now())).toHaveLength(1);
-    useServersStore.setState({ tokens: { s1: "another" } });
-    expect(sharePruneRequests(new Set(["s1"]), Date.now())).toEqual([]);
-    noteShareAgentsRead("s1", ["atlas"], Date.now());
     useServersStore.setState({ tokens: {} });
     expect(sharePruneRequests(new Set(["s1"]), Date.now())).toEqual([]);
+    expect(share.forgetShareServer).toHaveBeenCalledWith("s1");
+    stop();
+  });
+
+  it("signing in as someone else drops them too; the same person's new token doesn't", async () => {
+    const stop = startShareTargets();
+    noteShareAgentsRead("s1", ["atlas"], Date.now());
+    useServersStore.setState({ tokens: { s1: "refreshed" } });
+    expect(sharePruneRequests(new Set(["s1"]), Date.now())).toHaveLength(1);
+    expect(share.forgetShareServer).not.toHaveBeenCalled();
+    useServersStore.setState((st) => ({
+      tokens: { s1: "theirs" },
+      servers: st.servers.map((x) => (x.id === "s1" ? { ...x, username: "kim" } : x)),
+    }));
+    expect(sharePruneRequests(new Set(["s1"]), Date.now())).toEqual([]);
+    expect(share.forgetShareServer).toHaveBeenCalledWith("s1");
     stop();
   });
 

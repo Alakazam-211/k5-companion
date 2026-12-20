@@ -250,8 +250,14 @@ public enum K2ShareDonations {
   /// way each was last donated, its logged conversations still there that
   /// were grouped that way, and the app's `seed`ed ones the log doesn't
   /// know (`targets`: the app's current names and pictures).
+  ///
+  /// `done` comes once everything is finished, the cleanup's donations
+  /// too: the plugin starts the next share op only then. A cleanup re-reads
+  /// the log when its delete is done (`cleanupNow`), and donates nothing
+  /// for a server no longer saved (`stillSaved`: the snapshot lists it).
   public static func prune(
     _ req: K2ShareTargets.PruneRequest, targets: [Target] = [], now: Date = Date(),
+    stillSaved: @escaping (String) -> Bool = { K2ShareTargets.readSnapshot()?.server($0) != nil },
     done: ((PruneResult) -> Void)? = nil
   ) {
     let t0 = now.timeIntervalSince1970
@@ -277,10 +283,20 @@ public enum K2ShareDonations {
     INInteraction.delete(with: server) { error in
       defer { wait.leave() }
       // Not deleted: tried again at the next prune.
-      guard error == nil else { return }
+      guard error == nil else {
+        K2ShareTargets.withDonatedLog { K2ShareTargets.noteCleanupFailed(&$0, server: server) }
+        return
+      }
       cleaned = true
-      K2ShareTargets.withDonatedLog { K2ShareTargets.noteCleaned(&$0, server: server, at: t0) }
-      let again = cleanupDonations(plan, server: server, targets: targets)
+      // The log as it is now: what another prune found gone, or a forget
+      // removed, meanwhile is not donated again.
+      let current =
+        K2ShareTargets.withDonatedLog { log -> K2ShareTargets.PrunePlan in
+          K2ShareTargets.noteCleaned(&log, server: server, at: t0)
+          return K2ShareTargets.cleanupNow(plan, log: log, server: server)
+        } ?? plan
+      guard stillSaved(server) else { return }
+      let again = cleanupDonations(current, server: server, targets: targets)
       for (t, incoming) in again {
         wait.enter()
         donate(t, incoming: incoming, cached: cachedPicture(t)) { _ in wait.leave() }

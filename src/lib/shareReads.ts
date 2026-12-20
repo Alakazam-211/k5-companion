@@ -145,6 +145,14 @@ export function markSharePruneSent(req: SharePruneRequest): void {
   if (r && r.startedAt === req.readAt) used.set(key(req.server, part), r.seq);
 }
 
+/** Is this prune's read still the latest of its server and part (not
+ *  dropped by a login ending, nor replaced)? A prune queued behind another
+ *  of the same server checks this at its turn. */
+export function sharePruneStillDue(req: SharePruneRequest): boolean {
+  const part: ShareReadPart = req.kinds.includes("agent") ? "agents" : "chat";
+  return reads.get(key(req.server, part))?.startedAt === req.readAt;
+}
+
 /** This prune failed to go: tried again with the next snapshot. */
 export function unmarkSharePruneSent(req: SharePruneRequest): void {
   const part: ShareReadPart = req.kinds.includes("agent") ? "agents" : "chat";

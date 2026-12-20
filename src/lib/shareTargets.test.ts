@@ -52,7 +52,7 @@ import {
   type ShareServer,
 } from "./shareTargets";
 import { __setAvatarCacheDepsForTests, flushAvatarCache, queueShareAvatars, shareAvatarKey } from "./avatarCache";
-import { __resetShareReadsForTests, noteShareAgentsRead, noteShareChatRead, SHARE_READ_FRESH_MS } from "./shareReads";
+import { __resetShareReadsForTests, forgetShareReads, noteShareAgentsRead, noteShareChatRead, SHARE_READ_FRESH_MS } from "./shareReads";
 
 const S1: ShareServer = { id: "s1", url: "https://box.k2.dev", label: "Box", role: null, attachments: true, clientMsgId: true, homeChatFiles: true };
 const S2: ShareServer = { id: "s2", url: "https://other.example.com", label: "other.example.com", role: "voice_chat", attachments: false, clientMsgId: false };
@@ -493,11 +493,12 @@ describe("suggestions of conversations that no longer exist (prune)", () => {
       .map((c) => c[1] as Record<string, unknown> & { targets: Record<string, unknown>[] });
   }
 
-  it("a complete agent read goes to the native prune with the addresses that exist and that server's look", () => {
+  it("a complete agent read goes to the native prune with the addresses that exist and that server's look", async () => {
     __setShareIosForTests(true);
     refreshShareDonations(snap(), NOW);
     noteShareAgentsRead("s1", ["k5-companion", "helper"], NOW - 1_000);
     expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
     const [p] = prunes();
     expect(p).toMatchObject({
       op: "prune",
@@ -514,13 +515,14 @@ describe("suggestions of conversations that no longer exist (prune)", () => {
     expect(p.targets.find((t) => t.id === "s1|agent|k5-companion")).toMatchObject({ title: "K5 Companion", seed: "in" });
   });
 
-  it("each read goes once; a newer read goes again", () => {
+  it("each read goes once; a newer read goes again", async () => {
     __setShareIosForTests(true);
     noteShareAgentsRead("s1", ["k5-companion"], NOW);
     expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(1);
     expect(pruneShareDonations(SIGNED_IN, NOW)).toBe(0);
     noteShareChatRead("s1", "live", [{ conv: "42" }], NOW + 1);
     expect(pruneShareDonations(SIGNED_IN, NOW + 2)).toBe(1);
+    await new Promise((r) => setTimeout(r, 0));
     expect(prunes()[1]).toMatchObject({ server: "s1", kinds: ["dm", "channel"], keep: ["s1|dm|42", "s1|channel|42"] });
   });
 
@@ -532,6 +534,57 @@ describe("suggestions of conversations that no longer exist (prune)", () => {
     expect(pruneShareDonations(new Set(["s2"]), NOW)).toBe(0);
     expect(pruneShareDonations(SIGNED_IN, NOW + SHARE_READ_FRESH_MS + 1)).toBe(0);
     expect(prunes()).toEqual([]);
+  });
+
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const ops = (op: string) =>
+    core.invoke.mock.calls.filter((c) => (c[1] as { op?: string } | undefined)?.op === op).map((c) => c[1] as Record<string, unknown>);
+
+  it("one server's prunes and forget go one at a time (a cleanup is never raced); other servers don't wait", async () => {
+    __setShareIosForTests(true);
+    const gates: (() => void)[] = [];
+    core.invoke.mockImplementation(async (...a: unknown[]) => {
+      const op = (a[1] as { op?: string } | undefined)?.op;
+      if (op === "prune" || op === "forget") await new Promise<void>((r) => gates.push(r));
+      return { ok: true };
+    });
+    noteShareAgentsRead("s1", ["a"], NOW);
+    noteShareChatRead("s1", "live", [{ conv: "9" }], NOW + 1);
+    noteShareAgentsRead("s2", ["b"], NOW);
+    expect(pruneShareDonations(SIGNED_IN, NOW + 2)).toBe(3);
+    await tick();
+    const sent = () => ops("prune").map((p) => `${p.server}:${(p.kinds as string[])[0]}`);
+    expect(sent()).toEqual(["s1:agent", "s2:agent"]);
+    const forgot = forgetShareServer("s1");
+    await tick();
+    expect(ops("forget")).toEqual([]);
+    gates[0](); // s1's agent prune (and its cleanup) finished
+    await tick();
+    expect(sent()).toEqual(["s1:agent", "s2:agent", "s1:dm"]);
+    expect(ops("forget")).toEqual([]);
+    gates[2](); // s1's chat prune finished
+    await tick();
+    expect(ops("forget")).toEqual([{ op: "forget", server: "s1" }]);
+    gates[3]();
+    gates[1]();
+    await forgot;
+  });
+
+  it("a queued prune whose read was dropped meanwhile (the login ended) doesn't go", async () => {
+    __setShareIosForTests(true);
+    const gates: (() => void)[] = [];
+    core.invoke.mockImplementation(async (...a: unknown[]) => {
+      if ((a[1] as { op?: string } | undefined)?.op === "prune") await new Promise<void>((r) => gates.push(r));
+      return { ok: true };
+    });
+    noteShareAgentsRead("s1", ["a"], NOW);
+    noteShareChatRead("s1", "live", [{ conv: "9" }], NOW + 1);
+    expect(pruneShareDonations(SIGNED_IN, NOW + 2)).toBe(2);
+    await tick();
+    forgetShareReads("s1");
+    gates[0]();
+    await tick();
+    expect(ops("prune")).toHaveLength(1);
   });
 
   it("a failed or refused call is tried again with the next snapshot", async () => {

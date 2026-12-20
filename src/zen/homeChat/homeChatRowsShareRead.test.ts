@@ -47,6 +47,23 @@ describe("refreshChatSummary and the share sheet", () => {
     ]);
   });
 
+  it("a summary that lands after the login changed notes nothing", async () => {
+    let release: () => void = () => {};
+    api.fetchHomeChatSummary.mockImplementation(async () => {
+      await new Promise<void>((r) => (release = r));
+      return { ok: true, chat: "live", convs: [row("42", "dm")] };
+    });
+    const read = refreshChatSummary("s1");
+    await Promise.resolve();
+    useServersStore.setState((st) => ({
+      tokens: { s1: "tok2" },
+      servers: st.servers.map((x) => ({ ...x, username: "someone" })),
+    }));
+    release();
+    await read;
+    expect(sharePruneRequests(new Set(["s1"]), T0)).toEqual([]);
+  });
+
   it("a summary while the chat link isn't live, or a failed read, notes nothing", async () => {
     api.fetchHomeChatSummary.mockResolvedValue({ ok: true, chat: "connecting", convs: [] });
     await refreshChatSummary("s1");

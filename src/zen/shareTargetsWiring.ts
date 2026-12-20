@@ -32,6 +32,7 @@ import { useAgentPictures } from "./agentPictureStore";
 import { usePersonPictures } from "./homeChat/personPictures";
 import { queueSharePictures, startSharePictures } from "./sharePictures";
 import { forgetShareReads, onShareRead } from "../lib/shareReads";
+import { onLoginEnd } from "../stores/serverLogin";
 
 // The share sheet's snapshot (lib/shareTargets.ts), kept current from the
 // app's own stores: the saved servers with a login, each server's agents
@@ -188,14 +189,18 @@ export function startShareTargets(): () => void {
   const stops: (() => void)[] = [];
   const kick = () => scheduleShareSnapshot();
   stops.push(useServersStore.subscribe((s, p) => {
-    if (s.tokens !== p.tokens) {
-      // Signed out or in again: reads made with the old login go.
-      for (const id of new Set([...Object.keys(s.tokens), ...Object.keys(p.tokens)])) {
-        if ((s.tokens[id] ?? "") !== (p.tokens[id] ?? "")) forgetShareReads(id);
-      }
-    }
     if (s.servers !== p.servers || s.tokens !== p.tokens) kick();
   }));
+  // Signed out, or in as someone else (not the same person's new token):
+  // that login's reads and its suggestions go, so the next login never
+  // prunes with them or donates its conversations again.
+  stops.push(
+    onLoginEnd((id) => {
+      forgetShareReads(id);
+      void forgetShareServer(id);
+      kick();
+    })
+  );
   stops.push(useZenStore.subscribe((s, p) => {
     if (s.agents !== p.agents || s.lastAtByKey !== p.lastAtByKey || s.agentSource !== p.agentSource) kick();
   }));

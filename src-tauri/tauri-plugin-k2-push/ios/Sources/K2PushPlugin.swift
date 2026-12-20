@@ -1012,23 +1012,33 @@ class K2PushPlugin: Plugin {
           id: $0.id, title: $0.title, avatarKey: $0.avatarKey, color: $0.color, initials: $0.initials, ext: $0.ext,
           seed: $0.seed)
       }
-      K2PushPlugin.shareQueue.async {
+      K2PushPlugin.onShareQueue { finished in
         // Only a server the app's snapshot lists (signed in; written
         // before this on the same queue).
         guard K2ShareTargets.readSnapshot()?.server(server) != nil else {
           invoke.resolve(["ok": false])
+          finished()
           return
         }
         K2ShareDonations.prune(req, targets: targets) { r in
           invoke.resolve(["ok": true, "gone": r.gone, "cleaned": r.cleaned, "redonated": r.redonated])
+          finished()
         }
       }
     case "forget":
-      K2ShareDonations.forget(server: args.server ?? "") { ok in invoke.resolve(["ok": ok]) }
+      K2PushPlugin.onShareQueue { finished in
+        K2ShareDonations.forget(server: args.server ?? "") { ok in
+          invoke.resolve(["ok": ok])
+          finished()
+        }
+      }
     case "clear":
-      K2PushPlugin.shareQueue.async {
+      K2PushPlugin.onShareQueue { finished in
         K2ShareTargets.clearSnapshot()
-        K2ShareDonations.forgetAll { ok in invoke.resolve(["ok": ok]) }
+        K2ShareDonations.forgetAll { ok in
+          invoke.resolve(["ok": ok])
+          finished()
+        }
       }
     default:
       invoke.reject("shareOp: unknown op \(args.op)")
@@ -1036,6 +1046,18 @@ class K2PushPlugin: Plugin {
   }
 
   private static let shareQueue = DispatchQueue(label: "com.alakazamlabs.k2so.companion.share", qos: .utility)
+
+  /// Run `work` on the share queue and hold the queue until it calls
+  /// `finished` (at most a minute): a prune's cleanup, a forget and a
+  /// clear finish before the next share op starts, so two can't race on
+  /// one server's donations. Nothing `work` waits for runs on this queue.
+  private static func onShareQueue(_ work: @escaping (@escaping () -> Void) -> Void) {
+    shareQueue.async {
+      let sem = DispatchSemaphore(value: 0)
+      work { sem.signal() }
+      _ = sem.wait(timeout: .now() + 60)
+    }
+  }
 
   // ── Sealed push keys (K2 0.46.3 push-e2e-v1) ────────────────────────
 

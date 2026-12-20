@@ -4,7 +4,7 @@ import { avatarKey, personAvatarKey, queuedAvatarRev, shareAvatarKey, subdomainO
 import { useServersStore } from "../stores/servers";
 import { skinInitials } from "../zen/agentRow";
 import { uploadDirOf, workspaceHandleOf } from "../zen/composerAttach";
-import { markSharePruneSent, sharePruneRequests, unmarkSharePruneSent } from "./shareReads";
+import { markSharePruneSent, sharePruneRequests, sharePruneStillDue, unmarkSharePruneSent } from "./shareReads";
 
 // iOS share sheet targets (the Share extension, K2Share; docs/ios-share-extension.md).
 //
@@ -309,6 +309,21 @@ export function __setShareIosForTests(on: boolean | null): void {
 
 let lastSnapshot: string | null = null;
 
+/** Per server, the last native prune or forget queued: the next one starts
+ *  only once it is done (a prune's one-time cleanup donates again after an
+ *  async delete; another prune or a forget of the same server meanwhile
+ *  would race it). The plugin holds its own queue the same way. */
+const serverChains = new Map<string, Promise<void>>();
+
+function onServerChain(serverId: string, run: () => Promise<void>): Promise<void> {
+  const next = (serverChains.get(serverId) ?? Promise.resolve()).then(run).catch(() => {});
+  serverChains.set(serverId, next);
+  void next.then(() => {
+    if (serverChains.get(serverId) === next) serverChains.delete(serverId);
+  });
+  return next;
+}
+
 /** Write the snapshot for the extension, when it changed. Never throws. */
 export async function writeShareSnapshot(snap: ShareSnapshot): Promise<boolean> {
   if (!onIos()) return false;
@@ -329,11 +344,14 @@ export async function writeShareSnapshot(snap: ShareSnapshot): Promise<boolean> 
 export async function forgetShareServer(serverId: string): Promise<void> {
   forgetSent(serverId);
   if (!onIos() || !serverId) return;
-  try {
-    await invoke(PLUGIN, { op: "forget", server: serverId });
-  } catch {
-    /* best effort */
-  }
+  // After any prune of it already queued.
+  await onServerChain(serverId, async () => {
+    try {
+      await invoke(PLUGIN, { op: "forget", server: serverId });
+    } catch {
+      /* best effort */
+    }
+  });
 }
 
 // ── Sends: recency + donations ──────────────────────────────────────────
@@ -582,8 +600,10 @@ export function refreshShareDonations(conversations: ReadonlyArray<ShareConversa
 
 /** Send each complete, fresh list read of a signed-in server not sent yet
  *  to the native `prune`, with that server's snapshot conversations (how
- *  they look now, for the one-time cleanup's donations). iOS only; never
- *  throws. Returns how many went. */
+ *  they look now, for the one-time cleanup's donations). One server's
+ *  prunes go one at a time, each after the last finished; one whose read
+ *  was dropped meanwhile (the login ended) doesn't go. iOS only; never
+ *  throws. Returns how many were queued. */
 export function pruneShareDonations(signedIn: ReadonlySet<string>, now = Date.now()): number {
   try {
     if (!onIos()) return 0;
@@ -598,11 +618,15 @@ export function pruneShareDonations(signedIn: ReadonlySet<string>, now = Date.no
         const t = shareRefreshTarget(c, sent, now);
         if (t) targets.push(t);
       }
-      void invoke<{ ok?: boolean }>(PLUGIN, { op: "prune", ...req, targets })
-        .then((r) => {
+      void onServerChain(req.server, async () => {
+        if (!sharePruneStillDue(req)) return;
+        try {
+          const r = await invoke<{ ok?: boolean }>(PLUGIN, { op: "prune", ...req, targets });
           if (!r?.ok) unmarkSharePruneSent(req);
-        })
-        .catch(() => unmarkSharePruneSent(req));
+        } catch {
+          unmarkSharePruneSent(req);
+        }
+      });
     }
     return reqs.length;
   } catch {
@@ -622,6 +646,7 @@ export function __resetShareTargetsForTests(): void {
   refreshed.clear();
   lastConversations = [];
   oldKeyGone = false;
+  serverChains.clear();
   try {
     globalThis.localStorage?.removeItem(SENT_KEY);
     globalThis.localStorage?.removeItem(OLD_REDONATED_KEY);

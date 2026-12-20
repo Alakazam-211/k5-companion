@@ -172,6 +172,7 @@ import { deltaSupported } from "../api/threadDelta";
 import { entryForRow, type RowRef } from "./unread";
 import { useUnreadStore } from "./unreadStore";
 import { noteShareAgentsRead } from "../lib/shareReads";
+import { loginOf, stillLogin } from "../stores/serverLogin";
 import { RETURN_HOLD_MS, holdFirstPaint, knownServerNewest } from "./returnHold";
 import { installChatCacheWiring } from "./chatCacheWiring";
 import { attachRefreshDue } from "./attachmentRefresh";
@@ -1298,6 +1299,7 @@ async function hydrateSharedAgents(
   if (zenId() !== scope.id) return;
   let shared: Awaited<ReturnType<typeof loadSharedRows>>;
   const sharedAskedAt = Date.now();
+  const sharedLogin = loginOf(scope.id);
   try {
     shared = await loadSharedRows(scope);
   } catch (e) {
@@ -1351,7 +1353,8 @@ async function hydrateSharedAgents(
   sharedListAt.set(scope.id, Date.now());
   noteSharedConversations(scope.id, shared);
   // The whole shared list: the share sheet drops suggestions of agents gone.
-  noteShareAgentsRead(scope.id, agents.map((a) => a.addr ?? ""), sharedAskedAt);
+  // Only for the login that asked (not one that ended or changed since).
+  if (stillLogin(scope.id, sharedLogin)) noteShareAgentsRead(scope.id, agents.map((a) => a.addr ?? ""), sharedAskedAt);
   set({
     agentSource: "live",
     agents,
@@ -2014,6 +2017,7 @@ export const useZenStore = create<ZenState>((set, get) => ({
     }
     try {
       const listAskedAt = Date.now();
+      const listLogin = loginOf(scope.id);
       const [rAgents, rProjectsRead, rGroups, rSessions] = await Promise.all([
         getAgentList(scope),
         getCliProjectsList(scope),
@@ -2089,7 +2093,8 @@ export const useZenStore = create<ZenState>((set, get) => ({
       writeRememberedSidecars(scope.id, built.remember);
       // Every address, when complete: the share sheet drops suggestions of
       // agents gone (a new address, removed).
-      noteShareAgentsRead(scope.id, built.addresses, listAskedAt);
+      // Only for the login that asked (not one that ended or changed since).
+      if (stillLogin(scope.id, listLogin)) noteShareAgentsRead(scope.id, built.addresses, listAskedAt);
       const { serverProjects, chatSessions, notices } = built;
       // A sidecar this phone just spawned keeps its PTY id and harness
       // even when the session list does not name it (an older server).

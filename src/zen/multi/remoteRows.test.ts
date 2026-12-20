@@ -206,6 +206,38 @@ describe("loadServerRows: the share sheet's complete reads", () => {
     ]);
   });
 
+  it("a load that lands after B's login changed (signed out, someone else) notes nothing", async () => {
+    const changes: { tokens: Record<string, string>; user?: string }[] = [
+      { tokens: { sa: "ta" } },
+      { tokens: { sa: "ta", sb: "tb2" }, user: "someone" },
+    ];
+    for (const change of changes) {
+      __resetShareReadsForTests();
+      okAll();
+      useServersStore.setState({
+        servers: [
+          { id: "sa", nickname: "Alpha", url: "https://a.k2.dev", username: "u", rememberPassword: false },
+          { id: "sb", nickname: "Bravo", url: "https://b.k2.dev", username: "u", rememberPassword: false },
+        ],
+        tokens: { sa: "ta", sb: "tb" },
+      });
+      let release: () => void = () => {};
+      vi.mocked(getAgentList).mockImplementation(async () => {
+        await new Promise<void>((r) => (release = r));
+        return { ok: true, data: AGENTS };
+      });
+      const load = loadServerRows("sb", () => 1_800_000_000_000);
+      await new Promise((r) => setTimeout(r, 0));
+      useServersStore.setState((st) => ({
+        tokens: change.tokens,
+        servers: st.servers.map((x) => (x.id === "sb" && change.user ? { ...x, username: change.user } : x)),
+      }));
+      release();
+      await load;
+      expect(sharePruneRequests(new Set(["sb"]), 1_800_000_000_000)).toEqual([]);
+    }
+  });
+
   it("a load whose agent or workspace list failed notes nothing (no suggestion is lost)", async () => {
     __resetShareReadsForTests();
     vi.mocked(getCliProjectsList).mockResolvedValue({ ok: false, error: "down", status: 502 });
