@@ -99,12 +99,26 @@ const ACCESS_SWITCH: Record<string, string> = {
   // K5 Admin Agents (the Owner): the agent's switch, and its confirm.
   admin: "",
   "admin-confirm": "",
+  // The two card switches in their own group, first (card-tiers-v1).
+  cards: "",
+  // One tap on General cards, while the server hasn't answered yet.
+  "cards-saving": "general_cards",
+  // A tap on Admin permission cards the server refuses.
+  "cards-refused": "permission_cards",
+  // A Member the server answers: read-only, the reason on a tap.
+  "cards-member": "general_cards",
+  // The server's own General cards switch is off.
+  "cards-server-off": "",
 };
 const accessState = (name: string) => name.replace(/^access-(drawer-)?/, "");
 const accessSteps = (name: string): readonly Step[] => {
   const id = ACCESS_SWITCH[accessState(name)];
   const sel = (x: string) => `[data-testid=agent-access-switch-${x}]`;
   if (accessState(name) === "unverified-top") return [{ show: "[data-testid=agent-access-identity]" }];
+  if (accessState(name).startsWith("cards")) {
+    const group = "[data-testid=agent-cards-group]";
+    return id ? [{ show: group }, { tap: sel(id) }, { show: group }] : [{ show: group }];
+  }
   if (!id) return [{ show: sel("agents_manage") }];
   return [{ show: sel(id) }, { tap: sel(id) }, { show: sel(id) }];
 };
@@ -166,6 +180,7 @@ function seedAccess(name: string): void {
     /* the preview's own agent */
   }
   const admin = state.startsWith("admin");
+  const cards = state.startsWith("cards");
   noteBootStatus(SERVER_ID, {
     version: admin ? "0.47.7" : "0.47.6",
     ...(admin ? { productName: "K5" } : {}),
@@ -177,8 +192,23 @@ function seedAccess(name: string): void {
             "agent-access-write-v1",
             "agent-access-signed-on-v1",
             ...(admin ? ["admin-agents-v1", "admin-agent-setup-v1"] : []),
+            ...(cards ? ["card-tiers-v1", "permission-cards-v1"] : []),
           ],
   });
+  if (cards) {
+    answerPreview("/cli/cards/agents", {
+      agents: [{ workspace: "p-alpha", handle: "alpha", name: "Alpha", general: true, admin: false }],
+      cardTiers: true,
+      generalCards: state !== "cards-server-off",
+      permissionCards: true,
+    });
+    if (state === "cards-refused") {
+      refusePreview("POST", "/cli/agent-access/set", 403, {
+        ok: false,
+        error: { code: "role_required", hint: "only the owner or an Admin turns an agent's permissions on" },
+      });
+    }
+  }
   if (admin) {
     answerPreview("/cli/admin-agent/list", { ok: true, on: true, agents: [{ workspace: "p-beta", direct: [] }] });
     if (state === "admin-confirm") {
@@ -214,7 +244,7 @@ function seedAccess(name: string): void {
       masterAllows: ["remote_instruct"],
     },
   ]);
-  const role = state === "member" ? "member" : state === "owner-on" || state === "refused" ? "admin" : "owner";
+  const role = state === "member" || state === "cards-member" ? "member" : state === "owner-on" || state === "refused" ? "admin" : "owner";
   answerPreview("/cli/auth/whoami", { username: "alpha", owner: false, role, mustChangePassword: false });
   if (state.startsWith("unverified")) refusePreview("GET", "/cli/auth/whoami", 503, { ok: false, error: { code: "unavailable", hint: "" } });
   if (state === "refused") {

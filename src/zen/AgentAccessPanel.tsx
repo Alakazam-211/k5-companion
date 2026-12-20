@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { agentAccessSignedOnOn, agentAccessWriteOn, type ServerScope } from "../api/scope";
+import {
+  agentAccessSignedOnOn,
+  agentAccessWriteOn,
+  cardTiersOn,
+  permissionCardsSwitchOn,
+  type ServerScope,
+} from "../api/scope";
 import { scopedFetch } from "../api/scopedFetch";
 import {
   accessOnRequestBody,
@@ -40,6 +46,8 @@ import {
   type AgentInfoRow,
 } from "./agentSettings";
 import { Switch } from "./ZenSettings";
+import { CARDS_GROUP_TITLE, cardSwitches, isCardToggle } from "./cardSwitches";
+import { useCardSwitchState } from "./useCardSwitches";
 
 const MUTED = "var(--color-text-muted)";
 const HAIRLINE = "0.5px solid var(--color-wash-2)";
@@ -143,6 +151,7 @@ function SwitchRow({
   onExplain: () => void;
 }) {
   const labelId = `agent-access-${sw.id.replace(/[^a-z0-9_-]/gi, "-")}`;
+  const hintId = sw.hint ? `${labelId}-hint` : undefined;
   const sub = !!sw.parent || !!sw.group;
   // The tap's line replaces the standing note while it shows.
   const note = line ? null : gate.note;
@@ -156,16 +165,24 @@ function SwitchRow({
       data-tappable={gate.tappable ? "1" : "0"}
       data-busy={busy ? "1" : undefined}
     >
-      <div className="flex items-center justify-between" style={{ gap: 12, minHeight: 44 }}>
-        <span id={labelId} className="min-w-0" style={{ opacity: gate.disabled ? 0.5 : 1, lineHeight: 1.3 }}>
-          {sw.label}
-        </span>
+      <div className="flex items-center justify-between" style={{ gap: 12, minHeight: 44, padding: sw.hint ? "4px 0" : undefined }}>
+        <div className="min-w-0 flex flex-col" style={{ opacity: gate.disabled ? 0.5 : 1 }}>
+          <span id={labelId} style={{ lineHeight: 1.3 }}>
+            {sw.label}
+          </span>
+          {sw.hint ? (
+            <span id={hintId} className="text-[12px]" style={{ color: MUTED, lineHeight: 1.3, marginTop: 2 }} data-testid="agent-access-hint">
+              {sw.hint}
+            </span>
+          ) : null}
+        </div>
         <Switch
           on={sw.on}
           disabled={gate.disabled}
           readOnly={!gate.tappable}
           busy={busy}
           labelledBy={labelId}
+          describedBy={hintId}
           onToggle={onAsk}
           onExplain={onExplain}
           testId={`agent-access-switch-${sw.id}`}
@@ -174,6 +191,11 @@ function SwitchRow({
       {sw.masterAllowed ? (
         <span className="text-[12px]" style={{ color: MUTED, paddingBottom: 6, lineHeight: 1.3 }} data-testid="agent-access-master">
           {MASTER_ALLOWED_NOTE}
+        </span>
+      ) : null}
+      {sw.info ? (
+        <span className="text-[12px]" style={{ color: MUTED, paddingBottom: 6, lineHeight: 1.3 }} data-testid="agent-access-info">
+          {sw.info}
         </span>
       ) : null}
       {note ? (
@@ -195,7 +217,9 @@ function SwitchRow({
   );
 }
 
-/** The desktop's twelve switches for one agent. Read-only unless the
+/** The desktop's twelve switches for one agent, under its two card
+ *  switches (General cards, Admin permission cards: zen/cardSwitches, at
+ *  the top as on the desktop). Read-only unless the
  *  server lists `agent-access-write-v1`; then a switch this login may
  *  change takes one tap, on or off: `POST /cli/agent-access/set` with the
  *  new value, no confirm and no Face ID (K5 0.47.0: the role decides).
@@ -227,11 +251,19 @@ export function AgentAccessPanel({
   const signedOn = agentAccessSignedOnOn(scope);
   const ios = isIosWebView();
   const ctx = { writeOn, signedOn, ios, identity };
+  // The two card switches, first (General above Admin): read from
+  // `/cli/cards/agents` while the server lists `card-tiers-v1`; not shown
+  // until that read answers for this agent.
+  const projectId = typeof row.id === "string" ? row.id : "";
+  const tiers = cardTiersOn(scope);
+  const cards = useCardSwitchState(scope, projectId, tiers);
+  const cardRows = cardSwitches(cards.state, { tiers, permissionCards: permissionCardsSwitchOn(scope) });
   // A change the server took: shown until the next row arrives (so a
-  // re-read that fails still shows the server's answer).
+  // re-read that fails still shows the server's answer). The card
+  // switches keep theirs in `cards` (patched, then read again).
   const [applied, setApplied] = useState<Record<string, boolean>>({});
   useEffect(() => setApplied({}), [row]);
-  const switches = agentAccessSwitches(row, isMemberRole(identity), product).map((s) =>
+  const switches = [...cardRows, ...agentAccessSwitches(row, isMemberRole(identity), product)].map((s) =>
     s.id in applied ? { ...s, on: applied[s.id] } : s
   );
   // The one line shown, under the switch it is about.
@@ -254,11 +286,16 @@ export function AgentAccessPanel({
     if (live.current) setSaid(text ? { id, line: { text, tone } } : null);
   };
   const reread = async () => {
-    try {
-      await onChanged();
-    } catch {
-      /* the row keeps what it shows */
-    }
+    await Promise.all([
+      (async () => {
+        try {
+          await onChanged();
+        } catch {
+          /* the row keeps what it shows */
+        }
+      })(),
+      cards.reload(),
+    ]);
   };
 
   /** 0.46.20's signed approval, after `/set` asked for it: request-on,
@@ -342,7 +379,10 @@ export function AgentAccessPanel({
     setPending(null);
     // Another agent is shown now: its switches aren't this answer's.
     if (shownWorkspace.current !== sentFor) return;
-    if (took) setApplied((a) => ({ ...a, [sw.id]: value }));
+    if (took) {
+      if (isCardToggle(sw.toggle)) cards.patch(sw.toggle, value);
+      else setApplied((a) => ({ ...a, [sw.id]: value }));
+    }
     say(sw.id, line);
     await reread();
   };
@@ -361,66 +401,96 @@ export function AgentAccessPanel({
     }
   };
 
-  if (!switches.length && !topRow) return null;
+  // The card switches in their own group, first; the twelve under
+  // Permissions as before.
+  const cardList = switches.filter((sw) => isCardToggle(sw.toggle));
+  const accessList = switches.filter((sw) => !isCardToggle(sw.toggle));
+  if (!cardList.length && !accessList.length && !topRow) return null;
+
+  const rowOf = (sw: AccessSwitch, divider: boolean) => {
+    const mine = pending?.id === sw.id ? pending : null;
+    return (
+      <SwitchRow
+        sw={mine && mine.line === SAVING ? { ...sw, on: mine.value } : sw}
+        divider={divider}
+        gate={switchGate(sw, switches, ctx)}
+        busy={!!mine}
+        line={mine ? { text: mine.line, tone: "note" } : said?.id === sw.id ? said.line : null}
+        onAsk={() => {
+          if (asking.current) return explain(sw);
+          setSaid(null);
+          void change(sw);
+        }}
+        onExplain={() => explain(sw)}
+      />
+    );
+  };
+
+  const identityLine =
+    writeOn && identity?.unverified ? (
+      // whoami failed: every switch is locked until it reads. Said once
+      // (not only on a tap), over the first group, with a way to ask again.
+      <p className="text-[13px]" style={{ color: MUTED, padding: "0 16px 8px", lineHeight: 1.35 }} data-testid="agent-access-identity">
+        {IDENTITY_UNREAD}{" "}
+        <button
+          type="button"
+          className="bg-transparent border-0 p-0 text-[13px]"
+          style={{ color: "var(--color-accent-text)" }}
+          onClick={() => void ensureIdentity(scope, { fresh: true }).catch(() => undefined)}
+          data-testid="agent-access-identity-retry"
+        >
+          Try again
+        </button>
+      </p>
+    ) : null;
 
   return (
-    <section style={{ marginTop: 20 }} data-testid="agent-permissions-group">
-      <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
-        Permissions
-      </h2>
-      {writeOn && identity?.unverified ? (
-        // whoami failed: every switch is locked until it reads. Said once
-        // here (not only on a tap), with a way to ask again.
-        <p className="text-[13px]" style={{ color: MUTED, padding: "0 16px 8px", lineHeight: 1.35 }} data-testid="agent-access-identity">
-          {IDENTITY_UNREAD}{" "}
-          <button
-            type="button"
-            className="bg-transparent border-0 p-0 text-[13px]"
-            style={{ color: "var(--color-accent-text)" }}
-            onClick={() => void ensureIdentity(scope, { fresh: true }).catch(() => undefined)}
-            data-testid="agent-access-identity-retry"
-          >
-            Try again
-          </button>
-        </p>
+    <>
+      {cardList.length ? (
+        <section style={{ marginTop: 20 }} data-testid="agent-cards-group">
+          <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
+            {CARDS_GROUP_TITLE}
+          </h2>
+          {identityLine}
+          <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-cards-switches">
+            {cardList.map((sw, i) => (
+              <div key={sw.id}>{rowOf(sw, i > 0)}</div>
+            ))}
+          </div>
+        </section>
       ) : null}
-      <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
-        {topRow}
-        {switches.map((sw, i) => {
-          // 5d: one heading over its per-core sub-switches.
-          const coresStart = sw.group === "app_cores" && switches[i - 1]?.group !== "app_cores";
-          const inCores = sw.group === "app_cores" && !coresStart;
-          const mine = pending?.id === sw.id ? pending : null;
-          const first = i === 0 && !topRow;
-          return (
-            <div key={sw.id}>
-              {coresStart ? (
-                <div className="text-[15px]" style={{ padding: "12px 16px 2px", borderTop: first ? undefined : HAIRLINE }} data-testid="agent-access-cores">
-                  {APP_CORES_LABEL}
+      {accessList.length || topRow ? (
+        <section style={{ marginTop: 20 }} data-testid="agent-permissions-group">
+          <h2 className="text-[12px] uppercase tracking-wide font-normal" style={{ color: MUTED, padding: "0 16px 6px" }}>
+            Permissions
+          </h2>
+          {cardList.length ? null : identityLine}
+          <div className="k2-tile" data-radius="group" style={{ borderRadius: "var(--radius-group)" }} data-testid="agent-access-switches">
+            {topRow}
+            {accessList.map((sw, i) => {
+              // 5d: one heading over its per-core sub-switches.
+              const coresStart = sw.group === "app_cores" && accessList[i - 1]?.group !== "app_cores";
+              const inCores = sw.group === "app_cores" && !coresStart;
+              const first = i === 0 && !topRow;
+              return (
+                <div key={sw.id}>
+                  {coresStart ? (
+                    <div className="text-[15px]" style={{ padding: "12px 16px 2px", borderTop: first ? undefined : HAIRLINE }} data-testid="agent-access-cores">
+                      {APP_CORES_LABEL}
+                    </div>
+                  ) : null}
+                  {rowOf(sw, !first && !coresStart && !inCores)}
                 </div>
-              ) : null}
-              <SwitchRow
-                sw={mine && mine.line === SAVING ? { ...sw, on: mine.value } : sw}
-                divider={!first && !coresStart && !inCores}
-                gate={switchGate(sw, switches, ctx)}
-                busy={!!mine}
-                line={mine ? { text: mine.line, tone: "note" } : said?.id === sw.id ? said.line : null}
-                onAsk={() => {
-                  if (asking.current) return explain(sw);
-                  setSaid(null);
-                  void change(sw);
-                }}
-                onExplain={() => explain(sw)}
-              />
-            </div>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
       {!writeOn ? (
         <p className="text-[13px]" style={{ color: MUTED, padding: "8px 16px 0", lineHeight: 1.35 }} data-testid="agent-access-desktop-line">
           To change these, use {product} on your desktop.
         </p>
       ) : null}
-    </section>
+    </>
   );
 }
