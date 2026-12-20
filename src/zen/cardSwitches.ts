@@ -20,8 +20,8 @@ import type { AccessSwitch } from "./agentSettings";
 
 /** The group they are drawn in, first on an agent's Permissions: the
  *  desktop's heading for these two together (Settings → Access →
- *  Permission Cards, "Two kinds of card"), General above Admin. */
-export const CARDS_GROUP_TITLE = "Two kinds of card";
+ *  Permission Cards, "Permission cards"), General above Admin. */
+export const CARDS_GROUP_TITLE = "Permission cards";
 
 /** The desktop's words (CardTiersRows / PermissionCardsSection). */
 export const GENERAL_CARDS_LABEL = "General cards";
