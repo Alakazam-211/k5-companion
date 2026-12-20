@@ -76,6 +76,9 @@ const SCREENS = [
 // K5's system lines with their times: `system-notices`, `system-notices-open`
 // (groups open), `system-cards` (settled cards); `-large` at the end: large
 // text. Tall: give them a --height.
+// Settings with tickets on the app icon's count: `settings-tickets` (the
+// second switch shows), `settings-tickets-mine` (both on); `-large` at the
+// end: large text.
 // One sheet or page of src/preview/sheets.tsx: `sheet-<name>`, for example
 // `sheet-server-sounds`, `sheet-agent-sound-user`; `-large` and `-meslo` at
 // the end: large text, the widest font.
@@ -199,6 +202,12 @@ function urlFor({ screen, palette, accent, corners }) {
       name = name.slice(0, -"-large".length);
     }
     q.set("sheet", name);
+    if (accent !== "default") q.set("accent", accent);
+    return `${BASE}?${q}`;
+  }
+  if (screen.startsWith("settings-tickets")) {
+    const q = new URLSearchParams({ palette, screen: "settings", tickets: screen.includes("-mine") ? "mine" : "on" });
+    if (screen.endsWith("-large")) q.set("text", "large");
     if (accent !== "default") q.set("accent", accent);
     return `${BASE}?${q}`;
   }

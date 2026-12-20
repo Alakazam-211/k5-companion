@@ -45,6 +45,8 @@ pub(crate) async fn set_server_totals<R: Runtime>(
     home: Option<u32>,
     mode: Option<String>,
     scope: Option<HomeBadgeScope>,
+    tickets: Option<u32>,
+    tickets_on: Option<bool>,
 ) -> Result<BadgeSumResponse> {
     app.k2_push().set_server_totals(ServerTotalsRequest {
         key,
@@ -54,6 +56,8 @@ pub(crate) async fn set_server_totals<R: Runtime>(
         home,
         mode,
         scope,
+        tickets,
+        tickets_on,
     })
 }
 

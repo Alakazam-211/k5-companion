@@ -485,7 +485,8 @@ class K2PushPlugin: Plugin {
       if let key = K2BadgeStore.commandKey(key: args.key, subdomain: args.subdomain) {
         sum = K2BadgeStore.set(
           key: key, unread: max(0, args.unread), waiting: args.waiting.map { max(0, $0) },
-          home: args.home.map { max(0, $0) }, scope: args.scopeWrite)
+          home: args.home.map { max(0, $0) }, scope: args.scopeWrite,
+          tickets: args.tickets.map { max(0, $0) }, ticketsOn: args.ticketsOn)
       } else {
         sum = K2BadgeStore.currentSum()
       }
@@ -566,11 +567,12 @@ class K2PushPlugin: Plugin {
           "mode": t.scope == nil ? "server" : "home", "counted": K2BadgeStore.counted(t),
         ]
         if let home = t.home { row["home"] = home }
+        if let tickets = t.tickets { row["tickets"] = tickets }
         servers[key] = row
       }
       invoke.resolve([
         "available": true, "sum": K2BadgeStore.sum(totals), "version": totals.version,
-        "servers": servers,
+        "servers": servers, "ticketsOn": totals.ticketsOn == true,
       ])
     }
   }
@@ -1728,6 +1730,10 @@ private struct ServerTotalsArgs: Decodable {
   /// "home" (with `scope`) or "server"; nil = keep the stored scope.
   let mode: String?
   let scope: HomeScopeArgs?
+  /// Tickets waiting on an answer on this server (nil = keep).
+  let tickets: Int?
+  /// Settings → Notifications: tickets count toward the badge (nil = keep).
+  let ticketsOn: Bool?
 
   var scopeWrite: K2BadgeStore.ScopeWrite {
     switch mode {

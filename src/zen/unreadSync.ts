@@ -9,7 +9,9 @@ import { isReadFrame } from "./unread";
 import { isActivityChangedFrame } from "./activityLive";
 import { dropTurnMarks, noteTurnFrame } from "./turnMarks";
 import { dropLiveActivity, noteLiveActivityFrame } from "./liveActivity";
-import { noteHomeChatUnread, republishBadge, useUnreadStore } from "./unreadStore";
+import { noteHomeChatUnread, refreshBadgeTickets, republishBadge, useUnreadStore } from "./unreadStore";
+import { useBadgeTicketsStore } from "./badgeTickets";
+import { useFeedbackStore } from "../stores/feedback";
 import { useHomesStore } from "./homes";
 import { useHomeChatRowsStore } from "./homeChat/homeChatRowsStore";
 import { useZenStore } from "./zenStore";
@@ -168,6 +170,19 @@ export function useUnreadSync(): void {
     const offHomes = useHomesStore.subscribe((s, prev) => {
       if (s.homes !== prev.homes) republishBadge();
     });
+    // Tickets on the badge switched (Settings): the badge follows at once,
+    // then each server's count for the new choice is read.
+    const offTickets = useBadgeTicketsStore.subscribe((s, prev) => {
+      if (s.include === prev.include && s.onlyMine === prev.onlyMine) return;
+      republishBadge();
+      for (const id of signedInIds()) void refreshBadgeTickets(id);
+    });
+    // The Tickets list changed (answered, new, reassigned): its server's count.
+    const offFeedback = useFeedbackStore.subscribe((s, prev) => {
+      if (s.rows === prev.rows) return;
+      const id = s.loadedForServer;
+      if (id) void refreshBadgeTickets(id);
+    });
     noteHomeChatCounts(useHomeChatRowsStore.getState().byServer);
     const offChat = useHomeChatRowsStore.subscribe((s, prev) => {
       if (s.byServer !== prev.byServer) noteHomeChatCounts(s.byServer);
@@ -201,6 +216,8 @@ export function useUnreadSync(): void {
       offStore();
       offHomes();
       offChat();
+      offTickets();
+      offFeedback();
       document.removeEventListener("visibilitychange", onVis);
       cancelForeground("unread");
       offSignal();

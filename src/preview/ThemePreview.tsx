@@ -39,6 +39,7 @@ import { useThemeStore } from "../theme/themeStore";
 import { Zen } from "../pages/Zen";
 import { ZenSettings } from "../zen/ZenSettings";
 import { ThemesPage } from "../zen/ThemesPage";
+import { useBadgeTicketsStore } from "../zen/badgeTickets";
 import { HOME_ROWS_SCREENS, PREVIEW_SCREENS, seedDraft, seedHomeGroups, seedHomeRows, seedStores, stashFixture, type PreviewScreen } from "./fixtures";
 import { openSheet, PreviewSheet, seedSheet } from "./sheets";
 import { askHome } from "../zen/homeChat/HomeConfirmSheet";
@@ -80,6 +81,12 @@ useThemeStore.setState({
 });
 applyTheme(p.id, accent);
 if (params.get("text") === "large") writeZenTextSize("large");
+// Settings → Notifications with tickets on the app icon's count: `tickets=on`
+// (the second switch shows) or `tickets=mine` (both on).
+const ticketsParam = params.get("tickets");
+if (ticketsParam === "on" || ticketsParam === "mine") {
+  useBadgeTicketsStore.setState({ include: true, onlyMine: ticketsParam === "mine" });
+}
 if (params.get("font") === "meslo") writeZenFont("meslo");
 initZenFont();
 

@@ -36,6 +36,13 @@
 // what the NSE added after the app's state (`asOf`) and the app has not
 // seen since (`fresh`). No scope = the server's `unreadTotal`, as before.
 //
+// Tickets (the owner, 12-19: off unless the person turns them on): each
+// server's ticket count (`tickets`: tickets waiting on an answer, all or
+// only the person's, as the app chose) counts only while `ticketsOn`
+// (Settings → Notifications, this phone). The app writes both; the NSE
+// reads the same file, so both follow the switch. Cards waiting in a chat
+// are not tickets: they count with their Home chat.
+//
 // Live keys: the app writes which keys belong to a signed-in server
 // (`live`). A push under any other key (a signed-out or removed server, an
 // old badgeKey) never reaches the badge; one whose badgeKey is not live yet
@@ -63,6 +70,9 @@ enum K2BadgeStore {
     /// Home only: what this server counts instead of `unread`; nil = the
     /// server's own total.
     var scope: HomeScope? = nil
+    /// Tickets waiting on an answer (the app's count); counted only while
+    /// `Totals.ticketsOn`. nil = never told.
+    var tickets: Int? = nil
   }
 
   /// One server's Home chats (lowercased handles, conversation ids).
@@ -84,6 +94,8 @@ enum K2BadgeStore {
     var servers: [String: ServerTotals]
     /// The keys of signed-in servers (the app's last word); nil = not told.
     var live: [String]? = nil
+    /// Tickets count toward the badge (the app's switch); nil = off.
+    var ticketsOn: Bool? = nil
   }
 
   struct DayCount: Codable, Equatable {
@@ -190,7 +202,8 @@ enum K2BadgeStore {
   }
 
   static func sum(_ totals: Totals) -> Int {
-    totals.servers.values.reduce(0) { $0 + counted($1) }
+    let tickets = totals.ticketsOn == true
+    return totals.servers.values.reduce(0) { $0 + counted($1) + (tickets ? max(0, $1.tickets ?? 0) : 0) }
   }
 
   /// What one server adds to the badge: its Home chats (one each) when the
@@ -292,7 +305,7 @@ enum K2BadgeStore {
   @discardableResult
   static func set(
     key raw: String, unread: Int, waiting: Int?, home: Int? = nil, scope: ScopeWrite = .keep,
-    now: Int64 = nowMs()
+    tickets: Int? = nil, ticketsOn: Bool? = nil, now: Int64 = nowMs()
   ) -> Int? {
     guard let key = storeKey(raw) else { return currentSum() }
     return mutateTotals { totals in
@@ -305,7 +318,9 @@ enum K2BadgeStore {
       }
       totals.servers[key] = ServerTotals(
         unread: max(0, unread), waiting: max(0, waiting ?? prev?.waiting ?? 0), at: now,
-        home: home.map { max(0, $0) } ?? prev?.home, scope: nextScope)
+        home: home.map { max(0, $0) } ?? prev?.home, scope: nextScope,
+        tickets: tickets.map { max(0, $0) } ?? prev?.tickets)
+      if let on = ticketsOn { totals.ticketsOn = on }
       if var live = totals.live, !live.contains(key) {
         live.append(key)
         totals.live = live
@@ -431,7 +446,7 @@ enum K2BadgeStore {
       }
       totals.servers[key] = ServerTotals(
         unread: max(0, t.unread), waiting: max(0, t.waiting ?? prev?.waiting ?? 0), at: now,
-        home: t.home.map { max(0, $0) } ?? prev?.home, scope: scope)
+        home: t.home.map { max(0, $0) } ?? prev?.home, scope: scope, tickets: prev?.tickets)
     }
     if let sub = t.subdomain { recordReceived(subdomain: sub, source: source) }
     guard counted, let sum = s else { return nil }

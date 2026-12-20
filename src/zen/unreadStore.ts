@@ -12,6 +12,7 @@ import { learnBadgeKey } from "../lib/badgeKeys";
 import { clearServerTotals, setServerTotals } from "../lib/badgeTotals";
 import { clearDelivered, planForEntry, planForSummary } from "../lib/deliveredClear";
 import { ensureHomeAddrs, homeBadgeScopeFor, homeConvsForSweep } from "./homeBadge";
+import { badgeTicketsMode, forgetTicketCount, refreshTicketCount, ticketCountFor } from "./badgeTickets";
 import { onServerForget, useServersStore } from "../stores/servers";
 import {
   EMPTY_SERVER_UNREAD,
@@ -188,12 +189,24 @@ function pushTotals(serverId: string, t: UnreadTotals): void {
       }
     : null;
   const home = homeChatUnread.get(serverId);
+  // Tickets only while Settings says so (off by default).
+  const mode = badgeTicketsMode();
   setServerTotals(serverId, {
     unread: t.total,
     waiting: t.waitingTotal,
     ...(home !== undefined ? { home } : {}),
     scope: wire,
+    tickets: ticketCountFor(serverId, mode),
+    ticketsOn: mode !== "off",
   });
+}
+
+/** Read `serverId`'s ticket count (while tickets count) and write its
+ *  badge again when it changed. */
+export async function refreshBadgeTickets(serverId: string): Promise<void> {
+  if (!(await refreshTicketCount(serverId))) return;
+  const slice = useUnreadStore.getState().servers[serverId];
+  if (slice?.loaded) pushTotals(serverId, slice);
 }
 
 /** Write every loaded server's badge again (the Homes or an addr changed). */
@@ -303,6 +316,8 @@ export const useUnreadStore = create<State>((set, get) => {
           set((s) => ({ servers: { ...s.servers, [serverId]: next } }));
         }
         pushTotals(serverId, next);
+        // Tickets on the badge (only when switched on): read alongside.
+        void refreshBadgeTickets(serverId);
         // Notifications older than the read: only what's still unread stays
         // (in Home mode, only Home chats' and cards').
         if (fresh) {
@@ -521,6 +536,7 @@ onServerForget((id) => {
   mem.delete(id);
   badgeState.delete(id);
   homeChatUnread.delete(id);
+  forgetTicketCount(id);
   for (const k of [...readsInFlight.keys()]) if (k.startsWith(`${id}|`)) readsInFlight.delete(k);
   for (const k of [...sharedCursors.keys()]) if (k.startsWith(`${id}|`)) sharedCursors.delete(k);
   const s = useUnreadStore.getState();

@@ -99,6 +99,12 @@ pub struct ServerTotalsRequest {
     pub mode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<HomeBadgeScope>,
+    /// Tickets waiting on an answer on this server (absent keeps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tickets: Option<u32>,
+    /// Tickets count toward the badge (Settings → Notifications; absent keeps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tickets_on: Option<bool>,
 }
 
 /// One server's Home chats for the badge (`set_server_totals` `scope`).

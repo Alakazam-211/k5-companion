@@ -20,6 +20,7 @@ import { isIosWebView } from "../lib/nativePicker";
 import { ShareIntroSheet } from "./ShareIntroSheet";
 import { useZenScope } from "./zenScope";
 import { productNameOf } from "../lib/serverBrand";
+import { useBadgeTicketsStore } from "./badgeTickets";
 
 const MUTED = "var(--color-text-muted)";
 const HAIRLINE = "0.5px solid var(--color-wash-2)";
@@ -74,8 +75,13 @@ export function ZenSettings({ onClose }: { onClose: () => void }) {
         }}
         data-testid="settings-scroll"
       >
-        <Group label="Notifications" testId="settings-notifications">
+        <Group
+          label="Notifications"
+          testId="settings-notifications"
+          footnote={iconCountShown() ? BADGE_TICKETS_FOOTNOTE : undefined}
+        >
           <PushRow />
+          {iconCountShown() ? <BadgeTicketsRows /> : null}
         </Group>
 
         <Group label="Appearance" testId="settings-appearance">
@@ -318,6 +324,64 @@ function PushRow() {
         >
           {note}
         </p>
+      ) : null}
+    </>
+  );
+}
+
+/** The app icon's count is drawn on iPhone (and in the preview), never
+ *  on Android, where these rows would change nothing. */
+function iconCountShown(): boolean {
+  try {
+    return !/Android/i.test(navigator.userAgent || "");
+  } catch {
+    return true;
+  }
+}
+
+export const BADGE_TICKETS_FOOTNOTE =
+  "The app icon counts your Home chats with something new. Tickets waiting on an answer are left out unless you include them. Only this phone.";
+
+/** "Include tickets in the app icon's count" (`badgeTickets.ts`): this
+ *  phone only, default off (the owner, 12-19). On, "Only tickets assigned
+ *  to me" shows under it. The badge follows either switch at once. */
+function BadgeTicketsRows() {
+  const include = useBadgeTicketsStore((s) => s.include);
+  const onlyMine = useBadgeTicketsStore((s) => s.onlyMine);
+  const setInclude = useBadgeTicketsStore((s) => s.setInclude);
+  const setOnlyMine = useBadgeTicketsStore((s) => s.setOnlyMine);
+  return (
+    <>
+      <div
+        className="flex items-center justify-between text-[17px]"
+        style={{ minHeight: 44, padding: "6px 12px 6px 16px", gap: 12, borderTop: HAIRLINE }}
+      >
+        <span id="zen-badge-tickets-label">Include tickets in the app icon's count</span>
+        <span className="flex items-center shrink-0" data-testid="badge-tickets-switch">
+          <Switch
+            on={include}
+            disabled={false}
+            onToggle={() => setInclude(!include)}
+            labelledBy="zen-badge-tickets-label"
+          />
+        </span>
+      </div>
+      {include ? (
+        <div
+          className="flex items-center justify-between text-[17px]"
+          style={{ minHeight: 44, padding: "6px 12px 6px 16px", gap: 12, borderTop: HAIRLINE }}
+          data-testid="badge-tickets-mine-row"
+        >
+          <span id="zen-badge-tickets-mine-label">Only tickets assigned to me</span>
+          <span className="flex items-center shrink-0" data-testid="badge-tickets-mine-switch">
+            <Switch
+              on={onlyMine}
+              disabled={false}
+              onToggle={() => setOnlyMine(!onlyMine)}
+              labelledBy="zen-badge-tickets-mine-label"
+            />
+          </span>
+        </div>
       ) : null}
     </>
   );

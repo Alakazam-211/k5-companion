@@ -56,6 +56,7 @@ export type ServerTotals = {
   /** What this server adds to the badge now. */
   counted?: number;
   home?: number;
+  tickets?: number;
 };
 
 /** One server's Home chats for the badge (native `K2BadgeStore.HomeScope`). */
@@ -79,11 +80,17 @@ type PendingSet = {
   home?: number;
   /** undefined = keep; null = the server's total; else Home. */
   scope?: HomeBadgeScope | null;
+  /** Tickets waiting on an answer there (`zen/badgeTickets`). */
+  tickets?: number;
+  /** Settings → Notifications: tickets count toward the badge. */
+  ticketsOn?: boolean;
 };
 
 export type BadgeTotals = {
   available: boolean;
   sum: number;
+  /** Tickets count toward the badge (Settings → Notifications). */
+  ticketsOn?: boolean;
   version: number;
   servers: Record<string, ServerTotals>;
   reason?: string | null;
@@ -261,7 +268,14 @@ function arm(): void {
  *  `unread`; omitted = as stored. Never throws. */
 export function setServerTotals(
   serverId: string,
-  totals: { unread: unknown; waiting?: unknown; home?: unknown; scope?: HomeBadgeScope | null }
+  totals: {
+    unread: unknown;
+    waiting?: unknown;
+    home?: unknown;
+    scope?: HomeBadgeScope | null;
+    tickets?: unknown;
+    ticketsOn?: boolean;
+  }
 ): void {
   try {
     if (disabled || !deps.enabled()) return;
@@ -282,6 +296,9 @@ export function setServerTotals(
     if (waiting !== null) value.waiting = waiting;
     if (home !== null) value.home = home;
     if (totals.scope !== undefined) value.scope = totals.scope;
+    const tickets = count(totals.tickets);
+    if (tickets !== null) value.tickets = tickets;
+    if (typeof totals.ticketsOn === "boolean") value.ticketsOn = totals.ticketsOn;
     enqueue(key, value);
   } catch (e) {
     console.warn("[badge] set skipped:", e);
@@ -298,6 +315,8 @@ function setArgs(key: string, v: PendingSet): Record<string, unknown> {
     args.mode = "home";
     args.scope = v.scope;
   }
+  if (v.tickets !== undefined) args.tickets = v.tickets;
+  if (v.ticketsOn !== undefined) args.ticketsOn = v.ticketsOn;
   return args;
 }
 

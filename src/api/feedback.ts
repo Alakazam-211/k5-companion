@@ -179,6 +179,25 @@ export function commentFeedback(
   });
 }
 
+/** K2 0.46.0+: `waiting-count?me=1` counts only the calling login's
+ *  tickets (its names worked out by the server, `my_assignee_names`). */
+export const FEATURE_TICKETS_BADGE_ME = "tickets-badge-me";
+
+/** `GET /cli/feedback/waiting-count[?me=1]`: tickets waiting on an answer
+ *  (waiting + needs discussion) on that server, or only the ones assigned
+ *  to this login (`mine`; a server without `tickets-badge-me` would count
+ *  all of them, so the caller asks only with the key). */
+export async function fetchTicketWaitingCount(scope: ServerScope, mine: boolean): Promise<number> {
+  const res = await feedbackFetch<{ count?: unknown }>(
+    scope,
+    "/cli/feedback/waiting-count",
+    mine ? { params: { me: "1" } } : {}
+  );
+  const n = typeof res.count === "number" ? res.count : Number(res.count);
+  if (!Number.isFinite(n) || n < 0) throw new Error("no count");
+  return Math.floor(n);
+}
+
 /** Who can be assigned. 0.45.4+ `GET /cli/tickets/settings` → `people`
  *  is Member-readable; else `GET /cli/users` (Admin floor, Members 403);
  *  else just `owner`. Always includes `owner` first. */
