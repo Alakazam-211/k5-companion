@@ -28,6 +28,7 @@ import { useServersStore } from "../stores/servers";
 import { Switch, ZenSettings } from "./ZenSettings";
 import { MULTI_SERVER_KEY, readMultiServer, useMultiServerPrefs } from "./multi/prefs";
 import { RECENT_FIRST_KEY, useRecentFirstStore } from "./recentFirst";
+import { BADGE_TICKETS_KEY, useBadgeTicketsStore } from "./badgeTickets";
 import {
   ZEN_FONT_ATTR,
   ZEN_FONT_STORAGE_KEY,
@@ -402,5 +403,33 @@ describe("Settings left-edge swipe", () => {
     } finally {
       layer.remove();
     }
+  });
+});
+
+describe("tickets on the app icon's count (Notifications)", () => {
+  beforeEach(() => {
+    useBadgeTicketsStore.setState({ include: false, onlyMine: false });
+  });
+
+  it("is off by default, and the second switch shows only while it is on", () => {
+    mount();
+    const group = screen.getByTestId("settings-notifications");
+    const include = within(group).getByRole("switch", { name: "Include tickets in the app icon's count" });
+    expect(include.getAttribute("aria-checked")).toBe("false");
+    expect(within(group).queryByRole("switch", { name: "Only tickets assigned to me" })).toBeNull();
+    expect(within(group).getByText(/Tickets waiting on an answer are left out unless you include them/)).not.toBeNull();
+
+    fireEvent.click(include);
+    expect(include.getAttribute("aria-checked")).toBe("true");
+    const mine = within(group).getByRole("switch", { name: "Only tickets assigned to me" });
+    expect(mine.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(mine);
+    expect(mine.getAttribute("aria-checked")).toBe("true");
+    expect(JSON.parse(localStorage.getItem(BADGE_TICKETS_KEY)!)).toEqual({ include: true, onlyMine: true });
+
+    // Off again: the second switch goes, and keeps its choice for next time.
+    fireEvent.click(include);
+    expect(within(group).queryByRole("switch", { name: "Only tickets assigned to me" })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(BADGE_TICKETS_KEY)!)).toEqual({ include: false, onlyMine: true });
   });
 });

@@ -105,7 +105,7 @@ describe("useUnreadSync", () => {
     expect(subs.map((s) => s.id)).toEqual(["s1", "s1"]);
     expect(subs[1].match({ kind: "activity_changed" })).toBe(true);
     expect(subs[1].match({ kind: "thread_read" })).toBe(false);
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 2, waiting: 0, scope: null });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 2, waiting: 0, scope: null, tickets: 0, ticketsOn: false });
   });
 
   it("after the reads settle (mount, return to the app), only signed-in servers' badge entries are kept", async () => {
@@ -121,6 +121,18 @@ describe("useUnreadSync", () => {
     expect(badge.pruneBadgeTotals).toHaveBeenCalledTimes(2);
   });
 
+  it("a switch of tickets on the badge (Settings) writes the badge at once", async () => {
+    const { useBadgeTicketsStore } = await import("./badgeTickets");
+    useBadgeTicketsStore.setState({ include: false, onlyMine: false });
+    renderHook(() => useUnreadSync());
+    await act(async () => {});
+    vi.mocked(badge.setServerTotals).mockClear();
+    act(() => useBadgeTicketsStore.getState().setInclude(true));
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", expect.objectContaining({ ticketsOn: true }));
+    act(() => useBadgeTicketsStore.getState().setInclude(false));
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", expect.objectContaining({ ticketsOn: false, tickets: 0 }));
+  });
+
   it("applies read frames at once and feeds the badge", async () => {
     renderHook(() => useUnreadSync());
     await act(async () => {});
@@ -131,7 +143,7 @@ describe("useUnreadSync", () => {
       sub.onFrame?.({ kind: "thread_read", id: "c1", lastReadSeq: 2, lastSeq: 2, unread: 0, waiting: 0, muted: false, total: 0, waitingTotal: 0 });
     });
     expect(useUnreadStore.getState().servers.s1.total).toBe(0);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 0, waiting: 0, scope: null });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 0, waiting: 0, scope: null, tickets: 0, ticketsOn: false });
   });
 
   it("re-reads on a socket re-pull, a healthy pool check (throttled), a badge push and foreground", async () => {

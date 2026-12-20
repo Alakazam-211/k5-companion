@@ -23,6 +23,7 @@ import { __resetScopesForTests, noteBootStatus } from "../api/scope";
 import { useServersStore } from "../stores/servers";
 import { __resetUnreadStoreForTests, noteHomeChatUnread, republishBadge, unreadSupported, useUnreadStore } from "./unreadStore";
 import { useHomesStore } from "./homes";
+import { __setBadgeTicketsDepsForTests, useBadgeTicketsStore } from "./badgeTickets";
 import { badgeKeyOf } from "../lib/badgeKeys";
 
 const FEATURES = { features: ["thread-read-v1"] };
@@ -60,6 +61,8 @@ beforeEach(() => {
   noteBootStatus("s2", { features: ["thread-latest"] });
   vi.mocked(api.getThreadUnread).mockResolvedValue({ ok: true, data: summary });
   useHomesStore.setState({ homes: [{ id: "g1", name: "Group 1", rows: [] }], selectedId: "g1" });
+  useBadgeTicketsStore.setState({ include: false, onlyMine: false });
+  __setBadgeTicketsDepsForTests({ supportsMine: () => true, fetch: vi.fn(async () => 0) });
 });
 
 describe("gating", () => {
@@ -96,7 +99,7 @@ describe("fetch", () => {
     expect(s.total).toBe(6);
     expect(s.byKey["thread:c1"].unread).toBe(5);
     expect(vi.mocked(api.getThreadUnread).mock.calls[0][0].id).toBe("s1");
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 6, waiting: 1, scope: null });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 6, waiting: 1, scope: null, tickets: 0, ticketsOn: false });
   });
 
   it("learns the summary's badgeKey before feeding the badge (K2 0.46.1)", async () => {
@@ -144,7 +147,7 @@ describe("frames", () => {
     const s = useUnreadStore.getState().servers.s1;
     expect(s.byKey["thread:c1"]).toBeUndefined();
     expect(s.total).toBe(1);
-    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 1, waiting: 1, scope: null });
+    expect(badge.setServerTotals).toHaveBeenCalledWith("s1", { unread: 1, waiting: 1, scope: null, tickets: 0, ticketsOn: false });
   });
 
   it("a project frame with a new message adds the row", async () => {
@@ -193,7 +196,7 @@ describe("markRead", () => {
     const s = useUnreadStore.getState().servers.s1;
     expect(s.byKey["thread:c1"].unread).toBe(1);
     expect(s.total).toBe(2);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 2, waiting: 1, scope: null });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 2, waiting: 1, scope: null, tickets: 0, ticketsOn: false });
   });
 
   it("nothing unread there: no POST; waiting is not cleared by reading", async () => {
@@ -341,7 +344,7 @@ describe("an unchanged summary", () => {
     off();
     expect(writes).not.toHaveBeenCalled();
     expect(useUnreadStore.getState().servers).toBe(before);
-    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 6, waiting: 1, scope: null });
+    expect(badge.setServerTotals).toHaveBeenLastCalledWith("s1", { unread: 6, waiting: 1, scope: null, tickets: 0, ticketsOn: false });
   });
 
   it("a changed one is written", async () => {
@@ -445,6 +448,52 @@ describe("the badge counts Home (the owner's rule)", () => {
     vi.mocked(badge.setServerTotals).mockClear();
     useHomesStore.setState({ homes: [{ id: "g1", name: "Group 1", rows: [] }] });
     republishBadge();
-    expect(lastWrite()).toEqual(["s1", expect.objectContaining({ unread: 4529, scope: null })]);
+    expect(lastWrite()).toEqual(["s1", expect.objectContaining({ unread: 4529, scope: null, tickets: 0, ticketsOn: false })]);
+  });
+});
+
+describe("tickets on the badge (Settings → Notifications)", () => {
+  const lastWrite = () => {
+    const calls = vi.mocked(badge.setServerTotals).mock.calls;
+    return calls[calls.length - 1][1];
+  };
+
+  it("off (the default): no server's tickets are asked for or counted", async () => {
+    const fetch = vi.fn(async () => 5);
+    __setBadgeTicketsDepsForTests({ supportsMine: () => true, fetch });
+    await useUnreadStore.getState().refresh("s1");
+    await flush();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(lastWrite()).toMatchObject({ tickets: 0, ticketsOn: false });
+  });
+
+  it("on: each summary reads that server's count and the badge carries it", async () => {
+    const fetch = vi.fn(async (_id: string, mine: boolean) => (mine ? 1 : 5));
+    __setBadgeTicketsDepsForTests({ supportsMine: () => true, fetch });
+    useBadgeTicketsStore.setState({ include: true, onlyMine: false });
+    await useUnreadStore.getState().refresh("s1");
+    await flush();
+    expect(fetch).toHaveBeenCalledWith("s1", false);
+    expect(lastWrite()).toMatchObject({ tickets: 5, ticketsOn: true });
+  });
+
+  it("only mine: the server's count of tickets assigned to this login", async () => {
+    const fetch = vi.fn(async (_id: string, mine: boolean) => (mine ? 1 : 5));
+    __setBadgeTicketsDepsForTests({ supportsMine: () => true, fetch });
+    useBadgeTicketsStore.setState({ include: true, onlyMine: true });
+    await useUnreadStore.getState().refresh("s1");
+    await flush();
+    expect(fetch).toHaveBeenCalledWith("s1", true);
+    expect(lastWrite()).toMatchObject({ tickets: 1, ticketsOn: true });
+  });
+
+  it("switching off writes the badge again without them, at once", async () => {
+    __setBadgeTicketsDepsForTests({ supportsMine: () => true, fetch: vi.fn(async () => 5) });
+    useBadgeTicketsStore.setState({ include: true, onlyMine: false });
+    await useUnreadStore.getState().refresh("s1");
+    await flush();
+    useBadgeTicketsStore.setState({ include: false });
+    republishBadge();
+    expect(lastWrite()).toMatchObject({ tickets: 0, ticketsOn: false });
   });
 });

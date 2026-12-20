@@ -596,6 +596,16 @@ describe("Home only badge (the owner's rule)", () => {
     expect(calls).toEqual([{ cmd: "set_server_totals", args: { key: "riley", unread: 3 } }]);
   });
 
+  it("tickets ride the write with the switch (Settings → Notifications)", async () => {
+    setServerTotals("s1", { unread: 4, scope, tickets: 3, ticketsOn: true });
+    setServerTotals("s2", { unread: 1, tickets: "x", ticketsOn: false });
+    await flushBadgeTotals();
+    expect(calls).toEqual([
+      { cmd: "set_server_totals", args: { key: "riley", unread: 4, mode: "home", scope, tickets: 3, ticketsOn: true } },
+      { cmd: "set_server_totals", args: { key: "bob", unread: 1, ticketsOn: false } },
+    ]);
+  });
+
   it("the same write again within 30 s is not sent twice; a change is", async () => {
     vi.useFakeTimers();
     setServerTotals("s1", { unread: 4, scope });

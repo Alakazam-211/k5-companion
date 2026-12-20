@@ -20,6 +20,17 @@ let totals = K2BadgeStore.Totals(version: 1, servers: [
 ])
 check(K2BadgeStore.sum(totals) == 6, "sum over servers: Home chats on one, the total on the other")
 
+// Tickets count only while the switch is on (off when never told).
+var withTickets = K2BadgeStore.Totals(version: 1, servers: [
+  "k1": T(unread: 4000, waiting: 0, at: 0, scope: scope, tickets: 3),
+  "k2": T(unread: 5, waiting: 0, at: 0, tickets: 2),
+])
+check(K2BadgeStore.sum(withTickets) == 6, "tickets off by default: Home chats and totals only")
+withTickets.ticketsOn = true
+check(K2BadgeStore.sum(withTickets) == 11, "tickets on: each server's ticket count adds")
+withTickets.ticketsOn = false
+check(K2BadgeStore.sum(withTickets) == 6, "tickets switched off: they leave the badge")
+
 // Which alerts are Home chats.
 check(K2BadgeStore.homeChat(of: ["kind": "thread", "conversationId": "c-atlas", "addr": "atlas"], in: scope) == "c-atlas",
   "a Home agent's alert by its conversation")
