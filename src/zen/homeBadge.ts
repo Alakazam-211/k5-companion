@@ -1,7 +1,8 @@
 import { FEATURE_THREAD_LATEST, THREAD_LATEST_MAX_ADDRS, getThreadLatest, type ThreadLatestItem } from "../api/client";
 import { scopeFor } from "../api/scope";
 import type { HomeBadgeScope } from "../lib/badgeTotals";
-import { useServersStore, type ServerEntry } from "../stores/servers";
+import { onServerForget, useServersStore, type ServerEntry } from "../stores/servers";
+import { onLoginEnd } from "../stores/serverLogin";
 import { isAgentRow, parseHomeAddress, useHomesStore, type Home } from "./homes";
 import { savedServerForHost } from "./homeView";
 import { addrKey, unreadKey, type AddrMap, type ServerUnread } from "./unread";
@@ -139,6 +140,14 @@ type EnsureDeps = {
 
 /** Handles asked already: `${serverId}|${handle}` → when. */
 const asked = new Map<string, number>();
+/** Forget what was asked on `serverId` (removed, signed out, another
+ *  login): the next login asks for itself. */
+export function forgetHomeAddrs(serverId: string): void {
+  for (const k of [...asked.keys()]) if (k.startsWith(`${serverId}|`)) asked.delete(k);
+}
+onServerForget((id) => forgetHomeAddrs(id));
+onLoginEnd(forgetHomeAddrs);
+
 /** A handle K2 had no Thread for is asked again after this long. */
 export const HOME_ADDR_RETRY_MS = 10 * 60_000;
 

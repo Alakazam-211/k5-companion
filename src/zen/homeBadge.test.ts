@@ -6,6 +6,7 @@ import {
   HOME_ADDR_RETRY_MS,
   __setHomeBadgeDepsForTests,
   ensureHomeAddrs,
+  forgetHomeAddrs,
   homeHandlesByServer,
   homeModeOn,
   homeScopeOf,
@@ -129,6 +130,16 @@ describe("mapping Home handles to conversations", () => {
     expect(calls).toHaveLength(1);
     now += HOME_ADDR_RETRY_MS;
     await ensureHomeAddrs("s1", ["gone"], note);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("forgetting a server (removed, signed out, another login) asks again at once", async () => {
+    const note = vi.fn();
+    await ensureHomeAddrs("s1", ["atlas"], note);
+    await ensureHomeAddrs("s1", ["atlas"], note);
+    expect(calls).toHaveLength(1);
+    forgetHomeAddrs("s1");
+    await ensureHomeAddrs("s1", ["atlas"], note);
     expect(calls).toHaveLength(2);
   });
 

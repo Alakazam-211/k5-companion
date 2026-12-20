@@ -12,6 +12,7 @@ import { dropLiveActivity, noteLiveActivityFrame } from "./liveActivity";
 import { noteHomeChatUnread, refreshBadgeTickets, republishBadge, useUnreadStore } from "./unreadStore";
 import { useBadgeTicketsStore } from "./badgeTickets";
 import { useFeedbackStore } from "../stores/feedback";
+import { signedIn } from "../stores/serverLogin";
 import { useHomesStore } from "./homes";
 import { useHomeChatRowsStore } from "./homeChat/homeChatRowsStore";
 import { useZenStore } from "./zenStore";
@@ -181,7 +182,7 @@ export function useUnreadSync(): void {
     const offFeedback = useFeedbackStore.subscribe((s, prev) => {
       if (s.rows === prev.rows) return;
       const id = s.loadedForServer;
-      if (id) void refreshBadgeTickets(id);
+      if (id && signedIn(id)) void refreshBadgeTickets(id);
     });
     noteHomeChatCounts(useHomeChatRowsStore.getState().byServer);
     const offChat = useHomeChatRowsStore.subscribe((s, prev) => {

@@ -641,12 +641,35 @@ describe("Home only badge (the owner's rule)", () => {
     expect(calls).toEqual([{ cmd: "clear_server_totals", args: { keep: ["bob"] } }]);
   });
 
-  it("never prunes before the servers have loaded, or with nothing signed in", async () => {
+  it("never prunes before the servers have loaded", async () => {
     install({ signedIn: () => null });
-    pruneBadgeTotals();
-    install({ signedIn: () => () => false });
     pruneBadgeTotals();
     await flushBadgeTotals();
     expect(calls).toEqual([]);
+  });
+
+  it("loaded with nobody signed in: every entry goes (none is kept)", async () => {
+    install({ signedIn: () => () => false });
+    pruneBadgeTotals();
+    await flushBadgeTotals();
+    expect(calls).toEqual([{ cmd: "clear_server_totals", args: { keep: [] } }]);
+  });
+
+  it("a write native didn't take is sent again at once, not held as the same write", async () => {
+    let fail = true;
+    native.set_server_totals = () => {
+      if (fail) throw new Error("plugin busy");
+      return { available: true, sum: 1 };
+    };
+    setServerTotals("s1", { unread: 4 });
+    await flushBadgeTotals();
+    fail = false;
+    setServerTotals("s1", { unread: 4 });
+    await flushBadgeTotals();
+    expect(calls.filter((c) => c.cmd === "set_server_totals")).toHaveLength(2);
+    // Taken now: the same write again within 30 s is skipped.
+    setServerTotals("s1", { unread: 4 });
+    await flushBadgeTotals();
+    expect(calls.filter((c) => c.cmd === "set_server_totals")).toHaveLength(2);
   });
 });

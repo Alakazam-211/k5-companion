@@ -1740,12 +1740,22 @@ private struct ServerTotalsArgs: Decodable {
     case "server": return .server
     case "home":
       guard let s = scope else { return .keep }
-      let clean = { (xs: [String]) in xs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
-      let fresh = (s.fresh ?? [:]).mapValues { Int64($0) }
+      // An epoch-ms time JS sent: finite, not negative, before the year
+      // 33658 (Int64 can't trap). Anything else isn't a time.
+      let ms = { (d: Double) -> Int64? in d.isFinite && d >= 0 && d < 1e15 ? Int64(d) : nil }
+      guard let asOf = ms(s.asOf) else { return .keep }
+      let clean = { (xs: [String]) in
+        Array(
+          xs.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.count <= K2BadgeStore.maxChatKey }
+            .prefix(K2BadgeStore.maxScopeItems))
+      }
+      var fresh: [String: Int64] = [:]
+      for (c, at) in s.fresh ?? [:] { if let v = ms(at) { fresh[c] = v } }
       return .home(
         K2BadgeStore.HomeScope(
           addrs: clean(s.addrs).map { $0.lowercased() }, convs: clean(s.convs), unread: clean(s.unread),
-          asOf: Int64(s.asOf)),
+          asOf: asOf),
         fresh: fresh)
     default: return .keep
     }

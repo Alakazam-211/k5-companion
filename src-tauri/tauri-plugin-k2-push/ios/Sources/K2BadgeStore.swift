@@ -227,12 +227,31 @@ enum K2BadgeStore {
     return nil
   }
 
-  /// An alert for a Home chat: it counts (once) from `now`.
+  /// Longest chat key kept (a conversation id, or `addr:` + a handle).
+  static let maxChatKey = 160
+  /// Most chats the NSE adds between two app writes (the oldest go).
+  static let maxAdded = 256
+  /// Most handles / conversations / counted chats one app write keeps.
+  static let maxScopeItems = 2000
+
+  /// An alert for a Home chat: it counts (once) from `now`. A key past
+  /// `maxChatKey` is not one of ours: nothing changes. At most `maxAdded`
+  /// alert-added chats are kept: past that the oldest stops counting until
+  /// the app's next write says where it stands.
   static func addingAlert(_ scope: HomeScope, chat: String, now: Int64) -> HomeScope {
+    guard !chat.isEmpty, chat.count <= maxChatKey else { return scope }
     var s = scope
-    if !s.unread.contains(chat) { s.unread.append(chat) }
     var added = s.added ?? [:]
     added[chat] = now
+    if !s.unread.contains(chat) { s.unread.append(chat) }
+    if added.count > maxAdded {
+      let oldest = added.sorted { $0.value < $1.value || ($0.value == $1.value && $0.key < $1.key) }
+        .prefix(added.count - maxAdded).map { $0.key }
+      for old in oldest {
+        added[old] = nil
+        s.unread.removeAll { $0 == old }
+      }
+    }
     s.added = added
     return s
   }

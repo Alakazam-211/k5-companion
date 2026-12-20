@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { FEATURE_TICKETS_BADGE_ME, fetchTicketWaitingCount } from "../api/feedback";
 import { scopeFor } from "../api/scope";
+import { loginOf, onLoginEnd, stillLogin } from "../stores/serverLogin";
 
 // Tickets on the app icon's count (the owner, 12-19: "I don't know if we
 // should count tickets towards the total number of notifications at all.
@@ -73,13 +74,18 @@ export function badgeTicketsMode(): BadgeTicketsMode {
 
 // ─── Each server's count ───
 
-/** serverId → the counts read so far. */
-const counts = new Map<string, { all?: number; mine?: number }>();
+/** serverId → the counts read so far, and whose login they are (a count
+ *  is that person's: another login on the same server never sees it). */
+const counts = new Map<string, { user: string; all?: number; mine?: number }>();
 
-/** What `serverId` adds under `mode` now (0 when off or not read yet). */
+/** What `serverId` adds under `mode` now (0 when off, not read yet, or
+ *  read for another login). */
 export function ticketCountFor(serverId: string, mode: BadgeTicketsMode = badgeTicketsMode()): number {
   if (mode === "off") return 0;
-  return counts.get(serverId)?.[mode] ?? 0;
+  const c = counts.get(serverId);
+  const now = loginOf(serverId);
+  if (!c || !now.token || c.user !== now.user) return 0;
+  return c[mode] ?? 0;
 }
 
 type Deps = {
@@ -106,11 +112,17 @@ export async function refreshTicketCount(
   mode: BadgeTicketsMode = badgeTicketsMode()
 ): Promise<boolean> {
   if (mode === "off") return false;
+  // Signed in now, and the same login when the answer lands: a late answer
+  // for a login that ended or changed is dropped.
+  const login = loginOf(serverId);
+  if (!login.token) return false;
   try {
     const mine = mode === "mine";
     const n = mine && !deps.supportsMine(serverId) ? 0 : await deps.fetch(serverId, mine);
-    const cur = counts.get(serverId) ?? {};
-    if (cur[mode] === n) return false;
+    if (!stillLogin(serverId, login)) return false;
+    const held = counts.get(serverId);
+    const cur = held && held.user === login.user ? held : { user: login.user };
+    if (cur === held && cur[mode] === n) return false;
     counts.set(serverId, { ...cur, [mode]: n });
     return true;
   } catch {
@@ -121,6 +133,9 @@ export async function refreshTicketCount(
 export function forgetTicketCount(serverId: string): void {
   counts.delete(serverId);
 }
+
+// Signing out, or another login on the same server: its counts go at once.
+onLoginEnd(forgetTicketCount);
 
 /** Tests only. */
 export function __setBadgeTicketsDepsForTests(next: Partial<Deps> | null): void {

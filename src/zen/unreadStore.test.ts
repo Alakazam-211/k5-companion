@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../api/threadRead", () => ({
   getThreadUnread: vi.fn(),
@@ -21,7 +21,14 @@ import * as badge from "../lib/badgeTotals";
 import * as delivered from "../lib/deliveredClear";
 import { __resetScopesForTests, noteBootStatus } from "../api/scope";
 import { useServersStore } from "../stores/servers";
-import { __resetUnreadStoreForTests, noteHomeChatUnread, republishBadge, unreadSupported, useUnreadStore } from "./unreadStore";
+import {
+  __resetUnreadStoreForTests,
+  noteHomeChatUnread,
+  refreshBadgeTickets,
+  republishBadge,
+  unreadSupported,
+  useUnreadStore,
+} from "./unreadStore";
 import { useHomesStore } from "./homes";
 import { __setBadgeTicketsDepsForTests, useBadgeTicketsStore } from "./badgeTickets";
 import { badgeKeyOf } from "../lib/badgeKeys";
@@ -495,5 +502,64 @@ describe("tickets on the badge (Settings → Notifications)", () => {
     useBadgeTicketsStore.setState({ include: false });
     republishBadge();
     expect(lastWrite()).toMatchObject({ tickets: 0, ticketsOn: false });
+  });
+});
+
+describe("a signed-out or changed login never comes back onto the badge", () => {
+  beforeEach(async () => {
+    await useUnreadStore.getState().refresh("s1");
+    vi.mocked(badge.setServerTotals).mockClear();
+    vi.mocked(badge.clearServerTotals).mockClear();
+  });
+
+  afterEach(() => {
+    // The next test starts signed in as before (no login change in its setup).
+    useServersStore.setState((s) => ({
+      servers: s.servers.map((x) => (x.id === "s1" ? { ...x, username: "bob" } : x)),
+      tokens: { s1: "tok", s2: "tok2" },
+    }));
+  });
+
+  const wroteFor = (id: string) => vi.mocked(badge.setServerTotals).mock.calls.some((c) => c[0] === id);
+
+  it("sign-out: its slice goes at once, its share is cleared, and nothing later writes it again", async () => {
+    useServersStore.setState({ tokens: { s2: "tok2" } });
+    expect(useUnreadStore.getState().servers.s1).toBeUndefined();
+    expect(badge.clearServerTotals).toHaveBeenCalledWith("s1");
+    republishBadge();
+    noteHomeChatUnread("s1", 3);
+    await refreshBadgeTickets("s1");
+    expect(wroteFor("s1")).toBe(false);
+  });
+
+  it("someone else signs in on the same server: the last login's slice goes", () => {
+    useServersStore.setState((s) => ({
+      servers: s.servers.map((x) => (x.id === "s1" ? { ...x, username: "eve" } : x)),
+      tokens: { ...s.tokens, s1: "tokEve" },
+    }));
+    expect(useUnreadStore.getState().servers.s1).toBeUndefined();
+    expect(badge.clearServerTotals).toHaveBeenCalledWith("s1");
+  });
+
+  it("a refreshed token for the same person keeps it", () => {
+    useServersStore.setState((s) => ({ tokens: { ...s.tokens, s1: "tok-new" } }));
+    expect(useUnreadStore.getState().servers.s1).toBeDefined();
+  });
+
+  it("a summary that lands after the login changed is dropped", async () => {
+    let answer!: (v: unknown) => void;
+    vi.mocked(api.getThreadUnread).mockReturnValueOnce(
+      new Promise((r) => (answer = r as (v: unknown) => void)) as ReturnType<typeof api.getThreadUnread>
+    );
+    __resetUnreadStoreForTests();
+    const p = useUnreadStore.getState().refresh("s1");
+    useServersStore.setState((s) => ({
+      servers: s.servers.map((x) => (x.id === "s1" ? { ...x, username: "eve" } : x)),
+      tokens: { ...s.tokens, s1: "tokEve" },
+    }));
+    answer({ ok: true, data: summary });
+    await p;
+    expect(useUnreadStore.getState().servers.s1).toBeUndefined();
+    expect(wroteFor("s1")).toBe(false);
   });
 });

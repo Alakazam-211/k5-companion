@@ -67,6 +67,17 @@ let old = S(addrs: [], convs: [], unread: ["c-gone"], asOf: 0, added: ["c-gone":
 let m3 = K2BadgeStore.merging(app: app, over: old, fresh: [:])
 check(m3.unread.isEmpty, "an alert older than the app's summary is the summary's to judge")
 
+// Bounds: a key that isn't one of ours is ignored; alert adds stay bounded.
+let long = String(repeating: "x", count: K2BadgeStore.maxChatKey + 1)
+check(K2BadgeStore.addingAlert(scope, chat: long, now: 1) == scope, "an over-long chat key changes nothing")
+check(K2BadgeStore.addingAlert(scope, chat: "", now: 1) == scope, "an empty chat key changes nothing")
+var many = S(addrs: [], convs: [], unread: [], asOf: 0)
+for i in 0..<(K2BadgeStore.maxAdded + 10) { many = K2BadgeStore.addingAlert(many, chat: "c\(i)", now: Int64(i)) }
+check(many.added?.count == K2BadgeStore.maxAdded && many.unread.count == K2BadgeStore.maxAdded,
+  "at most \(K2BadgeStore.maxAdded) alert-added chats: \(many.added?.count ?? 0) / \(many.unread.count)")
+check(many.added?["c0"] == nil && !many.unread.contains("c0") && many.unread.contains("c\(K2BadgeStore.maxAdded + 9)"),
+  "the oldest go, the newest stay")
+
 // Live keys.
 let pt = K2BadgeStore.PushTotals(key: "bk1", subdomain: "zed", badgeKey: "bk1", unread: 3, waiting: 0)
 check(K2BadgeStore.liveKey(for: pt, live: nil) == "bk1", "nothing told: every key counts")

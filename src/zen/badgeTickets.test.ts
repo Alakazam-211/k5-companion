@@ -9,11 +9,15 @@ import {
   ticketCountFor,
   useBadgeTicketsStore,
 } from "./badgeTickets";
+import { useServersStore } from "../stores/servers";
+
+const SERVER = { id: "s1", nickname: "", url: "https://dune.k2.dev", username: "bob", rememberPassword: false };
 
 beforeEach(() => {
   localStorage.clear();
   useBadgeTicketsStore.setState({ include: false, onlyMine: false });
   __setBadgeTicketsDepsForTests(null);
+  useServersStore.setState({ hydrated: true, servers: [SERVER], activeServerId: "s1", tokens: { s1: "tok" } });
 });
 
 describe("the switches", () => {
@@ -77,5 +81,44 @@ describe("each server's count", () => {
     fail = true;
     expect(await refreshTicketCount("s1", "all")).toBe(false);
     expect(ticketCountFor("s1", "all")).toBe(4);
+  });
+});
+
+describe("a count is that login's", () => {
+  beforeEach(() => {
+    __setBadgeTicketsDepsForTests({ supportsMine: () => true, fetch: async () => 4 });
+  });
+
+  it("signed out: the count goes at once and none is asked for", async () => {
+    const fetch = vi.fn(async () => 4);
+    __setBadgeTicketsDepsForTests({ supportsMine: () => true, fetch });
+    await refreshTicketCount("s1", "all");
+    expect(ticketCountFor("s1", "all")).toBe(4);
+    useServersStore.setState({ tokens: {} });
+    expect(ticketCountFor("s1", "all")).toBe(0);
+    expect(await refreshTicketCount("s1", "all")).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Signed in again as the same person: nothing carried over.
+    useServersStore.setState({ tokens: { s1: "tok2" } });
+    expect(ticketCountFor("s1", "all")).toBe(0);
+  });
+
+  it("someone else signs in on the same server: the last login's count never shows", async () => {
+    await refreshTicketCount("s1", "all");
+    useServersStore.setState({ servers: [{ ...SERVER, username: "eve" }], tokens: { s1: "tokEve" } });
+    expect(ticketCountFor("s1", "all")).toBe(0);
+  });
+
+  it("an answer that lands after the login changed is dropped", async () => {
+    let answer!: (n: number) => void;
+    __setBadgeTicketsDepsForTests({
+      supportsMine: () => true,
+      fetch: () => new Promise<number>((r) => (answer = r)),
+    });
+    const p = refreshTicketCount("s1", "all");
+    useServersStore.setState({ servers: [{ ...SERVER, username: "eve" }], tokens: { s1: "tokEve" } });
+    answer(9);
+    expect(await p).toBe(false);
+    expect(ticketCountFor("s1", "all")).toBe(0);
   });
 });

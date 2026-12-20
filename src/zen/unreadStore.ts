@@ -14,6 +14,7 @@ import { clearDelivered, planForEntry, planForSummary } from "../lib/deliveredCl
 import { ensureHomeAddrs, homeBadgeScopeFor, homeConvsForSweep } from "./homeBadge";
 import { badgeTicketsMode, forgetTicketCount, refreshTicketCount, ticketCountFor } from "./badgeTickets";
 import { onServerForget, useServersStore } from "../stores/servers";
+import { loginOf, onLoginEnd, signedIn, stillLogin, type Login } from "../stores/serverLogin";
 import {
   EMPTY_SERVER_UNREAD,
   addrKey,
@@ -132,6 +133,12 @@ function saved(serverId: string): boolean {
   return useServersStore.getState().servers.some((s) => s.id === serverId);
 }
 
+/** Still saved, and signed in as the same login as `before` (an answer for
+ *  a login that ended or changed is dropped). */
+function sameLoginNow(serverId: string, before: Login): boolean {
+  return saved(serverId) && stillLogin(serverId, before);
+}
+
 /** Per server: when its last full summary started (the badge scope's
  *  `asOf`), and the conversations a frame, reply or read here told about
  *  since (conversation id → epoch ms, its `fresh`). */
@@ -158,6 +165,10 @@ const homeChatUnread = new Map<string, number>();
  *  (null: not known). A change writes the badge again: a chat read here
  *  lowers it without waiting for K2's next push. */
 export function noteHomeChatUnread(serverId: string, n: number | null): void {
+  if (!signedIn(serverId)) {
+    homeChatUnread.delete(serverId);
+    return;
+  }
   if (n === null || !Number.isFinite(n) || n < 0) {
     homeChatUnread.delete(serverId);
     return;
@@ -170,6 +181,9 @@ export function noteHomeChatUnread(serverId: string, n: number | null): void {
 }
 
 function pushTotals(serverId: string, t: UnreadTotals): void {
+  // Signed out (or not yet signed in): this server writes nothing, so its
+  // key can't come back onto the badge.
+  if (!signedIn(serverId)) return;
   const st = useUnreadStore.getState();
   let scope: ReturnType<typeof homeBadgeScopeFor> = null;
   // A Voice & Chat only login keeps its own total (its shared agents).
@@ -204,7 +218,10 @@ function pushTotals(serverId: string, t: UnreadTotals): void {
 /** Read `serverId`'s ticket count (while tickets count) and write its
  *  badge again when it changed. */
 export async function refreshBadgeTickets(serverId: string): Promise<void> {
+  const login = loginOf(serverId);
+  if (!login.token) return;
   if (!(await refreshTicketCount(serverId))) return;
+  if (!stillLogin(serverId, login)) return;
   const slice = useUnreadStore.getState().servers[serverId];
   if (slice?.loaded) pushTotals(serverId, slice);
 }
@@ -294,9 +311,10 @@ export const useUnreadStore = create<State>((set, get) => {
       m.startedAt = Date.now();
       const startedAt = m.startedAt;
       const gen = m.gen;
+      const login = loginOf(serverId);
       const run = (async () => {
         const r = await getThreadUnread(scopeFor(serverId));
-        if (!r.ok || !saved(serverId) || !unreadSupported(serverId)) return;
+        if (!r.ok || !sameLoginNow(serverId, login) || !unreadSupported(serverId)) return;
         // K2 0.46.1: the summary names this login's badgeKey. Learn it
         // before the totals below, so they land under the right key.
         learnBadgeKey(serverId, (r.data as { badgeKey?: unknown } | null)?.badgeKey);
@@ -363,6 +381,7 @@ export const useUnreadStore = create<State>((set, get) => {
       }
       const slot: { pending: number | null | undefined } = { pending: undefined };
       readsInFlight.set(slotKey, slot);
+      const login = loginOf(serverId);
       // Read here: the badge drops and the chat's notifications go at once
       // (up to what was read; a card's alert stays until it is answered).
       touch(serverId, before.kind, before.id);
@@ -385,18 +404,18 @@ export const useUnreadStore = create<State>((set, get) => {
               );
         if (!r.ok) throw new Error(r.error || "read failed");
         const entry = parseUnreadEntry(r.data, ref.kind);
-        if (entry && saved(serverId)) {
+        if (entry && sameLoginNow(serverId, login)) {
           acked = entry.lastReadSeq;
           apply(serverId, entry, parseTotals(r.data));
         }
       } catch {
         // Put the truth back.
-        if (saved(serverId)) void get().refresh(serverId);
+        if (sameLoginNow(serverId, login)) void get().refresh(serverId);
       } finally {
         readsInFlight.delete(slotKey);
       }
       const next = slot.pending;
-      if (next === undefined || !saved(serverId)) return;
+      if (next === undefined || !sameLoginNow(serverId, login)) return;
       if (next === null) await get().markRead(serverId, ref);
       else if (next > acked) await get().markRead(serverId, ref, next);
     },
@@ -415,9 +434,10 @@ export const useUnreadStore = create<State>((set, get) => {
       }
       const slot: { pending: number | undefined } = { pending: undefined };
       sharedReads.set(k, slot);
+      const login = loginOf(serverId);
       try {
         const r = await postSharedRead(scopeFor(serverId), a, seq);
-        if (r.ok && r.data && saved(serverId)) {
+        if (r.ok && r.data && sameLoginNow(serverId, login)) {
           const d = r.data;
           sharedCursors.set(k, Math.max(sharedCursors.get(k) ?? 0, d.lastReadSeq));
           get().noteAddr(serverId, a, d.conversationId);
@@ -438,7 +458,7 @@ export const useUnreadStore = create<State>((set, get) => {
         sharedReads.delete(k);
       }
       const next = slot.pending;
-      if (next !== undefined && saved(serverId)) await get().markSharedRead(serverId, a, next);
+      if (next !== undefined && sameLoginNow(serverId, login)) await get().markSharedRead(serverId, a, next);
     },
 
     noteSharedCounts: (serverId, counts, unreadTotal) => {
@@ -495,6 +515,7 @@ export const useUnreadStore = create<State>((set, get) => {
           blankEntry(ref.kind, ref.kind === "project" ? ref.groupId : (conversationOf(ref, addrs) as string));
         patch(serverId, optimisticMute(cur, base, muted, until ?? null));
       }
+      const login = loginOf(serverId);
       try {
         const scope = scopeFor(serverId);
         const target =
@@ -508,13 +529,13 @@ export const useUnreadStore = create<State>((set, get) => {
         const r = await postThreadMute(scope, target, muted, until);
         if (!r.ok) throw new Error(r.error || "mute failed");
         const entry = parseUnreadEntry(r.data, ref.kind);
-        if (entry && saved(serverId)) {
+        if (entry && sameLoginNow(serverId, login)) {
           if (ref.kind === "thread" && ref.addr) get().noteAddr(serverId, ref.addr, entry.id);
           apply(serverId, entry, parseTotals(r.data));
         }
         return true;
       } catch {
-        if (saved(serverId)) void get().refresh(serverId);
+        if (sameLoginNow(serverId, login)) void get().refresh(serverId);
         return false;
       }
     },
@@ -530,9 +551,9 @@ export const useUnreadStore = create<State>((set, get) => {
   };
 });
 
-// A removed / re-keyed server: its slice and memory go (the badge hooks in
-// `badgeTotals` clear its share).
-onServerForget((id) => {
+/** Everything this store holds for `id`'s login: its slice, the badge's
+ *  state and Home chat's count, its ticket count, reads in flight. */
+function dropLogin(id: string): void {
   mem.delete(id);
   badgeState.delete(id);
   homeChatUnread.delete(id);
@@ -546,6 +567,17 @@ onServerForget((id) => {
   delete servers[id];
   delete addrs[id];
   useUnreadStore.setState({ servers, addrs });
+}
+
+// A removed / re-keyed server: its slice and memory go (the badge hooks in
+// `badgeTotals` clear its share).
+onServerForget(dropLogin);
+// Signed out, or someone else signed in on the same server: the same, at
+// once, and its share leaves the badge (a sign-in as someone else isn't a
+// leave, so `badgeTotals` doesn't clear it).
+onLoginEnd((id) => {
+  dropLogin(id);
+  clearServerTotals(id);
 });
 
 /** Module helper for non-React callers (`lastAtFetch`). */

@@ -337,13 +337,15 @@ export function liveBadgeKeys(): string[] | null {
  *  a signed-out or removed server, an old badgeKey, or a label left from
  *  before the badgeKey was learned no longer holds the badge up, and
  *  pushes under those keys stop counting. Skipped until the servers store
- *  has hydrated, and when nothing is signed in (sign-out clears that).
+ *  has hydrated; with nobody signed in, every entry goes.
  *  Coalesced; runs after the queued writes. Never throws. */
 export function pruneBadgeTotals(): void {
   try {
     if (disabled || !deps.enabled()) return;
+    // Not loaded yet: nothing is known, so nothing is dropped. Loaded with
+    // nobody signed in: every entry goes, and no push counts.
     const keep = liveBadgeKeys();
-    if (!keep || keep.length === 0) return;
+    if (!keep) return;
     pendingKeep = keep;
     arm();
   } catch (e) {
@@ -408,17 +410,19 @@ export function flushBadgeTotals(): Promise<void> {
         const json = args ? JSON.stringify(args) : "";
         const prev = lastSent.get(key);
         if (args && prev && prev.json === json && Date.now() - prev.at < BADGE_SAME_WRITE_MS) continue;
-        if (args) lastSent.set(key, { json, at: Date.now() });
-        else lastSent.delete(key);
+        lastSent.delete(key);
         try {
           res = args
             ? await deps.call<SumResult>("set_server_totals", args)
             : await deps.call<SumResult>("clear_server_totals", { key });
         } catch (e) {
-          // Plugin error: drop it; the next frame / list load sends again.
+          // Plugin error: drop it; the next frame / list load sends again
+          // (not held back as "the same write").
           console.warn("[badge] totals call failed:", e);
           continue;
         }
+        // Only a write native took counts as sent.
+        if (args && res?.available !== false) lastSent.set(key, { json, at: Date.now() });
         if (res && res.available === false) {
           disabled = true;
           pending.clear();
