@@ -156,16 +156,22 @@ for (name, info, source) in lanes {
     check(fresh.serverChats == nil, "\(name): never turns it on by itself (the app does, from an answer)")
   }
 }
-// Format-1 nudges have no room for them; approval cards don't carry them.
+// Format-1 nudges have no room for them: the stored count stays.
 let f1 = lane(["kind": "badge"])
-let approval = lane(["kind": "thread", "addr": "atlas", "conversationId": "c-atlas", "approval": "1", "requestId": "ar_1"])
-for (name, info, source) in [("format-1 nudge", f1, K2BadgeStore.Source.silent), ("approval card", approval, .alert)] {
-  guard let t = K2BadgeStore.totals(fromPush: info) else { check(false, "\(name): totals"); continue }
-  check(t.chats == nil, "\(name): no chat counts")
-  let next = K2BadgeStore.pushed(t, info: info, source: source, read: [], prev: optedIn, now: 500)
+if let t = K2BadgeStore.totals(fromPush: f1) {
+  check(t.chats == nil, "format-1 nudge: no chat counts")
+  let next = K2BadgeStore.pushed(t, info: f1, source: .silent, read: [], prev: optedIn, now: 500)
   check(next.serverChats == homeC && K2BadgeStore.counted(next) == K2BadgeStore.counted(optedIn),
-    "\(name): the stored count stays (\(K2BadgeStore.counted(next)))")
-}
+    "format-1 nudge: the stored count stays (\(K2BadgeStore.counted(next)))")
+} else { check(false, "format-1 nudge: totals") }
+// Approval cards carry no numbers, but buzz, and the server counts each
+// card waiting (rc.2): one more until the next answer says where it stands.
+let approval = lane(["kind": "thread", "addr": "other", "conversationId": "c-other", "approval": "1", "requestId": "ar_1"])
+if let t = K2BadgeStore.totals(fromPush: approval) {
+  check(t.chats == nil, "approval card: no chat counts")
+  let next = K2BadgeStore.pushed(t, info: approval, source: .alert, read: [], prev: optedIn, now: 500)
+  check(next.serverChats == C(homeChats: 3, homeScope: "home"), "approval card: the server's count + 1 (\(String(describing: next.serverChats)))")
+} else { check(false, "approval card: totals") }
 // A push with bad numbers keeps what is stored.
 for bad in [["homeChats": "-2", "homeScope": "home"], ["homeChats": "x", "homeScope": "home"],
   ["homeChats": "3", "homeScope": "nope"], ["homeChats": "99999999999", "homeScope": "all"]] {
@@ -201,6 +207,106 @@ let withChats = K2BadgeStore.Totals(version: 1, servers: ["k": T(unread: 1, wait
 let rt = try? JSONDecoder().decode(K2BadgeStore.Totals.self, from: try! JSONEncoder().encode(withChats))
 check(rt?.servers["k"]?.serverChats == allC, "the server's count round-trips")
 check(dec?.servers["zed"]?.serverChats == nil, "a file from before has no server count")
+
+// ── What still buzzes outside Home counts (rc.2: never 0 after a buzz) ──
+let hs = S(addrs: ["atlas"], convs: ["c-atlas"], unread: [], asOf: 100)
+let thread = { (extra: [AnyHashable: Any]) in lane(["kind": "thread", "msgKind": "text"]).merging(extra) { _, b in b } }
+check(K2BadgeStore.isCard(thread(["msgKind": "choice"])) && K2BadgeStore.isCard(thread(["msgKind": "secret"]))
+  && K2BadgeStore.isCard(thread(["permission": "1"])) && K2BadgeStore.isCard(thread(["approval": "1"]))
+  && !K2BadgeStore.isCard(thread([:])), "cards: choice, secret, permission, approval; text is not")
+check(K2BadgeStore.alertChat(of: thread(["addr": "other", "conversationId": "c-o", "permission": "1", "requestId": "pr_1"]), in: hs)
+  == "card:c-o|pr_1", "a permission card outside Home counts by its request")
+check(K2BadgeStore.alertChat(of: thread(["addr": "other", "conversationId": "c-o", "msgKind": "choice", "seq": "9"]), in: hs)
+  == "card:c-o|s9", "a choice card without a request: by its seq")
+check(K2BadgeStore.alertChat(of: thread(["addr": "atlas", "conversationId": "c-atlas", "permission": "1", "requestId": "pr_2"]), in: hs)
+  == "c-atlas", "a Home chat's card counts once, as the Home chat")
+check(K2BadgeStore.alertChat(of: lane(["kind": "project", "groupId": "g1"]), in: hs) == "p:g1", "a project chat: one each")
+check(K2BadgeStore.alertChat(of: thread(["addr": "other", "conversationId": "c-o"]), in: hs) == nil,
+  "a text message outside Home: nothing (it arrives quietly)")
+check(K2BadgeStore.freshKey("card:c-o|pr_1") == "c-o" && K2BadgeStore.freshKey("p:g1") == "p:g1"
+  && K2BadgeStore.freshKey("c-atlas") == "c-atlas", "fresh keys: a card answers to its conversation")
+// The app saw that conversation after the alert: its own count wins.
+let withCard = K2BadgeStore.addingAlert(hs, chat: "card:c-o|pr_1", now: 200)
+check(K2BadgeStore.merging(app: hs, over: withCard, fresh: ["c-o": 210]).unread.isEmpty, "the app's later look at the card's chat replaces the alert's")
+check(K2BadgeStore.merging(app: hs, over: withCard, fresh: [:]).unread == ["card:c-o|pr_1"], "until then the alert's card stays")
+// A project read hint (`p:` from the plugin) takes it off.
+let withProject = K2BadgeStore.addingAlert(hs, chat: "p:g1", now: 200)
+check(K2BadgeStore.afterSilent(withProject, unread: 3, waiting: 0, read: ["p:g1"]).unread.isEmpty, "a project read hint takes it off")
+
+// Every alert that buzzes raises the badge by at least one, on both NSE
+// paths (Home chat, and Thread / project), with and without the key.
+let buzzing: [(String, [AnyHashable: Any])] = [
+  ("Home agent", thread(["addr": "atlas", "conversationId": "c-atlas"])),
+  ("permission card outside Home", thread(["addr": "other", "conversationId": "c-o", "msgKind": "choice", "permission": "1", "requestId": "pr_1"])),
+  ("approval card outside Home", thread(["addr": "other", "conversationId": "c-o", "approval": "1", "requestId": "ar_1"])),
+  ("choice card outside Home", thread(["addr": "other", "conversationId": "c-o", "msgKind": "choice", "seq": "4"])),
+  ("project chat", lane(["kind": "project", "groupId": "g1", "seq": "2"])),
+  ("project chat, generic lane (no ids)", lane(["kind": "project"])),
+  ("Home chat DM", lane(["kind": "home_chat", "conversationId": "dm1", "homeUnread": "1"])),
+  ("Home chat DM without homeUnread", lane(["kind": "home_chat", "conversationId": "dm1"])),
+  ("Thread, Home mode off (generic lane)", lane(["kind": "thread"])),
+]
+let quiet: [(String, [AnyHashable: Any])] = [
+  ("text outside Home", thread(["addr": "other", "conversationId": "c-o"])),
+  ("generic Thread lane in Home mode", lane(["kind": "thread"])),
+  ("passive Home chat", lane(["kind": "home_chat", "conversationId": "dm1", "passive": "1"])),
+  ("ticket", lane(["kind": "ticket", "feedbackId": "f1"])),
+]
+for (name, info) in quiet {
+  check(!K2BadgeStore.buzzes(info, scope: hs), "quiet: \(name)")
+}
+let zero = lane(["unreadTotal": "0", "waitingTotal": "0"])
+for (name, raw) in buzzing {
+  let homeModeOff = name.contains("Home mode off")
+  let prevScope: S? = homeModeOff ? nil : hs
+  check(K2BadgeStore.buzzes(raw, scope: prevScope), "buzzes: \(name)")
+  // Server totals at 0 as stored (a push sent before the count moved).
+  let info = raw.merging(zero) { a, _ in a }.merging(["unreadTotal": "0"]) { _, b in b }
+  let t = K2BadgeStore.totals(fromPush: info)!
+  let starts: [(String, T)] = [
+    ("phone rule", T(unread: 0, waiting: 0, at: 0, home: 0, scope: prevScope)),
+    ("with the key, counts left out", T(unread: 0, waiting: 0, at: 0, home: 0, scope: prevScope, serverChats: C(homeChats: 0, homeScope: "home"))),
+    ("with the key, homeScope all", T(unread: 0, waiting: 0, at: 0, home: 0, scope: prevScope, serverChats: C(homeChats: 0, homeScope: "all"))),
+  ]
+  for (mode, prev) in starts {
+    let next = K2BadgeStore.pushed(t, info: info, source: .alert, read: [], prev: prev, now: 900)
+    check(K2BadgeStore.counted(next) >= 1, "\(name), \(mode): never 0 after a buzz (\(K2BadgeStore.counted(next)))")
+  }
+  // From a badge already at 2 for other chats, the buzz adds its own.
+  if !homeModeOff {
+    let busy = T(unread: 0, waiting: 0, at: 0, home: 0, scope: S(addrs: ["atlas"], convs: ["c-atlas"], unread: ["x1", "x2"], asOf: 100))
+    let next = K2BadgeStore.pushed(t, info: info, source: .alert, read: [], prev: busy, now: 900)
+    check(K2BadgeStore.counted(next) >= 3, "\(name), phone rule: 2 → \(K2BadgeStore.counted(next))")
+    let keyed = T(unread: 0, waiting: 0, at: 0, home: 0, scope: busy.scope, serverChats: C(homeChats: 2, homeScope: "home"))
+    let nk = K2BadgeStore.pushed(t, info: info, source: .alert, read: [], prev: keyed, now: 900)
+    check(K2BadgeStore.counted(nk) >= 3, "\(name), with the key (no numbers): 2 → \(K2BadgeStore.counted(nk))")
+    let sent = info.merging(["chats": "3", "homeChats": "3", "homeScope": "home"]) { _, b in b }
+    let ns = K2BadgeStore.pushed(K2BadgeStore.totals(fromPush: sent)!, info: sent, source: .alert, read: [], prev: keyed, now: 900)
+    check(K2BadgeStore.counted(ns) >= 3, "\(name), with the key (the server's 3): 2 → \(K2BadgeStore.counted(ns))")
+  }
+}
+// The same chat again adds nothing more (one per chat), but stays counted.
+let again = thread(["addr": "atlas", "conversationId": "c-atlas"])
+let once = K2BadgeStore.pushed(K2BadgeStore.totals(fromPush: again)!, info: again, source: .alert, read: [],
+  prev: T(unread: 0, waiting: 0, at: 0, scope: hs), now: 1000)
+let twice = K2BadgeStore.pushed(K2BadgeStore.totals(fromPush: again)!, info: again, source: .alert, read: [], prev: once, now: 1001)
+check(K2BadgeStore.counted(once) == 1 && K2BadgeStore.counted(twice) == 1, "a second message in the same Home chat: still 1")
+// A quiet message adds nothing and puts no placeholder in.
+let q = thread(["addr": "other", "conversationId": "c-o"])
+let qn = K2BadgeStore.pushed(K2BadgeStore.totals(fromPush: q)!, info: q, source: .alert, read: [], prev: T(unread: 0, waiting: 0, at: 0, scope: hs), now: 1000)
+check(K2BadgeStore.counted(qn) == 0, "a quiet text outside Home adds nothing")
+// The app's next summary replaces a placeholder.
+let placeholder = K2BadgeStore.pushed(K2BadgeStore.totals(fromPush: lane(["kind": "project"]))!, info: lane(["kind": "project"]),
+  source: .alert, read: [], prev: T(unread: 0, waiting: 0, at: 0, scope: hs), now: 1000)
+check(K2BadgeStore.merging(app: S(addrs: [], convs: [], unread: [], asOf: 1500), over: placeholder.scope, fresh: [:]).unread.isEmpty,
+  "a placeholder goes with the app's next summary")
+// Tickets stay with the setting, cards or not.
+var cardsAndTickets = K2BadgeStore.Totals(version: 1, servers: [
+  "k": T(unread: 0, waiting: 2, at: 0, scope: S(addrs: [], convs: [], unread: ["card:c-o|0", "card:c-o|1", "p:g1"], asOf: 0), tickets: 4),
+])
+check(K2BadgeStore.sum(cardsAndTickets) == 3, "two cards and a project chat; tickets off")
+cardsAndTickets.ticketsOn = true
+check(K2BadgeStore.sum(cardsAndTickets) == 7, "tickets on: they add")
 
 print(fails == 0 ? "ALL OK" : "\(fails) FAILED")
 exit(fails == 0 ? 0 : 1)

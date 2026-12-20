@@ -96,12 +96,57 @@ describe("one server's Home scope", () => {
     expect(homeScopeOf(new Set(["atlas"]), undefined, addrs, { asOf: 0 }).unread).toEqual([]);
   });
 
-  it("passes on only Home chats told about after the summary", () => {
+  it("passes on what it was told after the summary (any chat: cards and project chats count too)", () => {
     const s = homeScopeOf(new Set(["atlas", "nova"]), slice, addrs, {
       asOf: 100,
-      fresh: { "c-atlas": 150, "c-nova": 90, "c-other": 200 },
+      fresh: { "c-atlas": 150, "c-nova": 90, "c-other": 200, "p:g1": 120 },
     });
-    expect(s.fresh).toEqual({ "c-atlas": 150 });
+    expect(s.fresh).toEqual({ "c-atlas": 150, "c-other": 200, "p:g1": 120 });
+  });
+});
+
+describe("what still buzzes outside Home counts too (the badge is never 0 after a buzz)", () => {
+  const slice: ServerUnread = {
+    loaded: true,
+    total: 4529,
+    waitingTotal: 5,
+    byKey: {
+      "thread:c-atlas": entry({ id: "c-atlas", projectId: "p-atlas", unread: 3, waiting: 1 }),
+      "thread:c-side": entry({ id: "c-side", projectId: "p-atlas", waiting: 1 }),
+      "thread:c-perm": entry({ id: "c-perm", projectId: "p-perm", waiting: 2 }),
+      "thread:c-mute": entry({ id: "c-mute", projectId: "p-mute", waiting: 1, muted: true }),
+      "thread:c-talk": entry({ id: "c-talk", projectId: "p-talk", unread: 40 }),
+      "project:g-in": entry({ kind: "project", id: "g-in", projectId: null, unread: 2 }),
+      "project:g-card": entry({ kind: "project", id: "g-card", projectId: null, waiting: 1 }),
+      "project:g-quiet": entry({ kind: "project", id: "g-quiet", projectId: null, unread: 9, muted: true }),
+    },
+  };
+  const addrs = { atlas: "c-atlas", "atlas/side": "c-side", perm: "c-perm", mute: "c-mute", talk: "c-talk" };
+  const unreadOf = (handles: string[]) => homeScopeOf(new Set(handles), slice, addrs, { asOf: 0 }).unread;
+
+  it("a project chat the person is in with something new counts, one each (not a muted one)", () => {
+    expect(unreadOf([]).filter((k) => k.startsWith("p:"))).toEqual(["p:g-card", "p:g-in"]);
+  });
+
+  it("a waiting card counts even when its agent isn't on Home, one per card, muted or not", () => {
+    expect(unreadOf(["atlas"]).filter((k) => k.startsWith("card:"))).toEqual(["card:c-mute|0", "card:c-perm|0", "card:c-perm|1"]);
+  });
+
+  it("a Home chat that also has a card counts once; a Home agent's sidecar card counts as that chat", () => {
+    const u = unreadOf(["atlas"]);
+    expect(u.filter((k) => k === "c-atlas")).toHaveLength(1);
+    expect(u.some((k) => k.includes("c-side"))).toBe(false);
+  });
+
+  it("an agent outside Home with only unread messages still adds nothing (its alerts arrive quietly)", () => {
+    expect(unreadOf(["atlas"]).some((k) => k.includes("c-talk"))).toBe(false);
+    expect(unreadOf(["atlas"])).toEqual(["c-atlas", "p:g-card", "p:g-in", "card:c-mute|0", "card:c-perm|0", "card:c-perm|1"]);
+  });
+
+  it("the sidecar rule also works when the Home chat's workspace comes from elsewhere", () => {
+    const thin: ServerUnread = { ...slice, byKey: { "thread:c-side": entry({ id: "c-side", projectId: "p-atlas", waiting: 1 }) } };
+    const s = homeScopeOf(new Set(["atlas"]), thin, addrs, { asOf: 0 }, (c) => (c === "c-atlas" ? "p-atlas" : null));
+    expect(s.unread).toEqual(["c-atlas"]);
   });
 });
 

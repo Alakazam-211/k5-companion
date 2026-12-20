@@ -397,7 +397,8 @@ describe("the badge counts Home (the owner's rule)", () => {
     const [id, w] = lastWrite();
     expect(id).toBe("s1");
     expect(w.unread).toBe(4529);
-    expect(w.scope).toMatchObject({ addrs: ["aspen"], convs: ["c1"], unread: ["c1"] });
+    // The Home chat, and the project chat with a card waiting (it buzzes).
+    expect(w.scope).toMatchObject({ addrs: ["aspen"], convs: ["c1"], unread: ["c1", "p:g1"] });
     expect(w.scope!.asOf).toBeGreaterThanOrEqual(t0);
   });
 
@@ -414,7 +415,7 @@ describe("the badge counts Home (the owner's rule)", () => {
     void useUnreadStore.getState().markRead("s1", { kind: "thread", addr: "aspen" }, 7);
     expect(delivered.clearDelivered).toHaveBeenCalledWith("s1", { mode: "read", chats: [{ kind: "thread", id: "c1", seq: 7 }] });
     const w = lastWrite()[1];
-    expect(w.scope!.unread).toEqual([]);
+    expect(w.scope!.unread).toEqual(["p:g1"]);
     // Read after the summary: native drops an alert for it from before now.
     expect(Object.keys(w.scope!.fresh ?? {})).toEqual(["c1"]);
   });
@@ -566,13 +567,13 @@ describe("a signed-out or changed login never comes back onto the badge", () => 
 });
 
 describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
-  // Home holds aspen (c1) and birch (c3); c9 is an agent outside Home, g2 a
-  // project chat. The server counts 2 Home chats (c1, c3) of 4.
+  // Home holds aspen (c1) and birch (c3); c9 is an agent outside Home, g1
+  // and g2 project chats. The server counts c1, c3, g1 and g2 (4 of 5).
   const counted = {
     ...summary,
     total: 4529,
-    chats: 4,
-    homeChats: 2,
+    chats: 5,
+    homeChats: 4,
     homeScope: "home",
     byConversation: [
       ...summary.byConversation,
@@ -624,15 +625,15 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
     const w = lastWrite();
     expect(w.chats).toBeNull();
     expect(w.unread).toBe(4529);
-    expect(w.scope).toMatchObject({ addrs: ["aspen", "birch"], convs: ["c1", "c3"], unread: ["c1", "c3"] });
+    expect(w.scope).toMatchObject({ addrs: ["aspen", "birch"], convs: ["c1", "c3"], unread: ["c1", "c3", "p:g1", "p:g2"] });
   });
 
   it("with the key: the summary's homeChats is the server's share, beside the Home scope", async () => {
     await useUnreadStore.getState().refresh("s1");
     const w = lastWrite();
-    expect(w.chats).toEqual({ homeChats: 2, homeScope: "home" });
+    expect(w.chats).toEqual({ homeChats: 4, homeScope: "home" });
     // The scope still rides (quiet outside Home, and native's choice).
-    expect(w.scope).toMatchObject({ unread: ["c1", "c3"] });
+    expect(w.scope).toMatchObject({ unread: ["c1", "c3", "p:g1", "p:g2"] });
   });
 
   it("missing, negative, non-numeric, fractional or huge numbers are ignored: native keeps what it has", async () => {
@@ -657,11 +658,11 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
     const d = deferred<Reply>();
     vi.mocked(api.postThreadRead).mockReturnValue(d.promise as ReturnType<typeof api.postThreadRead>);
     const p = useUnreadStore.getState().markRead("s1", { kind: "thread", addr: "aspen" }, 7);
-    expect(lastWrite().chats).toEqual({ homeChats: 1, homeScope: "home" });
-    // Meanwhile two more Home chats got something new on the server.
-    d.resolve(readReply("c1", "p1", { homeChats: 3 }) as Reply);
-    await p;
     expect(lastWrite().chats).toEqual({ homeChats: 3, homeScope: "home" });
+    // Meanwhile two more chats got something new on the server.
+    d.resolve(readReply("c1", "p1", { homeChats: 5 }) as Reply);
+    await p;
+    expect(lastWrite().chats).toEqual({ homeChats: 5, homeScope: "home" });
   });
 
   it("two reads at once: the first reply keeps the second read's drop until its own reply", async () => {
@@ -672,14 +673,14 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
     vi.mocked(api.postThreadRead).mockReturnValueOnce(d3.promise as ReturnType<typeof api.postThreadRead>);
     const p1 = useUnreadStore.getState().markRead("s1", { kind: "thread", addr: "aspen" }, 7);
     const p3 = useUnreadStore.getState().markRead("s1", { kind: "thread", addr: "birch" }, 2);
-    expect(lastWrite().chats?.homeChats).toBe(0);
+    expect(lastWrite().chats?.homeChats).toBe(2);
     // The server read c1 only so far: it still counts c3.
-    d1.resolve(readReply("c1", "p1", { homeChats: 1 }) as Reply);
+    d1.resolve(readReply("c1", "p1", { homeChats: 3 }) as Reply);
     await p1;
-    expect(lastWrite().chats?.homeChats).toBe(0);
-    d3.resolve(readReply("c3", "p3", { homeChats: 0 }) as Reply);
+    expect(lastWrite().chats?.homeChats).toBe(2);
+    d3.resolve(readReply("c3", "p3", { homeChats: 2 }) as Reply);
     await p3;
-    expect(lastWrite().chats?.homeChats).toBe(0);
+    expect(lastWrite().chats?.homeChats).toBe(2);
   });
 
   it("a mute reply's numbers replace the guess", async () => {
@@ -688,10 +689,10 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
     vi.mocked(api.postThreadMute).mockReturnValue(d.promise as ReturnType<typeof api.postThreadMute>);
     const p = useUnreadStore.getState().setMuted("s1", { kind: "thread", addr: "aspen" }, true);
     // Muted: no longer something new, at once.
-    expect(lastWrite().chats?.homeChats).toBe(1);
-    d.resolve({ ok: true, data: { ...readReply("c1", "p1", { homeChats: 4 }).data, unread: 5, lastReadSeq: 2, muted: true } } as Reply);
+    expect(lastWrite().chats?.homeChats).toBe(3);
+    d.resolve({ ok: true, data: { ...readReply("c1", "p1", { homeChats: 6 }).data, unread: 5, lastReadSeq: 2, muted: true } } as Reply);
     await p;
-    expect(lastWrite().chats?.homeChats).toBe(4);
+    expect(lastWrite().chats?.homeChats).toBe(6);
   });
 
   it("homeScope all, no Home on the phone: every chat, one each; a project read lowers it, its reply replaces it", async () => {
@@ -716,7 +717,7 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
     vi.mocked(api.getThreadUnread).mockResolvedValue({ ok: true, data: { ...counted, homeChats: 4, chats: 4, homeScope: "all" } });
     await useUnreadStore.getState().refresh("s1");
     const w = lastWrite();
-    expect(w.scope).toMatchObject({ convs: ["c1", "c3"], unread: ["c1", "c3"] });
+    expect(w.scope).toMatchObject({ convs: ["c1", "c3"], unread: ["c1", "c3", "p:g1", "p:g2"] });
     expect(w.chats).toEqual({ homeChats: 4, homeScope: "all" });
   });
 
@@ -725,7 +726,7 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
     useUnreadStore.getState().applyFrame("s1", {
       kind: "thread_read", id: "c3", projectId: "p3", seq: 2, lastReadSeq: 2, lastSeq: 2, unread: 0, waiting: 0, muted: false, total: 105, waitingTotal: 1,
     });
-    expect(lastWrite().chats).toEqual({ homeChats: 1, homeScope: "home" });
+    expect(lastWrite().chats).toEqual({ homeChats: 3, homeScope: "home" });
   });
 
   it("a summary a reply overtook never puts its older number on the badge", async () => {
@@ -766,7 +767,7 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
 
   it("another login on the same server never gets the last one's number", async () => {
     await useUnreadStore.getState().refresh("s1");
-    expect(lastWrite().chats?.homeChats).toBe(2);
+    expect(lastWrite().chats?.homeChats).toBe(4);
     useServersStore.setState((s) => ({
       servers: s.servers.map((x) => (x.id === "s1" ? { ...x, username: "eve" } : x)),
       tokens: { ...s.tokens, s1: "tokEve" },
@@ -780,9 +781,34 @@ describe("the server counts the badge's chats (home-badge-chats-v1)", () => {
     expect(writes().every((w) => !("chats" in w))).toBe(true);
   });
 
+  it("a card from an agent outside Home: one per card under both rules; answering it lowers the guess at once", async () => {
+    const withCards = {
+      ...counted,
+      homeChats: 6,
+      byConversation: [
+        ...counted.byConversation,
+        { kind: "thread", id: "c8", projectId: "p8", seq: 0, lastReadSeq: 0, lastSeq: 4, unread: 0, waiting: 2, muted: false },
+      ],
+    };
+    vi.mocked(api.getThreadUnread).mockResolvedValue({ ok: true, data: withCards });
+    noteBootStatus("s1", FEATURES);
+    await useUnreadStore.getState().refresh("s1");
+    expect(lastWrite().scope!.unread).toEqual(["c1", "c3", "p:g1", "p:g2", "card:c8|0", "card:c8|1"]);
+    // Tickets stay with their own setting (off here): cards are not tickets.
+    expect(lastWrite()).toMatchObject({ tickets: 0, ticketsOn: false });
+    noteBootStatus("s1", { features: ["thread-read-v1", "home-badge-chats-v1"] });
+    await useUnreadStore.getState().refresh("s1");
+    expect(lastWrite().chats?.homeChats).toBe(6);
+    // One card answered on another device (a frame): 5 at once.
+    useUnreadStore.getState().applyFrame("s1", {
+      kind: "thread_read", id: "c8", projectId: "p8", seq: 0, lastReadSeq: 0, lastSeq: 4, unread: 0, waiting: 1, muted: false, total: 4529, waitingTotal: 1,
+    });
+    expect(lastWrite().chats?.homeChats).toBe(5);
+  });
+
   it("the server losing the key: the next write goes back to the phone's rule", async () => {
     await useUnreadStore.getState().refresh("s1");
-    expect(lastWrite().chats?.homeChats).toBe(2);
+    expect(lastWrite().chats?.homeChats).toBe(4);
     noteBootStatus("s1", FEATURES);
     await useUnreadStore.getState().refresh("s1");
     expect(lastWrite().chats).toBeNull();
