@@ -162,6 +162,8 @@ export const TERMINAL_ACCESSORY_KEYS: TerminalAccessoryKey[] = [
   // Shift+Enter to: inserts a newline WITHOUT submitting in agent TUIs.
   // Placed up front: multi-line prompt typing is the primary mobile use.
   { id: 'newline', label: '⇧⏎', bytes: '\x1b\r', accessibilityLabel: 'Shift Enter — newline' },
+  // A plain Enter, the same byte the keyboard's own return sends.
+  { id: 'return', label: '⏎', bytes: '\r', accessibilityLabel: 'Return' },
   { id: 'arrowLeft', label: '←', bytes: '\x1b[D', accessibilityLabel: 'Arrow Left', repeatable: true },
   { id: 'arrowDown', label: '↓', bytes: '\x1b[B', accessibilityLabel: 'Arrow Down', repeatable: true },
   { id: 'arrowUp', label: '↑', bytes: '\x1b[A', accessibilityLabel: 'Arrow Up', repeatable: true },

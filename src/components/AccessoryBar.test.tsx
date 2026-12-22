@@ -38,14 +38,31 @@ describe("AccessoryBar zen variant", () => {
     expect(bar.style.overflowX).toBe("auto");
   });
 
-  it("has no Return key; Shift+Return keeps its own bytes", () => {
+  it("has a Return key just right of Shift+Return, with the same glyph; each sends its own bytes", () => {
     const onKey = vi.fn();
-    render(<AccessoryBar variant="zen" onKey={onKey} />);
+    render(
+      <>
+        <input data-testid="capture" />
+        <AccessoryBar variant="zen" onKey={onKey} />
+      </>
+    );
+    const capture = screen.getByTestId("capture") as HTMLInputElement;
+    capture.focus();
     const bar = screen.getByRole("toolbar", { name: "Terminal keys" });
     expect(keyIds(bar)).toEqual(TERMINAL_ACCESSORY_KEYS.map((k) => k.id));
-    expect(keyIds(bar)).not.toContain("return");
-    expect(screen.queryByRole("button", { name: "Return" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Shift Enter — newline" }));
+    const shift = screen.getByRole("button", { name: "Shift Enter — newline" });
+    const ret = screen.getByRole("button", { name: "Return" });
+    expect(shift.nextElementSibling).toBe(ret);
+    expect(ret.querySelector(".key-symbol")?.textContent).toBe("⏎");
+    expect(shift.querySelector(".key-symbol")?.textContent).toBe("⇧⏎");
+    // On the click, never on the press: a strip scroll sends nothing.
+    fireEvent.pointerDown(ret);
+    expect(onKey).not.toHaveBeenCalled();
+    fireEvent.click(ret);
+    expect(onKey).toHaveBeenCalledTimes(1);
+    expect(onKey).toHaveBeenLastCalledWith("\r", undefined);
+    expect(document.activeElement).toBe(capture);
+    fireEvent.click(shift);
     expect(onKey).toHaveBeenLastCalledWith("\x1b\r", undefined);
   });
 
@@ -187,7 +204,6 @@ describe("AccessoryBar default variant is unchanged", () => {
     expect(container.firstElementChild).toBe(bar);
     expect(bar.className).toBe("flex gap-1.5 pb-2 -mx-4 px-4");
     expect(keyIds(bar)).toEqual(TERMINAL_ACCESSORY_KEYS.map((k) => k.id));
-    expect(screen.queryByRole("button", { name: "Return" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hide keyboard" })).toBeNull();
     for (const k of Array.from(bar.querySelectorAll("button"))) {
       expect(k.className).toBe(

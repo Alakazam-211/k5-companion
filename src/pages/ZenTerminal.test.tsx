@@ -853,7 +853,7 @@ describe("ZenTerminal", () => {
       expect(key.className).toMatch(/zen-glass zen-glass-pill/);
       expect(key.style.height).toBe("32px");
     }
-    expect(screen.queryByRole("button", { name: "Return" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Return" })).not.toBeNull();
     // Keyboard down (direct mode never auto-opens it): the pill opens it.
     expect(screen.getByRole("button", { name: "Show keyboard" })).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Hide keyboard" })).toBeNull();
