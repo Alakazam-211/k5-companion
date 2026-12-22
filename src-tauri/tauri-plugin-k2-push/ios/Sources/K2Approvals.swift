@@ -236,7 +236,7 @@ enum K2Approvals {
     }
   }
 
-  static func pemName(_ c: K2ApproverKeys.Check) -> String { "k2-approver-\(c.rawValue).pem" }
+  static func pemName(_ c: K2ApproverKeys.Check) -> String { "k5-approver-\(c.rawValue).pem" }
 
   /// The files for the Share sheet, in a fresh temporary folder.
   static func shareFiles(_ keys: [K2ApproverKeys.Key], challenge: [UInt8]?, done: @escaping ([URL]) -> Void) {
@@ -248,7 +248,7 @@ enum K2Approvals {
         let u = dir.appendingPathComponent(pemName(k.check))
         if (try? k.pem.write(to: u, atomically: true, encoding: .utf8)) != nil { urls.append(u) }
       }
-      let u = dir.appendingPathComponent("k2-approver-enrol.json")
+      let u = dir.appendingPathComponent("k5-approver-enrol.json")
       if let d = try? JSONSerialization.data(withJSONObject: enrol, options: [.prettyPrinted, .sortedKeys]),
         (try? d.write(to: u)) != nil
       {
