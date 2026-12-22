@@ -274,7 +274,13 @@ export function AgentAccessPanel({
   // The workspace now shown: a late answer for another agent says nothing.
   const shownWorkspace = useRef(workspace);
   shownWorkspace.current = workspace;
-  useEffect(() => setSaid(null), [workspace]);
+  // Another agent: its line goes. Cleared while rendering, not in an effect:
+  // on first show the effect ran after a quick tap and wiped its line.
+  const [saidFor, setSaidFor] = useState(workspace);
+  if (saidFor !== workspace) {
+    setSaidFor(workspace);
+    setSaid(null);
+  }
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
