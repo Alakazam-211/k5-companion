@@ -48,7 +48,7 @@ import { load } from "@tauri-apps/plugin-store";
 import { __resetScopesForTests, noteBootStatus } from "../api/scope";
 import { useServersStore, type ServerEntry } from "../stores/servers";
 import { useMultiServerPrefs } from "../zen/multi/prefs";
-import { ensureRegistered, resetPushRegisterState, unregisterLeaving } from "./push";
+import { ensureRegistered, resetPushRegisterState, unregisterLeaving, watchPushRegistrations } from "./push";
 import { scopeFor } from "../api/scope";
 import { directLabel, e2eLabel, isLanUrl, parseE2eReply, rotationDue } from "./pushE2e";
 
@@ -318,5 +318,71 @@ describe("sealed registration", () => {
     await unregisterLeaving(HOME, "t1");
     expect(posts().map((p) => p.body.deviceId)).toEqual(["dev-s1", "shared-1"]);
     expect(invoke).toHaveBeenCalledWith("plugin:k2-push|e2e_op", { op: "forget", server: "s1" });
+  });
+});
+
+// One box saved under two addresses: the box keeps one registration per
+// push token, so the entry left behind has to register again.
+describe("one box, two saved entries", () => {
+  const TWIN = srv("s3", "https://riley.k5.dev");
+  const FEATURES = ["thread-push-v1", "push-e2e-v1"];
+  const registers = () => posts().filter((p) => p.url.endsWith("/register-device"));
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await flush();
+  };
+
+  beforeEach(() => {
+    useServersStore.setState({
+      servers: [HOME, OLD, TWIN],
+      activeServerId: "s1",
+      tokens: { s1: "t1", s2: "t2", s3: "t3" },
+      recovery: {},
+    });
+    noteBootStatus("s3", { version: "0.46.3", features: FEATURES });
+  });
+
+  it("removing one registers the other again, after the removed one's row went", async () => {
+    useServersStore.getState().removeServer("s3");
+    await vi.waitFor(() => expect(registers()).toHaveLength(1));
+    await settle();
+    expect(registers().map((p) => [p.url, p.body.deviceId])).toEqual([
+      ["https://riley.k2.dev/cli/push/register-device", "dev-s1"],
+    ]);
+    const urls = posts().map((p) => p.url);
+    expect(urls.indexOf("https://riley.k5.dev/cli/push/unregister-device")).toBeGreaterThanOrEqual(0);
+    expect(urls.lastIndexOf("https://riley.k5.dev/cli/push/unregister-device")).toBeLessThan(
+      urls.indexOf("https://riley.k2.dev/cli/push/register-device")
+    );
+  });
+
+  it("a LAN address of the same box counts by its serverId", async () => {
+    const LAN = srv("s4", "http://192.168.1.5:7777");
+    useServersStore.setState({ servers: [HOME, LAN], tokens: { s1: "t1", s4: "t4" } });
+    noteBootStatus("s1", { version: "0.46.3", serverId: "00000000000000aa", features: FEATURES });
+    noteBootStatus("s4", { version: "0.46.3", serverId: "00000000000000aa", features: FEATURES });
+    await unregisterLeaving(LAN, "t4");
+    await vi.waitFor(() => expect(registers()).toHaveLength(1));
+    expect(registers()[0].url).toBe("https://riley.k2.dev/cli/push/register-device");
+  });
+
+  it("a session that ends registers the other again", async () => {
+    const stop = watchPushRegistrations();
+    await vi.waitFor(() => expect(registers().length).toBeGreaterThanOrEqual(3));
+    await settle();
+    tauriFetch.mockClear();
+    useServersStore.setState({ tokens: { s1: "t1", s2: "t2" } });
+    await vi.waitFor(() => expect(registers()).toHaveLength(1));
+    await settle();
+    stop();
+    expect(registers().map((p) => p.url)).toEqual(["https://riley.k2.dev/cli/push/register-device"]);
+  });
+
+  it("removing another box, or with the other entry signed out, registers nothing", async () => {
+    await unregisterLeaving(OLD, "t2");
+    await settle();
+    useServersStore.setState({ tokens: { s2: "t2", s3: "t3" } });
+    await unregisterLeaving(TWIN, "t3");
+    await settle();
+    expect(registers()).toEqual([]);
   });
 });

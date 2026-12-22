@@ -12,6 +12,7 @@ import { openApproval } from "../zen/approvals";
 import { scopedFetch } from "../api/scopedFetch";
 import {
   onServerLeave,
+  serverHostKey,
   useServersStore,
   type ServerEntry,
 } from "../stores/servers";
@@ -24,7 +25,7 @@ import { routeCallTap } from "../zen/calls/dmCall";
 import { HOME_CHAT_PUSH_KIND, homeChatTapTarget, noteHomeChatPushArrived } from "./homeChatPush";
 import type { HomeChatTarget } from "../zen/homeChat/homeChatModel";
 import type { PushNavigate } from "../zen/pushReturn";
-import { pickAliasedServer, sealedPushServer, serversForPush } from "./hostedZones";
+import { pickAliasedServer, sameHostedBox, sealedPushServer, serversForPush } from "./hostedZones";
 import { badgeKeyFromReply, learnBadgeKey, normalizeBadgeKey, readBadgeKeys } from "./badgeKeys";
 import {
   FEATURE_PUSH_ENVIRONMENT,
@@ -704,6 +705,10 @@ export function watchPushRegistrations(): () => void {
     if (state.tokens === prev) return;
     const before = prev;
     prev = state.tokens;
+    // A session that ended (expired, revoked) takes its registration along.
+    for (const x of state.servers) {
+      if (before[x.id] && !state.tokens[x.id]) void registerAgainOn(twinsOf(x));
+    }
     const changed = state.servers.filter(
       (x) => state.tokens[x.id] && state.tokens[x.id] !== before[x.id]
     );
@@ -725,6 +730,39 @@ export function watchPushRegistrations(): () => void {
     doc?.removeEventListener("visibilitychange", onVisible);
     stopTokens();
   };
+}
+
+/** The other saved servers that are the same box as `server` (one box saved
+ *  under two addresses): the same `/boot-status` serverId when both are
+ *  known, else the same label in the hosted zones. */
+function twinsOf(server: ServerEntry): string[] {
+  try {
+    const box = bootInfoFor(server.id)?.serverId ?? null;
+    const host = serverHostKey(server);
+    return useServersStore
+      .getState()
+      .servers.filter((x) => {
+        if (x.id === server.id) return false;
+        const other = bootInfoFor(x.id)?.serverId ?? null;
+        return box && other ? box === other : sameHostedBox(serverHostKey(x), host);
+      })
+      .map((x) => x.id);
+  } catch {
+    return [];
+  }
+}
+
+/** Register again on `ids` now, those still signed in. A box keeps ONE
+ *  registration per push token and person, the last one made: when the
+ *  entry holding it goes, the box's other entry has none, and stays silent
+ *  until it registers again. Never throws. */
+async function registerAgainOn(ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  // A run already going may have registered before the row went.
+  while (allRun) await allRun;
+  const { tokens } = useServersStore.getState();
+  const left = ids.filter((id) => tokens[id]);
+  if (left.length) await runRegistration(new Set(left));
 }
 
 /** Toggle-off: remove this device from a server's registry (blind). */
@@ -750,6 +788,8 @@ export async function unregisterAll(): Promise<void> {
  *  from it first, with the token captured before the store drops it.
  *  Blind and best-effort; a dormant build does nothing. */
 export async function unregisterLeaving(server: ServerEntry, token: string): Promise<void> {
+  // Read now: the store drops this server right after this call.
+  const twins = twinsOf(server);
   try {
     if (!(await pushIsAvailable())) return;
     const shared = await getDeviceId();
@@ -770,6 +810,8 @@ export async function unregisterLeaving(server: ServerEntry, token: string): Pro
       delete b.rotate[server.id];
     });
   }
+  // Not awaited: signing out doesn't wait for another entry's request.
+  void registerAgainOn(twins);
 }
 
 onServerLeave((server, token) => unregisterLeaving(server, token));
