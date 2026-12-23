@@ -13,6 +13,7 @@
 // ID can only gate showing the password sheet.
 
 import type { ServerScope } from "./scope";
+import { parseError } from "./permissionCards";
 import { scopedFetch } from "./scopedFetch";
 
 export const CONFIRM_METHOD_LOGIN = "connect-password";
@@ -26,6 +27,7 @@ export type ConfirmErrorCode =
   | "expired"
   | "not_waiting"
   | "unavailable"
+  | "desktop_only"
   | "network";
 
 export type ConfirmResult<T> = { ok: true; data: T } | { ok: false; code: ConfirmErrorCode; text: string };
@@ -33,6 +35,10 @@ export type ConfirmResult<T> = { ok: true; data: T } | { ok: false; code: Confir
 function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
+
+/** Steps a phone can never finish: start refuses them (403) before any
+ *  password is asked, and its `error.hint` says where to do them. */
+const DESKTOP_ONLY_CODES = new Set(["desktop_only", "approver_desktop_login_only"]);
 
 function errorCode(text: string): string {
   try {
@@ -62,6 +68,7 @@ export function confirmErrorText(code: ConfirmErrorCode): string {
     case "not_waiting":
       return "This request isn't waiting any more: it was answered elsewhere, expired or withdrawn.";
     case "unavailable":
+    case "desktop_only":
       return "This server can't confirm from the phone. Approve on your desktop.";
     default:
       return "Could not reach the server.";
@@ -82,6 +89,11 @@ async function post(scope: ServerScope, path: string, body: Record<string, unkno
 
 function mapFailure(status: number, text: string): { ok: false; code: ConfirmErrorCode; text: string } {
   const c = errorCode(text);
+  // The server's own words as they are: this login may be the owner, so
+  // "Only an owner or admin" would be wrong.
+  if (DESKTOP_ONLY_CODES.has(c)) {
+    return { ok: false, code: "desktop_only", text: parseError(text).message || confirmErrorText("desktop_only") };
+  }
   let code: ConfirmErrorCode = "network";
   // The daemon's own codes first (K2 0.46.17 vault-owner-confirm: a wrong
   // password is 403 confirm_failed, not a role refusal), then the status.

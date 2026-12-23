@@ -78,6 +78,25 @@ describe("golden samples: every form", () => {
     );
   });
 
+  it("a long card draws all of its text and every row, line breaks kept", () => {
+    const d = structuredClone(doc(names("cards2").find((n) => {
+      const c = card(doc(n));
+      return c.kind === "permission" && c.state === "pending" && c.viewer.canAnswer;
+    })!));
+    const view = (d.choice!.action as { view: Record<string, unknown> }).view;
+    const long = Array.from({ length: 200 }, (_, i) => `line ${i} of what it reads and runs`).join("\n");
+    view.consequences = long;
+    view.values = Array.from({ length: 60 }, (_, i) => ({ key: `folder ${i}`, value: `/srv/${i}\nsecond line ${i}` }));
+    draw(d);
+    const text = screen.getByTestId("permission-consequences");
+    expect(text.textContent).toBe(long);
+    expect(text.className).toContain("whitespace-pre-wrap");
+    const rows = [...screen.getByTestId("permission-values").children];
+    expect(rows).toHaveLength(60);
+    expect(rows[59].textContent).toBe("folder 59: /srv/59\nsecond line 59");
+    expect(rows[59].className).toContain("whitespace-pre-wrap");
+  });
+
   it("App guests get no doc at all", () => {
     for (const n of names("hidden")) expect(S[n].doc, n).toBeNull();
   });

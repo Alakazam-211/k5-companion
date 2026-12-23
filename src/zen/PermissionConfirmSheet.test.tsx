@@ -113,6 +113,36 @@ describe("confirm sheet", () => {
     expect(calls()[0].body).toEqual({ action: "vault-owner-confirm", secretId: "pr_3f9a1c" });
   });
 
+  it("a step no phone can finish (403) shows the server's own words, and no password field", async () => {
+    const hint = "Open this server's settings on a computer to do this.";
+    for (const code of ["desktop_only", "approver_desktop_login_only"]) {
+      for (const [error, want] of [
+        [{ code, hint }, hint],
+        [{ code }, "Approve on your desktop"],
+      ] as const) {
+        tauriFetch.mockReset();
+        tauriFetch.mockImplementation(async () => res(403, { ok: false, error }));
+        render(
+          <PermissionConfirmSheet scope={scopeFor("s1")} action="compute-trust" requestId="pr_x" headline="x" onConfirmed={vi.fn()} onCancel={vi.fn()} />
+        );
+        expect((await screen.findByTestId("permission-confirm-unavailable")).textContent).toContain(want);
+        expect(screen.queryByTestId("permission-confirm-password")).toBeNull();
+        expect(screen.queryByTestId("permission-confirm-allow")).toBeNull();
+        cleanup();
+      }
+    }
+  });
+
+  it("no methods with a confirmText (what released apps can already show): the text, and no password field", async () => {
+    tauriFetch.mockImplementation(async () => res(200, { methods: [], expiresIn: 60, confirmText: "Do this on a computer." }));
+    render(
+      <PermissionConfirmSheet scope={scopeFor("s1")} action="compute-trust" requestId="pr_x" headline="x" onConfirmed={vi.fn()} onCancel={vi.fn()} />
+    );
+    expect((await screen.findByTestId("permission-confirm-unavailable")).textContent).toContain("Approve on your desktop");
+    expect(screen.getByTestId("permission-confirm-headline").textContent).toBe("Do this on a computer.");
+    expect(screen.queryByTestId("permission-confirm-password")).toBeNull();
+  });
+
   it("a card no longer waiting (400 bad_secret_id) and an owner-only refusal say so", async () => {
     for (const [status, code, want] of [
       [400, "bad_secret_id", "isn't waiting any more"],

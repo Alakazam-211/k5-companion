@@ -294,11 +294,16 @@ function Details({ item, compact }: { item: PermissionItem; compact?: boolean })
         {item.whatChanges || item.setting}
       </p>
       <Muted>{[item.setting, item.scope, item.duration].filter(Boolean).join(" · ")}</Muted>
-      {!compact && item.consequences ? <Muted>{item.consequences}</Muted> : null}
+      {!compact && item.consequences ? (
+        // Line breaks kept: a long text reads as the server wrote it.
+        <p className="text-[12px] leading-snug whitespace-pre-wrap" style={{ color: MUTED, overflowWrap: "anywhere" }} data-testid="permission-consequences">
+          {item.consequences}
+        </p>
+      ) : null}
       {!compact && item.values.length ? (
         <div className="flex flex-col text-[12px]" style={{ fontFamily: "var(--zen-mono, ui-monospace, monospace)", color: MUTED }} data-testid="permission-values">
           {item.values.map((v, i) => (
-            <span key={i} className="break-all">
+            <span key={i} className="break-all whitespace-pre-wrap">
               {v.key}: {v.value}
             </span>
           ))}
