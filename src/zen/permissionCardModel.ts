@@ -63,6 +63,10 @@ export type PermissionItem = {
   /** K2's own form this card needs before Allow (`form: "<id>"`), if K2
    *  marks it. See `cardForm`. */
   form: string | null;
+  /** Allow can't be done on a phone (`answerHere: false`; a missing field
+   *  means it can): the words to show in its place. Null: it can. Deny
+   *  always works here. */
+  notHere: string | null;
 };
 
 export type PermissionCardModel =
@@ -101,6 +105,8 @@ export const ALLOW_ALL = "Allow all";
 export const DENY_ALL = "Deny all";
 export const CLOSE = "Close";
 export const UNDO_LABEL = "Turn off again";
+/** For `answerHere: false` without the server's own words. */
+export const NOT_HERE_TEXT = "Allow this on a computer.";
 /** Deny reasons are cut at this length. */
 export const DENY_REASON_MAX = 200;
 
@@ -179,6 +185,7 @@ function item(o: O, form = ""): PermissionItem {
       : null,
     undo: undo && str(undo.label) ? { label: str(undo.label), until: num(undo.until) } : null,
     form: str(o.form) || form || null,
+    notHere: o.answerHere === false ? str(o.answerHereWhy).trim() || NOT_HERE_TEXT : null,
   };
 }
 

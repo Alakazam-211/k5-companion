@@ -84,7 +84,7 @@ type Props = {
 type Confirm = { action: string; secretId: string; headline: string; item?: string };
 
 /** What stands in for Allow (see PermissionCard's `allowMode`). */
-type AllowMode = "git" | "postal" | "elsewhere" | null;
+type AllowMode = "git" | "postal" | "elsewhere" | "not-here" | null;
 
 /** The card's key for per-request state: the batch item, or the card. */
 const CARD_KEY = "";
@@ -142,6 +142,8 @@ export const PermissionCard = memo(function PermissionCard({ card, id, addr, sco
   /** What stands in for Allow: the GitHub form, the Postal code box, "set
    *  it up on your computer", or nothing (plain Allow). */
   const allowMode = (item: PermissionItem, key: string): AllowMode => {
+    // The server says a phone can't allow it: over any form drawn here.
+    if (item.notHere) return "not-here";
     if (key === CARD_KEY && postal) return "postal";
     const form = cardForm(item);
     if (form === "elsewhere") return "elsewhere";
@@ -399,6 +401,7 @@ function Single({
             </div>
             {allowMode === "git" ? <Muted testId="permission-git-note">You enter the key or token in {product}'s form. The agent never sees it.</Muted> : null}
             {allowMode === "elsewhere" ? <Muted testId="permission-form-elsewhere">{formElsewhereText(product)}</Muted> : null}
+            {allowMode === "not-here" ? <Muted testId="permission-not-here">{item.notHere}</Muted> : null}
           </div>
         )
       ) : null}
@@ -514,7 +517,11 @@ function Batch({
                   ) : null}
                   <Button label={DENY} onClick={() => onDeny(it)} disabled={!enabled} testId="permission-item-deny" />
                 </div>
-                {allowMode(it) !== null ? <Muted testId="permission-form-elsewhere">{formElsewhereText(product)}</Muted> : null}
+                {allowMode(it) === "not-here" ? (
+                  <Muted testId="permission-not-here">{it.notHere}</Muted>
+                ) : allowMode(it) !== null ? (
+                  <Muted testId="permission-form-elsewhere">{formElsewhereText(product)}</Muted>
+                ) : null}
               </div>
             ) : it.state !== "pending" ? (
               <Muted testId="permission-item-state">

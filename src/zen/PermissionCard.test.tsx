@@ -13,7 +13,7 @@ import { __resetScopesForTests, scopeFor } from "../api/scope";
 import { useServersStore } from "../stores/servers";
 import { normaliseThreadItem } from "./threadModel";
 import { PermissionCard } from "./PermissionCard";
-import { noteProblem, parsePermissionCard, stateLine, waitingText, type PermissionCardModel } from "./permissionCardModel";
+import { NOT_HERE_TEXT, noteProblem, parsePermissionCard, stateLine, waitingText, type PermissionCardModel } from "./permissionCardModel";
 
 type Doc = Record<string, unknown> & { id: string; choice?: Record<string, unknown> };
 const files = import.meta.glob("../test/fixtures/permission-cards-0463/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
@@ -95,6 +95,45 @@ describe("golden samples: every form", () => {
     expect(rows).toHaveLength(60);
     expect(rows[59].textContent).toBe("folder 59: /srv/59\nsecond line 59");
     expect(rows[59].className).toContain("whitespace-pre-wrap");
+  });
+
+  it("answerHere false: the server's words in place of Allow, Deny stays; any other value changes nothing", () => {
+    const base = doc(names("cards2").find((n) => {
+      const c = card(doc(n));
+      return c.kind === "permission" && c.state === "pending" && c.viewer.canAnswer && c.item.form === null;
+    })!);
+    const why = "Read this one on a computer to allow it.";
+    for (const [fields, want] of [
+      [{ answerHere: false, answerHereWhy: why }, why],
+      [{ answerHere: false }, NOT_HERE_TEXT],
+      [{}, null],
+      [{ answerHere: true, answerHereWhy: why }, null],
+      [{ answerHere: null, answerHereWhy: why }, null],
+    ] as const) {
+      const d = structuredClone(base);
+      Object.assign((d.choice!.action as { view: Record<string, unknown> }).view, fields);
+      draw(d);
+      expect(!!screen.queryByTestId("permission-allow")).toBe(want === null);
+      expect(screen.queryByTestId("permission-not-here")?.textContent ?? null).toBe(want);
+      expect(screen.getByTestId("permission-deny")).toHaveProperty("disabled", false);
+      cleanup();
+    }
+  });
+
+  it("answerHere false on one waiting batch item: no Allow all, its words, the others as before", () => {
+    const d = structuredClone(doc("batch-approver__pending__cards2"));
+    (d.choice!.action as { view: { viewer: Record<string, unknown> } }).view.viewer.canAnswerAll = true;
+    draw(d);
+    const allows = screen.getAllByTestId("permission-item-allow").length;
+    expect(screen.getByTestId("permission-allow-all")).toBeTruthy();
+    cleanup();
+    const items = (d.choice!.action as { view: { items: Record<string, unknown>[] } }).view.items;
+    Object.assign(items.find((i) => i.state === "pending")!, { answerHere: false, answerHereWhy: "On a computer, please." });
+    draw(d);
+    expect(screen.queryByTestId("permission-allow-all")).toBeNull();
+    expect(screen.getAllByTestId("permission-item-allow")).toHaveLength(allows - 1);
+    expect(screen.getAllByTestId("permission-item-deny")).toHaveLength(allows);
+    expect(screen.getAllByTestId("permission-not-here").map((e) => e.textContent)).toEqual(["On a computer, please."]);
   });
 
   it("App guests get no doc at all", () => {
