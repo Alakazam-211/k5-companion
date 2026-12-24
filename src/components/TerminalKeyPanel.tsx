@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { useBackHandler } from "../lib/androidBack";
 import { useViewport } from "../lib/useViewportHeight";
-import { useMenuGlassFill } from "../zen/AttachMenu";
+import { useMenuSolidFill } from "../zen/AttachMenu";
 import type { MenuRect } from "../zen/useHoldMenu";
 import {
   CTRL_SHORTCUTS,
@@ -14,14 +14,15 @@ import {
 
 // The panel a held key of the terminal's key row opens (AccessoryBar: `/`
 // and `Ctrl`), one component for both. The composer's attach menu in look
-// and behavior: menu glass that grows out of the held key, above the row,
-// never over it or its keyboard pill. It takes no focus, so the keyboard
+// and behavior, in the solid menu fill the lifted hold menus use: it grows
+// out of the held key, above the row, never over it or its keyboard pill. It takes no focus, so the keyboard
 // stays up. It closes on a tap outside (the tap still does what it does),
 // Escape or Android Back; the owner closes it once a key is sent, when the
 // keyboard goes down and when the terminal changes.
 //
 // It stays inside the row's sides at any width, and scrolls inside when
-// the keyboard leaves less room than it needs.
+// the keyboard leaves less room than it needs: its last keys fade while
+// there are more below.
 
 export type KeyPanelId = "ctrl" | "symbols";
 
@@ -36,6 +37,8 @@ const GAP = 8;
 /** Apple's touch target; the symbols' columns are 40px at 320px wide. */
 const ROW_PX = 44;
 const MIN_HEIGHT = 2 * ROW_PX;
+/** The last keys, while there are more below. */
+const MORE_FADE = "linear-gradient(to bottom, #000 calc(100% - 40px), transparent)";
 
 /** Where the panel sits over `host` (the row): centered on the held key,
  *  kept inside the row's sides. `origin`: the key's center from the
@@ -75,14 +78,23 @@ export function TerminalKeyPanel({ id, keyRect, hostRef, onClose, onKey, onTypeK
   const close = useRef(onClose);
   close.current = onClose;
   useBackHandler(true, () => close.current());
-  const fill = useMenuGlassFill();
+  // Solid: the terminal behind it is text edge to edge.
+  const fill = useMenuSolidFill();
   const viewport = useViewport();
+  const scroller = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const noteMore = () => {
+    const el = scroller.current;
+    if (el) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  };
   const [place, setPlace] = useState<ReturnType<typeof keyPanelPlacement> | null>(null);
 
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (host) setPlace(keyPanelPlacement(keyRect, host.getBoundingClientRect(), PANEL_W[id]));
   }, [id, keyRect, hostRef, viewport]);
+  // Once it has its place, and so its height.
+  useLayoutEffect(noteMore, [place]);
 
   useEffect(() => {
     const outside = (e: Event) => {
@@ -136,7 +148,17 @@ export function TerminalKeyPanel({ id, keyRect, hostRef, onClose, onKey, onTypeK
       }}
     >
       {/* The scroll is inside: the glass is drawn on layers of the panel. */}
-      <div className="min-h-0 overflow-y-auto" style={{ padding: 6, overscrollBehavior: "contain" }}>
+      <div
+        ref={scroller}
+        onScroll={noteMore}
+        data-more={more || undefined}
+        className="min-h-0 overflow-y-auto"
+        style={{
+          padding: 6,
+          overscrollBehavior: "contain",
+          ...(more ? { maskImage: MORE_FADE, WebkitMaskImage: MORE_FADE } : null),
+        }}
+      >
         {id === "symbols" ? (
           <div className="grid" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
             {SYMBOL_KEYS.map(({ ch, name }) => (
@@ -153,6 +175,7 @@ export function TerminalKeyPanel({ id, keyRect, hostRef, onClose, onKey, onTypeK
                   key={letter}
                   name={`Control ${letter}, ${label}${codex ? `, in Codex: ${codex}` : ""}`}
                   onPress={() => onKey(bytes)}
+                  top
                 >
                   <span className="text-[15px] leading-tight">Ctrl+{letter}</span>
                   <Note>{label}</Note>
@@ -191,14 +214,28 @@ function Note({ children }: { children: ReactNode }) {
   );
 }
 
-function PanelKey({ name, onPress, center = false, children }: { name: string; onPress: () => void; center?: boolean; children: ReactNode }) {
+/** `center`: a single character. `top`: words of one to three lines, the
+ *  neighbors' first lines level. */
+function PanelKey({
+  name,
+  onPress,
+  center = false,
+  top = false,
+  children,
+}: {
+  name: string;
+  onPress: () => void;
+  center?: boolean;
+  top?: boolean;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       role="menuitem"
       aria-label={name}
       onClick={onPress}
-      className={`flex flex-col justify-center min-w-0 bg-transparent border-0 active:opacity-60 ${center ? "items-center" : "items-start text-left"}`}
+      className={`flex flex-col min-w-0 bg-transparent border-0 active:opacity-60 ${center ? "items-center" : "items-start text-left"} ${top ? "justify-start" : "justify-center"}`}
       style={{
         minHeight: ROW_PX,
         padding: center ? 0 : "5px 10px",

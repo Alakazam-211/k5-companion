@@ -79,7 +79,7 @@ const STEPS: Record<string, readonly Step[]> = {
   "terminal-keys-more": [{ show: "[data-k2-key=pageUp]" }],
   "terminal-keys-ctrl": [{ hold: "[data-k2-key=ctrl]" }],
   "terminal-keys-tmux": [{ hold: "[data-k2-key=ctrl]" }, { show: "[data-k2=key-panel] [aria-label='tmux: Detach']" }],
-  "terminal-keys-symbols": [{ show: "[data-k2-key=slash]" }, { hold: "[data-k2-key=slash]" }],
+  "terminal-keys-symbols": [{ hold: "[data-k2-key=slash]" }],
   "ticket-agreed": [{ tap: "[data-testid=ticket-status]" }, { tap: "[data-testid=status-answered]" }],
 };
 
@@ -429,7 +429,12 @@ export async function openSheet(name: string | null): Promise<void> {
   await wait(300);
   for (const step of STEPS[name] ?? []) {
     if ("tap" in step) document.querySelector<HTMLElement>(step.tap)?.click();
-    else if ("hold" in step) document.querySelector(step.hold)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    else if ("hold" in step) {
+      const key = document.querySelector(step.hold);
+      key?.scrollIntoView({ inline: "center", block: "nearest" });
+      await wait(100);
+      key?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    }
     else if ("show" in step) await show(step.show);
     else document.querySelectorAll<HTMLInputElement>(step.in).forEach((el) => type(el, step.type));
     await wait(250);

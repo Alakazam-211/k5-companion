@@ -269,6 +269,26 @@ describe("the Ctrl panel", () => {
   });
 });
 
+describe("a panel taller than its room", () => {
+  it("fades its last keys while there are more below, not at the end", () => {
+    setup();
+    const box = { scrollHeight: 480, clientHeight: 220 };
+    for (const [name, value] of Object.entries(box)) {
+      vi.spyOn(Element.prototype, name as "scrollHeight", "get").mockReturnValue(value);
+    }
+    try {
+      hold(ctrl());
+      const scroller = panel()!.firstElementChild as HTMLElement;
+      expect(scroller.hasAttribute("data-more")).toBe(true);
+      scroller.scrollTop = 260;
+      fireEvent.scroll(scroller);
+      expect(scroller.hasAttribute("data-more")).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe("keyPanelPlacement", () => {
   const host = { left: 12, top: 300, width: 296 }; // a 320px screen
   it("is the row's width on a narrow screen, never past its sides", () => {
