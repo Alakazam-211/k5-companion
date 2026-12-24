@@ -177,7 +177,7 @@ describe.each(KEYS)("holding %s", (_name, key, title) => {
   it("nothing in it takes focus, and its keys are at least 40px", () => {
     const { capture } = setup();
     hold(key());
-    const buttons = within(panel()!).getAllByRole(/^menuitem/);
+    const buttons = Array.from(panel()!.querySelectorAll("button"));
     for (const el of [panel()!, ...buttons]) {
       expect(fireEvent.pointerDown(el)).toBe(false);
       expect(fireEvent.mouseDown(el)).toBe(false);
