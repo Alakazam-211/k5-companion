@@ -29,6 +29,7 @@ describe("sticky Ctrl key", () => {
       "paste",
       ...TERMINAL_ACCESSORY_KEYS.slice(0, 4).map((k) => k.id),
       "ctrl",
+      "alt",
       ...TERMINAL_ACCESSORY_KEYS.slice(4).map((k) => k.id),
     ]);
     expect(ctrl().textContent).toBe("Ctrl");
@@ -144,6 +145,124 @@ describe("sticky Ctrl key", () => {
     expect(ctrl().getAttribute("aria-pressed")).toBe("true");
     rerender(<TerminalDirectInput send={send} focusRef={focusRef} sessionKey="t2" />);
     expect(ctrl().getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("sticky Alt key", () => {
+  const alt = () => screen.getByRole("button", { name: "Alt" });
+  const pressed = (b: HTMLElement) => b.getAttribute("aria-pressed");
+  /** A press on a key that fires on pointer down. */
+  const press = (name: string) => {
+    const key = screen.getByRole("button", { name });
+    fireEvent.pointerDown(key);
+    fireEvent.pointerUp(key);
+  };
+
+  it("a tap arms it in the accent, raises the keyboard; the next letter is ESC and the letter", () => {
+    const { capture, type, sent } = setup();
+    expect(fireEvent.pointerDown(alt())).toBe(false);
+    fireEvent.click(alt());
+    expect(pressed(alt())).toBe("true");
+    expect(alt().classList.contains("k2-accent-tile")).toBe(true);
+    expect(document.activeElement).toBe(capture);
+    type("B");
+    expect(sent()).toEqual(["\x1bB"]);
+    expect(capture.value).toBe("");
+    expect(pressed(alt())).toBe("false");
+    type("b");
+    expect(sent()).toEqual(["\x1bB", "b"]);
+  });
+
+  it("with Ctrl: ESC and the control byte, both disarmed", () => {
+    const { ctrl, type, sent } = setup();
+    fireEvent.click(ctrl());
+    fireEvent.click(alt());
+    expect([pressed(ctrl()), pressed(alt())]).toEqual(["true", "true"]);
+    type("b");
+    expect(sent()).toEqual(["\x1b\x02"]);
+    expect([pressed(ctrl()), pressed(alt())]).toEqual(["false", "false"]);
+  });
+
+  it("applies to the strip's own keys where it means something, and disarms", () => {
+    const { sent } = setup();
+    for (const name of ["Arrow Up", "Arrow Down", "Arrow Left", "Arrow Right", "Page Up", "Page Down", "Backspace"]) {
+      fireEvent.click(alt());
+      press(name);
+      expect(pressed(alt()), name).toBe("false");
+    }
+    for (const name of ["Return", "Tab", "Slash", "Escape", "Shift Tab", "Interrupt terminal"]) {
+      fireEvent.click(alt());
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(pressed(alt()), name).toBe("false");
+    }
+    expect(sent()).toEqual([
+      "\x1b[1;3A", "\x1b[1;3B", "\x1b[1;3D", "\x1b[1;3C", "\x1b[5;3~", "\x1b[6;3~", "\x1b\x7f",
+      "\x1b\r", "\x1b\t", "\x1b/", "\x1b", "\x1b[Z", "\x03",
+    ]);
+  });
+
+  it("with Ctrl armed too, a key of the strip takes Alt only", () => {
+    const { ctrl, sent } = setup();
+    fireEvent.click(ctrl());
+    fireEvent.click(alt());
+    press("Arrow Up");
+    expect(sent()).toEqual(["\x1b[1;3A"]);
+    expect([pressed(ctrl()), pressed(alt())]).toEqual(["false", "false"]);
+  });
+
+  it("a held arrow keeps Alt for the whole hold; the next press is plain", () => {
+    vi.useFakeTimers();
+    try {
+      const { sent } = setup();
+      fireEvent.click(alt());
+      const up = screen.getByRole("button", { name: "Arrow Up" });
+      fireEvent.pointerDown(up);
+      expect(pressed(alt())).toBe("false");
+      act(() => {
+        vi.advanceTimersByTime(350 + 80 * 3);
+      });
+      fireEvent.pointerUp(up);
+      expect(sent()).toEqual(Array(4).fill("\x1b[1;3A"));
+      press("Arrow Up");
+      expect(sent().slice(4)).toEqual(["\x1b[A"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the keyboard's own Return, Backspace, Tab and arrows take it; Esc stays one Esc", () => {
+    const { capture, sent } = setup();
+    for (const key of ["Enter", "Backspace", "Tab", "ArrowUp", "Escape"]) {
+      fireEvent.click(alt());
+      fireEvent.keyDown(capture, { key });
+      expect(pressed(alt()), key).toBe("false");
+    }
+    expect(sent()).toEqual(["\x1b\r", "\x1b\x7f", "\x1b\t", "\x1b[1;3A", "\x1b"]);
+  });
+
+  it("a second tap, the keyboard going down and another terminal disarm it", () => {
+    const { capture, type, sent, rerender, send, focusRef } = setup("t1");
+    fireEvent.click(alt());
+    fireEvent.click(alt());
+    expect(pressed(alt())).toBe("false");
+    fireEvent.click(alt());
+    fireEvent.click(screen.getByRole("button", { name: "Hide keyboard" }));
+    expect(pressed(alt())).toBe("false");
+    fireEvent.click(alt());
+    rerender(<TerminalDirectInput send={send} focusRef={focusRef} sessionKey="t2" />);
+    expect(pressed(alt())).toBe("false");
+    act(() => capture.focus());
+    type("b");
+    expect(sent()).toEqual(["b"]);
+  });
+
+  it("a composition while armed sends the letter once, after the ESC", () => {
+    const { capture, sent } = setup();
+    fireEvent.click(alt());
+    fireEvent.compositionStart(capture);
+    fireEvent.input(capture, { target: { value: "b" } });
+    fireEvent.compositionEnd(capture, { data: "b" });
+    expect(sent()).toEqual(["\x1bb"]);
   });
 });
 

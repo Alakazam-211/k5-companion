@@ -1,24 +1,25 @@
 import { useEffect, useRef } from "react";
 import {
+  altAccessoryBytes,
   TERMINAL_ACCESSORY_KEYS,
   type TerminalAccessoryKey,
 } from "../lib/terminalKeys";
 import type { LiveLocalEdit } from "../lib/liveInputText";
 
 // T4 — the Direct-mode accessory key strip (Orca's default set, ported
-// byte tables in lib/terminalKeys.ts): Esc/Tab/Shift+Tab, arrows,
-// Ctrl chords, Backspace. A horizontal scrollable row of 44pt keys
+// byte tables in lib/terminalKeys.ts, plus our own): Esc, arrows, Return,
+// Tab/Shift+Tab, ⇧⏎, `/`, PgUp/PgDn, Ctrl chords, Backspace. A horizontal scrollable row of 44pt keys
 // that sits directly above the iOS keyboard inside ChatSession's
 // input bar — it rides the existing keyboard-height flow, so it never
 // changes the terminal frame's row math beyond what K4 already does.
 //
 // Press model:
-//   • repeatable keys (arrows, backspace) fire on POINTER DOWN and
+//   • repeatable keys (arrows, PgUp/PgDn, backspace) fire on POINTER DOWN and
 //     hold-repeat: first repeat after 350ms, then every 80ms — the
 //     interval IS the rate cap (≤12.5 keys/s), and pointerup/leave/
 //     cancel (including the strip starting a horizontal scroll, which
 //     cancels the pointer) stops it;
-//   • chord keys (Esc, Ctrl+C…) fire on CLICK — the browser suppresses
+//   • the other keys (Esc, `/`, Ctrl+C…) fire on CLICK — the browser suppresses
 //     click after a scroll gesture, so brushing past ^C while
 //     scrolling the strip can never interrupt the PTY.
 // pointerdown/mousedown are preventDefaulted so a key tap never steals
@@ -43,11 +44,23 @@ import type { LiveLocalEdit } from "../lib/liveInputText";
 // second tap disarms. Any other key here sends its own bytes as always
 // and disarms Ctrl (no Ctrl+arrow). The owner holds the armed state.
 //
+// Sticky Alt (when the owner passes onAltArmedChange): right after Ctrl,
+// the same behavior; the next typed key goes out after an ESC. It also
+// applies to this strip's arrows, PgUp/PgDn, Return, Tab and Backspace
+// (terminalKeys' altAccessoryBytes); the others send their own bytes.
+// One press uses Alt up, and a held key keeps the bytes it started with:
+// holding ↑ with Alt armed repeats Alt+↑ until the finger lifts, and the
+// next press is a plain ↑. With Ctrl and Alt both armed a typed letter is
+// ESC and its control byte; a key of this strip takes Alt only.
+//
+// `/` is a character, not a control key: it goes through the owner's
+// onTypeKey, as if typed, so an armed Ctrl or Alt applies to it.
+//
 // Paste (when the owner passes onPaste): the FIRST key in the strip, a
 // plain "Paste" pill. It fires on CLICK like the chords, and the owner
 // reads the clipboard inside that click (WebKit's user-gesture rule). It
 // never moves focus, so it works with the keyboard up or down. Armed
-// Ctrl disarms; the paste itself goes out as is.
+// Ctrl and Alt disarm; the paste itself goes out as is.
 
 const REPEAT_DELAY_MS = 350;
 const REPEAT_INTERVAL_MS = 80;
@@ -87,6 +100,13 @@ interface Props {
   /** Show the sticky Ctrl key; called with the new armed state on a
    *  Ctrl tap, and with false when another key fires while armed. */
   onCtrlArmedChange?: (armed: boolean) => void;
+  /** Sticky Alt is armed. */
+  altArmed?: boolean;
+  /** Show the sticky Alt key; called like onCtrlArmedChange. */
+  onAltArmedChange?: (armed: boolean) => void;
+  /** A key that is a character (`/`): the owner sends it as if typed.
+   *  Without it the character goes through onKey. */
+  onTypeKey?: (ch: string) => void;
   /** Zen: the keyboard is up. With `onShowKeyboard`, the right-end pill
    *  is a Show keyboard button while this is false and Hide keyboard
    *  while true. Without `onShowKeyboard` the pill always hides. */
@@ -172,19 +192,38 @@ export function AccessoryBar({
   variant = "default",
   ctrlArmed = false,
   onCtrlArmedChange,
+  altArmed = false,
+  onAltArmedChange,
+  onTypeKey,
   keyboardOpen = false,
   onShowKeyboard,
   onPaste,
 }: Props) {
-  const ctrlRef = useRef({ armed: ctrlArmed, change: onCtrlArmedChange });
-  ctrlRef.current = { armed: ctrlArmed, change: onCtrlArmedChange };
-  // Every key's bytes go through here: a key fired while Ctrl is armed
-  // sends as it is and disarms Ctrl.
+  const disarmRef = useRef(() => {});
+  disarmRef.current = () => {
+    if (ctrlArmed) onCtrlArmedChange?.(false);
+    if (altArmed) onAltArmedChange?.(false);
+  };
+  // Every key's bytes go through here: a key fired while Ctrl or Alt is
+  // armed disarms it.
   const onKeyRef = useRef(onKey);
   onKeyRef.current = (bytes, localEdit) => {
     onKey(bytes, localEdit);
-    const ctrl = ctrlRef.current;
-    if (ctrl.armed) ctrl.change?.(false);
+    disarmRef.current();
+  };
+  /** A key's bytes as pressed now (Alt armed or not). Alt+Backspace
+   *  deletes a word in the terminal: never a local edit. */
+  const pressOf = (k: TerminalAccessoryKey): [bytes: string, localEdit?: LiveLocalEdit] => {
+    const alt = altArmed ? altAccessoryBytes(k.id) : null;
+    return alt ? [alt, undefined] : [k.bytes, localEditFor(k)];
+  };
+  const fire = (k: TerminalAccessoryKey) => {
+    if (k.typed && onTypeKey) {
+      onTypeKey(k.bytes);
+      disarmRef.current();
+    } else {
+      onKeyRef.current(...pressOf(k));
+    }
   };
   // At most one held key; both timers die on any stop.
   const repeatRef = useRef<{
@@ -203,11 +242,13 @@ export function AccessoryBar({
 
   const startRepeat = (k: TerminalAccessoryKey) => {
     stopRepeat();
-    onKeyRef.current(k.bytes, localEditFor(k));
+    // Read once: the whole hold sends what it started with.
+    const press = pressOf(k);
+    onKeyRef.current(...press);
     repeatRef.current.delay = setTimeout(() => {
       repeatRef.current.delay = null;
       repeatRef.current.interval = setInterval(() => {
-        onKeyRef.current(k.bytes, localEditFor(k));
+        onKeyRef.current(...press);
       }, REPEAT_INTERVAL_MS);
     }, REPEAT_DELAY_MS);
   };
@@ -229,27 +270,36 @@ export function AccessoryBar({
     WebkitUserSelect: "none",
   };
 
-  // Fires on CLICK like the chords (a strip scroll never toggles it).
-  const ctrlKey = onCtrlArmedChange ? (
+  // The sticky keys. They fire on CLICK like the chords (a strip scroll
+  // never toggles one).
+  const modifierKey = (
+    id: "ctrl" | "alt",
+    label: string,
+    name: string,
+    armed: boolean,
+    change: ((armed: boolean) => void) | undefined
+  ) => change ? (
     <button
-      key="ctrl"
+      key={id}
       type="button"
-      data-k2-key="ctrl"
-      aria-label="Control"
-      aria-pressed={ctrlArmed}
-      data-armed={ctrlArmed || undefined}
+      data-k2-key={id}
+      aria-label={name}
+      aria-pressed={armed}
+      data-armed={armed || undefined}
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
-      onClick={() => onCtrlArmedChange(!ctrlArmed)}
+      onClick={() => change(!armed)}
       // The pressed modifier: an accent tile, as Send. Its border is half a
       // pixel wider than the glass keys', so its padding is that much less.
-      className={ctrlArmed ? "k2-tile k2-accent-tile rounded-pill text-[13px] shrink-0 active:opacity-60" : keyClass}
-      style={ctrlArmed && zen ? { ...keyStyle, padding: "0 11.5px" } : keyStyle}
+      className={armed ? "k2-tile k2-accent-tile rounded-pill text-[13px] shrink-0 active:opacity-60" : keyClass}
+      style={armed && zen ? { ...keyStyle, padding: "0 11.5px" } : keyStyle}
     >
-      Ctrl
+      {label}
     </button>
   ) : null;
+  const ctrlKey = modifierKey("ctrl", "Ctrl", "Control", ctrlArmed, onCtrlArmedChange);
+  const altKey = modifierKey("alt", "Alt", "Alt", altArmed, onAltArmedChange);
 
   // Fires on CLICK (a strip scroll never pastes).
   const pasteKey = onPaste ? (
@@ -263,8 +313,7 @@ export function AccessoryBar({
       onContextMenu={(e) => e.preventDefault()}
       onClick={() => {
         onPaste();
-        const ctrl = ctrlRef.current;
-        if (ctrl.armed) ctrl.change?.(false);
+        disarmRef.current();
       }}
       className={keyClass}
       style={keyStyle}
@@ -311,14 +360,14 @@ export function AccessoryBar({
               }
             : {
                 onPointerDown: (e: React.PointerEvent) => e.preventDefault(),
-                onClick: () => onKeyRef.current(k.bytes, localEditFor(k)),
+                onClick: () => fire(k),
               })}
           className={keyClass}
           style={keyStyle}
         >
           {renderKeyLabel(k.label)}
         </button>,
-        ...(k.id === "return" && ctrlKey ? [ctrlKey] : []),
+        ...(k.id === "return" ? [ctrlKey, altKey] : []),
       ])}
     </div>
   );

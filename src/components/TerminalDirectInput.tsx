@@ -5,11 +5,12 @@ import type { LiveLocalEdit } from "../lib/liveInputText";
 import { planTerminalPaste, readClipboardText } from "../lib/terminalPaste";
 
 // Direct typing's input pair: the zen accessory key strip over the hidden
-// live capture. It owns the sticky Ctrl state — the strip shows it, the
-// capture's pipeline uses it (the next typed character becomes its
-// control byte) — and disarms it when the keyboard goes down, when
-// `sessionKey` changes (another terminal), or with the strip unmounting
-// (leaving the terminal or switching to safe send).
+// live capture. It owns the sticky Ctrl and Alt state — the strip shows
+// it, the capture's pipeline uses it (the next typed character becomes its
+// control byte, or goes out after an ESC) — and disarms both when the
+// keyboard goes down, when `sessionKey` changes (another terminal), or
+// with the strip unmounting (leaving the terminal or switching to safe
+// send).
 //
 // Paste: the strip's Paste key reads the clipboard inside the tap
 // (navigator.clipboard.readText — iOS shows its Paste prompt), and a
@@ -28,14 +29,16 @@ interface Props {
   send: (bytes: string) => void;
   /** Populated with the capture's focus() trigger (raises the keyboard). */
   focusRef: { current: (() => void) | null };
-  /** The terminal this input types into; a change disarms Ctrl. */
+  /** The terminal this input types into; a change disarms Ctrl and Alt. */
   sessionKey?: string;
 }
 
 export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
   const sendKeyRef = useRef<((bytes: string, localEdit?: LiveLocalEdit) => void) | null>(null);
+  const typeKeyRef = useRef<((ch: string) => void) | null>(null);
   const pasteRef = useRef<((chunks: readonly string[]) => void) | null>(null);
   const [ctrlArmed, setCtrlArmed] = useState(false);
+  const [altArmed, setAltArmed] = useState(false);
   // The capture holds focus = the keyboard is up. The strip's right-end
   // pill shows/hides the keyboard to match.
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -47,6 +50,7 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
 
   useEffect(() => {
     setCtrlArmed(false);
+    setAltArmed(false);
   }, [sessionKey]);
 
   useEffect(() => {
@@ -93,6 +97,18 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
     });
   };
 
+  const typeKey = (ch: string) => {
+    if (typeKeyRef.current) typeKeyRef.current(ch);
+    else send(ch);
+  };
+
+  // Arming means "the next key I type": bring the keyboard up if it is
+  // down (same tap, so iOS allows it).
+  const arm = (set: (armed: boolean) => void) => (armed: boolean) => {
+    set(armed);
+    if (armed) focusRef.current?.();
+  };
+
   return (
     <div className="relative">
       {note ? (
@@ -121,27 +137,29 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
           if (sendKeyRef.current) sendKeyRef.current(bytes, localEdit);
           else send(bytes);
         }}
+        onTypeKey={typeKey}
         onPaste={onPasteKey}
         keyboardOpen={keyboardOpen}
         onShowKeyboard={() => focusRef.current?.()}
         ctrlArmed={ctrlArmed}
-        onCtrlArmedChange={(armed) => {
-          setCtrlArmed(armed);
-          // Arming means "the next key I type": bring the keyboard up if
-          // it is down (same tap, so iOS allows it).
-          if (armed) focusRef.current?.();
-        }}
+        onCtrlArmedChange={arm(setCtrlArmed)}
+        altArmed={altArmed}
+        onAltArmedChange={arm(setAltArmed)}
       />
       <LiveInputCapture
         send={send}
         focusRef={focusRef}
         sendKeyRef={sendKeyRef}
+        typeKeyRef={typeKeyRef}
         pasteRef={pasteRef}
         onPasteText={pasteText}
         ctrlArmed={ctrlArmed}
         onCtrlDisarm={() => setCtrlArmed(false)}
+        altArmed={altArmed}
+        onAltDisarm={() => setAltArmed(false)}
         onBlur={() => {
           setCtrlArmed(false);
+          setAltArmed(false);
           setKeyboardOpen(false);
         }}
         onFocus={() => setKeyboardOpen(true)}

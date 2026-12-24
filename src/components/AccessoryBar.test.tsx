@@ -201,6 +201,41 @@ describe("AccessoryBar: scrolling the strip keeps the keyboard up", () => {
   });
 });
 
+describe("AccessoryBar: `/`, PgUp and PgDn", () => {
+  it("sit where they belong", () => {
+    render(<AccessoryBar variant="zen" onKey={vi.fn()} onPaste={vi.fn()} onCtrlArmedChange={vi.fn()} onAltArmedChange={vi.fn()} />);
+    expect(keyIds(screen.getByRole("toolbar", { name: "Terminal keys" }))).toEqual([
+      "paste", "escape", "arrowUp", "arrowDown", "return", "ctrl", "alt", "tab", "shiftTab", "newline", "slash",
+      "arrowLeft", "arrowRight", "pageUp", "pageDown", "ctrlC", "ctrlD", "ctrlZ", "ctrlL", "ctrlR", "ctrlA",
+      "ctrlE", "ctrlW", "ctrlU", "backspace",
+    ]);
+  });
+
+  it("PgUp and PgDn send on the press and repeat while held", () => {
+    vi.useFakeTimers();
+    try {
+      const onKey = vi.fn();
+      render(<AccessoryBar variant="zen" onKey={onKey} />);
+      const sent = () => onKey.mock.calls.map((c) => c[0] as string);
+      const up = screen.getByRole("button", { name: "Page Up" });
+      fireEvent.pointerDown(up);
+      expect(sent()).toEqual(["\x1b[5~"]);
+      vi.advanceTimersByTime(350 + 80 * 2);
+      expect(sent()).toEqual(["\x1b[5~", "\x1b[5~", "\x1b[5~"]);
+      fireEvent.pointerUp(up);
+      vi.advanceTimersByTime(1000);
+      expect(sent()).toHaveLength(3);
+      const down = screen.getByRole("button", { name: "Page Down" });
+      fireEvent.pointerDown(down);
+      fireEvent.pointerCancel(down);
+      vi.advanceTimersByTime(1000);
+      expect(sent().slice(3)).toEqual(["\x1b[6~"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("AccessoryBar default variant is unchanged", () => {
   it("keeps the classic keys, chrome and sizes", () => {
     const onKey = vi.fn();
