@@ -23,7 +23,7 @@
 //
 // Pure + Node-testable (scripts/test-live-input.mjs).
 
-import { stickyCtrlBytes } from './terminalKeys.ts'
+import { stickyModifierBytes } from './terminalKeys.ts'
 
 // Why: iOS smart punctuation can rewrite two ASCII hyphens into a single
 // Unicode dash before the input event delivers terminal text.
@@ -154,6 +154,8 @@ export type LiveInputSink = {
   /** The armed sticky Ctrl was used up (a typed key took it, or a
    *  control byte went out) — the owner clears its pressed look. */
   onCtrlDisarm?: () => void
+  /** The same for the sticky Alt. */
+  onAltDisarm?: () => void
 }
 
 /** One per mounted capture. The component forwards raw DOM events;
@@ -164,6 +166,7 @@ export class LiveTextCommitPipeline {
   private composing = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private ctrlArmed = false
+  private altArmed = false
   private sink: LiveInputSink
 
   // No TS parameter property: Node's native type-stripping (the test
@@ -184,16 +187,27 @@ export class LiveTextCommitPipeline {
     return this.ctrlArmed
   }
 
+  get isAltArmed(): boolean {
+    return this.altArmed
+  }
+
   /** The sticky Ctrl key (AccessoryBar). Armed, the NEXT typed
    *  character goes out as its control byte (terminalKeys'
-   *  stickyCtrlBytes) instead of itself — exactly one byte, the letter
-   *  never inserted — and Ctrl disarms. A character Ctrl means nothing
-   *  for disarms and is sent plainly. Any control byte (accessory key,
-   *  Enter, Backspace, Tab) also disarms. Set by the owner; never
-   *  reported back for an owner-driven change, only via onCtrlDisarm
-   *  when the pipeline uses it up. */
+   *  stickyModifierBytes) instead of itself — exactly one byte, the
+   *  letter never inserted — and Ctrl disarms. A character Ctrl means
+   *  nothing for disarms and is sent plainly. Any control byte
+   *  (accessory key, Enter, Backspace, Tab) also disarms. Set by the
+   *  owner; never reported back for an owner-driven change, only via
+   *  onCtrlDisarm when the pipeline uses it up. */
   setCtrlArmed(armed: boolean): void {
     this.ctrlArmed = armed
+  }
+
+  /** The sticky Alt key: as Ctrl, but the character goes out after an
+   *  ESC, in one send. With both armed it is ESC and the control byte,
+   *  and both disarm. */
+  setAltArmed(armed: boolean): void {
+    this.altArmed = armed
   }
 
   /** `compositionstart`: anything deferred BEFORE the IME opened must
@@ -216,8 +230,8 @@ export class LiveTextCommitPipeline {
     this.pending = ''
     this.sink.setFieldValue('')
     let out = normalizeTerminalTextInput(text)
-    if (this.ctrlArmed && out.length > 0) {
-      out = this.takeCtrl(out)
+    if (this.modifierArmed && out.length > 0) {
+      out = this.takeModifiers(out)
     }
     if (out.length > 0) {
       this.sink.sendBytes(out)
@@ -235,21 +249,22 @@ export class LiveTextCommitPipeline {
       return
     }
     this.cancelTimer()
-    if (this.ctrlArmed) {
+    if (this.modifierArmed) {
       let fresh = value.replace(/[\r\n]/g, '')
-      // Text deferred before Ctrl was armed lands first, in typed order;
-      // Ctrl applies to what was typed after it.
+      // Text deferred before Ctrl or Alt was armed lands first, in typed
+      // order; the modifier applies to what was typed after it.
       if (this.pending.length > 0 && fresh.startsWith(this.pending)) {
         fresh = fresh.slice(this.pending.length)
         this.flushPending()
       }
       // (Pending text the field no longer starts with — a local edit
-      // raced it — skips Ctrl this once; it stays armed.)
+      // raced it — skips the modifier this once; it stays armed.)
       if (this.pending.length === 0 && fresh.length > 0) {
         this.sink.setFieldValue('')
-        const rest = this.takeCtrl(fresh)
+        const rest = this.takeModifiers(fresh)
         if (rest === fresh) {
-          // Not a Ctrl key: Ctrl is gone, the character goes plainly.
+          // The modifier means nothing here: it is gone, the character
+          // goes plainly.
           value = fresh
         } else if (rest.length === 0) {
           return
@@ -287,13 +302,23 @@ export class LiveTextCommitPipeline {
     this.sink.sendBytes(out)
   }
 
+  /** One character from the accessory bar (its `/` key, the symbols
+   *  panel), as if typed: pending text goes first, and an armed Ctrl or
+   *  Alt applies to it. */
+  typeKey(ch: string): void {
+    this.composing = false
+    this.flushPending()
+    const rest = this.modifierArmed ? this.takeModifiers(ch) : ch
+    if (rest.length > 0) this.sink.sendBytes(rest)
+  }
+
   /** Control bytes from the accessory bar / hardware specials.
    *  Ordering rule: pending text flushes FIRST. Backspace/delete with
    *  pending text edit locally instead of sending. A control byte
    *  mid-composition force-commits what the IME had (clearing the
    *  field ends the session) so e.g. Ctrl+C still lands in order. */
   controlBytes(bytes: string, localEdit?: LiveLocalEdit): void {
-    this.disarmCtrl()
+    this.disarm()
     if (this.composing && localEdit) {
       // The IME owns backspace inside its own composition.
       return
@@ -319,11 +344,11 @@ export class LiveTextCommitPipeline {
 
   /** A paste (the strip's Paste key, or a paste event on the capture):
    *  already-encoded chunks (lib/terminalPaste.ts), sent in order. Like a
-   *  control byte: Ctrl disarms (a paste never takes it), a composition
+   *  control byte: Ctrl and Alt disarm (a paste never takes them), a composition
    *  in flight force-commits and pending text flushes FIRST, so the paste
    *  lands after what was typed before it. */
   pasteChunks(chunks: readonly string[]): void {
-    this.disarmCtrl()
+    this.disarm()
     this.composing = false
     this.flushPending()
     for (const chunk of chunks) {
@@ -337,26 +362,37 @@ export class LiveTextCommitPipeline {
     this.pending = ''
     this.composing = false
     this.ctrlArmed = false
+    this.altArmed = false
   }
 
-  /** Armed Ctrl takes the first character of `text`: disarms, sends its
-   *  control byte when it has one, and returns what is left to send
-   *  plainly — `text` itself (same string) when Ctrl means nothing for
-   *  that character. */
-  private takeCtrl(text: string): string {
+  private get modifierArmed(): boolean {
+    return this.ctrlArmed || this.altArmed
+  }
+
+  /** The armed Ctrl and Alt take the first character of `text`: both
+   *  disarm, its bytes go out when they mean something for it, and what
+   *  is left to send plainly comes back — `text` itself (same string)
+   *  when they mean nothing for that character. */
+  private takeModifiers(text: string): string {
     const first = Array.from(text)[0]
-    this.disarmCtrl()
+    const armed = { ctrl: this.ctrlArmed, alt: this.altArmed }
+    this.disarm()
     if (first === undefined) return text
-    const ctrl = stickyCtrlBytes(first)
-    if (ctrl === null) return text
-    this.sink.sendBytes(ctrl)
+    const bytes = stickyModifierBytes(first, armed)
+    if (bytes === null) return text
+    this.sink.sendBytes(bytes)
     return text.slice(first.length)
   }
 
-  private disarmCtrl(): void {
-    if (!this.ctrlArmed) return
-    this.ctrlArmed = false
-    this.sink.onCtrlDisarm?.()
+  private disarm(): void {
+    if (this.ctrlArmed) {
+      this.ctrlArmed = false
+      this.sink.onCtrlDisarm?.()
+    }
+    if (this.altArmed) {
+      this.altArmed = false
+      this.sink.onAltDisarm?.()
+    }
   }
 
   private armTimer(delayMs: number | null): void {

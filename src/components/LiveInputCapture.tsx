@@ -3,7 +3,7 @@ import {
   LiveTextCommitPipeline,
   type LiveLocalEdit,
 } from "../lib/liveInputText";
-import { getLiveSpecialKeyBytes } from "../lib/terminalKeys";
+import { altAccessoryBytes, getLiveSpecialKeyBytes } from "../lib/terminalKeys";
 
 // T4 — the Direct-mode hidden capture: an invisible 1px text input that
 // turns the iOS keyboard into LIVE PTY keystrokes. It never shows its
@@ -15,6 +15,9 @@ import { getLiveSpecialKeyBytes } from "../lib/terminalKeys";
 // input event follows; Backspace → \x7f only when nothing is pending
 // and no IME session owns it; Tab → \t; arrows/Esc/etc. for hardware
 // keyboards via lib/terminalKeys.ts, which deliberately excludes Enter).
+// While the accessory bar's sticky Alt is armed those specials go out as
+// their Alt chords (Alt+Return = ESC CR); Alt+Backspace deletes a word in
+// the terminal, so it never edits pending text here.
 //
 // The input sits IN-FLOW near the bottom of the input bar (opacity 0,
 // 1×1px) — absolute-positioning it off-screen is what makes iOS
@@ -31,6 +34,10 @@ interface Props {
    *  bar's chords share the flush-pending-first ordering. Cleared to
    *  null on unmount. */
   sendKeyRef?: { current: ((bytes: string, localEdit?: LiveLocalEdit) => void) | null };
+  /** Populated with the pipeline's typed-character entry: the accessory
+   *  bar's `/` and symbols, which take an armed Ctrl or Alt. Cleared to
+   *  null on unmount. */
+  typeKeyRef?: { current: ((ch: string) => void) | null };
   /** Populated with the pipeline's paste entry (encoded chunks, sent
    *  after any pending text). Cleared to null on unmount. */
   pasteRef?: { current: ((chunks: readonly string[]) => void) | null };
@@ -45,6 +52,11 @@ interface Props {
   /** The pipeline used the armed Ctrl up (a typed key, or a control
    *  byte went out) — the owner un-presses the key. */
   onCtrlDisarm?: () => void;
+  /** The sticky Alt is armed: the next typed character goes out after an
+   *  ESC. */
+  altArmed?: boolean;
+  /** The pipeline used the armed Alt up. */
+  onAltDisarm?: () => void;
   /** The field lost focus (the keyboard went down). */
   onBlur?: () => void;
   /** The field took focus (the keyboard came up). */
@@ -55,10 +67,13 @@ export function LiveInputCapture({
   send,
   focusRef,
   sendKeyRef,
+  typeKeyRef,
   pasteRef,
   onPasteText,
   ctrlArmed = false,
   onCtrlDisarm,
+  altArmed = false,
+  onAltDisarm,
   onBlur,
   onFocus,
 }: Props) {
@@ -67,6 +82,8 @@ export function LiveInputCapture({
   sendRef.current = send;
   const onCtrlDisarmRef = useRef(onCtrlDisarm);
   onCtrlDisarmRef.current = onCtrlDisarm;
+  const onAltDisarmRef = useRef(onAltDisarm);
+  onAltDisarmRef.current = onAltDisarm;
 
   // One pipeline per mount; the sink reads through refs so the latest
   // send prop and the live DOM node are always the targets.
@@ -78,14 +95,18 @@ export function LiveInputCapture({
           if (inputRef.current) inputRef.current.value = value;
         },
         onCtrlDisarm: () => onCtrlDisarmRef.current?.(),
+        onAltDisarm: () => onAltDisarmRef.current?.(),
       }),
     []
   );
 
-  // Layout effect: the Ctrl tap's commit lands before the next key event.
+  // Layout effects: a modifier tap's commit lands before the next key event.
   useLayoutEffect(() => {
     pipeline.setCtrlArmed(ctrlArmed);
   }, [pipeline, ctrlArmed]);
+  useLayoutEffect(() => {
+    pipeline.setAltArmed(altArmed);
+  }, [pipeline, altArmed]);
 
   useEffect(() => {
     if (focusRef) {
@@ -94,41 +115,50 @@ export function LiveInputCapture({
     if (sendKeyRef) {
       sendKeyRef.current = (bytes, localEdit) => pipeline.controlBytes(bytes, localEdit);
     }
+    if (typeKeyRef) {
+      typeKeyRef.current = (ch) => pipeline.typeKey(ch);
+    }
     if (pasteRef) {
       pasteRef.current = (chunks) => pipeline.pasteChunks(chunks);
     }
     return () => {
       if (focusRef) focusRef.current = null;
       if (sendKeyRef) sendKeyRef.current = null;
+      if (typeKeyRef) typeKeyRef.current = null;
       if (pasteRef) pasteRef.current = null;
       pipeline.dispose();
     };
-  }, [focusRef, sendKeyRef, pasteRef, pipeline]);
+  }, [focusRef, sendKeyRef, typeKeyRef, pasteRef, pipeline]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // 229 / isComposing = the IME owns this key (including its Enter-
     // to-confirm and backspace-inside-composition) — never intercept.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    const alt = pipeline.isAltArmed;
     if (e.key === "Enter") {
       e.preventDefault(); // no input event follows → \r exactly once
-      pipeline.controlBytes("\r");
+      pipeline.controlBytes((alt && altAccessoryBytes("return")) || "\r");
       return;
     }
     if (e.key === "Backspace") {
       e.preventDefault();
-      pipeline.controlBytes("\x7f", "backspace");
+      const word = alt ? altAccessoryBytes("backspace") : null;
+      if (word) pipeline.controlBytes(word);
+      else pipeline.controlBytes("\x7f", "backspace");
       return;
     }
     if (e.key === "Tab") {
       e.preventDefault();
-      pipeline.controlBytes("\t");
+      pipeline.controlBytes((alt && altAccessoryBytes("tab")) || "\t");
       return;
     }
     // Hardware-keyboard specials (arrows, Esc, Home/End, F-keys…).
-    const special = getLiveSpecialKeyBytes(e.key);
+    // Esc stays one Esc with Alt armed, as on the accessory bar.
+    const modified = alt && e.key !== "Escape" && e.key !== "Esc";
+    const special = getLiveSpecialKeyBytes(e.key, modified ? ["alt"] : []);
     if (special) {
       e.preventDefault();
-      pipeline.controlBytes(special, e.key === "Delete" ? "delete" : undefined);
+      pipeline.controlBytes(special, e.key === "Delete" && !modified ? "delete" : undefined);
     }
   };
 

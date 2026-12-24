@@ -25,6 +25,9 @@ export type TerminalAccessoryKey = {
   bytes: string
   accessibilityLabel?: string
   repeatable?: boolean
+  /** A character, not a control key: it goes out as if typed on the
+   *  keyboard, so an armed Ctrl or Alt applies to it. */
+  typed?: boolean
 }
 
 export type TerminalShortcutModifier = 'ctrl' | 'alt' | 'shift'
@@ -167,8 +170,12 @@ export const TERMINAL_ACCESSORY_KEYS: TerminalAccessoryKey[] = [
   // Shift+Enter to: inserts a newline WITHOUT submitting in agent TUIs.
   // Placed up front: multi-line prompt typing is the primary mobile use.
   { id: 'newline', label: '⇧⏎', bytes: '\x1b\r', accessibilityLabel: 'Shift Enter — newline' },
+  // Agents' commands and paths start here, and iOS keeps it behind 123.
+  { id: 'slash', label: '/', bytes: '/', accessibilityLabel: 'Slash', typed: true },
   { id: 'arrowLeft', label: '←', bytes: '\x1b[D', accessibilityLabel: 'Arrow Left', repeatable: true },
   { id: 'arrowRight', label: '→', bytes: '\x1b[C', accessibilityLabel: 'Arrow Right', repeatable: true },
+  { id: 'pageUp', label: 'PgUp', bytes: '\x1b[5~', accessibilityLabel: 'Page Up', repeatable: true },
+  { id: 'pageDown', label: 'PgDn', bytes: '\x1b[6~', accessibilityLabel: 'Page Down', repeatable: true },
   { id: 'ctrlC', label: 'Ctrl+C', bytes: '\x03', accessibilityLabel: 'Interrupt terminal' },
   { id: 'ctrlD', label: 'Ctrl+D', bytes: '\x04', accessibilityLabel: 'Send EOF' },
   { id: 'ctrlZ', label: 'Ctrl+Z', bytes: '\x1a', accessibilityLabel: 'Suspend process' },
@@ -213,6 +220,45 @@ export function stickyCtrlBytes(ch: string): string | null {
     return String.fromCharCode(code - 0x60)
   }
   return STICKY_CTRL_EXTRAS[ch] ?? null
+}
+
+/** What the armed sticky keys turn `ch` (one typed character) into, or
+ *  null when they mean nothing for it — the caller then sends the
+ *  character plainly. Alt puts ESC before a printable ASCII character,
+ *  its case kept (ESC b and ESC B are different keys); before the control
+ *  byte when Ctrl is armed too (Ctrl+Alt+B = ESC 0x02), or before the
+ *  character itself when Ctrl has no byte for it. */
+export function stickyModifierBytes(
+  ch: string,
+  armed: { readonly ctrl: boolean; readonly alt: boolean }
+): string | null {
+  const ctrlByte = armed.ctrl ? stickyCtrlBytes(ch) : null
+  if (!armed.alt || !isPrintableShortcutKey(ch)) {
+    return ctrlByte
+  }
+  return `${ESC}${ctrlByte ?? ch}`
+}
+
+// The row's own keys an armed Alt applies to, as the builder names them.
+// Not here: Esc (Alt+Esc is two Escs, which agents read as another
+// command), Shift+Tab, ⇧⏎ (already ESC CR) and the Ctrl chords.
+const ALT_ACCESSORY_KEYS: Record<string, string> = {
+  arrowUp: 'arrowUp',
+  arrowDown: 'arrowDown',
+  arrowLeft: 'arrowLeft',
+  arrowRight: 'arrowRight',
+  pageUp: 'pageUp',
+  pageDown: 'pageDown',
+  return: 'enter',
+  tab: 'tab',
+  backspace: 'backspace'
+}
+
+/** An accessory key's bytes with Alt held, or null when Alt means nothing
+ *  for it (it then sends its own bytes). */
+export function altAccessoryBytes(id: string): string | null {
+  const key = ALT_ACCESSORY_KEYS[id]
+  return key ? (buildTerminalShortcutKey({ key, modifiers: ['alt'] })?.bytes ?? null) : null
 }
 
 export function buildTerminalShortcutKey(
@@ -405,11 +451,15 @@ const LIVE_SPECIAL_KEY_IDS = new Map<string, string>([
 
 /** Bytes for a hardware-keyboard special key (`KeyboardEvent.key`),
  *  or null when the key isn't a terminal special (printables flow
- *  through the input event; Enter through the capture's own handler). */
-export function getLiveSpecialKeyBytes(key: string): string | null {
+ *  through the input event; Enter through the capture's own handler).
+ *  `modifiers`: the sticky Alt, when armed. */
+export function getLiveSpecialKeyBytes(
+  key: string,
+  modifiers: TerminalShortcutModifier[] = []
+): string | null {
   const shortcutKey = LIVE_SPECIAL_KEY_IDS.get(key)
   if (!shortcutKey) {
     return null
   }
-  return buildTerminalShortcutKey({ key: shortcutKey, modifiers: [] })?.bytes ?? null
+  return buildTerminalShortcutKey({ key: shortcutKey, modifiers })?.bytes ?? null
 }

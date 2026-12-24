@@ -93,8 +93,8 @@ console.log("\n[bar] accessory default set");
 const ids = TERMINAL_ACCESSORY_KEYS.map((k) => k.id);
 assert(
   ids.join(",") ===
-    "escape,tab,shiftTab,newline,arrowLeft,arrowDown,arrowUp,arrowRight,ctrlC,ctrlD,ctrlZ,ctrlL,ctrlR,ctrlA,ctrlE,ctrlW,ctrlU,backspace",
-  "bar order: Esc Tab Shift+Tab ⇧⏎ ←↓↑→ Ctrl+C/D/Z/L/R/A/E/W/U ⌫"
+    "escape,arrowUp,arrowDown,return,tab,shiftTab,newline,slash,arrowLeft,arrowRight,pageUp,pageDown,ctrlC,ctrlD,ctrlZ,ctrlL,ctrlR,ctrlA,ctrlE,ctrlW,ctrlU,backspace",
+  "bar order: Esc ↑ ↓ ⏎ Tab Shift+Tab ⇧⏎ / ← → PgUp PgDn Ctrl+C/D/Z/L/R/A/E/W/U ⌫"
 );
 const byId = Object.fromEntries(TERMINAL_ACCESSORY_KEYS.map((k) => [k.id, k]));
 assert(byId.shiftTab.bytes === `${ESC}[Z`, "bar Shift+Tab carries ESC[Z");
@@ -102,8 +102,8 @@ assert(byId.newline.bytes === `${ESC}\r`, "bar ⇧⏎ carries ESC+CR (meta-Enter
 assert(byId.newline.repeatable !== true, "⇧⏎ is NOT repeatable (chord press model)");
 assert(byId.ctrlC.bytes === "\x03" && byId.ctrlU.bytes === "\x15" && byId.ctrlW.bytes === "\x17", "bar Ctrl chords carry control bytes");
 assert(
-  ["arrowLeft", "arrowDown", "arrowUp", "arrowRight", "backspace"].every((id) => byId[id].repeatable === true),
-  "arrows + backspace are repeatable"
+  ["arrowLeft", "arrowDown", "arrowUp", "arrowRight", "pageUp", "pageDown", "backspace"].every((id) => byId[id].repeatable === true),
+  "arrows, PgUp / PgDn + backspace are repeatable"
 );
 assert(
   ["escape", "tab", "shiftTab", "ctrlC", "ctrlD", "ctrlZ", "ctrlL", "ctrlR", "ctrlA", "ctrlE", "ctrlW", "ctrlU"].every((id) => !byId[id].repeatable),
