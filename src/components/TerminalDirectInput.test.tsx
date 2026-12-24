@@ -21,15 +21,15 @@ function setup(sessionKey = "t1") {
 }
 
 describe("sticky Ctrl key", () => {
-  it("sits after Esc as a Control toggle, unpressed, styled like its neighbours", () => {
+  it("sits after Return as a Control toggle, unpressed, styled like its neighbours", () => {
     const { ctrl } = setup();
     const bar = screen.getByRole("toolbar", { name: "Terminal keys" });
     const ids = Array.from(bar.querySelectorAll("button")).map((b) => b.getAttribute("data-k2-key"));
     expect(ids).toEqual([
       "paste",
-      "escape",
+      ...TERMINAL_ACCESSORY_KEYS.slice(0, 4).map((k) => k.id),
       "ctrl",
-      ...TERMINAL_ACCESSORY_KEYS.slice(1).map((k) => k.id),
+      ...TERMINAL_ACCESSORY_KEYS.slice(4).map((k) => k.id),
     ]);
     expect(ctrl().textContent).toBe("Ctrl");
     expect(ctrl().getAttribute("aria-pressed")).toBe("false");

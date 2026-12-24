@@ -155,6 +155,11 @@ const CSI_TILDE_SPECIAL_KEYS: Record<string, number> = {
  *  ^C). `repeatable` keys hold-repeat (AccessoryBar). */
 export const TERMINAL_ACCESSORY_KEYS: TerminalAccessoryKey[] = [
   { id: 'escape', label: 'Esc', bytes: '\x1b', accessibilityLabel: 'Escape' },
+  // Next to Esc: an agent's menu is arrows to pick, Return to choose.
+  { id: 'arrowUp', label: '↑', bytes: '\x1b[A', accessibilityLabel: 'Arrow Up', repeatable: true },
+  { id: 'arrowDown', label: '↓', bytes: '\x1b[B', accessibilityLabel: 'Arrow Down', repeatable: true },
+  // A plain Enter, the same byte the keyboard's own return sends.
+  { id: 'return', label: '⏎', bytes: '\r', accessibilityLabel: 'Return' },
   { id: 'tab', label: 'Tab', bytes: '\t', accessibilityLabel: 'Tab' },
   // Why: terminal apps recognize ESC [ Z as the reverse-tab sequence.
   { id: 'shiftTab', label: 'Shift+Tab', bytes: '\x1b[Z', accessibilityLabel: 'Shift Tab' },
@@ -162,11 +167,7 @@ export const TERMINAL_ACCESSORY_KEYS: TerminalAccessoryKey[] = [
   // Shift+Enter to: inserts a newline WITHOUT submitting in agent TUIs.
   // Placed up front: multi-line prompt typing is the primary mobile use.
   { id: 'newline', label: '⇧⏎', bytes: '\x1b\r', accessibilityLabel: 'Shift Enter — newline' },
-  // A plain Enter, the same byte the keyboard's own return sends.
-  { id: 'return', label: '⏎', bytes: '\r', accessibilityLabel: 'Return' },
   { id: 'arrowLeft', label: '←', bytes: '\x1b[D', accessibilityLabel: 'Arrow Left', repeatable: true },
-  { id: 'arrowDown', label: '↓', bytes: '\x1b[B', accessibilityLabel: 'Arrow Down', repeatable: true },
-  { id: 'arrowUp', label: '↑', bytes: '\x1b[A', accessibilityLabel: 'Arrow Up', repeatable: true },
   { id: 'arrowRight', label: '→', bytes: '\x1b[C', accessibilityLabel: 'Arrow Right', repeatable: true },
   { id: 'ctrlC', label: 'Ctrl+C', bytes: '\x03', accessibilityLabel: 'Interrupt terminal' },
   { id: 'ctrlD', label: 'Ctrl+D', bytes: '\x04', accessibilityLabel: 'Send EOF' },

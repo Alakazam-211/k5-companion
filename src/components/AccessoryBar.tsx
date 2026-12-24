@@ -37,7 +37,7 @@ import type { LiveLocalEdit } from "../lib/liveInputText";
 //     a pan along the strip, right over the keyboard, can't drag it shut.
 //
 // Sticky Ctrl (when the owner passes onCtrlArmedChange): a `Ctrl` key
-// after Esc. A tap arms it (accent fill, aria-pressed) — no holding on a
+// after Return. A tap arms it (accent fill, aria-pressed) — no holding on a
 // touchscreen — and the next key typed on the iOS keyboard goes out as
 // its control byte (LiveInputCapture's pipeline does that part). A
 // second tap disarms. Any other key here sends its own bytes as always
@@ -318,7 +318,7 @@ export function AccessoryBar({
         >
           {renderKeyLabel(k.label)}
         </button>,
-        ...(k.id === "escape" && ctrlKey ? [ctrlKey] : []),
+        ...(k.id === "return" && ctrlKey ? [ctrlKey] : []),
       ])}
     </div>
   );

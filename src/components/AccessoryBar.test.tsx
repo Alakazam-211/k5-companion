@@ -38,7 +38,13 @@ describe("AccessoryBar zen variant", () => {
     expect(bar.style.overflowX).toBe("auto");
   });
 
-  it("has a Return key just right of Shift+Return, with the same glyph; each sends its own bytes", () => {
+  it("starts with Esc, Up, Down, Return: what an agent's menu needs, with nothing to scroll", () => {
+    render(<AccessoryBar variant="zen" onKey={vi.fn()} onPaste={vi.fn()} ctrlArmed={false} onCtrlArmedChange={vi.fn()} />);
+    const bar = screen.getByRole("toolbar", { name: "Terminal keys" });
+    expect(keyIds(bar).slice(0, 7)).toEqual(["paste", "escape", "arrowUp", "arrowDown", "return", "ctrl", "tab"]);
+  });
+
+  it("has a Return key with the glyph of Shift+Return; each sends its own bytes", () => {
     const onKey = vi.fn();
     render(
       <>
@@ -52,7 +58,6 @@ describe("AccessoryBar zen variant", () => {
     expect(keyIds(bar)).toEqual(TERMINAL_ACCESSORY_KEYS.map((k) => k.id));
     const shift = screen.getByRole("button", { name: "Shift Enter — newline" });
     const ret = screen.getByRole("button", { name: "Return" });
-    expect(shift.nextElementSibling).toBe(ret);
     expect(ret.querySelector(".key-symbol")?.textContent).toBe("⏎");
     expect(shift.querySelector(".key-symbol")?.textContent).toBe("⇧⏎");
     // On the click, never on the press: a strip scroll sends nothing.
