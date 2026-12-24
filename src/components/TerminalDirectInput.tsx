@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessoryBar } from "./AccessoryBar";
 import { LiveInputCapture } from "./LiveInputCapture";
+import { TerminalKeyPanel, type KeyPanelId } from "./TerminalKeyPanel";
+import { useHoldMenu } from "../zen/useHoldMenu";
+import { readTmuxPrefix, writeTmuxPrefix } from "../lib/terminalPanelKeys";
 import type { LiveLocalEdit } from "../lib/liveInputText";
 import { planTerminalPaste, readClipboardText } from "../lib/terminalPaste";
 
@@ -11,6 +14,12 @@ import { planTerminalPaste, readClipboardText } from "../lib/terminalPaste";
 // keyboard goes down, when `sessionKey` changes (another terminal), or
 // with the strip unmounting (leaving the terminal or switching to safe
 // send).
+//
+// It also shows the panel behind a held `/` or `Ctrl`
+// (TerminalKeyPanel.tsx) and closes it once anything is sent (a key of the
+// panel or the strip, typing, a paste), when the keyboard goes down and
+// when the terminal changes. The panel's symbols go out as if typed; its
+// Ctrl and tmux keys send their own bytes, like the strip's chords.
 //
 // Paste: the strip's Paste key reads the clipboard inside the tap
 // (navigator.clipboard.readText — iOS shows its Paste prompt), and a
@@ -44,13 +53,28 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const hold = useHoldMenu<KeyPanelId>();
+  const [tmuxPrefix, setTmuxPrefix] = useState(readTmuxPrefix);
   const sendRef = useRef(send);
-  sendRef.current = send;
+  // Everything that reaches the terminal goes through here.
+  sendRef.current = (bytes) => {
+    hold.close();
+    send(bytes);
+  };
   const mounted = useRef(true);
 
-  useEffect(() => {
+  /** Nothing armed, no panel open or about to open. */
+  const reset = () => {
     setCtrlArmed(false);
     setAltArmed(false);
+    hold.cancel();
+    hold.close();
+  };
+  const resetRef = useRef(reset);
+  resetRef.current = reset;
+  useEffect(() => {
+    resetRef.current();
   }, [sessionKey]);
 
   useEffect(() => {
@@ -99,7 +123,11 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
 
   const typeKey = (ch: string) => {
     if (typeKeyRef.current) typeKeyRef.current(ch);
-    else send(ch);
+    else sendRef.current(ch);
+  };
+  const sendKey = (bytes: string, localEdit?: LiveLocalEdit) => {
+    if (sendKeyRef.current) sendKeyRef.current(bytes, localEdit);
+    else sendRef.current(bytes);
   };
 
   // Arming means "the next key I type": bring the keyboard up if it is
@@ -110,7 +138,7 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
   };
 
   return (
-    <div className="relative">
+    <div ref={hostRef} className="relative">
       {note ? (
         <div
           role="status"
@@ -131,12 +159,26 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
           {note}
         </div>
       ) : null}
+      {hold.menu ? (
+        <TerminalKeyPanel
+          key={hold.menu.id}
+          id={hold.menu.id}
+          keyRect={hold.menu.rect}
+          hostRef={hostRef}
+          onClose={hold.close}
+          onKey={sendKey}
+          onTypeKey={typeKey}
+          tmuxPrefix={tmuxPrefix}
+          onTmuxPrefix={(prefix) => {
+            setTmuxPrefix(prefix);
+            writeTmuxPrefix(prefix);
+          }}
+        />
+      ) : null}
       <AccessoryBar
         variant="zen"
-        onKey={(bytes, localEdit) => {
-          if (sendKeyRef.current) sendKeyRef.current(bytes, localEdit);
-          else send(bytes);
-        }}
+        onKey={sendKey}
+        hold={hold}
         onTypeKey={typeKey}
         onPaste={onPasteKey}
         keyboardOpen={keyboardOpen}
@@ -147,7 +189,7 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
         onAltArmedChange={arm(setAltArmed)}
       />
       <LiveInputCapture
-        send={send}
+        send={(bytes) => sendRef.current(bytes)}
         focusRef={focusRef}
         sendKeyRef={sendKeyRef}
         typeKeyRef={typeKeyRef}
@@ -158,8 +200,7 @@ export function TerminalDirectInput({ send, focusRef, sessionKey }: Props) {
         altArmed={altArmed}
         onAltDisarm={() => setAltArmed(false)}
         onBlur={() => {
-          setCtrlArmed(false);
-          setAltArmed(false);
+          reset();
           setKeyboardOpen(false);
         }}
         onFocus={() => setKeyboardOpen(true)}

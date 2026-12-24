@@ -1,10 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import {
   altAccessoryBytes,
   TERMINAL_ACCESSORY_KEYS,
   type TerminalAccessoryKey,
 } from "../lib/terminalKeys";
 import type { LiveLocalEdit } from "../lib/liveInputText";
+import type { useHoldMenu } from "../zen/useHoldMenu";
+import type { KeyPanelId } from "./TerminalKeyPanel";
 
 // T4 — the Direct-mode accessory key strip (Orca's default set, ported
 // byte tables in lib/terminalKeys.ts, plus our own): Esc, arrows, Return,
@@ -55,6 +57,14 @@ import type { LiveLocalEdit } from "../lib/liveInputText";
 //
 // `/` is a character, not a control key: it goes through the owner's
 // onTypeKey, as if typed, so an armed Ctrl or Alt applies to it.
+//
+// Holding `Ctrl` or `/` (when the owner passes `hold`) opens its panel
+// (TerminalKeyPanel.tsx, which the owner shows): the app's press-and-hold
+// (useHoldMenu), so it needs a finger that stays still; a scroll of the
+// strip drops it, and the click after a hold is eaten. A tap is still the
+// key's own. While its panel is open, a tap on the key closes it and does
+// nothing else. VoiceOver reads the hold as a hint on the key; its
+// double-tap-and-hold is the same press.
 //
 // Paste (when the owner passes onPaste): the FIRST key in the strip, a
 // plain "Paste" pill. It fires on CLICK like the chords, and the owner
@@ -107,6 +117,8 @@ interface Props {
   /** A key that is a character (`/`): the owner sends it as if typed.
    *  Without it the character goes through onKey. */
   onTypeKey?: (ch: string) => void;
+  /** The hold panels' state (useHoldMenu); the owner shows the panel. */
+  hold?: ReturnType<typeof useHoldMenu<KeyPanelId>>;
   /** Zen: the keyboard is up. With `onShowKeyboard`, the right-end pill
    *  is a Show keyboard button while this is false and Hide keyboard
    *  while true. Without `onShowKeyboard` the pill always hides. */
@@ -195,6 +207,7 @@ export function AccessoryBar({
   altArmed = false,
   onAltArmedChange,
   onTypeKey,
+  hold,
   keyboardOpen = false,
   onShowKeyboard,
   onPaste,
@@ -268,6 +281,35 @@ export function AccessoryBar({
     touchAction: "pan-x", // horizontal strip scroll stays native
     userSelect: "none",
     WebkitUserSelect: "none",
+    WebkitTouchCallout: "none", // no system callout under a held key
+  };
+
+  // Holding a key for its panel. `closing`: this press closed the panel, so
+  // its click isn't the key's.
+  const hintId = useId();
+  const closing = useRef(false);
+  const holdProps = (id: KeyPanelId, tap: () => void) => {
+    if (!hold) return { onClick: tap };
+    const open = hold.menu?.id === id;
+    const press = hold.bind(id);
+    return {
+      ...press,
+      "data-key-panel": id,
+      "aria-haspopup": "menu" as const,
+      "aria-expanded": open,
+      "aria-describedby": hintId,
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        e.preventDefault();
+        closing.current = open;
+        if (open) hold.close();
+        press.onPointerDown?.(e);
+      },
+      onClick: () => {
+        const eaten = hold.consumeSkipClick() || closing.current;
+        closing.current = false;
+        if (!eaten) tap();
+      },
+    };
   };
 
   // The sticky keys. They fire on CLICK like the chords (a strip scroll
@@ -289,7 +331,7 @@ export function AccessoryBar({
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
-      onClick={() => change(!armed)}
+      {...(id === "ctrl" ? holdProps("ctrl", () => change(!armed)) : { onClick: () => change(!armed) })}
       // The pressed modifier: an accent tile, as Send. Its border is half a
       // pixel wider than the glass keys', so its padding is that much less.
       className={armed ? "k2-tile k2-accent-tile rounded-pill text-[13px] shrink-0 active:opacity-60" : keyClass}
@@ -329,6 +371,7 @@ export function AccessoryBar({
       role="toolbar"
       aria-label="Terminal keys"
       {...keepFocus}
+      onScroll={hold?.cancel}
       className={
         zen ? "flex gap-1.5 py-0.5 -ml-3 pl-3 flex-1 min-w-0" : "flex gap-1.5 pb-2 -mx-4 px-4"
       }
@@ -360,7 +403,7 @@ export function AccessoryBar({
               }
             : {
                 onPointerDown: (e: React.PointerEvent) => e.preventDefault(),
-                onClick: () => fire(k),
+                ...(k.id === "slash" ? holdProps("symbols", () => fire(k)) : { onClick: () => fire(k) }),
               })}
           className={keyClass}
           style={keyStyle}
@@ -388,6 +431,11 @@ export function AccessoryBar({
   return (
     <div data-k2="accessory-row" className="relative flex items-center pb-1" {...keepFocus}>
       {toolbar}
+      {hold ? (
+        <span id={hintId} className="sr-only">
+          Press and hold for more keys.
+        </span>
+      ) : null}
       <div
         data-k2="hide-keyboard-blur"
         className="zen-edge-blur zen-edge-blur--to-left"

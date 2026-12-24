@@ -34,6 +34,8 @@ type Press<K> = { id: K; x: number; y: number; timer: ReturnType<typeof setTimeo
  *     eaten (`consumeSkipClick` in the row's onClick);
  *   - moving past HOLD_SLOP_PX, or the browser taking the touch for a pan
  *     (pointercancel), drops the hold, so the list still scrolls;
+ *   - `cancel()` drops a hold that hasn't opened yet (the owner's list
+ *     scrolled, or its screen changed);
  *   - `contextmenu` (desktop right-click, Android long-press) opens it too.
  */
 export function useHoldMenu<K extends string = string>() {
@@ -92,5 +94,5 @@ export function useHoldMenu<K extends string = string>() {
     };
   };
 
-  return { menu, bind, close, consumeSkipClick, openFor: (id: K, el: Element) => setMenu({ id, rect: rectOf(el), armed: true }) };
+  return { menu, bind, close, cancel: clear, consumeSkipClick, openFor: (id: K, el: Element) => setMenu({ id, rect: rectOf(el), armed: true }) };
 }
