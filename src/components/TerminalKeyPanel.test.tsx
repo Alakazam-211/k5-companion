@@ -104,10 +104,12 @@ describe.each(KEYS)("holding %s", (_name, key, title) => {
     down(key());
     fireEvent.pointerCancel(key(), { pointerId: 1 });
     wait(2000);
+    expect(panel()).toBeNull();
     // The finger moved, before the browser took it.
     down(key());
     fireEvent.pointerMove(key(), { pointerId: 1, clientX: 100 - HOLD_SLOP_PX - 1, clientY: 10 });
     wait(2000);
+    expect(panel()).toBeNull();
     fireEvent.pointerCancel(key(), { pointerId: 1 });
     // The strip scrolled under a finger that hardly moved.
     down(key());
