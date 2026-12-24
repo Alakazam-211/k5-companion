@@ -11,7 +11,8 @@ import { activityColor, activityForRow, activityWord, type RowActivity } from ".
 import { ActivityMark, SESSION_MARK_PX } from "./ActivityMark";
 import { mainHandleOf, workspaceSessions } from "./sessionDrawer";
 import { harnessOfSession } from "./llmHarness";
-import { LlmIcon } from "./LlmIcon";
+import { LLM_ICON_PX, LlmIcon } from "./LlmIcon";
+import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { llmIconSvg } from "./llmIcons";
 import { canSidecar, emojiByHarness, parseActiveLlms, type ActiveLlm } from "./llmPresets";
 import { PlusGlyph } from "./PlusGlyph";
@@ -75,6 +76,13 @@ export const NEW_TERMINAL_HINT = "A shell in this workspace";
 /** Subtitle on a live tab with no Thread: tapping opens its terminal. */
 export const TERMINAL_ROW_HINT = "Terminal";
 export const ACTIVE_HEADING = "Active";
+/** Under the agent's name on its own row, over the line. */
+export const MAIN_SUBTITLE = "Main agent";
+/** The main row's picture. It takes the room of the other rows' marks, so
+ *  the words of every row start at the same edge, and reaches a little
+ *  further out than in. */
+const MAIN_AVATAR_PX = 28;
+const MAIN_AVATAR_IN_PX = 2;
 export const HISTORY_HEADING = "History";
 export const HISTORY_EMPTY = "No past sessions";
 /** History's next page failed to load (it loads itself near the bottom). */
@@ -215,8 +223,10 @@ function WorkspaceNotify({
 }
 
 /** Sessions in the open chat's workspace. Same shell as the Files drawer.
- *  **Active** (`GET /cli/companion/sessions`): Main, sidecar chats as
- *  `agent/sidecar`, then plain tabs. **+ New**: an LLM preset or a plain
+ *  The main agent stands alone at the top, with its own picture and name; a
+ *  line sets it apart from the others when there are any.
+ *  **Active** (`GET /cli/companion/sessions`): sidecar chats as
+ *  `agent/sidecar`, then plain tabs, each with its harness's mark. **+ New**: an LLM preset or a plain
  *  Terminal. **History**: past conversations here that are not open (see
  *  `sessionHistory.ts`). A History tap wakes the session first
  *  (`historyWake.ts`), so it moves to Active; a harness K2 cannot resume
@@ -352,6 +362,8 @@ export function SessionsPane({
       (a) => (a.path || "").trim() === path && (a.addr || "").trim() === handle && a.kind !== "group"
     ) ?? null;
   const name = mainRow?.name || agent?.name || handle;
+  /** Whose picture the main row shows (a sidecar has its workspace's). */
+  const face = mainRow ?? agent;
   const serverProjects = useZenStore((s) => s.serverProjects);
   const normPath = posixNormalize(path);
   const workspaceProjectId =
@@ -375,8 +387,7 @@ export function SessionsPane({
     const emoji = harness && !llmIconSvg(harness) ? emojis[harness] ?? null : null;
     return <LlmIcon harness={harness} emoji={emoji} />;
   };
-  const hasOthers =
-    currentAddr !== handle || listed.sidecars.length > 0 || listed.terminals.length > 0;
+  const hasOthers = listed.sidecars.length > 0 || listed.terminals.length > 0;
 
   const liveById = new Map((live ?? []).map((l) => [l.sessionId, l]));
   const terminalRows = listed.terminals.map((t) => ({
@@ -641,32 +652,46 @@ export function SessionsPane({
             Couldn't start the agent: {notice}
           </p>
         ) : null}
-        <div className={HEADING} data-testid="sessions-active">
-          {ACTIVE_HEADING}
-        </div>
         {handle ? (
-          <button
-            type="button"
-            className={ROW}
-            data-testid="session-row-main"
-            data-current={currentAddr === handle ? "1" : undefined}
-            aria-current={currentAddr === handle || undefined}
-            onClick={pickMain}
-          >
-            {iconFor(listed.mainTerminalId)}
-            <span className="flex flex-col flex-1 min-w-0">
-              <span className={titleClass(currentAddr === handle)}>Main</span>
-              <span className={SUB}>{handle}</span>
-              <Status
-                a={
-                  path
-                    ? activityForRow({ path, addr: handle }, activity, false, chatSessions)
-                    : null
-                }
-              />
-            </span>
-            {currentAddr === handle ? <Check /> : null}
-          </button>
+          <div role="group" aria-label={name} className="pt-2">
+            <button
+              type="button"
+              className={ROW}
+              data-testid="session-row-main"
+              data-current={currentAddr === handle ? "1" : undefined}
+              aria-current={currentAddr === handle || undefined}
+              onClick={pickMain}
+            >
+              <span className="flex shrink-0" style={{ marginLeft: LLM_ICON_PX - MAIN_AVATAR_PX + MAIN_AVATAR_IN_PX, marginRight: -MAIN_AVATAR_IN_PX }}>
+                <WorkspaceAvatar
+                  initial={face?.initial || name.slice(0, 1).toUpperCase() || "?"}
+                  color={face?.color}
+                  iconUrl={face?.iconUrl}
+                  size={MAIN_AVATAR_PX}
+                  fontSize={14}
+                  fallback="#2c2c2e"
+                />
+              </span>
+              <span className="flex flex-col flex-1 min-w-0">
+                <span className={titleClass(currentAddr === handle)}>{name}</span>
+                <span className={SUB}>{MAIN_SUBTITLE}</span>
+                <Status
+                  a={
+                    path
+                      ? activityForRow({ path, addr: handle }, activity, false, chatSessions)
+                      : null
+                  }
+                />
+              </span>
+              {currentAddr === handle ? <Check /> : null}
+            </button>
+          </div>
+        ) : null}
+        {handle && hasOthers ? <div role="separator" className="k2-drawer-line" data-testid="sessions-main-line" /> : null}
+        {hasOthers ? (
+          <div className={HEADING} data-testid="sessions-active">
+            {ACTIVE_HEADING}
+          </div>
         ) : null}
         {listed.sidecars.map((side) => {
           const current = currentAddr === side.addr;

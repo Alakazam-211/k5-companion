@@ -54,6 +54,7 @@ import {
 } from "../api/client";
 import { handleAndroidBack } from "../lib/androidBack";
 import { SIDECAR_STORAGE_KEY } from "../zen/sidecarRows";
+import { SESSIONS_EMPTY } from "../zen/SessionsPane";
 import { mountainTime } from "../zen/threadModel";
 import { useServersStore } from "../stores/servers";
 import { useWorkspacesStore } from "../stores/workspaces";
@@ -293,7 +294,7 @@ describe("Zen Sessions drawer", () => {
     expect(screen.getByRole("button", { name: "Terminal" })).toBeTruthy();
   });
 
-  it("Active lists main, then sidecars as agent/sidecar, then plain terminals; no Terminals heading", async () => {
+  it("the main agent comes first, then sidecars as agent/sidecar, then plain terminals; no Terminals heading", async () => {
     await openMain();
     const drawer = await openDrawer();
     await within(drawer).findByText("k2/reviewer");
@@ -306,7 +307,7 @@ describe("Zen Sessions drawer", () => {
       "session-row-sidecar",
       "session-row-terminal",
     ]);
-    expect(rows[0].textContent).toContain("Main");
+    expect(rows[0].textContent).toContain("Main agent");
     expect(within(rows[0]).getByTestId("session-current")).not.toBeNull();
     expect(rows[1].textContent).toContain("k2/reviewer");
     expect(rows[1].textContent).toContain("Code review");
@@ -319,7 +320,34 @@ describe("Zen Sessions drawer", () => {
     expect(within(drawer).queryByTestId("sessions-empty")).toBeNull();
   });
 
-  it("reads Active, History top to bottom, with + New pinned in the footer last", async () => {
+  it("the main agent stands apart: its own picture and name, a line, then the others under Active", async () => {
+    await openMain();
+    const drawer = await openDrawer();
+    await within(drawer).findByText("k2/reviewer");
+    const main = within(drawer).getByTestId("session-row-main");
+    expect(main.textContent).toMatch(/^.*K2Main agent/);
+    expect(within(main).getByTestId("workspace-avatar")).toBeTruthy();
+    expect(within(main).queryByTestId("llm-icon")).toBeNull();
+    expect(within(drawer).getByRole("group", { name: "K2" }).contains(main)).toBe(true);
+    const line = within(drawer).getByRole("separator");
+    const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(main, line)).toBe(true);
+    expect(after(line, within(drawer).getByTestId("sessions-active"))).toBe(true);
+    const side = within(drawer).getAllByTestId("session-row-sidecar")[0];
+    expect(after(within(drawer).getByTestId("sessions-active"), side)).toBe(true);
+    expect(within(side).getByTestId("llm-icon")).toBeTruthy();
+  });
+
+  it("alone, the main agent has no line and no heading under it", async () => {
+    await openMain([SESSIONS[0]]);
+    const drawer = await openDrawer();
+    await waitFor(() => expect(within(drawer).getByTestId("sessions-empty").textContent).toBe(SESSIONS_EMPTY));
+    expect(within(drawer).getByTestId("session-row-main")).toBeTruthy();
+    expect(within(drawer).queryByRole("separator")).toBeNull();
+    expect(within(drawer).queryByTestId("sessions-active")).toBeNull();
+  });
+
+  it("reads main, Active, History top to bottom, with + New pinned in the footer last", async () => {
     vi.mocked(getActivePresets).mockResolvedValue({ ok: true, data: PRESETS } as never);
     await openMain();
     const drawer = await openDrawer();
@@ -331,8 +359,8 @@ describe("Zen Sessions drawer", () => {
         ["sessions-active", "session-row-main", "session-row-terminal", "sessions-new", "sessions-history", "session-row-history"].includes(id || "")
       );
     const first = (id: string) => order.indexOf(id);
-    expect(first("sessions-active")).toBe(0);
-    expect(first("session-row-main")).toBeGreaterThan(first("sessions-active"));
+    expect(first("session-row-main")).toBe(0);
+    expect(first("sessions-active")).toBe(1);
     expect(first("session-row-terminal")).toBeLessThan(first("sessions-history"));
     expect(order.lastIndexOf("session-row-terminal")).toBeLessThan(first("sessions-history"));
     expect(first("sessions-history")).toBeLessThan(first("session-row-history"));
@@ -492,7 +520,7 @@ describe("Zen Sessions drawer", () => {
         .map((r) => r.getAttribute("data-thread-addr"))
     ).not.toContain(PLANNING);
     const main = within(again).getByTestId("session-row-main");
-    expect(main.textContent).toContain("k2");
+    expect(main.textContent).toContain("Main agent");
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     fireEvent.click(screen.getByTestId("chat-done"));
     expect(useZenStore.getState().threadAddr).toBe("k2");
@@ -781,7 +809,7 @@ describe("Zen Sessions drawer", () => {
   it("picking Main from a picked sidecar also ends drawer mode", async () => {
     await openMain();
     await pick("k2/reviewer");
-    await pick("Main");
+    await pick("Main agent");
     expect(useZenStore.getState().agentId).toBe(MAIN.id);
     expect(useZenStore.getState().drawerOrigin).toBeNull();
     expect(screen.getByTestId("chat-back")).not.toBeNull();
@@ -809,7 +837,7 @@ describe("Zen Sessions drawer", () => {
     await waitFor(() => expect(screen.queryByTestId("sessions-drawer")).toBeNull());
   });
 
-  it("each row leads with its LLM's icon; a plain shell keeps >_", async () => {
+  it("each other session leads with its LLM's icon; a plain shell keeps >_", async () => {
     await openMain();
     fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
     const drawer = await screen.findByTestId("sessions-drawer");
@@ -818,10 +846,10 @@ describe("Zen Sessions drawer", () => {
       within(drawer)
         .getAllByTestId(id)
         .map((row) => within(row).getByTestId("llm-icon").getAttribute("data-llm"));
-    expect(icons("session-row-main")).toEqual(["claude"]);
     expect(icons("session-row-sidecar")).toEqual(["grok", "codex"]);
     expect(icons("session-row-terminal")).toEqual(["shell"]);
-    expect(within(drawer).getByTestId("session-row-main").querySelector("svg")).not.toBeNull();
+    // The main agent has its own picture instead.
+    expect(within(within(drawer).getByTestId("session-row-main")).getByTestId("workspace-avatar")).toBeTruthy();
     // Activity dot and the current-session check stay.
     expect(within(within(drawer).getByTestId("session-row-main")).getByTestId("session-current")).not.toBeNull();
   });

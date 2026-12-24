@@ -13,7 +13,9 @@ import { FocusGroupPicker } from "../zen/FocusGroupPicker";
 import { GitAccessSetupSheet } from "../zen/GitAccessSetupSheet";
 import { OverlayAddServer } from "../zen/OverlayAddServer";
 import { PermissionConfirmSheet } from "../zen/PermissionConfirmSheet";
+import { RightDrawer } from "../zen/RightDrawer";
 import { ServerSettingsPage } from "../zen/ServerSettingsPage";
+import { SessionsPane } from "../zen/SessionsPane";
 import { TicketView } from "../zen/TicketView";
 import { useZenStore } from "../zen/zenStore";
 import { SERVER_ID } from "./fixtures";
@@ -281,7 +283,38 @@ function seedAccess(name: string): void {
   }
 }
 
+/** `sessions`: an agent with others beside it; `sessions-alone`: only the
+ *  main agent; `sessions-other`: another one is on screen. */
+function seedSessions(name: string): void {
+  const agent = useZenStore.getState().agents[0];
+  const at = (terminalId: string, agentName: string, label: string, command: string | null, isMainChat = false) => ({
+    workspaceName: agent.name, workspaceId: "w1", workspaceColor: "#000", cwd: agent.path, terminalId, agentName, label, command, isMainChat,
+  });
+  const main = at("t-main", agent.addr ?? "", "main", "claude", true);
+  const others = [at("t-1", "reviewer", "Code review", "claude"), at("t-2", "docs", "", "codex"), at("t-3", "tab-6b1c", "zsh", null)];
+  answerPreview("/cli/companion/sessions", name === "sessions-alone" ? [main] : [main, ...others]);
+  const now = Date.now();
+  answerPreview("/cli/sessions/list-for-workspace", []);
+  answerPreview("/cli/companion/presets", []);
+  answerPreview("/cli/chat/custom-names", {});
+  answerPreview("/cli/thread/latest", {});
+  answerPreview("/cli/chat/list", [
+    { sessionId: "0a0b0c0d-0000-4000-8000-000000000001", provider: "claude", title: "Plan the autumn launch", timestamp: now - 7_200_000, archived: false },
+  ]);
+}
+function SessionsDrawerPreview({ other = false }: { other?: boolean }) {
+  const agent = useZenStore((s) => s.agents[0]);
+  return (
+    <RightDrawer open label="Sessions" testId="sessions-pane" onClose={noop} closeSelector='[data-testid="sessions-close"]' returnFocusSelector="body">
+      <SessionsPane agent={other ? { ...agent, addr: `${agent.addr}/reviewer` } : agent} onClose={noop} onOpenTerminal={noop} />
+    </RightDrawer>
+  );
+}
+
 const SHEETS: Record<string, () => ReactNode> = {
+  sessions: () => <SessionsDrawerPreview />,
+  "sessions-alone": () => <SessionsDrawerPreview />,
+  "sessions-other": () => <SessionsDrawerPreview other />,
   "add-server": () => <OverlayAddServer onCancel={noop} />,
   pair: () => <OverlayAddServer onCancel={noop} />,
   "agent-icon": () => <AgentIconSheet agent={useZenStore.getState().agents[0]} target={{ projectId: "p-aspen", path: "/Users/sam/aspen", name: "Aspen" }} onClose={noop} />,
@@ -370,6 +403,7 @@ export function seedSheet(name: string | null): void {
   else noteBootStatus(SERVER_ID, { version: "0.48.0", features: ["companion-pairing-v1"] });
   // (The app has a few requests out at once: one that never answers holds its place.)
   answerPreview("/cli/auth/whoami", { username: "sam", role: "owner", mustChangePassword: false });
+  if (name.startsWith("sessions")) seedSessions(name);
   if (name.startsWith("access-")) seedAccess(name);
   if (name.startsWith("server-admin-agents")) seedAdminAgents(name);
   answerPreview("/cli/vault/confirm/start", { methods: ["connect-password"], expiresIn: 60 });

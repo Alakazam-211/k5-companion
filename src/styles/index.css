@@ -1028,6 +1028,13 @@ html[data-corner-engine="native"] .k2-filled-button::before {
 .k2-drawer-heading ~ .k2-drawer-heading {
   padding-top: 20px;
 }
+/* The line under a drawer's main row: the footer's color, 12px in, past the
+   pictures too, so it reads as a new section and not as a row's rule. */
+.k2-drawer-line {
+  height: 1px;
+  margin: 6px 12px 0;
+  background: var(--color-wash-2);
+}
 /* A row: inset 6px from the tile, its words 16px from the edge. */
 .k2-drawer-row {
   margin: 0 6px 2px;
