@@ -19,6 +19,7 @@ import { SessionsPane } from "../zen/SessionsPane";
 import { TicketView } from "../zen/TicketView";
 import { useZenStore } from "../zen/zenStore";
 import { SERVER_ID } from "./fixtures";
+import { TerminalKeysPreview } from "./TerminalKeysPreview";
 import { answerPreview, refusePreview } from "./tauriHttpStub";
 
 const noop = () => undefined;
@@ -51,7 +52,7 @@ const ticket = (): FeedbackShow => {
   } as FeedbackShow;
 };
 
-type Step = { tap: string } | { type: string; in: string } | { show: string };
+type Step = { tap: string } | { hold: string } | { type: string; in: string } | { show: string };
 /** What each needs once it is up: the buttons to press, the fields to fill. */
 const STEPS: Record<string, readonly Step[]> = {
   "add-server": [
@@ -74,6 +75,11 @@ const STEPS: Record<string, readonly Step[]> = {
   "agent-sound-default": [{ show: "[data-testid=agent-sound-group]" }],
   confirm: [{ type: "correct-horse", in: "[data-testid=permission-confirm-password]" }],
   git: [{ type: "1234567", in: "[data-testid=git-access-app-id]" }],
+  "terminal-keys-armed": [{ tap: "[data-k2-key=ctrl]" }, { tap: "[data-k2-key=alt]" }],
+  "terminal-keys-more": [{ show: "[data-k2-key=pageUp]" }],
+  "terminal-keys-ctrl": [{ hold: "[data-k2-key=ctrl]" }],
+  "terminal-keys-tmux": [{ hold: "[data-k2-key=ctrl]" }, { show: "[data-k2=key-panel] [aria-label='tmux: Detach']" }],
+  "terminal-keys-symbols": [{ show: "[data-k2-key=slash]" }, { hold: "[data-k2-key=slash]" }],
   "ticket-agreed": [{ tap: "[data-testid=ticket-status]" }, { tap: "[data-testid=status-answered]" }],
 };
 
@@ -358,6 +364,12 @@ const SHEETS: Record<string, () => ReactNode> = {
     [`access-${state}`, accessPage],
     [`access-drawer-${state}`, accessDrawer],
   ])),
+  "terminal-keys": () => <TerminalKeysPreview />,
+  "terminal-keys-armed": () => <TerminalKeysPreview />,
+  "terminal-keys-more": () => <TerminalKeysPreview />,
+  "terminal-keys-ctrl": () => <TerminalKeysPreview />,
+  "terminal-keys-tmux": () => <TerminalKeysPreview />,
+  "terminal-keys-symbols": () => <TerminalKeysPreview />,
   ticket: () => <TicketView id="t1" linked onBack={noop} />,
   "ticket-agreed": () => <TicketView id="t1" linked onBack={noop} />,
 };
@@ -417,11 +429,13 @@ export async function openSheet(name: string | null): Promise<void> {
   await wait(300);
   for (const step of STEPS[name] ?? []) {
     if ("tap" in step) document.querySelector<HTMLElement>(step.tap)?.click();
+    else if ("hold" in step) document.querySelector(step.hold)?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     else if ("show" in step) await show(step.show);
     else document.querySelectorAll<HTMLInputElement>(step.in).forEach((el) => type(el, step.type));
     await wait(250);
   }
-  (document.activeElement as HTMLElement | null)?.blur();
+  // (The key row's look goes with its focus: armed keys, an open panel.)
+  if (!name.startsWith("terminal-keys")) (document.activeElement as HTMLElement | null)?.blur();
 }
 
 export function PreviewSheet({ name }: { name: string }) {
