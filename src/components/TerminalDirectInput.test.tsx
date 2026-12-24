@@ -256,6 +256,17 @@ describe("sticky Alt key", () => {
     expect(sent()).toEqual(["b"]);
   });
 
+  it("Alt+Backspace deletes a word in the terminal: pending text goes first, not edited here", () => {
+    const { type, capture, sent } = setup();
+    type("é"); // non-ASCII without composition events: deferred
+    fireEvent.click(alt());
+    press("Backspace");
+    type("é");
+    fireEvent.click(alt());
+    fireEvent.keyDown(capture, { key: "Backspace" });
+    expect(sent()).toEqual(["é", "\x1b\x7f", "é", "\x1b\x7f"]);
+  });
+
   it("a composition while armed sends the letter once, after the ESC", () => {
     const { capture, sent } = setup();
     fireEvent.click(alt());
